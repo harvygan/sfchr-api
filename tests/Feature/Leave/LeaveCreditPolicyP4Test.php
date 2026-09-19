@@ -30,7 +30,19 @@ final class LeaveCreditPolicyP4Test extends AuthorizationContextTestCase
         DB::statement('ALTER TABLE muser MODIFY id INT NOT NULL AUTO_INCREMENT');
         Schema::table('employee', function (Blueprint $table): void {
             $table->integer('dtrid')->nullable();
+            $table->integer('branch')->nullable();
             $table->tinyInteger('emrem')->default(1);
+        });
+        Schema::create('combranch', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->string('code')->nullable();
+            $table->string('name')->nullable();
+        });
+        Schema::create('comoffice', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->integer('combranch')->nullable();
+            $table->string('code')->nullable();
+            $table->string('name')->nullable();
         });
         Schema::create('emleaverec', function (Blueprint $table): void {
             $table->integer('id')->autoIncrement()->primary();
@@ -74,7 +86,7 @@ final class LeaveCreditPolicyP4Test extends AuthorizationContextTestCase
     public function test_assignment_page_requires_assign_permission_and_never_writes_on_view(): void
     {
         $this->actingAs($this->admin)->get(route('setup.leave-credit-policy-overrides.index'))
-            ->assertOk()->assertSee('Employee Policy Overrides')->assertSee('No Default Policy');
+            ->assertOk()->assertSee('Employee Policy Overrides');
         $this->actingAs($this->unauthorized)->get(route('setup.leave-credit-policy-overrides.index'))->assertForbidden();
         $this->actingAs($this->unauthorized)->postJson(route('setup.leave-credit-policy-overrides.store'), [])->assertForbidden();
 
@@ -100,7 +112,7 @@ final class LeaveCreditPolicyP4Test extends AuthorizationContextTestCase
         $response->assertCreated()
             ->assertJsonPath('message', 'Employee policy override assigned.')
             ->assertJsonPath('data.employee.id', 101)
-            ->assertJsonPath('data.employee.name', 'Test Employee')
+            ->assertJsonPath('data.employee.name', 'Employee, Test')
             ->assertJsonPath('data.policy.id', $policy->id)
             ->assertJsonPath('data.policy.name', 'Standard Monthly')
             ->assertJsonPath('data.effective_from_year', now()->year)

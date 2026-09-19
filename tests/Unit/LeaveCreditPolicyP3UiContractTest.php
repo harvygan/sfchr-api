@@ -40,7 +40,7 @@ final class LeaveCreditPolicyP3UiContractTest extends TestCase
         self::assertStringContainsString('overflow-y: auto !important', $view);
         self::assertStringNotContainsString('class="table-responsive policy-table-responsive"', $view);
         self::assertStringContainsString('defaultPolicyId:', $view);
-        self::assertStringContainsString('min-width: 1180px', $view);
+        self::assertStringContainsString('min-width: 1040px', $view);
     }
 
     public function test_policy_actions_use_sweetalert_feedback_and_update_in_place(): void
@@ -86,9 +86,9 @@ final class LeaveCreditPolicyP3UiContractTest extends TestCase
         self::assertStringContainsString('topEnd: null', $script);
         self::assertStringNotContainsString("topStart: 'pageLength'", $script);
         self::assertStringNotContainsString("topEnd: 'search'", $script);
-        self::assertStringContainsString("features: ['info', 'pageLength']", $script);
-        self::assertStringContainsString("bottomEnd: 'paging'", $script);
-        self::assertStringContainsString('rowClass: \'dt-layout-row dt-bottom', $script);
+        self::assertStringContainsString('layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null }', $script);
+        self::assertStringContainsString('LeaveCreditDataTableFooter?.bind(dataTable)', $script);
+        self::assertStringContainsString('entries per page', $script);
         self::assertStringNotContainsString('dom:', $script);
         self::assertStringContainsString('policyTable.search(input.value).draw()', $script);
         self::assertStringContainsString('bindPolicySearch', $script);

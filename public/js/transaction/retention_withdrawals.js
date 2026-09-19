@@ -46,12 +46,40 @@ function validationError(xhr, fallback) {
 function initTable() {
     retentionWithdrawalsTable = $('#retentionWithdrawalsTable').DataTable({
         paging: true,
-        searching: true,
+        searching: false,
         ordering: false,
         autoWidth: false,
+        responsive: false,
         scrollX: true,
-        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-        language: { emptyTable: 'No retention withdrawal requests found.' }
+        scrollY: '430px',
+        scrollCollapse: true,
+        layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
+        pageLength: 10,
+        lengthMenu: [10, 25, 50, 100],
+        dom: "<'dt-scroll'tr>",
+        language: {
+            emptyTable: 'No retention withdrawal requests found.',
+            info: 'Showing _START_ to _END_ of _TOTAL_ entries',
+            infoEmpty: 'Showing 0 to 0 of 0 entries',
+            lengthMenu: '_MENU_ entries per page'
+        },
+        columnDefs: [
+            { targets: [1, 2], className: 'text-end' },
+            { targets: 4, className: 'text-start' },
+            { targets: 5, orderable: false, searchable: false, className: 'text-end' }
+        ]
+    });
+
+    window.LeaveCreditDataTableFooter?.bind(retentionWithdrawalsTable);
+}
+
+function initFilters() {
+    if (!window.jQuery || !$.fn || typeof $.fn.select2 !== 'function') return;
+
+    $('#retentionStatus').select2({
+        width: '100%',
+        minimumResultsForSearch: Infinity,
+        dropdownAutoWidth: false
     });
 }
 
@@ -194,6 +222,7 @@ function postAction(route, successTitle) {
 
 $(function () {
     initTable();
+    initFilters();
     loadRows();
 
     $('#retentionStatus, #retentionDateFrom, #retentionDateTo').on('change', loadRows);

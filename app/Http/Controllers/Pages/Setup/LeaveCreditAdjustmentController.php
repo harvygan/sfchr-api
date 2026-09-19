@@ -6,6 +6,8 @@ namespace App\Http\Controllers\Pages\Setup;
 
 use App\Exceptions\LeaveCreditAdjustmentException;
 use App\Http\Controllers\Controller;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
 use App\Models\LeaveCreditAdjustment;
 use App\Services\Leave\LeaveCreditAdjustmentService;
 use Illuminate\Http\JsonResponse;
@@ -26,6 +28,8 @@ final class LeaveCreditAdjustmentController extends Controller
             'targets' => $this->adjustments->currentYearTargets(),
             'currentYear' => (int) now()->year,
             'today' => now()->toDateString(),
+            'branches' => ComBranch::query()->orderBy('name')->get(['id', 'name']),
+            'departments' => DepartmentModel::query()->orderBy('name')->get(['id', 'name']),
         ]);
     }
 

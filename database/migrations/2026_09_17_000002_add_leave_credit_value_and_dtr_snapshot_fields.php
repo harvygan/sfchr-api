@@ -28,8 +28,18 @@ return new class extends Migration
         LeaveCreditSchema::ensureColumn(self::TABLE, 'dtr_leave_credit_conversion_bucket', fn (Blueprint $table): mixed => $table->string('dtr_leave_credit_conversion_bucket', 3)->nullable(), [
             'data_type' => 'varchar', 'length' => 3, 'nullable' => true,
         ]);
-        LeaveCreditSchema::ensureCheck(self::TABLE, 'lcys_dtr_conversion_bucket_chk', "dtr_leave_credit_conversion_bucket IS NULL OR BINARY dtr_leave_credit_conversion_bucket IN ('vl', 'sl', 'sil')");
-        LeaveCreditSchema::ensureCheck(self::TABLE, 'lcys_dtr_conversion_config_chk', "dtr_leave_credit_conversion_enabled = 0 OR dtr_leave_credit_conversion_bucket IS NOT NULL");
+        LeaveCreditSchema::ensureCheck(self::TABLE, 'lcys_dtr_conversion_bucket_chk', "dtr_leave_credit_conversion_bucket IS NULL OR CAST(dtr_leave_credit_conversion_bucket AS CHAR CHARACTER SET binary) IN ('vl', 'sl', 'sil')");
+        LeaveCreditSchema::ensureCheck(
+            self::TABLE,
+            'lcys_dtr_conversion_config_chk',
+            'dtr_leave_credit_conversion_enabled = 0 OR dtr_leave_credit_conversion_bucket IS NOT NULL',
+            [
+                'dtr_leave_credit_conversion_enabled = 0 OR dtr_leave_credit_conversion_bucket IS NOT NULL OR '
+                .'dtr_leave_credit_conversion_eligible_vl = 1 OR '
+                .'dtr_leave_credit_conversion_eligible_sl = 1 OR '
+                .'dtr_leave_credit_conversion_eligible_sil = 1',
+            ],
+        );
     }
 
     public function down(): void

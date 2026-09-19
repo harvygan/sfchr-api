@@ -37,9 +37,11 @@ final class LeaveCreditPolicyP6UiContractTest extends TestCase
         }
         self::assertStringContainsString('Add Leave Credit Adjustment', $view);
         self::assertStringContainsString('Reverse Leave Credit Adjustment', $view);
+        self::assertStringContainsString('adjustment-snapshot-select2', $view);
         self::assertStringNotContainsString('Edit Adjustment', $view);
         self::assertStringNotContainsString('Delete Adjustment', $view);
         self::assertSame(1, substr_count($view, "asset('js/setup/leave_credit_datatable_viewport.js')"));
+        self::assertSame(1, substr_count($view, "asset('js/setup/leave_credit_datatable_footer.js')"));
         self::assertSame(1, substr_count($view, "asset('js/setup/leave_credit_adjustments.js')"));
 
         self::assertStringContainsString('adjustmentTable = initializeDataTable()', $script);
@@ -50,8 +52,12 @@ final class LeaveCreditPolicyP6UiContractTest extends TestCase
         self::assertStringContainsString('scrollX: true', $script);
         self::assertStringContainsString('scrollY:', $script);
         self::assertStringContainsString('scrollCollapse: true', $script);
-        self::assertStringContainsString("features: ['info', 'pageLength']", $script);
-        self::assertStringContainsString("bottomEnd: 'paging'", $script);
+        self::assertStringContainsString('bottomStart: null', $script);
+        self::assertStringContainsString('bottomEnd: null', $script);
+        self::assertStringContainsString('LeaveCreditDataTableFooter?.bind(dataTable)', $script);
+        self::assertStringContainsString("dropdownParent: $('#leaveCreditAdjustmentModal')", $script);
+        self::assertStringContainsString("placeholder: 'Search employee/year...'", $script);
+        self::assertStringContainsString("select2('destroy')", $script);
         self::assertStringContainsString('targets: 5, orderable: false, searchable: false', $script);
         self::assertStringContainsString('LeaveCreditDataTableViewport?.bind(adjustmentTable)', $script);
     }

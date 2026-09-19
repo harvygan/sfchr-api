@@ -755,9 +755,11 @@ final class LeaveCreditAdjustmentService
             'snapshot_id' => (int) $snapshot->id,
             'employee' => [
                 'id' => (int) $employee->id,
-                'name' => $employee->full_name,
+                'name' => $this->employeeDisplayName($employee),
                 'code' => $employee->ecode,
                 'dtr_id' => (int) $employee->dtrid,
+                'branch_id' => $employee->branch === null ? null : (int) $employee->branch,
+                'department_id' => $employee->dept === null ? null : (int) $employee->dept,
             ],
             'credit_year' => (int) $snapshot->credit_year,
             'source' => $snapshot->source,
@@ -784,8 +786,10 @@ final class LeaveCreditAdjustmentService
             'snapshot_id' => (int) $adjustment->snapshot_id,
             'employee' => [
                 'id' => (int) ($employee?->id ?? $snapshot?->employee_id ?? 0),
-                'name' => $employee?->full_name ?? '',
+                'name' => $this->employeeDisplayName($employee),
                 'code' => $employee?->ecode,
+                'branch_id' => $employee?->branch === null ? null : (int) $employee->branch,
+                'department_id' => $employee?->dept === null ? null : (int) $employee->dept,
             ],
             'credit_year' => (int) ($snapshot?->credit_year ?? 0),
             'source' => $snapshot?->source,
@@ -807,6 +811,23 @@ final class LeaveCreditAdjustmentService
             'status_label' => ucfirst($status),
             'can_reverse' => $status === 'active' && (int) ($snapshot?->credit_year ?? 0) === $this->today()->year,
         ];
+    }
+
+    private function employeeDisplayName(?EmployeeModel $employee): string
+    {
+        if (! $employee) {
+            return '';
+        }
+
+        $lastName = trim((string) $employee->lname);
+        $givenNames = collect([$employee->fname, $employee->mname])
+            ->map(static fn ($value): string => trim((string) $value))
+            ->filter()
+            ->implode(' ');
+
+        return $lastName !== ''
+            ? trim($lastName . ($givenNames !== '' ? ', '.$givenNames : ''))
+            : $givenNames;
     }
 
     private function decimal(int $units): string

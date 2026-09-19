@@ -51,6 +51,7 @@ $(document).ready(function () {
   $('#btnManageMemoCategories').on('click', function () { memoCategoriesModalInstance?.show(); });
   $('#btnManageMemoSeverities').on('click', function () { memoSeveritiesModalInstance?.show(); });
   $('#memoCategoryFilter, #memoSeverityFilter, #memoStatusFilter').on('change', renderFilteredMemoTable);
+  $('#memoMonthFilter, #memoYearFilter').on('change', loadMemos);
   $('#memoCategoryForm').on('submit', saveMemoCategory);
   $('#memoSeverityForm').on('submit', saveMemoSeverity);
   $('#btnOpenMemoEmployeeModal').on('click', function () {
@@ -131,7 +132,7 @@ function initMemoSelect2() {
     dropdownParent: $('#memoCreateModal')
   });
 
-  $('#memoCategoryFilter, #memoSeverityFilter, #memoStatusFilter').select2({
+  $('#memoCategoryFilter, #memoSeverityFilter, #memoStatusFilter, #memoMonthFilter, #memoYearFilter').select2({
     ...base,
     allowClear: true
   });
@@ -502,9 +503,13 @@ function updateMemoSelectedCount() {
 }
 
 function loadMemos(callback) {
+  const month = $('#memoMonthFilter').val() || '';
+  const year = $('#memoYearFilter').val() || '';
+
   ajaxRequest({
     method: 'GET',
     url: window.memoRoutes.load,
+    data: { month, year },
     successCallback: function (response) {
       memoRecords = response.data?.memos || [];
       renderFilteredMemoTable();

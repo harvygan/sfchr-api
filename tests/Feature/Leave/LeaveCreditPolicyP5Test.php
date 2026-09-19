@@ -36,6 +36,17 @@ final class LeaveCreditPolicyP5Test extends AuthorizationContextTestCase
             $table->tinyInteger('emrem')->default(1);
             $table->string('entrydate', 32)->nullable();
         });
+        Schema::create('combranch', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->string('code')->nullable();
+            $table->string('name')->nullable();
+        });
+        Schema::create('comoffice', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->integer('combranch')->nullable();
+            $table->string('code')->nullable();
+            $table->string('name')->nullable();
+        });
         Schema::create('emleaverec', function (Blueprint $table): void {
             $table->integer('id')->autoIncrement()->primary();
             $table->integer('emid'); $table->integer('yrleave');
@@ -188,6 +199,25 @@ final class LeaveCreditPolicyP5Test extends AuthorizationContextTestCase
             ->value('activity');
         self::assertStringContainsString('manual_opening_vl=0.500', $audit);
         self::assertStringContainsString('manual_opening_reason=Approved opening balance correction.', $audit);
+    }
+
+    public function test_manual_opening_preview_allows_missing_reason(): void
+    {
+        $employee = $this->makeEmployee(242);
+        $this->setDefault($this->policy('Manual Opening Reason Optional'));
+
+        $this->actingAs($this->initializer)
+            ->postJson(route('setup.leave-credit-year-initialization.preview-input', $employee), [
+                'manual_opening_vl' => '3.000',
+                'manual_opening_sl' => '3.000',
+                'manual_opening_sil' => '3.000',
+                'manual_opening_reason' => '',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.manual_opening_vl', '3.000')
+            ->assertJsonPath('data.manual_opening_sl', '3.000')
+            ->assertJsonPath('data.manual_opening_sil', '3.000')
+            ->assertJsonPath('data.manual_opening_reason', null);
     }
 
     public function test_resolver_hierarchy_future_override_no_policy_invalid_and_annual_resolution(): void

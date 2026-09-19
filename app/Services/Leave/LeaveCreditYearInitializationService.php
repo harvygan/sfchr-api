@@ -338,9 +338,14 @@ final class LeaveCreditYearInitializationService
         $base = [
             'employee' => [
                 'id' => (int) $employee->id,
-                'name' => $employee->full_name,
+                'name' => trim(
+                    ($employee->lname ? $employee->lname . ', ' : '') .
+                    collect([$employee->fname, $employee->mname])->filter()->implode(' ')
+                ),
                 'code' => $employee->ecode,
                 'dtr_id' => $employee->dtrid === null ? null : (int) $employee->dtrid,
+                'branch_id' => $employee->branch === null ? null : (int) $employee->branch,
+                'department_id' => $employee->dept === null ? null : (int) $employee->dept,
             ],
             'credit_year' => $targetYear,
         ];
@@ -1377,10 +1382,6 @@ final class LeaveCreditYearInitializationService
         }
 
         $reason = trim((string) ($input['manual_opening_reason'] ?? ''));
-        $hasOpening = array_reduce($values, static fn (bool $carry, string $value): bool => $carry || $value !== '0.000', false);
-        if ($hasOpening && $reason === '') {
-            throw new LeaveCreditYearInitializationException('manual_opening_reason_required', 'A reason is required when any Manual Opening amount is nonzero.');
-        }
 
         return [
             'vl' => $values['vl'],

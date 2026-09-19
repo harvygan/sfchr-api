@@ -21,6 +21,38 @@
     return normalized;
   }
 
+  function initializeEmployeeFilters() {
+    const $ = window.jQuery;
+    if (!$?.fn?.select2) return;
+
+    $('#leaveCreditPolicyOverrideBranchFilter').select2({
+      width: '100%',
+      placeholder: 'All Branch',
+      allowClear: true,
+    });
+    $('#leaveCreditPolicyOverrideDepartmentFilter').select2({
+      width: '100%',
+      placeholder: 'All Department',
+      allowClear: true,
+    });
+  }
+
+  function registerEmployeeFilters() {
+    const $ = window.jQuery;
+    if (!$?.fn?.dataTable?.ext?.search) return;
+
+    $.fn.dataTable.ext.search.push((settings, data, dataIndex, rowData) => {
+      if (settings.nTable?.id !== 'leaveCreditPolicyOverridesTable') return true;
+      const row = rowData || settings.aoData?.[dataIndex]?._aData || {};
+      const employee = row.employee || {};
+      const branch = document.getElementById('leaveCreditPolicyOverrideBranchFilter')?.value || '';
+      const department = document.getElementById('leaveCreditPolicyOverrideDepartmentFilter')?.value || '';
+
+      return (!branch || Number(employee.branch_id) === Number(branch))
+        && (!department || Number(employee.department_id) === Number(department));
+    });
+  }
+
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>'"]/g, character => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#039;', '"': '&quot;'
@@ -130,7 +162,7 @@
         : `${assignment.assigned_at_label || ''} ${assigner}`;
     }
     if (index === 5 && display) {
-      return `<div class="d-flex justify-content-end gap-2"><button type="button" class="btn btn-sm btn-outline-primary edit-policy-override" data-assignment-id="${assignment.id}">Edit</button><button type="button" class="btn btn-sm btn-outline-danger clear-policy-override" data-assignment-id="${assignment.id}">Clear Override</button></div>`;
+      return `<div class="d-flex justify-content-end gap-1"><button type="button" class="btn btn-sm btn-outline-primary leave-credit-action-icon edit-policy-override" data-assignment-id="${assignment.id}" title="Edit override" aria-label="Edit override"><i class="fas fa-edit" aria-hidden="true"></i><span class="visually-hidden">Edit override</span></button><button type="button" class="btn btn-sm btn-outline-danger leave-credit-action-icon clear-policy-override" data-assignment-id="${assignment.id}" title="Clear override" aria-label="Clear override"><i class="fas fa-eraser" aria-hidden="true"></i><span class="visually-hidden">Clear override</span></button></div>`;
     }
     return '';
   }
@@ -138,9 +170,13 @@
   function initializeDataTable() {
     const $ = window.jQuery;
     if (!$ || !$.fn || typeof $.fn.DataTable !== 'function' || !tableElement) return null;
-    if ($.fn.DataTable.isDataTable(tableElement)) return $(tableElement).DataTable();
+    if ($.fn.DataTable.isDataTable(tableElement)) {
+      const dataTable = $(tableElement).DataTable();
+      window.LeaveCreditDataTableFooter?.bind(dataTable);
+      return dataTable;
+    }
 
-    return $(tableElement).DataTable({
+    const dataTable = $(tableElement).DataTable({
       data: assignments,
       rowId: row => rowId(row.id),
       columns: [0, 1, 2, 3, 4, 5].map(index => ({ data: null, render: (data, type, row) => assignmentColumn(row, index, type) })),
@@ -154,18 +190,15 @@
       scrollX: true,
       scrollY: window.LeaveCreditDataTableViewport?.initialHeight || '430px',
       scrollCollapse: true,
-      layout: {
-        topStart: null,
-        topEnd: null,
-        bottomStart: { features: ['info', 'pageLength'], className: 'dt-layout-cell dt-layout-start d-flex flex-wrap align-items-center gap-3', rowClass: 'dt-layout-row dt-bottom d-flex flex-wrap justify-content-between align-items-center mt-2' },
-        bottomEnd: 'paging',
-      },
+      layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
       pageLength: 10,
       lengthMenu: [10, 25, 50, 100],
       order: [[0, 'asc']],
-      language: { emptyTable: 'No employee policy overrides configured yet.', info: 'Showing _START_ to _END_ of _TOTAL_ entries', infoEmpty: 'Showing 0 to 0 of 0 entries', lengthMenu: 'Show _MENU_ entries' },
+      language: { emptyTable: 'No employee policy overrides configured yet.', info: 'Showing _START_ to _END_ of _TOTAL_ entries', infoEmpty: 'Showing 0 to 0 of 0 entries', lengthMenu: '_MENU_ entries per page' },
       columnDefs: [{ targets: 5, orderable: false, searchable: false, className: 'text-end' }],
     });
+    window.LeaveCreditDataTableFooter?.bind(dataTable);
+    return dataTable;
   }
 
   function findAssignment(id) {
@@ -182,7 +215,6 @@
     select.innerHTML = '<option value="">Select employee...</option>';
     employees
       .filter(employee => employee.active && (!employee.has_assignment || Number(employee.id) === Number(selectedId)))
-      .sort((left, right) => String(left.name).localeCompare(String(right.name)))
       .forEach(employee => select.appendChild(new Option(`${employee.name}${employee.code ? ` · ${employee.code}` : ''}`, String(employee.id))));
     select.value = selectedId ? String(selectedId) : '';
     if ($?.fn?.select2) {
@@ -305,12 +337,16 @@
     }
   }
 
+  initializeEmployeeFilters();
+  registerEmployeeFilters();
   assignmentTable = initializeDataTable();
   window.LeaveCreditDataTableViewport?.bind(assignmentTable);
   resetForm();
 
   const search = document.getElementById('leaveCreditPolicyOverrideSearch');
   search?.addEventListener('input', () => assignmentTable?.search(search.value).draw());
+  document.getElementById('leaveCreditPolicyOverrideBranchFilter')?.addEventListener('change', () => assignmentTable?.draw());
+  document.getElementById('leaveCreditPolicyOverrideDepartmentFilter')?.addEventListener('change', () => assignmentTable?.draw());
   document.getElementById('assignLeaveCreditPolicyButton')?.addEventListener('click', () => openEditor(null));
   form?.addEventListener('submit', saveAssignment);
   document.getElementById('overrideEmployee')?.addEventListener('change', updatePreview);

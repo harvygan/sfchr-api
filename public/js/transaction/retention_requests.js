@@ -71,17 +71,30 @@ function validationError(xhr, fallback) {
 function initTable() {
     retentionRequestsTable = $('#retentionRequestsTable').DataTable({
         paging: true,
-        searching: true,
+        searching: false,
         ordering: false,
         autoWidth: false,
+        responsive: false,
         scrollX: true,
-        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-        language: { emptyTable: 'No retention authorization requests found.' }
+        scrollY: '430px',
+        scrollCollapse: true,
+        layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
+        pageLength: 10,
+        lengthMenu: [10, 25, 50, 100],
+        dom: "<'dt-scroll'tr>",
+        language: {
+            emptyTable: 'No retention authorization requests found.',
+            info: 'Showing _START_ to _END_ of _TOTAL_ entries',
+            infoEmpty: 'Showing 0 to 0 of 0 entries',
+            lengthMenu: '_MENU_ entries per page'
+        },
+        columnDefs: [
+            { targets: 2, className: 'text-end' },
+            { targets: 7, orderable: false, searchable: false, className: 'text-end' }
+        ]
     });
 
-    $('#retentionRequestSearch').on('keyup', function () {
-        retentionRequestsTable.search(this.value).draw();
-    });
+    window.LeaveCreditDataTableFooter?.bind(retentionRequestsTable);
 }
 
 function filters() {
@@ -468,11 +481,32 @@ function cancelRequest(id) {
 
 $(function () {
     initTable();
-    retentionStopTable = $('#retentionStopTable').DataTable({paging:true,searching:true,ordering:false,autoWidth:false,scrollX:true,language:{emptyTable:'No manager-approved stop requests.'}});
+    retentionStopTable = $('#retentionStopTable').DataTable({
+        paging: true,
+        searching: false,
+        ordering: false,
+        autoWidth: false,
+        responsive: false,
+        scrollX: true,
+        scrollY: '430px',
+        scrollCollapse: true,
+        layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
+        pageLength: 10,
+        lengthMenu: [10, 25, 50, 100],
+        dom: "<'dt-scroll'tr>",
+        language: {
+            emptyTable: 'No manager-approved stop requests.',
+            info: 'Showing _START_ to _END_ of _TOTAL_ entries',
+            infoEmpty: 'Showing 0 to 0 of 0 entries',
+            lengthMenu: '_MENU_ entries per page'
+        },
+        columnDefs: [{ targets: 7, orderable: false, searchable: false, className: 'text-end' }]
+    });
+    window.LeaveCreditDataTableFooter?.bind(retentionStopTable);
     initSelects();
     resetForm();
     loadRows();
-    $('#retentionStopToggle').on('click',function(){const stop=$('#retentionStopView').hasClass('d-none');$('#retentionStopView').toggleClass('d-none',!stop);$('#retentionRequestsTable').closest('.table-responsive').toggleClass('d-none',stop);if(stop){loadStopRows();retentionStopTable.columns.adjust();}});
+    $('#retentionStopToggle').on('click',function(){const stop=$('#retentionStopView').hasClass('d-none');$('#retentionStopView').toggleClass('d-none',!stop);$('#retentionRequestsTableShell').toggleClass('d-none',stop);if(stop){loadStopRows();retentionStopTable.columns.adjust();}});
     $(document).on('click','.btn-hr-stop-approve',function(){request({method:'POST',url:ROUTES.stopApprove.replace('__ID__',$(this).data('id')),successCallback:function(){Swal.fire('Approved','Retention stopped.','success');loadStopRows();},errorCallback:function(xhr){validationError(xhr,'Unable to approve stop request.');}});});
     $(document).on('click','.btn-hr-stop-reject',function(){const id=$(this).data('id');Swal.fire({title:'Disapprove stop request',input:'textarea',inputLabel:'Disapproval Reason',showCancelButton:true,confirmButtonText:'Disapprove'}).then(result=>{if(!result.isConfirmed||!result.value)return;request({method:'POST',url:ROUTES.stopReject.replace('__ID__',id),data:{rejection_reason:result.value},successCallback:function(){Swal.fire('Disapproved','Stop request disapproved.','success');loadStopRows();},errorCallback:function(xhr){validationError(xhr,'Unable to disapprove stop request.');}});});});
 

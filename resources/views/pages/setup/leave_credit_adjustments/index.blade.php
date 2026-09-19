@@ -9,14 +9,21 @@
   body:has(#leaveCreditAdjustments) { height: auto; overflow-x: hidden; overflow-y: auto; }
   body:has(#leaveCreditAdjustments) .wrapper { height: auto; min-height: calc(100vh - var(--rb-fixed-h)); overflow: visible; }
   body:has(#leaveCreditAdjustments) .content { overflow: visible; }
-  #leaveCreditAdjustments .adjustment-summary { padding: .7rem 1rem; margin-bottom: .5rem; }
   #leaveCreditAdjustments .adjustment-list-card .card-header { padding: .65rem 1rem; }
-  #leaveCreditAdjustments .adjustment-list-card .card-body { padding: .75rem 1rem 1rem; overflow: visible; }
-  #leaveCreditAdjustments .adjustment-note { padding: .5rem .75rem; margin-bottom: .65rem; }
+  #leaveCreditAdjustments .adjustment-list-card .card-body { padding: .65rem .85rem .8rem; overflow: visible; }
+  #leaveCreditAdjustments .adjustment-snapshot-select2 + .select2 { width: 100% !important; }
+  #leaveCreditAdjustments .adjustment-snapshot-select2 + .select2 .select2-selection--single {
+    height: 38px;
+    border-color: var(--bs-border-color);
+    border-radius: .375rem;
+  }
+  #leaveCreditAdjustments .adjustment-snapshot-select2 + .select2 .select2-selection__rendered { line-height: 36px; }
+  #leaveCreditAdjustments .adjustment-snapshot-select2 + .select2 .select2-selection__arrow { height: 36px; }
   #leaveCreditAdjustments .dt-scroll-body { overflow-x: auto !important; overflow-y: auto !important; overscroll-behavior: contain; }
-  #leaveCreditAdjustments .adjustment-table { min-width: 1220px; }
+  #leaveCreditAdjustments .adjustment-table { min-width: 1150px; }
   #leaveCreditAdjustments .adjustment-table th,
-  #leaveCreditAdjustments .adjustment-table td { padding: .65rem .75rem; vertical-align: middle; }
+  #leaveCreditAdjustments .adjustment-table td { padding: .5rem .65rem; font-size: .9rem; vertical-align: middle; }
+  #leaveCreditAdjustments .adjustment-table thead th { font-size: .84rem; letter-spacing: .02em; }
   #leaveCreditAdjustments .adjustment-table thead th { white-space: nowrap; }
   #leaveCreditAdjustments .adjustment-employee { min-width: 210px; }
   #leaveCreditAdjustments .adjustment-year { min-width: 170px; }
@@ -25,11 +32,11 @@
   #leaveCreditAdjustments .adjustment-posted { min-width: 210px; }
   #leaveCreditAdjustments .adjustment-actions { min-width: 115px; }
   #leaveCreditAdjustments .cell-title { font-weight: 600; }
-  #leaveCreditAdjustments .cell-secondary { color: var(--bs-secondary-color, #6c757d); font-size: .875rem; line-height: 1.4; }
+  #leaveCreditAdjustments .cell-secondary { color: var(--bs-secondary-color, #6c757d); font-size: .8rem; line-height: 1.3; }
   #leaveCreditAdjustments .dt-bottom .dt-info,
   #leaveCreditAdjustments .dt-bottom .dt-length,
   #leaveCreditAdjustments .dt-bottom .dt-paging { margin: 0; }
-  #leaveCreditAdjustments .dt-bottom .dt-layout-start { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+  #leaveCreditAdjustments .dt-bottom .dt-layout-start { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
   #leaveCreditAdjustments .adjustment-preview-grid dt { color: var(--bs-secondary-color); font-weight: 500; }
   #leaveCreditAdjustments .adjustment-preview-grid dd { font-weight: 600; }
   #leaveCreditAdjustments .delta-positive { color: var(--bs-success); }
@@ -47,18 +54,31 @@
     'title' => 'Leave Credit Adjustments',
     'helper' => 'Post audited balance corrections and review adjustment history.',
   ])
-
-  <div class="card-body p-3">
-  <div class="adjustment-summary">
-    <div class="d-flex flex-wrap align-items-center gap-2 small">
-      <span class="text-muted fw-semibold text-uppercase">Operational Year</span>
-      <span class="badge text-bg-primary">{{ $currentYear }}</span>
-      <span class="text-muted">Adjustments are immutable signed deltas. Historical entries remain visible; only current-year initialized records can receive new entries.</span>
+  <div class="leave-credit-filter-panel" aria-label="Leave credit adjustment filters">
+    <div class="leave-credit-filter-grid">
+      <div class="leave-credit-filter-field">
+        <label class="form-label" for="leaveCreditAdjustmentBranchFilter">Branch</label>
+        <select class="form-select leave-credit-filter-select2" id="leaveCreditAdjustmentBranchFilter">
+          <option value="">All Branch</option>
+          @foreach ($branches as $branch)
+            <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+          @endforeach
+        </select>
+      </div>
+      <div class="leave-credit-filter-field">
+        <label class="form-label" for="leaveCreditAdjustmentDepartmentFilter">Department</label>
+        <select class="form-select leave-credit-filter-select2" id="leaveCreditAdjustmentDepartmentFilter">
+          <option value="">All Department</option>
+          @foreach ($departments as $department)
+            <option value="{{ $department->id }}">{{ $department->name }}</option>
+          @endforeach
+        </select>
+      </div>
     </div>
   </div>
 
+  <div class="card-body p-3">
     <div class="leave-credit-table-heading"><h5>Adjustment History</h5></div>
-      <div class="alert alert-light border small adjustment-note">Adjustments never rewrite yearly snapshots, initialization values, or leave consumption. Reversals are separate inverse ledger entries.</div>
       <table class="table table-hover adjustment-table mb-0" id="leaveCreditAdjustmentsTable">
         <thead class="table-light text-uppercase small"><tr>
           <th class="adjustment-employee">Employee</th>
@@ -70,6 +90,7 @@
         </tr></thead>
         <tbody id="leaveCreditAdjustmentsBody"></tbody>
         </table>
+      <div class="dt-bottom-host" data-table-host="leaveCreditAdjustmentsTable"></div>
   </div>
   </div>
 
@@ -85,7 +106,7 @@
           <div class="row g-3">
             <div class="col-md-7">
               <label class="form-label fw-semibold" for="adjustmentSnapshot">Employee / Initialized Year</label>
-              <select class="form-select" id="adjustmentSnapshot" name="snapshot_id" required>
+              <select class="form-select adjustment-snapshot-select2" id="adjustmentSnapshot" name="snapshot_id" required>
                 <option value="">Select initialized employee/year...</option>
               </select>
               <div class="form-text">Both valid Legacy Monthly and policy-source snapshots are eligible.</div>
@@ -170,5 +191,6 @@ window.leaveCreditAdjustmentConfig = {
 };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_viewport.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
 <script src="{{ asset('js/setup/leave_credit_adjustments.js') }}"></script>
 @endsection

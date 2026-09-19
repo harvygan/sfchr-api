@@ -74,11 +74,12 @@
         }
     }
 </style>
+<link rel="stylesheet" href="{{ asset('css/transaction/retention_requests.css') }}?v={{ filemtime(public_path('css/transaction/retention_requests.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="retentionRequestsPage">
-    <div class="card border-0 shadow-sm">
+<div class="page-section retention-request-page" id="retentionRequestsPage">
+    <div class="card border-0 shadow-sm retention-request-page-card">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
                 <h5 class="mb-0 fw-semibold">Retention Authorization Requests</h5>
@@ -98,19 +99,19 @@
             </div>
         </div>
         <div class="card-body">
-            <div class="row g-3 mb-4">
-                <div class="col-md"><div class="border rounded-3 p-3"><small class="text-muted">Pending</small><h4 id="retentionPendingCount" class="mb-0">0</h4></div></div>
-                <div class="col-md"><div class="border rounded-3 p-3"><small class="text-muted">Approved</small><h4 id="retentionApprovedCount" class="mb-0">0</h4></div></div>
-                <div class="col-md"><div class="border rounded-3 p-3"><small class="text-muted">Disapproved</small><h4 id="retentionRejectedCount" class="mb-0">0</h4></div></div>
-                <div class="col-md"><div class="border rounded-3 p-3"><small class="text-muted">Cancelled</small><h4 id="retentionCancelledCount" class="mb-0">0</h4></div></div>
-                <div class="col-md"><div class="border rounded-3 p-3"><small class="text-muted">Completed</small><h4 id="retentionCompletedCount" class="mb-0">0</h4></div></div>
+            <div class="retention-request-summary">
+                <div class="retention-request-stat"><small>Pending</small><strong id="retentionPendingCount">0</strong></div>
+                <div class="retention-request-stat"><small>Approved</small><strong id="retentionApprovedCount">0</strong></div>
+                <div class="retention-request-stat"><small>Disapproved</small><strong id="retentionRejectedCount">0</strong></div>
+                <div class="retention-request-stat"><small>Cancelled</small><strong id="retentionCancelledCount">0</strong></div>
+                <div class="retention-request-stat"><small>Completed</small><strong id="retentionCompletedCount">0</strong></div>
             </div>
 
             <div class="retention-request-filters mb-3">
-                <div class="row g-3 align-items-end">
-                    <div class="col-md-3">
+                <div class="retention-request-filter-grid">
+                    <div class="retention-request-filter-field">
                         <label class="form-label fw-semibold mb-1">Status</label>
-                        <select class="form-select" id="retentionRequestStatus">
+                        <select class="form-select retention-request-filter-select2" id="retentionRequestStatus">
                             <option value="all">All</option>
                             <option value="pending">Pending</option>
                             <option value="approved">Approved</option>
@@ -119,18 +120,18 @@
                             <option value="completed">Completed</option>
                         </select>
                     </div>
-                    <div class="col-md-3">
+                    <div class="retention-request-filter-field">
                         <label class="form-label fw-semibold mb-1">Date From</label>
                         <input type="date" class="form-control" id="retentionRequestDateFrom" value="{{ now()->subMonth()->format('Y-m-d') }}">
                     </div>
-                    <div class="col-md-3">
+                    <div class="retention-request-filter-field">
                         <label class="form-label fw-semibold mb-1">Date To</label>
                         <input type="date" class="form-control" id="retentionRequestDateTo" value="{{ now()->format('Y-m-d') }}">
                     </div>
                 </div>
             </div>
 
-            <div class="table-responsive">
+            <div class="retention-request-table-shell" id="retentionRequestsTableShell">
                 <table class="table table-hover align-middle w-100" id="retentionRequestsTable">
                     <thead class="table-light text-uppercase small">
                         <tr>
@@ -146,8 +147,17 @@
                     </thead>
                     <tbody></tbody>
                 </table>
+                <div class="dt-bottom-host" data-table-host="retentionRequestsTable"></div>
             </div>
-            <div class="d-none" id="retentionStopView"><div class="table-responsive"><table class="table table-hover align-middle w-100" id="retentionStopTable"><thead class="table-light"><tr><th>Reference</th><th>Employee</th><th>Retention</th><th>Authorized</th><th>Deduction</th><th>Reason</th><th>Requested</th><th>Actions</th></tr></thead><tbody></tbody></table></div></div>
+            <div class="d-none" id="retentionStopView">
+                <div class="retention-request-table-shell">
+                    <table class="table table-hover align-middle mb-0 w-100" id="retentionStopTable">
+                        <thead class="table-light text-uppercase small"><tr><th>Reference</th><th>Employee</th><th>Retention</th><th>Authorized</th><th>Deduction</th><th>Reason</th><th>Requested</th><th>Actions</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                    <div class="dt-bottom-host" data-table-host="retentionStopTable"></div>
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -321,5 +331,6 @@ window.pageConfig = {
     csrfToken: @json(csrf_token())
 };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
 <script src="{{ asset('js/transaction/retention_requests.js') }}"></script>
 @endpush

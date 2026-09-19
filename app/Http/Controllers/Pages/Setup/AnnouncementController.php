@@ -78,10 +78,17 @@ class AnnouncementController extends Controller
         ]);
     }
 
-    public function load(): JsonResponse
+    public function load(Request $request): JsonResponse
     {
+        $validated = $request->validate([
+            'month' => ['nullable', 'integer', 'between:1,12'],
+            'year' => ['nullable', 'digits:4'],
+        ]);
+
         $announcements = Announcement::query()
             ->with('postedBy')
+            ->when(isset($validated['month']), fn ($query) => $query->whereMonth('posted_at', (int) $validated['month']))
+            ->when(isset($validated['year']), fn ($query) => $query->whereYear('posted_at', (int) $validated['year']))
             ->latest('posted_at')
             ->latest('id')
             ->get();
