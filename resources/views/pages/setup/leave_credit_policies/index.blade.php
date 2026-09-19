@@ -26,27 +26,28 @@
     flex: none;
   }
   #leaveCreditPolicies .policy-management-panel {
-    margin-bottom: .5rem;
-    padding: .85rem 1.25rem;
+    margin-bottom: 14px;
+    padding: 14px;
+    border-color: rgba(15, 23, 42, .08) !important;
+    border-radius: 12px;
   }
   #leaveCreditPolicies .policy-default-controls .btn,
   #leaveCreditPolicies .policy-default-controls .form-select {
-    min-height: 38px;
+    min-height: 34px;
   }
   #leaveCreditPolicies .policy-default-layout {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(260px, 1fr) minmax(460px, auto);
     align-items: center;
-    gap: .5rem 1rem;
+    gap: .65rem 1.25rem;
     margin-top: 0;
   }
   #leaveCreditPolicies .policy-default-summary {
     display: flex;
-    flex: 0 1 auto;
     flex-wrap: wrap;
     align-items: center;
-    min-width: 240px;
-    gap: .35rem .6rem;
+    min-width: 0;
+    gap: .25rem .5rem;
   }
   #leaveCreditPolicies .policy-default-label {
     color: var(--bs-secondary-color, #6c757d);
@@ -57,23 +58,43 @@
   }
   #leaveCreditPolicies .policy-default-name {
     font-weight: 600;
+    font-size: .92rem;
   }
   #leaveCreditPolicies .policy-default-controls {
     display: flex;
-    flex: 1 1 520px;
     flex-wrap: wrap;
     align-items: center;
-    min-width: 0;
+    justify-content: flex-end;
     gap: .5rem;
   }
-  #leaveCreditPolicies .policy-default-controls .form-select {
-    flex: 1 1 300px;
-    min-width: 220px;
+  #leaveCreditPolicies .policy-default-field {
+    display: flex;
+    flex: 1 1 340px;
+    align-items: center;
+    gap: .5rem;
+    width: auto;
+    max-width: 100%;
+    min-width: 0;
+  }
+  #leaveCreditPolicies .policy-default-field .form-label {
+    flex: 0 0 auto;
+    margin: 0 !important;
+    white-space: nowrap;
+    font-size: .82rem;
+  }
+  #leaveCreditPolicies .policy-default-field .form-select {
+    flex: 1 1 260px;
+    width: 100%;
+    height: 38px;
   }
   #leaveCreditPolicies .policy-default-actions {
     display: flex;
     flex-wrap: wrap;
     gap: .5rem;
+  }
+  #leaveCreditPolicies .policy-default-actions .btn {
+    padding: .35rem .65rem;
+    font-size: .82rem;
   }
   #leaveCreditPolicies .policy-phase-note {
     margin-top: .5rem;
@@ -95,18 +116,18 @@
     padding: .65rem 1rem;
   }
   #leaveCreditPolicies .policy-list-card .card-body {
-    padding: .75rem 1rem 1rem;
+    padding: .65rem .85rem .8rem;
   }
   #leaveCreditPolicies .policy-legacy-notice {
-    padding: .5rem .75rem;
-    margin-bottom: .65rem !important;
+    padding: .45rem .65rem;
+    margin-bottom: .5rem !important;
   }
   #leaveCreditPolicies .policy-table-responsive {
     flex: 0 0 auto;
     height: auto;
     max-height: none;
-    overflow: visible;
-    border-radius: 10px;
+    overflow: hidden;
+    border-radius: 10px 10px 0 0;
   }
   #leaveCreditPolicies .dt-scroll {
     flex: 0 0 auto;
@@ -119,6 +140,14 @@
   }
   #leaveCreditPolicies .dt-bottom {
     flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    background: #fff;
+    border: 1px solid #e9ecef;
+    border-top: 1px solid rgba(15, 23, 42, .08);
+    border-radius: 0 0 10px 10px;
   }
   #leaveCreditPolicies .dt-bottom .dt-info,
   #leaveCreditPolicies .dt-bottom .dt-length,
@@ -129,7 +158,51 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: .75rem;
+    gap: .5rem;
+    font-size: .8rem;
+  }
+  #leaveCreditPolicies .dt-bottom {
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 0;
+  }
+  #leaveCreditPolicies .dt-bottom .dt-layout-row {
+    margin-top: 0 !important;
+    width: 100%;
+    min-width: 0;
+  }
+  #leaveCreditPolicies .dt-bottom .dt-info,
+  #leaveCreditPolicies .dt-bottom .dt-length,
+  #leaveCreditPolicies .dt-bottom .dt-paging {
+    font-size: .8rem;
+  }
+  #leaveCreditPolicies .dt-bottom .dt-length select {
+    width: 70px;
+    min-width: 70px;
+    height: 38px;
+    padding: 0 30px 0 12px;
+    border-radius: 8px;
+    font-size: 14px;
+  }
+  #leaveCreditPolicies .dt-bottom .dt-paging-button {
+    min-width: 34px;
+    min-height: 34px;
+    margin-left: .1rem !important;
+    padding: 0 .5rem !important;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: #fff;
+    color: #475569;
+    font-size: 14px;
+  }
+  #leaveCreditPolicies .dt-bottom .dt-paging-button:hover:not(.disabled):not(.current) {
+    background: #f8fafc;
+    border-color: rgba(15, 23, 42, .1);
+    color: #111827;
+  }
+  #leaveCreditPolicies .dt-bottom .dt-paging-button.current {
+    border-color: rgba(15, 23, 42, .14);
+    color: #111827;
   }
   #leaveCreditPolicies .dt-bottom .dt-layout-start {
     justify-content: flex-start;
@@ -139,35 +212,50 @@
   }
   #leaveCreditPolicies .policy-table th,
   #leaveCreditPolicies .policy-table td { vertical-align: middle; }
-  #leaveCreditPolicies .policy-table .policy-name { min-width: 180px; }
-  #leaveCreditPolicies .policy-table .policy-accrual { min-width: 185px; }
-  #leaveCreditPolicies .policy-table .policy-effectivity { min-width: 155px; }
-  #leaveCreditPolicies .policy-table .policy-carryover { min-width: 170px; }
-  #leaveCreditPolicies .policy-table .policy-status { min-width: 135px; }
-  #leaveCreditPolicies .policy-table .policy-actions { min-width: 90px; }
+  #leaveCreditPolicies .policy-table .policy-name { min-width: 160px; }
+  #leaveCreditPolicies .policy-table .policy-accrual { min-width: 175px; }
+  #leaveCreditPolicies .policy-table .policy-effectivity { min-width: 145px; }
+  #leaveCreditPolicies .policy-table .policy-carryover { min-width: 155px; }
+  #leaveCreditPolicies .policy-table .policy-status { min-width: 165px; }
+  #leaveCreditPolicies .policy-table .policy-actions { min-width: 78px; }
+  #leaveCreditPolicies .policy-action-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+  }
   #leaveCreditPolicies .policy-table th,
   #leaveCreditPolicies .policy-table td {
-    padding: .7rem .8rem;
+    padding: .5rem .65rem;
+    font-size: .9rem;
   }
   #leaveCreditPolicies .policy-table thead th {
     white-space: nowrap;
+    font-size: .84rem;
+    letter-spacing: .02em;
   }
   #leaveCreditPolicies .policy-table {
-    min-width: 1180px;
+    min-width: 1040px;
   }
   #leaveCreditPolicies .policy-cell-title {
     font-weight: 600;
   }
   #leaveCreditPolicies .policy-cell-secondary {
     color: var(--bs-secondary-color, #6c757d);
-    font-size: .875rem;
-    line-height: 1.45;
+    font-size: .8rem;
+    line-height: 1.3;
   }
   #leaveCreditPolicies .policy-status-list {
     display: flex;
     flex-wrap: wrap;
     gap: .35rem;
     align-items: center;
+  }
+  #leaveCreditPolicies .policy-status-list .badge {
+    font-size: .7rem;
+    line-height: 1.25;
   }
   #leaveCreditPolicies .form-help { font-size: .82rem; }
   #leaveCreditPolicies .carryover-limit-wrap.is-hidden,
@@ -185,10 +273,29 @@
       min-width: 0;
     }
     #leaveCreditPolicies .policy-default-controls {
-      flex-basis: 100%;
+      justify-content: flex-start;
+      grid-column: 1 / -1;
     }
     #leaveCreditPolicies .policy-default-controls .form-select {
       min-width: 0;
+    }
+    #leaveCreditPolicies .policy-default-field {
+      flex-basis: 340px;
+    }
+  }
+  @media (max-width: 575.98px) {
+    #leaveCreditPolicies .policy-default-layout {
+      grid-template-columns: 1fr;
+    }
+    #leaveCreditPolicies .policy-default-controls {
+      grid-column: auto;
+    }
+    #leaveCreditPolicies .policy-default-field {
+      flex-basis: 100%;
+      width: 100%;
+    }
+    #leaveCreditPolicies .policy-default-field .form-label {
+      display: none;
     }
   }
 </style>
@@ -220,18 +327,20 @@
 
       @can('manage leave credit policies')
       <div class="policy-default-controls">
-        <label class="visually-hidden" for="companyDefaultPolicy">Select active policy</label>
-        <select class="form-select" id="companyDefaultPolicy">
+        <div class="policy-default-field">
+          <label class="form-label form-label-sm fw-semibold mb-0" for="companyDefaultPolicy">Default policy</label>
+          <select class="form-select form-select-sm leave-credit-policy-default-select" id="companyDefaultPolicy">
           <option value="">No Default Policy</option>
           @foreach ($policies as $policy)
             @if ($policy['is_active'] && in_array($policy['accrual_method'], [\App\Models\LeaveCreditPolicy::ACCRUAL_MONTHLY, \App\Models\LeaveCreditPolicy::ACCRUAL_ANNUAL_UPFRONT], true))
               <option value="{{ $policy['id'] }}" @selected($defaultPolicyId === $policy['id'])>{{ $policy['name'] }}</option>
             @endif
           @endforeach
-        </select>
+          </select>
+        </div>
         <div class="policy-default-actions">
-          <button type="button" class="btn btn-outline-primary" id="saveCompanyDefaultButton">Save Default</button>
-          <button type="button" class="btn btn-outline-secondary" id="clearCompanyDefaultButton" @disabled($defaultPolicyId === null)>Clear Default</button>
+          <button type="button" class="btn btn-sm btn-outline-primary" id="saveCompanyDefaultButton">Save Default</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="clearCompanyDefaultButton" @disabled($defaultPolicyId === null)>Clear Default</button>
         </div>
       </div>
       @endcan
@@ -245,7 +354,6 @@
   </div>
 
     <div class="leave-credit-table-heading"><h5>Configured Policies</h5></div>
-      <div class="alert alert-light border small policy-legacy-notice">Existing yearly snapshots remain unchanged when a policy is saved. Use Apply Operational Settings after saving to explicitly amend eligible operational settings for a selected credit year.</div>
       <div class="policy-table-responsive">
         <table class="table table-hover policy-table mb-0" id="leaveCreditPoliciesTable">
           <thead class="table-light text-uppercase small">
@@ -260,6 +368,7 @@
           </thead>
           <tbody id="leaveCreditPoliciesBody"></tbody>
         </table>
+        <div class="dt-bottom-host" data-table-host="leaveCreditPoliciesTable"></div>
       </div>
   </div>
   </div>
@@ -375,5 +484,6 @@ window.leaveCreditPolicyConfig = {
 };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_viewport.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
 <script src="{{ asset('js/setup/leave_credit_policies.js') }}"></script>
 @endsection

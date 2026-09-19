@@ -6,6 +6,8 @@ namespace App\Http\Controllers\Pages\Setup;
 
 use App\Exceptions\LeaveCreditYearInitializationException;
 use App\Http\Controllers\Controller;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Services\Leave\LeaveCreditBalanceService;
 use App\Services\Leave\LeaveCreditYearInitializationService;
@@ -28,26 +30,43 @@ final class LeaveCreditYearInitializationController extends Controller
         $employees = EmployeeModel::query()
             ->where('emrem', 1)
             ->orderBy('lname')->orderBy('fname')->orderBy('mname')
-            ->get(['id', 'ecode', 'dtrid', 'fname', 'mname', 'lname', 'entrydate', 'emrem']);
+            ->get(['id', 'ecode', 'dtrid', 'fname', 'mname', 'lname', 'entrydate', 'emrem', 'branch', 'dept']);
 
         $creditYear = (int) now()->year;
         $balances = $this->balances->calculateMany($employees, $creditYear, now()->toDateString());
 
         return view('pages.setup.leave_credit_year_initialization.index', [
             'creditYear' => $creditYear,
-            'rows' => $employees->map(fn (EmployeeModel $employee): array => $this->initialization->preview(
-                $employee,
-                $balances[(int) $employee->id] ?? null,
-            ))->values(),
+            'rows' => $employees->map(function (EmployeeModel $employee) use ($balances): array {
+                $row = $this->initialization->preview($employee, $balances[(int) $employee->id] ?? null);
+                $row['employee']['branch_id'] = $employee->branch === null ? null : (int) $employee->branch;
+                $row['employee']['department_id'] = $employee->dept === null ? null : (int) $employee->dept;
+
+                return $row;
+            })->values(),
+            'branches' => ComBranch::query()->orderBy('name')->get(['id', 'name']),
+            'departments' => DepartmentModel::query()->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
     public function preview(Request $request, EmployeeModel $employee): JsonResponse
     {
-        return response()->json([
-            'message' => 'Leave-credit initialization preview refreshed.',
-            'data' => $this->initialization->preview($employee, null, $request->all()),
-        ]);
+        try {
+            return response()->json([
+                'message' => 'Leave-credit initialization preview refreshed.',
+                'data' => $this->initialization->preview($employee, null, $request->all()),
+            ]);
+        } catch (LeaveCreditYearInitializationException $exception) {
+            $errors = $exception->category === 'manual_opening_reason_required'
+                ? ['manual_opening_reason' => [$exception->getMessage()]]
+                : [];
+
+            return response()->json([
+                'message' => $exception->getMessage(),
+                'category' => $exception->category,
+                'errors' => $errors,
+            ], $exception->httpStatus);
+        }
     }
 
     public function initialize(Request $request, EmployeeModel $employee): JsonResponse

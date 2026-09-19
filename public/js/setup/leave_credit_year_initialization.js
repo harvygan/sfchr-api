@@ -13,6 +13,37 @@
   function normalizeRow(row) {
     return { ...(row || {}), employee: { ...(row?.employee || {}), id: Number(row?.employee?.id) }, credit_year: Number(row?.credit_year) };
   }
+  function initializeEmployeeFilters() {
+    const $ = window.jQuery;
+    if (!$?.fn?.select2) return;
+
+    $('#leaveCreditYearInitializationBranchFilter').select2({
+      width: '100%',
+      placeholder: 'All Branch',
+      allowClear: true,
+    });
+    $('#leaveCreditYearInitializationDepartmentFilter').select2({
+      width: '100%',
+      placeholder: 'All Department',
+      allowClear: true,
+    });
+  }
+
+  function registerEmployeeFilters() {
+    const $ = window.jQuery;
+    if (!$?.fn?.dataTable?.ext?.search) return;
+
+    $.fn.dataTable.ext.search.push((settings, data, dataIndex, rowData) => {
+      if (settings.nTable?.id !== 'leaveCreditYearInitializationTable') return true;
+      const row = rowData || settings.aoData?.[dataIndex]?._aData || {};
+      const employee = row.employee || {};
+      const branch = document.getElementById('leaveCreditYearInitializationBranchFilter')?.value || '';
+      const department = document.getElementById('leaveCreditYearInitializationDepartmentFilter')?.value || '';
+
+      return (!branch || Number(employee.branch_id) === Number(branch))
+        && (!department || Number(employee.department_id) === Number(department));
+    });
+  }
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>'"]/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#039;', '"': '&quot;' }[character]));
   }
@@ -79,10 +110,10 @@
     if (index === 5 && display) {
       if (row.status === 'initialized') {
         return row.reset_eligible && row.reset_fingerprint
-          ? `<button type="button" class="btn btn-sm btn-outline-danger reset-year-initialization" data-employee-id="${row.employee.id}">Reset Initialization</button>`
+          ? `<button type="button" class="btn btn-sm btn-outline-danger leave-credit-action-icon reset-year-initialization" data-employee-id="${row.employee.id}" title="Reset initialization" aria-label="Reset initialization"><i class="fas fa-rotate-left" aria-hidden="true"></i><span class="visually-hidden">Reset initialization</span></button>`
           : '<span class="text-muted small">No action</span>';
       }
-      return `<button type="button" class="btn btn-sm ${row.status === 'ready' ? 'btn-outline-primary' : 'btn-outline-secondary'} preview-year-initialization" data-employee-id="${row.employee.id}">Preview</button>`;
+      return `<button type="button" class="btn btn-sm ${row.status === 'ready' ? 'btn-outline-primary' : 'btn-outline-secondary'} leave-credit-action-icon preview-year-initialization" data-employee-id="${row.employee.id}" title="Preview initialization" aria-label="Preview initialization"><i class="fas fa-eye" aria-hidden="true"></i><span class="visually-hidden">Preview initialization</span></button>`;
     }
     return '';
   }
@@ -100,17 +131,23 @@
   function initializeDataTable() {
     const $ = window.jQuery;
     if (!$ || !$.fn || typeof $.fn.DataTable !== 'function' || !tableElement) return null;
-    if ($.fn.DataTable.isDataTable(tableElement)) return $(tableElement).DataTable();
-    return $(tableElement).DataTable({
+    if ($.fn.DataTable.isDataTable(tableElement)) {
+      const dataTable = $(tableElement).DataTable();
+      window.LeaveCreditDataTableFooter?.bind(dataTable);
+      return dataTable;
+    }
+    const dataTable = $(tableElement).DataTable({
       data: rows, rowId: row => rowId(row.employee.id),
       columns: [0, 1, 2, 3, 4, 5].map(index => ({ data: null, render: (data, type, row) => rowColumn(row, index, type) })),
       deferRender: true, paging: true, searching: true, ordering: true, lengthChange: true, autoWidth: false, responsive: false,
       scrollX: true, scrollY: window.LeaveCreditDataTableViewport?.initialHeight || '430px', scrollCollapse: true,
-      layout: { topStart: null, topEnd: null, bottomStart: { features: ['info', 'pageLength'], className: 'dt-layout-cell dt-layout-start d-flex flex-wrap align-items-center gap-3', rowClass: 'dt-layout-row dt-bottom d-flex flex-wrap justify-content-between align-items-center mt-2' }, bottomEnd: 'paging' },
+      layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
       pageLength: 10, lengthMenu: [10, 25, 50, 100], order: [[0, 'asc']],
-      language: { emptyTable: 'No active employees are available for year initialization.', info: 'Showing _START_ to _END_ of _TOTAL_ entries', infoEmpty: 'Showing 0 to 0 of 0 entries', lengthMenu: 'Show _MENU_ entries' },
+      language: { emptyTable: 'No active employees are available for year initialization.', info: 'Showing _START_ to _END_ of _TOTAL_ entries', infoEmpty: 'Showing 0 to 0 of 0 entries', lengthMenu: '_MENU_ entries per page' },
       columnDefs: [{ targets: 5, orderable: false, searchable: false, className: 'text-end' }],
     });
+    window.LeaveCreditDataTableFooter?.bind(dataTable);
+    return dataTable;
   }
   function previewHtml(row) {
     const policy = row.policy?.name || 'No Policy Configured';
@@ -137,7 +174,7 @@
             <div class="col-md-3"><label class="form-label" for="manualOpeningVl">VL</label><input id="manualOpeningVl" class="form-control form-control-sm" inputmode="decimal" value="${escapeHtml(row.manual_opening_vl || '0.000')}"></div>
             <div class="col-md-3"><label class="form-label" for="manualOpeningSl">SL</label><input id="manualOpeningSl" class="form-control form-control-sm" inputmode="decimal" value="${escapeHtml(row.manual_opening_sl || '0.000')}"></div>
             <div class="col-md-3"><label class="form-label" for="manualOpeningSil">SIL</label><input id="manualOpeningSil" class="form-control form-control-sm" inputmode="decimal" value="${escapeHtml(silAware ? (row.manual_opening_sil || '0.000') : '0.000')}" ${silAware ? '' : 'disabled'}></div>
-            <div class="col-md-3"><label class="form-label" for="manualOpeningReason">Reason</label><textarea id="manualOpeningReason" class="form-control form-control-sm" rows="1" maxlength="1000">${escapeHtml(row.manual_opening_reason || '')}</textarea></div>
+            <div class="col-md-3"><label class="form-label" for="manualOpeningReason">Reason <span class="text-muted">(Optional)</span></label><textarea id="manualOpeningReason" class="form-control form-control-sm" rows="1" maxlength="1000">${escapeHtml(row.manual_opening_reason || '')}</textarea></div>
           </div>
         </div>`
       : '';
@@ -274,10 +311,14 @@
     }
   }
 
+  initializeEmployeeFilters();
+  registerEmployeeFilters();
   initializationTable = initializeDataTable();
   window.LeaveCreditDataTableViewport?.bind(initializationTable);
   const search = document.getElementById('leaveCreditYearInitializationSearch');
   search?.addEventListener('input', () => initializationTable?.search(search.value).draw());
+  document.getElementById('leaveCreditYearInitializationBranchFilter')?.addEventListener('change', () => initializationTable?.draw());
+  document.getElementById('leaveCreditYearInitializationDepartmentFilter')?.addEventListener('change', () => initializationTable?.draw());
   document.getElementById('leaveCreditYearInitializationBody')?.addEventListener('click', event => {
     const target = event.target instanceof Element ? event.target : null;
     const previewButton = target?.closest('.preview-year-initialization');

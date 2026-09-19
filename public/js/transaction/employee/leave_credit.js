@@ -6,7 +6,6 @@ const CSRF = CFG.csrfToken || '';
 let leaveDT = null;
 let autoSaveTimer = null;
 let isSaving = false;
-let monthlyLeaveModal = null;
 
 const TABLE_IDS = ['leaveTable'];
 const stickySyncFrames = {};
@@ -246,12 +245,10 @@ function loadLeaveCredits() {
         successCallback: function (res) {
             const rows = res.data || [];
             renderLeave(rows);
-            updateLegacyActions(rows);
             setAutoSaveStatus('Auto-save ready', 'idle');
         },
         errorCallback: function () {
             renderLeave([]);
-            updateLegacyActions([]);
             setAutoSaveStatus('Failed to load', 'error');
         }
     });
@@ -344,11 +341,6 @@ function renderEffectivity(row) {
 
     const effectivity = row.effectivity || (row.effectivity_month ? new Date(2000, Number(row.effectivity_month) - 1, 1).toLocaleString(undefined, { month: 'long' }) : 'January');
     return `<div class="lc-effectivity-cell"><div class="cell-title">${escapeHtml(effectivity || 'â€”')}</div><div class="cell-secondary">${escapeHtml(row.effectivity_label || '')}</div></div>`;
-}
-
-function updateLegacyActions(rows) {
-    const hasEditableRows = PERMISSIONS.edit && rows.some(row => row.editable !== false);
-    $('#legacyMonthlyActions').toggle(hasEditableRows);
 }
 
 function renderLeave(rows) {
@@ -483,55 +475,6 @@ function bindEvents() {
         loadLeaveCredits();
     });
 
-    $('#btnMonthlyVL').on('click', function () {
-        if (!PERMISSIONS.edit) {
-            return;
-        }
-
-        $('#mlTargetField').val('monthly_vl');
-        $('#mlSingleLabel').text('Vacation Leave');
-        $('#monthlyLeaveModalLabel').text('Apply Monthly VL');
-        $('#monthlyLeaveModalSubtext').text('Apply Vacation Leave value to all rows');
-        $('#mlSingleInput').val('');
-
-        if (monthlyLeaveModal) {
-            monthlyLeaveModal.show();
-        }
-    });
-
-    $('#btnMonthlySL').on('click', function () {
-        if (!PERMISSIONS.edit) {
-            return;
-        }
-
-        $('#mlTargetField').val('monthly_sl');
-        $('#mlSingleLabel').text('Sick Leave');
-        $('#monthlyLeaveModalLabel').text('Apply Monthly SL');
-        $('#monthlyLeaveModalSubtext').text('Apply Sick Leave value to all rows');
-        $('#mlSingleInput').val('');
-
-        if (monthlyLeaveModal) {
-            monthlyLeaveModal.show();
-        }
-    });
-
-    $('#btnMlOk').on('click', function () {
-        if (!PERMISSIONS.edit) {
-            return;
-        }
-
-        const value = toNumber($('#mlSingleInput').val());
-        const targetField = $('#mlTargetField').val();
-
-        $(`.lc-field[data-field="${targetField}"]`).each(function () {
-            $(this).val(value).trigger('change');
-        });
-
-        if (monthlyLeaveModal) {
-            monthlyLeaveModal.hide();
-        }
-    });
-
     $(document).on('change input', '.lc-field', function () {
         if (!PERMISSIONS.edit) {
             return;
@@ -582,10 +525,19 @@ function syncStickyHeader(selector) {
     }
 
     const table = $table.get(0);
-    const rows = Array.from(table.tHead?.rows || []);
+    const scrollBody = table.closest('.dt-scroll-body');
+    const scrollHead = scrollBody?.previousElementSibling;
+    const headerTable = scrollHead?.querySelector('table');
+    const rows = Array.from(headerTable?.tHead?.rows || table.tHead?.rows || []);
 
     if (!rows.length) {
         return;
+    }
+
+    if (scrollHead) {
+        scrollHead.style.position = 'sticky';
+        scrollHead.style.top = '0px';
+        scrollHead.style.zIndex = '40';
     }
 
     let topOffset = 0;
@@ -736,9 +688,6 @@ $(document).ready(function () {
     initSelect2();
     adjustVisibleTables();
     queueAllTableSync();
-
-    const monthlyLeaveModalEl = document.getElementById('monthlyLeaveModal');
-    monthlyLeaveModal = monthlyLeaveModalEl ? new bootstrap.Modal(monthlyLeaveModalEl) : null;
 
     bindEvents();
 

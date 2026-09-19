@@ -6,6 +6,8 @@ namespace App\Http\Controllers\Pages\Setup;
 
 use App\Exceptions\InvalidLeaveCreditPolicyAssignment;
 use App\Http\Controllers\Controller;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
 use App\Models\EmployeeLeaveCreditPolicyAssignment;
 use App\Models\EmployeeModel;
 use App\Models\LeaveCreditPolicy;
@@ -45,7 +47,7 @@ final class LeaveCreditPolicyOverrideController extends Controller
             ->where('emrem', 1)
             ->orderBy('lname')
             ->orderBy('fname')
-            ->get(['id', 'ecode', 'dtrid', 'fname', 'mname', 'lname', 'emrem']);
+            ->get(['id', 'ecode', 'dtrid', 'fname', 'mname', 'lname', 'emrem', 'branch', 'dept']);
         $policies = LeaveCreditPolicy::query()
             ->where('is_active', true)
             ->whereIn('accrual_method', [
@@ -62,6 +64,8 @@ final class LeaveCreditPolicyOverrideController extends Controller
             'policies' => $policies->map(fn (LeaveCreditPolicy $policy): array => $this->presentPolicy($policy))->values(),
             'defaultPolicy' => $defaultPolicy === null ? null : $this->presentPolicy($defaultPolicy),
             'currentYear' => $currentYear,
+            'branches' => ComBranch::query()->orderBy('name')->get(['id', 'name']),
+            'departments' => DepartmentModel::query()->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -170,11 +174,21 @@ final class LeaveCreditPolicyOverrideController extends Controller
 
     private function presentEmployee(EmployeeModel $employee, bool $hasAssignment): array
     {
+        $lastName = trim((string) $employee->lname);
+        $givenNames = collect([$employee->fname, $employee->mname])
+            ->map(static fn ($value): string => trim((string) $value))
+            ->filter()
+            ->implode(' ');
+
         return [
             'id' => (int) $employee->id,
-            'name' => $employee->full_name,
+            'name' => $lastName !== ''
+                ? trim($lastName . ($givenNames !== '' ? ', '.$givenNames : ''))
+                : $givenNames,
             'code' => $employee->ecode,
             'dtr_id' => $employee->dtrid,
+            'branch_id' => $employee->branch === null ? null : (int) $employee->branch,
+            'department_id' => $employee->dept === null ? null : (int) $employee->dept,
             'active' => (int) $employee->emrem === 1,
             'has_assignment' => $hasAssignment,
         ];

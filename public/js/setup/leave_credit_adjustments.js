@@ -27,6 +27,38 @@
     return normalized;
   }
 
+  function initializeEmployeeFilters() {
+    const $ = window.jQuery;
+    if (!$?.fn?.select2) return;
+
+    $('#leaveCreditAdjustmentBranchFilter').select2({
+      width: '100%',
+      placeholder: 'All Branch',
+      allowClear: true,
+    });
+    $('#leaveCreditAdjustmentDepartmentFilter').select2({
+      width: '100%',
+      placeholder: 'All Department',
+      allowClear: true,
+    });
+  }
+
+  function registerEmployeeFilters() {
+    const $ = window.jQuery;
+    if (!$?.fn?.dataTable?.ext?.search) return;
+
+    $.fn.dataTable.ext.search.push((settings, data, dataIndex, rowData) => {
+      if (settings.nTable?.id !== 'leaveCreditAdjustmentsTable') return true;
+      const row = rowData || settings.aoData?.[dataIndex]?._aData || {};
+      const employee = row.employee || {};
+      const branch = document.getElementById('leaveCreditAdjustmentBranchFilter')?.value || '';
+      const department = document.getElementById('leaveCreditAdjustmentDepartmentFilter')?.value || '';
+
+      return (!branch || Number(employee.branch_id) === Number(branch))
+        && (!department || Number(employee.department_id) === Number(department));
+    });
+  }
+
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>'"]/g, character => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#039;', '"': '&quot;'
@@ -135,7 +167,7 @@
     }
     if (index === 5 && display) {
       return adjustment.can_reverse
-        ? `<button type="button" class="btn btn-sm btn-outline-danger reverse-leave-credit-adjustment" data-adjustment-id="${adjustment.id}">Reverse</button>`
+        ? `<button type="button" class="btn btn-sm btn-outline-danger leave-credit-action-icon reverse-leave-credit-adjustment" data-adjustment-id="${adjustment.id}" title="Reverse adjustment" aria-label="Reverse adjustment"><i class="fas fa-rotate-left" aria-hidden="true"></i><span class="visually-hidden">Reverse adjustment</span></button>`
         : '<span class="text-muted small">No action</span>';
     }
     return '';
@@ -144,9 +176,13 @@
   function initializeDataTable() {
     const $ = window.jQuery;
     if (!$ || !$.fn || typeof $.fn.DataTable !== 'function' || !tableElement) return null;
-    if ($.fn.DataTable.isDataTable(tableElement)) return $(tableElement).DataTable();
+    if ($.fn.DataTable.isDataTable(tableElement)) {
+      const dataTable = $(tableElement).DataTable();
+      window.LeaveCreditDataTableFooter?.bind(dataTable);
+      return dataTable;
+    }
 
-    return $(tableElement).DataTable({
+    const dataTable = $(tableElement).DataTable({
       data: adjustments,
       rowId: row => rowId(row.id),
       columns: [0, 1, 2, 3, 4, 5].map(index => ({ data: null, render: (data, type, row) => adjustmentColumn(row, index, type) })),
@@ -160,12 +196,7 @@
       scrollX: true,
       scrollY: window.LeaveCreditDataTableViewport?.initialHeight || '430px',
       scrollCollapse: true,
-      layout: {
-        topStart: null,
-        topEnd: null,
-        bottomStart: { features: ['info', 'pageLength'], className: 'dt-layout-cell dt-layout-start d-flex flex-wrap align-items-center gap-3', rowClass: 'dt-layout-row dt-bottom d-flex flex-wrap justify-content-between align-items-center mt-2' },
-        bottomEnd: 'paging',
-      },
+      layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
       pageLength: 10,
       lengthMenu: [10, 25, 50, 100],
       order: [[3, 'desc'], [4, 'desc']],
@@ -173,10 +204,12 @@
         emptyTable: 'No leave-credit adjustments have been posted yet.',
         info: 'Showing _START_ to _END_ of _TOTAL_ entries',
         infoEmpty: 'Showing 0 to 0 of 0 entries',
-        lengthMenu: 'Show _MENU_ entries',
+        lengthMenu: '_MENU_ entries per page',
       },
       columnDefs: [{ targets: 5, orderable: false, searchable: false, className: 'text-end' }],
     });
+    window.LeaveCreditDataTableFooter?.bind(dataTable);
+    return dataTable;
   }
 
   function findAdjustment(id) {
@@ -199,6 +232,10 @@
   function populateTargets() {
     const select = document.getElementById('adjustmentSnapshot');
     if (!select) return;
+    const $ = window.jQuery;
+    if ($?.fn?.select2 && $(select).hasClass('select2-hidden-accessible')) {
+      $(select).select2('destroy');
+    }
     select.innerHTML = '<option value="">Select initialized employee/year...</option>';
     targets
       .slice()
@@ -210,6 +247,14 @@
         option.dataset.silAware = target.is_sil_aware ? '1' : '0';
         select.appendChild(option);
       });
+    if ($?.fn?.select2) {
+      $(select).select2({
+        width: '100%',
+        dropdownParent: $('#leaveCreditAdjustmentModal'),
+        placeholder: 'Search employee/year...',
+        allowClear: true,
+      });
+    }
   }
 
   function syncSilInput() {
@@ -382,6 +427,8 @@
     }
   }
 
+  initializeEmployeeFilters();
+  registerEmployeeFilters();
   adjustmentTable = initializeDataTable();
   window.LeaveCreditDataTableViewport?.bind(adjustmentTable);
   populateTargets();
@@ -389,6 +436,8 @@
 
   const search = document.getElementById('leaveCreditAdjustmentSearch');
   search?.addEventListener('input', () => adjustmentTable?.search(search.value).draw());
+  document.getElementById('leaveCreditAdjustmentBranchFilter')?.addEventListener('change', () => adjustmentTable?.draw());
+  document.getElementById('leaveCreditAdjustmentDepartmentFilter')?.addEventListener('change', () => adjustmentTable?.draw());
   document.getElementById('addLeaveCreditAdjustmentButton')?.addEventListener('click', () => { resetAddForm(); addModal?.show(); });
   document.getElementById('previewLeaveCreditAdjustment')?.addEventListener('click', () => void prepareAddPreview());
   document.getElementById('confirmLeaveCreditAdjustment')?.addEventListener('click', () => void postAdjustment());

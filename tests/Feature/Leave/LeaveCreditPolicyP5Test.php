@@ -190,6 +190,25 @@ final class LeaveCreditPolicyP5Test extends AuthorizationContextTestCase
         self::assertStringContainsString('manual_opening_reason=Approved opening balance correction.', $audit);
     }
 
+    public function test_manual_opening_preview_allows_missing_reason(): void
+    {
+        $employee = $this->makeEmployee(242);
+        $this->setDefault($this->policy('Manual Opening Reason Optional'));
+
+        $this->actingAs($this->initializer)
+            ->postJson(route('setup.leave-credit-year-initialization.preview-input', $employee), [
+                'manual_opening_vl' => '3.000',
+                'manual_opening_sl' => '3.000',
+                'manual_opening_sil' => '3.000',
+                'manual_opening_reason' => '',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.manual_opening_vl', '3.000')
+            ->assertJsonPath('data.manual_opening_sl', '3.000')
+            ->assertJsonPath('data.manual_opening_sil', '3.000')
+            ->assertJsonPath('data.manual_opening_reason', null);
+    }
+
     public function test_resolver_hierarchy_future_override_no_policy_invalid_and_annual_resolution(): void
     {
         $employee = $this->makeEmployee(203); $default = $this->policy('Default'); $override = $this->policy('Override'); $this->setDefault($default);

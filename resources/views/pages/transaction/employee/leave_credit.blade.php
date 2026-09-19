@@ -68,18 +68,6 @@
         </div>
       </div>
 
-      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2" id="legacyMonthlyActions">
-        <span class="small text-muted">Legacy Monthly records may be edited here. Policy snapshots are read-only.</span>
-        <div class="d-flex align-items-center gap-2">
-          <button class="lc-apply-btn lc-apply-btn-vl" type="button" id="btnMonthlyVL" title="Apply Vacation Leave to all editable legacy rows">
-            <i class="bi bi-plus-lg me-1"></i> Apply VL
-          </button>
-          <button class="lc-apply-btn lc-apply-btn-sl" type="button" id="btnMonthlySL" title="Apply Sick Leave to all editable legacy rows">
-            <i class="bi bi-plus-lg me-1"></i> Apply SL
-          </button>
-        </div>
-      </div>
-
       <div class="table-shell">
         <div class="table-responsive">
           <div class="table-scroll">
@@ -108,42 +96,6 @@
     </div>
   </div>
 
-</div>
-
-<div class="modal fade" id="monthlyLeaveModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-md modal-dialog-centered">
-    <div class="modal-content border-0 shadow-lg">
-
-      <div class="modal-header">
-        <div>
-          <h5 class="modal-title fw-semibold mb-0" id="monthlyLeaveModalLabel">Monthly Leave</h5>
-          <small id="monthlyLeaveModalSubtext">Apply value to all rows</small>
-        </div>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
-
-      <div class="modal-body">
-        <input type="hidden" id="mlTargetField" value="monthly_vl">
-
-        <div class="row g-3">
-          <div class="col-12">
-            <label class="form-label fw-semibold" id="mlSingleLabel">Vacation Leave</label>
-            <input type="number" step="0.001" min="0" class="form-control" id="mlSingleInput" value="">
-          </div>
-        </div>
-      </div>
-
-      <div class="modal-footer">
-        <button class="btn btn-primary fw-semibold" type="button" id="btnMlOk">
-          <i class="bi bi-check2-square"></i> Apply
-        </button>
-        <button class="btn btn-outline-secondary fw-semibold" type="button" data-bs-dismiss="modal">
-          Close
-        </button>
-      </div>
-
-    </div>
-  </div>
 </div>
 @endsection
 

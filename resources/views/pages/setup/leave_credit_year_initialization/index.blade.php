@@ -9,15 +9,16 @@
   body:has(#leaveCreditYearInitialization) { height: auto; overflow-x: hidden; overflow-y: auto; }
   body:has(#leaveCreditYearInitialization) .wrapper { height: auto; min-height: calc(100vh - var(--rb-fixed-h)); overflow: visible; }
   body:has(#leaveCreditYearInitialization) .content { overflow: visible; }
-  #leaveCreditYearInitialization .initialization-panel { padding: .85rem 1.25rem; margin-bottom: .5rem; }
+  #leaveCreditYearInitialization .initialization-panel { padding: 14px; margin-bottom: 14px; border-radius: 12px; }
   #leaveCreditYearInitialization .year-strip { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; }
   #leaveCreditYearInitialization .initialization-list-card .card-header { padding: .65rem 1rem; }
-  #leaveCreditYearInitialization .initialization-list-card .card-body { padding: .75rem 1rem 1rem; overflow: visible; }
-  #leaveCreditYearInitialization .initialization-note { padding: .5rem .75rem; margin-bottom: .65rem; }
+  #leaveCreditYearInitialization .initialization-list-card .card-body { padding: .65rem .85rem .8rem; overflow: visible; }
+  #leaveCreditYearInitialization .initialization-note { padding: .45rem .65rem; margin: .5rem 0 0; }
   #leaveCreditYearInitialization .dt-scroll-body { overflow-x: auto !important; overflow-y: auto !important; overscroll-behavior: contain; }
-  #leaveCreditYearInitialization .initialization-table { min-width: 1180px; }
+  #leaveCreditYearInitialization .initialization-table { min-width: 1060px; }
   #leaveCreditYearInitialization .initialization-table th,
-  #leaveCreditYearInitialization .initialization-table td { padding: .65rem .75rem; vertical-align: middle; }
+  #leaveCreditYearInitialization .initialization-table td { padding: .5rem .65rem; font-size: .9rem; vertical-align: middle; }
+  #leaveCreditYearInitialization .initialization-table thead th { font-size: .84rem; letter-spacing: .02em; }
   #leaveCreditYearInitialization .initialization-table thead th { white-space: nowrap; }
   #leaveCreditYearInitialization .initialization-employee { min-width: 220px; }
   #leaveCreditYearInitialization .initialization-year { min-width: 110px; }
@@ -26,11 +27,11 @@
   #leaveCreditYearInitialization .initialization-opening { min-width: 190px; }
   #leaveCreditYearInitialization .initialization-row-actions { min-width: 120px; }
   #leaveCreditYearInitialization .cell-title { font-weight: 600; }
-  #leaveCreditYearInitialization .cell-secondary { color: var(--bs-secondary-color, #6c757d); font-size: .875rem; line-height: 1.4; }
+  #leaveCreditYearInitialization .cell-secondary { color: var(--bs-secondary-color, #6c757d); font-size: .8rem; line-height: 1.3; }
   #leaveCreditYearInitialization .dt-bottom .dt-info,
   #leaveCreditYearInitialization .dt-bottom .dt-length,
   #leaveCreditYearInitialization .dt-bottom .dt-paging { margin: 0; }
-  #leaveCreditYearInitialization .dt-bottom .dt-layout-start { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+  #leaveCreditYearInitialization .dt-bottom .dt-layout-start { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
   #leaveCreditYearInitialization .preview-grid dt { color: var(--bs-secondary-color); font-weight: 500; }
   #leaveCreditYearInitialization .preview-grid dd { font-weight: 600; }
 </style>
@@ -46,17 +47,30 @@
     'title' => 'Leave Credit Year Initialization',
     'helper' => "Review and initialize the current year's leave credits per employee.",
   ])
-  <div class="card-body p-3">
-  <div class="initialization-panel">
-    <div class="year-strip small">
-      <span class="text-muted fw-semibold text-uppercase">Credit Year</span>
-      <span class="badge text-bg-primary" id="initializationCreditYear">{{ $creditYear }}</span>
-      <span class="text-muted">Current calendar year only. Monthly and Annual Upfront policies are supported.</span>
+  <div class="leave-credit-filter-panel" aria-label="Leave credit year initialization filters">
+    <div class="leave-credit-filter-grid">
+      <div class="leave-credit-filter-field">
+        <label class="form-label" for="leaveCreditYearInitializationBranchFilter">Branch</label>
+        <select class="form-select leave-credit-filter-select2" id="leaveCreditYearInitializationBranchFilter">
+          <option value="">All Branch</option>
+          @foreach ($branches as $branch)
+            <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+          @endforeach
+        </select>
+      </div>
+      <div class="leave-credit-filter-field">
+        <label class="form-label" for="leaveCreditYearInitializationDepartmentFilter">Department</label>
+        <select class="form-select leave-credit-filter-select2" id="leaveCreditYearInitializationDepartmentFilter">
+          <option value="">All Department</option>
+          @foreach ($departments as $department)
+            <option value="{{ $department->id }}">{{ $department->name }}</option>
+          @endforeach
+        </select>
+      </div>
     </div>
   </div>
-
+  <div class="card-body p-3">
     <div class="leave-credit-table-heading"><h5>Employee Initialization Status</h5></div>
-      <div class="alert alert-light border small initialization-note">Preview is read-only. Initialization creates one leave-credit record and one immutable yearly snapshot; existing initialized years are never changed.</div>
       <table class="table table-hover initialization-table mb-0" id="leaveCreditYearInitializationTable">
         <thead class="table-light text-uppercase small"><tr>
           <th class="initialization-employee">Employee</th>
@@ -68,6 +82,7 @@
         </tr></thead>
         <tbody id="leaveCreditYearInitializationBody"></tbody>
         </table>
+      <div class="dt-bottom-host" data-table-host="leaveCreditYearInitializationTable"></div>
   </div>
   </div>
 
@@ -105,5 +120,6 @@ window.leaveCreditYearInitializationConfig = {
 };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_viewport.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
 <script src="{{ asset('js/setup/leave_credit_year_initialization.js') }}"></script>
 @endsection

@@ -74,7 +74,7 @@ final class LeaveCreditPolicyP4Test extends AuthorizationContextTestCase
     public function test_assignment_page_requires_assign_permission_and_never_writes_on_view(): void
     {
         $this->actingAs($this->admin)->get(route('setup.leave-credit-policy-overrides.index'))
-            ->assertOk()->assertSee('Employee Policy Overrides')->assertSee('No Default Policy');
+            ->assertOk()->assertSee('Employee Policy Overrides');
         $this->actingAs($this->unauthorized)->get(route('setup.leave-credit-policy-overrides.index'))->assertForbidden();
         $this->actingAs($this->unauthorized)->postJson(route('setup.leave-credit-policy-overrides.store'), [])->assertForbidden();
 

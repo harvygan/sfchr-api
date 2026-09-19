@@ -9,16 +9,14 @@
   body:has(#leaveCreditPolicyOverrides) { height: auto; overflow-x: hidden; overflow-y: auto; }
   body:has(#leaveCreditPolicyOverrides) .wrapper { height: auto; min-height: calc(100vh - var(--rb-fixed-h)); overflow: visible; }
   body:has(#leaveCreditPolicyOverrides) .content { overflow: visible; }
-  #leaveCreditPolicyOverrides .override-management-panel { padding: .85rem 1.25rem; margin-bottom: .5rem; }
-  #leaveCreditPolicyOverrides .fallback-strip { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; }
   #leaveCreditPolicyOverrides .override-list-card .card-header { padding: .65rem 1rem; }
-  #leaveCreditPolicyOverrides .override-list-card .card-body { padding: .75rem 1rem 1rem; overflow: visible; }
-  #leaveCreditPolicyOverrides .override-note { padding: .5rem .75rem; margin-bottom: .65rem; }
-  #leaveCreditPolicyOverrides .override-table-shell { overflow: visible; }
+  #leaveCreditPolicyOverrides .override-list-card .card-body { padding: .65rem .85rem .8rem; overflow: visible; }
+  #leaveCreditPolicyOverrides .override-table-shell { overflow: hidden; }
   #leaveCreditPolicyOverrides .dt-scroll-body { overflow-x: auto !important; overflow-y: auto !important; overscroll-behavior: contain; }
-  #leaveCreditPolicyOverrides .override-table { min-width: 1180px; }
+  #leaveCreditPolicyOverrides .override-table { min-width: 1080px; }
   #leaveCreditPolicyOverrides .override-table th,
-  #leaveCreditPolicyOverrides .override-table td { padding: .65rem .75rem; vertical-align: middle; }
+  #leaveCreditPolicyOverrides .override-table td { padding: .5rem .65rem; font-size: .9rem; vertical-align: middle; }
+  #leaveCreditPolicyOverrides .override-table thead th { font-size: .84rem; letter-spacing: .02em; }
   #leaveCreditPolicyOverrides .override-table thead th { white-space: nowrap; }
   #leaveCreditPolicyOverrides .override-employee { min-width: 210px; }
   #leaveCreditPolicyOverrides .override-policy { min-width: 190px; }
@@ -27,12 +25,12 @@
   #leaveCreditPolicyOverrides .override-assigned { min-width: 175px; }
   #leaveCreditPolicyOverrides .override-row-actions { min-width: 160px; }
   #leaveCreditPolicyOverrides .cell-title { font-weight: 600; }
-  #leaveCreditPolicyOverrides .cell-secondary { color: var(--bs-secondary-color, #6c757d); font-size: .875rem; line-height: 1.4; }
+  #leaveCreditPolicyOverrides .cell-secondary { color: var(--bs-secondary-color, #6c757d); font-size: .8rem; line-height: 1.3; }
   #leaveCreditPolicyOverrides .status-list { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
   #leaveCreditPolicyOverrides .dt-bottom .dt-info,
   #leaveCreditPolicyOverrides .dt-bottom .dt-length,
   #leaveCreditPolicyOverrides .dt-bottom .dt-paging { margin: 0; }
-  #leaveCreditPolicyOverrides .dt-bottom .dt-layout-start { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+  #leaveCreditPolicyOverrides .dt-bottom .dt-layout-start { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
   #leaveCreditPolicyOverrides .modal-dialog-scrollable .modal-body { overflow-y: auto; }
   #leaveCreditPolicyOverrides .preview-box { padding: .65rem .75rem; border: 1px solid var(--bs-border-color); border-radius: .5rem; background: var(--bs-tertiary-bg, #f8f9fa); }
 </style>
@@ -48,18 +46,30 @@
     'title' => 'Employee Policy Overrides',
     'helper' => 'Assign employee-specific leave-credit policies when needed.',
   ])
-  <div class="card-body p-3">
-  <div class="override-management-panel">
-    <div class="fallback-strip small">
-      <span class="text-muted fw-semibold text-uppercase">Company fallback</span>
-      <span class="fw-semibold" id="overrideCompanyDefaultName">{{ $defaultPolicy['name'] ?? 'No Default Policy' }}</span>
-      <span class="badge {{ $defaultPolicy ? 'text-bg-success' : 'text-bg-secondary' }}">{{ $defaultPolicy ? ($defaultPolicy['accrual_method'] === 'annual_upfront' ? 'Annual Upfront Default' : 'Monthly Default') : 'Not configured' }}</span>
-      <span class="text-muted">Overrides win only on or after their effective year; earlier uninitialized years use this fallback.</span>
+  <div class="leave-credit-filter-panel" aria-label="Employee policy override filters">
+    <div class="leave-credit-filter-grid">
+      <div class="leave-credit-filter-field">
+        <label class="form-label" for="leaveCreditPolicyOverrideBranchFilter">Branch</label>
+        <select class="form-select leave-credit-filter-select2" id="leaveCreditPolicyOverrideBranchFilter">
+          <option value="">All Branch</option>
+          @foreach ($branches as $branch)
+            <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+          @endforeach
+        </select>
+      </div>
+      <div class="leave-credit-filter-field">
+        <label class="form-label" for="leaveCreditPolicyOverrideDepartmentFilter">Department</label>
+        <select class="form-select leave-credit-filter-select2" id="leaveCreditPolicyOverrideDepartmentFilter">
+          <option value="">All Department</option>
+          @foreach ($departments as $department)
+            <option value="{{ $department->id }}">{{ $department->name }}</option>
+          @endforeach
+        </select>
+      </div>
     </div>
   </div>
-
+  <div class="card-body p-3">
     <div class="leave-credit-table-heading"><h5>Configured Employee Overrides</h5></div>
-      <div class="alert alert-light border small override-note">Existing initialized leave-credit years are not changed. Overrides apply only when an uninitialized year on or after the effective year is prepared.</div>
       <div class="override-table-shell">
         <table class="table table-hover override-table mb-0" id="leaveCreditPolicyOverridesTable">
           <thead class="table-light text-uppercase small"><tr>
@@ -72,6 +82,7 @@
           </tr></thead>
           <tbody id="leaveCreditPolicyOverridesBody"></tbody>
         </table>
+        <div class="dt-bottom-host" data-table-host="leaveCreditPolicyOverridesTable"></div>
       </div>
   </div>
   </div>
@@ -130,5 +141,6 @@ window.leaveCreditPolicyOverrideConfig = {
 };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_viewport.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
 <script src="{{ asset('js/setup/leave_credit_policy_overrides.js') }}"></script>
 @endsection

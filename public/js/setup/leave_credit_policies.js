@@ -248,7 +248,7 @@
 
     if (index === 5) {
       return display && config.canManage
-        ? `<div class="d-flex flex-wrap justify-content-end gap-1"><button type="button" class="btn btn-sm btn-outline-primary edit-leave-credit-policy" data-policy-id="${Number(policy.id)}">Edit</button><button type="button" class="btn btn-sm btn-outline-secondary apply-leave-credit-operational-settings" data-policy-id="${Number(policy.id)}">Apply Operational Settings</button></div>`
+        ? `<div class="d-flex flex-wrap justify-content-end gap-1"><button type="button" class="btn btn-sm btn-outline-primary leave-credit-action-icon policy-action-icon edit-leave-credit-policy" data-policy-id="${Number(policy.id)}" title="Edit policy" aria-label="Edit policy"><i class="fas fa-edit" aria-hidden="true"></i><span class="visually-hidden">Edit policy</span></button><button type="button" class="btn btn-sm btn-outline-secondary leave-credit-action-icon policy-action-icon apply-leave-credit-operational-settings" data-policy-id="${Number(policy.id)}" title="Apply operational settings" aria-label="Apply operational settings"><i class="fas fa-cogs" aria-hidden="true"></i><span class="visually-hidden">Apply operational settings</span></button></div>`
         : '';
     }
 
@@ -264,10 +264,12 @@
     if (!$ || !$.fn || typeof $.fn.DataTable !== 'function' || !tableElement) return null;
 
     if ($.fn.DataTable.isDataTable(tableElement)) {
-      return $(tableElement).DataTable();
+      const dataTable = $(tableElement).DataTable();
+      window.LeaveCreditDataTableFooter?.bind(dataTable);
+      return dataTable;
     }
 
-    return $(tableElement).DataTable({
+    const dataTable = $(tableElement).DataTable({
       data: policies,
       rowId: row => policyRowId(row.id),
       columns: [0, 1, 2, 3, 4, 5].map(index => ({
@@ -284,16 +286,7 @@
       scrollX: true,
       scrollY: window.LeaveCreditDataTableViewport?.initialHeight || '430px',
       scrollCollapse: true,
-      layout: {
-        topStart: null,
-        topEnd: null,
-        bottomStart: {
-          features: ['info', 'pageLength'],
-          className: 'dt-layout-cell dt-layout-start d-flex flex-wrap align-items-center gap-3',
-          rowClass: 'dt-layout-row dt-bottom d-flex flex-wrap justify-content-between align-items-center mt-2',
-        },
-        bottomEnd: 'paging',
-      },
+      layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
       pageLength: 10,
       lengthMenu: [10, 25, 50, 100],
       order: [[0, 'asc']],
@@ -301,13 +294,15 @@
         emptyTable: 'No leave-credit policies configured yet.',
         info: 'Showing _START_ to _END_ of _TOTAL_ entries',
         infoEmpty: 'Showing 0 to 0 of 0 entries',
-        lengthMenu: 'Show _MENU_ entries',
+        lengthMenu: '_MENU_ entries per page',
         search: 'Search:',
       },
       columnDefs: [
         { targets: 5, orderable: false, searchable: false, className: 'text-end' },
       ],
     });
+    window.LeaveCreditDataTableFooter?.bind(dataTable);
+    return dataTable;
   }
 
   function findPolicy(id) {
@@ -343,6 +338,19 @@
     if (select.value !== String(defaultPolicyId ?? '')) select.value = '';
     const clearButton = document.getElementById('clearCompanyDefaultButton');
     if (clearButton) clearButton.disabled = defaultPolicyId === null;
+
+    const $ = window.jQuery;
+    if ($ && $.fn && typeof $.fn.select2 === 'function') {
+      const $select = $(select);
+      if (!$select.hasClass('select2-hidden-accessible')) {
+        $select.select2({
+          width: '100%',
+          minimumResultsForSearch: Infinity,
+          placeholder: 'Select default policy',
+        });
+      }
+      $select.val(select.value).trigger('change');
+    }
   }
 
   function redrawDefaultBadges() {

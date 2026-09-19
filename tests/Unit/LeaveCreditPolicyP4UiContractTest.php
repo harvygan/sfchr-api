@@ -21,11 +21,12 @@ final class LeaveCreditPolicyP4UiContractTest extends TestCase
         $view = $this->read('resources/views/pages/setup/leave_credit_policy_overrides/index.blade.php');
         self::assertStringContainsString('Employee Policy Overrides', $view);
         self::assertStringContainsString('Search overrides...', $view);
-        self::assertStringContainsString('Company fallback', $view);
-        self::assertStringContainsString('Existing initialized leave-credit years are not changed.', $view);
+        self::assertStringNotContainsString('Company fallback', $view);
+        self::assertStringNotContainsString('override-note', $view);
         self::assertStringContainsString('leaveCreditPolicyOverridesTable', $view);
         self::assertSame(6, substr_count($view, '<th class='));
         self::assertStringContainsString('.dt-scroll-body', $view);
+        self::assertStringContainsString('dt-bottom-host', $view);
         self::assertStringNotContainsString('table-responsive override-table-shell', $view);
     }
 
@@ -48,8 +49,9 @@ final class LeaveCreditPolicyP4UiContractTest extends TestCase
         self::assertStringContainsString('scrollCollapse: true', $script);
         self::assertStringContainsString('LeaveCreditDataTableViewport?.bind(assignmentTable)', $script);
         self::assertStringContainsString('topStart: null', $script);
-        self::assertStringContainsString("features: ['info', 'pageLength']", $script);
-        self::assertStringContainsString("bottomEnd: 'paging'", $script);
+        self::assertStringContainsString('bottomStart: null', $script);
+        self::assertStringContainsString('bottomEnd: null', $script);
+        self::assertStringContainsString('LeaveCreditDataTableFooter?.bind(dataTable)', $script);
         self::assertStringContainsString("alert(wasEditing ? 'Updated' : 'Saved'", $script);
         self::assertStringContainsString("title: 'Clear employee policy override?'", $script);
         self::assertStringNotContainsString('window.location.reload', $script);
@@ -78,5 +80,14 @@ final class LeaveCreditPolicyP4UiContractTest extends TestCase
         self::assertStringContainsString('dropdownParent:', $script);
         self::assertStringContainsString('Number(employee.id) === Number(selectedId)', $script);
         self::assertStringContainsString('Only active employees without an override are available for new assignments.', $script);
+        self::assertStringNotContainsString('.sort((left, right) => String(left.name).localeCompare(String(right.name)))', $script);
+    }
+
+    public function test_override_controller_formats_employee_names_last_name_first(): void
+    {
+        $controller = $this->read('app/Http/Controllers/Pages/Setup/LeaveCreditPolicyOverrideController.php');
+
+        self::assertStringContainsString("'name' => \$lastName !== ''", $controller);
+        self::assertStringContainsString("trim(\$lastName . (\$givenNames !== '' ? ', '.\$givenNames : ''))", $controller);
     }
 }

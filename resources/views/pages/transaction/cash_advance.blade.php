@@ -26,10 +26,9 @@
         height:38px;
     }
 
-    /* app.css makes every card in a page-section flexible. The shared page
-       header must size to its contents so it cannot create a blank band. */
-    #cashAdvancePageHeader{
-        flex: 0 0 auto;
+    #cashAdvancePageTitle:focus{
+        outline:none;
+        box-shadow:none;
     }
 
     .admin-cash-advance-filters{
@@ -84,8 +83,8 @@
 
 @section('content')
 <div class="page-section" id="cashAdvanceAdminPage">
-    <div class="card border-0 shadow-sm mb-3" id="cashAdvancePageHeader">
-        <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div class="card border-0 shadow-sm mb-3" id="cashAdvancePageShell">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2" id="cashAdvancePageHeader">
             <div>
                 <h5 class="mb-0 fw-semibold" id="cashAdvancePageTitle" tabindex="-1">Cash Advance Management</h5>
                 <small class="text-muted" id="cashAdvancePageSubtitle">Review employee requests and configure amortization before approval.</small>
@@ -101,10 +100,8 @@
                 </span>
             </div>
         </div>
-    </div>
 
-    <div class="card border-0 shadow-sm" id="cashAdvanceManagementView">
-        <div class="card-body">
+        <div class="card-body" id="cashAdvanceManagementView">
             <div class="admin-cash-advance-filters" id="cashAdvanceMainFilters">
             <div class="row g-3 align-items-end">
                 <div class="col-md-3">

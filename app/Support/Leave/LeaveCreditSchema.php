@@ -163,12 +163,18 @@ final class LeaveCreditSchema
         );
     }
 
-    public static function ensureCheck(string $table, string $name, string $expression): void
+    /** @param array<int, string> $compatibleExpressions */
+    public static function ensureCheck(
+        string $table,
+        string $name,
+        string $expression,
+        array $compatibleExpressions = []
+    ): void
     {
         $row = self::inspectCheck($table, $name);
 
         if ($row !== null) {
-            self::assertCheck($table, $name, $expression);
+            self::assertCheckOneOf($table, $name, array_merge([$expression], $compatibleExpressions));
             return;
         }
 
@@ -182,12 +188,24 @@ final class LeaveCreditSchema
 
     public static function assertCheck(string $table, string $name, string $expression): void
     {
+        self::assertCheckOneOf($table, $name, [$expression]);
+    }
+
+    /** @param array<int, string> $expressions */
+    public static function assertCheckOneOf(string $table, string $name, array $expressions): void
+    {
         $row = self::inspectCheck($table, $name);
 
-        if ($row === null
-            || self::normalizeSql((string) $row->CHECK_CLAUSE) !== self::normalizeSql($expression)) {
-            throw new RuntimeException("Incompatible or missing CHECK constraint [{$table}.{$name}] found.");
+        if ($row !== null) {
+            $actual = self::normalizeSql((string) $row->CHECK_CLAUSE);
+            foreach ($expressions as $expression) {
+                if ($actual === self::normalizeSql($expression)) {
+                    return;
+                }
+            }
         }
+
+        throw new RuntimeException("Incompatible or missing CHECK constraint [{$table}.{$name}] found.");
     }
 
     public static function dropForeignKeyIfExists(string $table, string $name): void
@@ -325,7 +343,11 @@ final class LeaveCreditSchema
         $parts = preg_split("/('(?:''|[^'])*')/", $sql, -1, PREG_SPLIT_DELIM_CAPTURE);
         foreach ($parts as $index => $part) {
             if ($index % 2 === 0) {
-                $parts[$index] = strtolower($part);
+                // MariaDB may canonicalize CHARACTER SET to CHARSET in
+                // information_schema.CHECK_CONSTRAINTS. Treat those two
+                // spellings as equivalent without changing quoted literals.
+                $normalized = strtolower($part);
+                $parts[$index] = (string) preg_replace('/\bcharacter\s+set\b/', 'charset', $normalized);
             }
         }
 

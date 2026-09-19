@@ -16,7 +16,10 @@
     const scrollBody = container?.querySelector('.dt-scroll-body');
     if (!scrollBody) return null;
 
-    const footer = container.querySelector('.dt-bottom');
+    const tableId = table.table().node()?.id;
+    const footerHost = Array.from(container.closest('.leave-credit-page')?.querySelectorAll('.dt-bottom-host') || [])
+      .find(element => element.dataset.tableHost === tableId);
+    const footer = container.querySelector('.dt-bottom') || footerHost;
     const cardBody = container.closest('.card-body');
     const footerStyle = footer ? window.getComputedStyle(footer) : null;
     const cardStyle = cardBody ? window.getComputedStyle(cardBody) : null;

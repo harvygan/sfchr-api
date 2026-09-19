@@ -71,11 +71,14 @@ final class LeaveCreditDataTableViewportUiContractTest extends TestCase
             $view = $this->read("resources/views/pages/setup/{$viewDirectory}/index.blade.php");
             $script = $this->read("public/js/setup/{$scriptName}");
             self::assertStringContainsString("asset('js/setup/leave_credit_datatable_viewport.js')", $view);
+            self::assertStringContainsString("asset('js/setup/leave_credit_datatable_footer.js')", $view);
+            self::assertStringContainsString('dt-bottom-host', $view);
             self::assertStringContainsString('scrollX: true', $script);
             self::assertStringContainsString('scrollCollapse: true', $script);
             self::assertStringContainsString("LeaveCreditDataTableViewport?.bind({$tableVariable})", $script);
-            self::assertStringContainsString("features: ['info', 'pageLength']", $script);
-            self::assertStringContainsString("bottomEnd: 'paging'", $script);
+            self::assertStringContainsString('bottomStart: null', $script);
+            self::assertStringContainsString('bottomEnd: null', $script);
+            self::assertStringContainsString('LeaveCreditDataTableFooter?.bind(dataTable)', $script);
         }
     }
 }

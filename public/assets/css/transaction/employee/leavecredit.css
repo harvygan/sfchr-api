@@ -63,10 +63,6 @@
   box-shadow:none;
 }
 
-#legacyMonthlyActions .lc-apply-btn{
-  min-width:96px;
-}
-
 .lc-apply-btn i{
   font-size:.9rem;
 }
@@ -156,6 +152,21 @@
   width:max-content;
   min-width:100%;
   overflow:visible;
+}
+
+/* DataTables moves the real header into dt-scroll-head when horizontal
+   scrolling is enabled. Keep that header attached to the table viewport. */
+#leave_credit .dt-scroll-head{
+  position:sticky !important;
+  top:0 !important;
+  z-index:40;
+  background:#f8fafc;
+}
+
+#leave_credit .dt-scroll-headInner,
+#leave_credit .dt-scroll-headInner table,
+#leave_credit .dt-scroll-headInner thead{
+  background:#f8fafc;
 }
 
 /* =========================================
