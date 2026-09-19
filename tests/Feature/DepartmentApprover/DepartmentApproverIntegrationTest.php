@@ -839,8 +839,8 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $role->revokePermissionTo('employee approval leave');
         $health = app(\App\Http\Controllers\Pages\Setup\ApproverSetupController::class)->data()->getData(true)['data']['health']['scopes'];
         $scope = collect($health)->first(fn (array $row) => (int) $row['branch_id'] === (int) $this->filer->branch && (int) $row['department_id'] === (int) $this->department->id);
-        self::assertSame('primary_unavailable', $scope['status']);
-        self::assertSame('Permission problem', $scope['issue']);
+        self::assertSame('healthy', $scope['status']);
+        self::assertNull($scope['issue']);
     }
 
     public function test_notification_counts_follow_stored_snapshot_owners_for_migrated_and_historical_pages(): void

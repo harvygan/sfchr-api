@@ -89,4 +89,15 @@ final class ApproverSetupRedesignContractTest extends TestCase
         self::assertStringNotContainsString("scrollY: '40vh'", $js);
         self::assertStringNotContainsString('scheduleTableHeight', $js);
     }
+
+    public function test_approver_health_does_not_report_global_permission_issue(): void
+    {
+        $controller = file_get_contents(app_path('Http/Controllers/Pages/Setup/ApproverSetupController.php'));
+        $view = file_get_contents(resource_path('views/pages/setup/approver_setup/index.blade.php'));
+        $js = file_get_contents(public_path('js/setup/approver_setup.js'));
+
+        self::assertStringNotContainsString("'Permission problem'", $controller);
+        self::assertStringNotContainsString('Permission Issue', $view.$js);
+        self::assertStringNotContainsString('permission_issue', $view.$js);
+    }
 }

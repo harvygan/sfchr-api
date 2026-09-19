@@ -191,23 +191,10 @@ function updateEmployeeAnnouncementRecord(updatedAnnouncement) {
 }
 
 function syncEmployeeAnnouncementTabDot(hasUnseen) {
-    const tab = document.querySelector('.rb-tab[data-ribbon="employee-others"]');
-    if (!tab) return;
-
-    let dot = tab.querySelector('.rb-tab-dot');
-
-    if (hasUnseen) {
-        if (!dot) {
-            dot = document.createElement('span');
-            dot.className = 'rb-tab-dot';
-            dot.setAttribute('aria-label', 'Unread announcements');
-            tab.appendChild(dot);
-        }
-        return;
-    }
-
-    if (dot) {
-        dot.remove();
+    // The shared poller owns the ribbon dots. Do not remove the whole Others
+    // tab dot here because it may represent an unread memo as well.
+    if (typeof window.refreshNotifications === 'function') {
+        window.refreshNotifications();
     }
 }
 

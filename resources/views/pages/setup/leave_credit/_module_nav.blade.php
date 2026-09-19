@@ -2,13 +2,15 @@
   $section = $section ?? 'policies';
   $searchId = $searchId ?? '';
   $searchPlaceholder = $searchPlaceholder ?? 'Search...';
+  $title = $title ?? 'Leave Credit Administration';
+  $helper = $helper ?? 'Manage policies, employee overrides, yearly initialization, and audited adjustments.';
 @endphp
 
-<div class="leave-credit-module-nav border rounded-3 bg-white shadow-sm" data-leave-credit-section="{{ $section }}">
+<div class="leave-credit-module-nav" data-leave-credit-section="{{ $section }}">
   <div class="leave-credit-module-nav__heading">
     <div>
-      <h4 class="leave-credit-module-nav__title">Leave Credit Administration</h4>
-      <p class="leave-credit-module-nav__helper">Manage policies, employee overrides, yearly initialization, and audited adjustments.</p>
+      <h5 class="leave-credit-module-nav__title">{{ $title }}</h5>
+      <p class="leave-credit-module-nav__helper">{{ $helper }}</p>
     </div>
   </div>
 

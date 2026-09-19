@@ -132,10 +132,9 @@ final class ApproverSetupController extends Controller
             $primaryIssue = null;
             if ($primary) {
                 if (! $primary->approver || (int) $primary->approver->emrem !== 1 || $primary->approver->inactive_date !== null) $primaryIssue = 'Inactive/Missing employee';
-                elseif (! $this->resolver->hasAllWorkflowPermissions($primary->approver)) $primaryIssue = 'Permission problem';
                 elseif ($unavailableToday->contains((int) $primary->approver_employee_id)) $primaryIssue = 'On approved Leave today';
             }
-            $eligibleBackups = $assignments->where('priority', '>', 1)->filter(fn ($assignment) => $assignment->approver && $this->resolver->hasAllWorkflowPermissions($assignment->approver) && ! $unavailableToday->contains((int) $assignment->approver_employee_id))->count();
+            $eligibleBackups = $assignments->where('priority', '>', 1)->filter(fn ($assignment) => $assignment->approver && (int) $assignment->approver->emrem === 1 && $assignment->approver->inactive_date === null && ! $unavailableToday->contains((int) $assignment->approver_employee_id))->count();
             return ['branch_id' => (int) $scope->branch, 'department_id' => (int) $scope->dept, 'branch' => $branches[$scope->branch] ?? ('Branch '.$scope->branch), 'department' => $departments[$scope->dept] ?? ('Department '.$scope->dept), 'employee_count' => (int) $scope->employee_count, 'primary' => $primary?->approver?->full_name, 'backup_count' => $assignments->where('priority', '>', 1)->count(), 'eligible_backup_count' => $eligibleBackups, 'status' => ! $primary ? 'missing_primary' : ($primaryIssue ? 'primary_unavailable' : 'healthy'), 'issue' => $primaryIssue];
         })->values();
         return ['configured_scopes' => $rows->whereNotNull('primary')->count(), 'missing_primary_scopes' => $rows->where('status', 'missing_primary')->count(), 'primary_unavailable_scopes' => $rows->where('status', 'primary_unavailable')->count(), 'scopes' => $rows];

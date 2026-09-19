@@ -150,7 +150,7 @@
     const branch = selectedOptionText('scopeBranchFilter');
     const department = selectedOptionText('scopeDepartmentFilter');
     const status = document.getElementById('scopeStatusFilter')?.value || '';
-    const statusLabels = { healthy: 'Healthy', missing_primary: 'Missing Primary', primary_unavailable: 'Primary Unavailable', permission_issue: 'Permission Issue' };
+    const statusLabels = { healthy: 'Healthy', missing_primary: 'Missing Primary', primary_unavailable: 'Primary Unavailable' };
     scopeTable.column(1).search(branch ? `^${regexEscape(branch)}$` : '', true, false);
     scopeTable.column(2).search(department ? `^${regexEscape(department)}` : '', true, false);
     scopeTable.column(3).search(status === 'configured' ? '^(?!Not configured$).+' : '', true, false);
@@ -159,7 +159,6 @@
   }
 
   function scopeStatusBadge(row) {
-    if (row.issue === 'Permission problem') return '<span class="badge text-bg-danger">Permission Issue</span>';
     if (row.status === 'missing_primary') return '<span class="badge text-bg-warning">Missing Primary</span>';
     if (row.status === 'primary_unavailable') return `<span class="badge text-bg-danger">Primary Unavailable</span>${row.issue ? `<br><small class="text-danger">${escapeHtml(row.issue)}</small>` : ''}`;
     return '<span class="badge text-bg-success">Healthy</span>';

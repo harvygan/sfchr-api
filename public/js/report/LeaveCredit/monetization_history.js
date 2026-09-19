@@ -1,8 +1,25 @@
 (function () {
     const config = window.pageConfig || {};
     const table = document.querySelector('#lcmhTable tbody');
+    const tableElement = document.querySelector('#lcmhTable');
+    const tableSearch = document.querySelector('#lcmhSearch');
     const esc = (value) => $('<div>').text(value ?? '').html();
     const num = (value, digits = 3) => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+    function initializeMonetizationFilters() {
+        if (!window.jQuery?.fn?.select2) return;
+
+        $('#lcmhBucket, #lcmhStatus').each(function () {
+            const select = $(this);
+            if (select.hasClass('select2-hidden-accessible')) return;
+
+            select.select2({
+                width: '100%',
+                minimumResultsForSearch: Infinity,
+                dropdownParent: $('#leave_credit_monetization_history'),
+            });
+        });
+    }
 
     function filters() {
         const result = {};
@@ -13,8 +30,40 @@
         return result;
     }
 
+    function refreshLeaveCreditMonetizationTable() {
+        if (!window.jQuery?.fn?.DataTable || !tableElement) return;
+        if ($.fn.DataTable.isDataTable(tableElement)) $(tableElement).DataTable().destroy();
+
+        const dataTable = $(tableElement).DataTable({
+            paging: true,
+            searching: true,
+            ordering: true,
+            lengthChange: true,
+            autoWidth: false,
+            dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+            pageLength: 10,
+            lengthMenu: [10, 25, 50, 100],
+            language: {
+                emptyTable: 'No monetization history found for the selected filters.',
+                info: 'Showing _START_ to _END_ of _TOTAL_ entries',
+                infoEmpty: 'Showing 0 to 0 of 0 entries',
+                lengthMenu: '_MENU_ entries per page',
+            },
+            columnDefs: [
+                { targets: [3, 4, 5, 6], className: 'text-end' },
+                { targets: 10, orderable: false, searchable: false, className: 'text-end' },
+            ],
+        });
+        if (tableSearch) dataTable.search(tableSearch.value).draw();
+    }
+
     function render(rows) {
         window.lcmhRows = rows;
+        if (!rows.length) {
+            table.innerHTML = '';
+            refreshLeaveCreditMonetizationTable();
+            return;
+        }
         table.innerHTML = rows.map((row) => `<tr>
             <td>${esc(row.employee_no)}<br><small class="text-muted">${esc(row.employee_name)}</small></td>
             <td>${esc(row.cutoff_date)}<br><small class="text-muted">${esc(row.credit_year)}</small></td>
@@ -28,6 +77,7 @@
             <td>${esc(row.status)}${row.reversal_of_id ? `<br><small>reversal of #${esc(row.reversal_of_id)}</small>` : ''}</td>
             <td>${actionHtml(row)}</td>
         </tr>`).join('');
+        refreshLeaveCreditMonetizationTable();
     }
 
     function actionHtml(row) {
@@ -109,8 +159,14 @@
     }
 
     $(function () {
+        initializeMonetizationFilters();
         $('#lcmhRefresh').on('click', load);
         $('#lcmhEmployee, #lcmhYear, #lcmhBucket, #lcmhStatus').on('change', load);
+        $('#lcmhSearch').on('input', function () {
+            if ($.fn.DataTable.isDataTable('#lcmhTable')) {
+                $('#lcmhTable').DataTable().search(this.value).draw();
+            }
+        });
         $(document).on('click', '.lcmh-reverse', function () {
             const eventId = Number(this.dataset.event || 0);
             const row = (window.lcmhRows || []).find(item => Number(item.id) === eventId);

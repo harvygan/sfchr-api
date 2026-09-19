@@ -1,7 +1,10 @@
 (() => {
   const cfg = window.governmentLoanAdminConfig; if (!cfg) return;
   const body = document.querySelector('#governmentLoanAdminTable tbody');
+  const tableElement = document.querySelector('#governmentLoanAdminTable');
+  const tableSearch = document.querySelector('#governmentLoanAdminSearch');
   const status = document.querySelector('#governmentLoanAdminStatus');
+  const agencyStatus = document.querySelector('#governmentLoanAdminAgencyStatus');
   const form = document.querySelector('#governmentLoanTermsForm');
   const preview = document.querySelector('#governmentLoanPreview');
   const pageError = document.querySelector('#governmentLoanAdminError');
@@ -23,11 +26,38 @@
   let estimateTimer = null;
   let hasAvailableStart = false;
 
+  function initializeLoanFilters() {
+    const $ = window.jQuery;
+    if (!$?.fn?.select2) return;
+
+    $('#governmentLoanAdminStatus, #governmentLoanAdminAgencyStatus').each(function () {
+      const select = $(this);
+      if (select.hasClass('select2-hidden-accessible')) return;
+
+      select.select2({
+        width: '100%',
+        minimumResultsForSearch: Infinity,
+        dropdownParent: $('#governmentLoanAdminPage'),
+      });
+    });
+  }
+
   const endpoint = (url, id) => url.replace('__ID__', id);
   const attachmentEndpoint = (loanId, attachmentId) => cfg.routes.attachment.replace('__LOAN__', loanId).replace('__ATTACHMENT__', attachmentId);
   const money = value => Number(value || 0).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
   const escapeHtml = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
   const label = value => escapeHtml(String(value === 'rejected' ? 'Disapproved' : value || '—').replaceAll('_',' ').replace(/\b\w/g, char => char.toUpperCase()));
+  const statusBadge = value => {
+    const normalized = String(value || '').toLowerCase();
+    const tone = {
+      pending_admin: 'warning', pending: 'warning',
+      active: 'success', approved: 'success',
+      completed: 'primary',
+      rejected: 'danger', declined: 'danger',
+      cancelled: 'secondary',
+    }[normalized] || 'secondary';
+    return `<span class="badge text-bg-${tone}">${label(value)}</span>`;
+  };
   const message = data => data?.message || Object.values(data?.errors || {}).flat().join(' ') || 'Action failed.';
   const formData = () => Object.fromEntries(new FormData(form).entries());
   const period = value => value ? `${new Date(2000, Number(value.month)-1, 1).toLocaleString(undefined,{month:'long'})} ${value.year} — ${Number(value.cutoff) === 1 ? '15th' : '30th'} Cutoff` : '—';
@@ -76,9 +106,46 @@
       <h6>Amortization Schedule</h6><div class="table-responsive" style="max-height:480px"><table class="table table-sm table-bordered"><thead class="table-light sticky-top"><tr><th>No.</th><th>Payroll Period</th><th>Monthly Sequence</th><th class="text-end">Scheduled</th><th class="text-end">Running</th><th class="text-end">Remaining</th><th>Status</th></tr></thead><tbody>${schedules.map(item => `<tr><td>${item.cutoff_sequence}</td><td>${escapeHtml(item.period)}</td><td>${item.monthly_sequence}</td><td class="text-end">₱${money(item.scheduled_amount)}</td><td class="text-end">₱${money(item.running_total)}</td><td class="text-end">₱${money(item.remaining_after)}</td><td>${label(item.status_display)}</td></tr>`).join('') || '<tr><td colspan="7" class="text-center text-muted">No activated schedule yet.</td></tr>'}</tbody><tfoot class="table-light"><tr><th colspan="3">Total Scheduled / Official / Difference</th><th colspan="4">₱${money(summary.total_scheduled)} / ₱${money(summary.official_total)} / ₱${money(summary.difference)}</th></tr></tfoot></table></div>`;
   }
 
+  function refreshGovernmentLoanTable() {
+    const $ = window.jQuery;
+    if (!$ || !$.fn || typeof $.fn.DataTable !== 'function' || !tableElement) return;
+    if ($.fn.DataTable.isDataTable(tableElement)) $(tableElement).DataTable().destroy();
+
+    const dataTable = $(tableElement).DataTable({
+      paging: true,
+      searching: true,
+      ordering: true,
+      lengthChange: true,
+      autoWidth: false,
+      dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+      pageLength: 10,
+      lengthMenu: [10, 25, 50, 100],
+      language: {
+        emptyTable: 'No government loan applications found for the selected filters.',
+        info: 'Showing _START_ to _END_ of _TOTAL_ entries',
+        infoEmpty: 'Showing 0 to 0 of 0 entries',
+        lengthMenu: '_MENU_ entries per page',
+      },
+      columnDefs: [
+        { targets: 0, orderable: false, searchable: false, className: 'text-center' },
+        { targets: 4, className: 'text-end' },
+        { targets: 7, orderable: false, searchable: false, className: 'text-end' },
+      ],
+    });
+    if (tableSearch) dataTable.search(tableSearch.value).draw();
+  }
+
   async function load() {
-    const data = await (await fetch(`${cfg.routes.list}?status=${encodeURIComponent(status.value)}`, {headers:{Accept:'application/json'}})).json();
-    body.innerHTML = (data.data || []).map(row => `<tr><td>${escapeHtml(row.employee || '')}</td><td>${escapeHtml(row.agency || '')}</td><td>${escapeHtml(row.loan_type || '')}</td><td>₱${money(row.requested_principal)}</td><td>${label(row.status)}</td><td>${label(row.agency_status)}</td><td><button class="btn btn-outline-primary btn-sm" data-view="${row.id}">View Details</button> ${row.status === 'pending_admin' ? `<button class="btn btn-primary btn-sm" data-terms="${row.id}">Process</button> <button class="btn btn-outline-danger btn-sm" data-disapprove="${row.id}">Disapprove</button>` : ''}</td></tr>`).join('');
+    const query = new URLSearchParams({status: status.value, agency_status: agencyStatus.value});
+    const data = await (await fetch(`${cfg.routes.list}?${query.toString()}`, {headers:{Accept:'application/json'}})).json();
+    const rows = data.data || [];
+    if (!rows.length) {
+      body.innerHTML = '';
+      refreshGovernmentLoanTable();
+      return;
+    }
+    body.innerHTML = rows.map((row, index) => `<tr><td class="text-center text-muted">${index + 1}</td><td>${escapeHtml(row.employee || '')}</td><td>${escapeHtml(row.agency || '')}</td><td>${escapeHtml(row.loan_type || '')}</td><td class="text-end text-nowrap">₱${money(row.requested_principal)}</td><td>${statusBadge(row.status)}</td><td>${statusBadge(row.agency_status)}</td><td class="text-end text-nowrap"><button class="btn btn-outline-primary btn-sm" data-view="${row.id}">View Details</button> ${row.status === 'pending_admin' ? `<button class="btn btn-primary btn-sm" data-terms="${row.id}">Process</button> <button class="btn btn-outline-danger btn-sm" data-disapprove="${row.id}">Disapprove</button>` : ''}</td></tr>`).join('');
+    refreshGovernmentLoanTable();
   }
 
   async function fetchDetail(id) {
@@ -172,6 +239,13 @@
   const queueEstimate = () => { clearTimeout(estimateTimer); estimateTimer=setTimeout(refreshEstimate,300); };
 
   status?.addEventListener('change', load);
+  agencyStatus?.addEventListener('change', load);
+  tableSearch?.addEventListener('input', () => {
+    const $ = window.jQuery;
+    if ($?.fn?.DataTable && tableElement && $.fn.DataTable.isDataTable(tableElement)) {
+      $(tableElement).DataTable().search(tableSearch.value).draw();
+    }
+  });
   body?.addEventListener('click', async event => {
     const viewId=event.target.dataset.view; const termsId=event.target.dataset.terms; const disapproveId=event.target.dataset.disapprove;
     try {
@@ -209,5 +283,6 @@
     const response=await fetch(endpoint(cfg.routes.activate,id),{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':cfg.csrf},body:JSON.stringify(formData())});
     const data=await response.json().catch(()=>({})); if(!response.ok){showTermsError(data);if(window.Swal)Swal.fire({icon:'error',title:'Unable to activate.',text:message(data)});if(response.status===422)refreshAvailableCutoffs(startCutoff.value);return;} bootstrap.Modal.getInstance(document.querySelector('#governmentLoanTermsModal'))?.hide(); if(window.Swal)await Swal.fire({icon:'success',title:'Government Loan activated successfully.'}); await load();
   });
+  initializeLoanFilters();
   syncCalculatorMode(); syncActionState(); load();
 })();

@@ -3,7 +3,7 @@
 @section('title', 'Employee Policy Overrides')
 
 @push('styles')
-<link rel="stylesheet" href="{{ asset('css/setup/leave_credit_administration.css') }}">
+<link rel="stylesheet" href="{{ asset('css/setup/leave_credit_administration.css') }}?v={{ filemtime(public_path('css/setup/leave_credit_administration.css')) }}">
 <style>
   #leaveCreditPolicyOverrides { display: block; }
   body:has(#leaveCreditPolicyOverrides) { height: auto; overflow-x: hidden; overflow-y: auto; }
@@ -39,13 +39,17 @@
 @endpush
 
 @section('content')
-<div id="leaveCreditPolicyOverrides" class="page-section">
+<div id="leaveCreditPolicyOverrides" class="page-section leave-credit-page">
+  <div class="card border-0 shadow-sm leave-credit-page-card override-list-card">
   @include('pages.setup.leave_credit._module_nav', [
     'section' => 'overrides',
     'searchId' => 'leaveCreditPolicyOverrideSearch',
     'searchPlaceholder' => 'Search overrides...',
+    'title' => 'Employee Policy Overrides',
+    'helper' => 'Assign employee-specific leave-credit policies when needed.',
   ])
-  <div class="override-management-panel border rounded-3 bg-white shadow-sm">
+  <div class="card-body p-3">
+  <div class="override-management-panel">
     <div class="fallback-strip small">
       <span class="text-muted fw-semibold text-uppercase">Company fallback</span>
       <span class="fw-semibold" id="overrideCompanyDefaultName">{{ $defaultPolicy['name'] ?? 'No Default Policy' }}</span>
@@ -54,9 +58,7 @@
     </div>
   </div>
 
-  <div class="card border-0 shadow-sm override-list-card">
-    <div class="card-header bg-white"><h5 class="mb-0">Configured Employee Overrides</h5></div>
-    <div class="card-body">
+    <div class="leave-credit-table-heading"><h5>Configured Employee Overrides</h5></div>
       <div class="alert alert-light border small override-note">Existing initialized leave-credit years are not changed. Overrides apply only when an uninitialized year on or after the effective year is prepared.</div>
       <div class="override-table-shell">
         <table class="table table-hover override-table mb-0" id="leaveCreditPolicyOverridesTable">
@@ -71,7 +73,7 @@
           <tbody id="leaveCreditPolicyOverridesBody"></tbody>
         </table>
       </div>
-    </div>
+  </div>
   </div>
 
   <div class="modal fade" id="leaveCreditPolicyOverrideModal" tabindex="-1" aria-hidden="true">

@@ -29,7 +29,7 @@
           @endcan
           @can('report dtrpost leave credit')
           <a class="rb-tile" href="{{ url('/report/DTRPost/LeaveCredit') }}">
-            <i class="fi-rr-document"></i><span>Leave Credit</span>
+            <i class="fi-rr-document" data-rb-icon="/images/setup-icon/leave credit.png"></i><span>Leave Credit</span>
           </a>
           @endcan
           @can('report dtrpost overtime salary')
@@ -120,7 +120,7 @@
           @endcan
           @can('report leave credit individual')
           <a class="rb-tile" href="{{ url('/report/LeaveCredit/monetization-history') }}">
-            <i class="fi-rr-money"></i><span>Monetization</span>
+            <i class="fi-rr-money" data-rb-icon="/images/report-icons/monetization.png"></i><span>Monetization</span>
           </a>
           @endcan
         </div>
@@ -227,34 +227,34 @@
           </a>
           @endcan
           @can('transaction government loan manage')
-          <a class="rb-tile" href="{{ url('/transaction/government-loans') }}">
+          <a class="rb-tile" data-live-notification-category="government_loan" href="{{ url('/transaction/government-loans') }}">
             <i class="fi-rr-landmark" data-rb-icon="/images/transaction-icons/loan.png"></i><span>Government Loans</span>
             @if($backOfficeNotificationState['categories']['government_loan']['has_unread'] ?? false)
-              <span class="rb-tile-dot" aria-label="New government loan filings"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="government_loan" aria-label="New government loan filings"></span>
             @endif
           </a>
           @endcan
           @can('transaction cash advance')
-          <a class="rb-tile" href="{{ url('/transaction/cash-advance') }}">
+          <a class="rb-tile" data-live-notification-category="cash_advance" href="{{ url('/transaction/cash-advance') }}">
             <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Cash Advance</span>
             @if($backOfficeNotificationState['categories']['cash_advance']['has_unread'] ?? false)
-              <span class="rb-tile-dot" aria-label="New cash advance filings"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="cash_advance" aria-label="New cash advance filings"></span>
             @endif
-          </a>
+            </a>
           @endcan
           @can('transaction retention requests view')
-          <a class="rb-tile" href="{{ route('transaction.retention_requests.index') }}">
+          <a class="rb-tile" data-live-notification-category="retention_requests" href="{{ route('transaction.retention_requests.index') }}">
             <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention Requests</span>
             @if($backOfficeNotificationState['categories']['retention_requests']['has_unread'] ?? false)
-              <span class="rb-tile-dot" aria-label="New retention requests"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="retention_requests" aria-label="New retention requests"></span>
             @endif
           </a>
           @endcan
           @can('transaction retention withdrawals')
-          <a class="rb-tile" href="{{ route('transaction.retention_withdrawals.index') }}">
+          <a class="rb-tile" data-live-notification-category="retention_withdrawals" href="{{ route('transaction.retention_withdrawals.index') }}">
             <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Retention Withdrawal Requests</span>
             @if($backOfficeNotificationState['categories']['retention_withdrawals']['has_unread'] ?? false)
-              <span class="rb-tile-dot" aria-label="New retention withdrawal requests"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="retention_withdrawals" aria-label="New retention withdrawal requests"></span>
             @endif
           </a>
           @endcan
@@ -379,26 +379,26 @@
           </a>
           @endcan
           @can('transaction leave')
-          <a class="rb-tile" href="{{ url('/transaction/dtr_filling/leave') }}">
+          <a class="rb-tile" data-live-notification-category="leave" href="{{ url('/transaction/dtr_filling/leave') }}">
             <i class="fi-rr-calendar-lines" data-rb-icon="/images/transaction-icons/leave.png"></i><span>Leave</span>
             @if($backOfficeNotificationState['categories']['leave']['has_unread'] ?? false)
-              <span class="rb-tile-dot" aria-label="Pending HR leave approvals"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="leave" aria-label="Pending HR leave approvals"></span>
             @endif
           </a>
           @endcan
           @can('transaction official business')
-          <a class="rb-tile" href="{{ url('/transaction/dtr_filling/ob_time') }}">
+          <a class="rb-tile" data-live-notification-category="official_business" href="{{ url('/transaction/dtr_filling/ob_time') }}">
             <i class="fi-rr-briefcase" data-rb-icon="/images/transaction-icons/official business time.png"></i><span>OB Time</span>
             @if($backOfficeNotificationState['categories']['official_business']['has_unread'] ?? false)
-              <span class="rb-tile-dot" aria-label="New official business filings"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="official_business" aria-label="New official business filings"></span>
             @endif
           </a>
           @endcan
           @can('transaction overtime claim')
-          <a class="rb-tile" href="{{ url('/transaction/dtr_filling/overtime_claim') }}">
+          <a class="rb-tile" data-live-notification-category="overtime_claim" href="{{ url('/transaction/dtr_filling/overtime_claim') }}">
             <i class="fi-rr-time-check" data-rb-icon="/images/transaction-icons/overtime claim.png"></i><span>Overtime Claim</span>
             @if($backOfficeNotificationState['categories']['overtime_claim']['has_unread'] ?? false)
-              <span class="rb-tile-dot" aria-label="Pending HR overtime claim approvals"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="overtime_claim" aria-label="Pending HR overtime claim approvals"></span>
             @endif
           </a>
           @endcan
@@ -411,24 +411,24 @@
           </a>
           @endcan
           @can('transaction travel order')
-          <a class="rb-tile" href="{{ url('/transaction/dtr_filling/travel_order') }}">
+          <a class="rb-tile" data-live-notification-category="travel_order" href="{{ url('/transaction/dtr_filling/travel_order') }}">
             <i class="fi-rr-globe" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Order</span>
             @if($backOfficeNotificationState['categories']['travel_order']['has_unread'] ?? false)
-              <span class="rb-tile-dot" aria-label="New travel order filings"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="travel_order" aria-label="New travel order filings"></span>
             @endif
           </a>
           @endcan
-          @can('transaction travel pass view')<a class="rb-tile" href="{{ url('/transaction/dtr_filling/travel_pass') }}">
+          @can('transaction travel pass view')<a class="rb-tile" data-live-notification-category="travel_pass" href="{{ url('/transaction/dtr_filling/travel_pass') }}">
             <i class="fi-rr-truck-side" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Pass</span>
             @if($backOfficeNotificationState['categories']['travel_pass']['has_unread'] ?? false)
-              <span class="rb-tile-dot" aria-label="New travel pass filings"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="travel_pass" aria-label="New travel pass filings"></span>
             @endif
           </a>@endcan
           @can('transaction service charge filing view')
-          <a class="rb-tile" href="{{ route('transaction.dtr_filling.service_charge.index') }}">
+          <a class="rb-tile" data-live-notification-category="service_charge" href="{{ route('transaction.dtr_filling.service_charge.index') }}">
             <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Service Charge</span>
             @if($backOfficeNotificationState['categories']['service_charge']['has_unread'] ?? false)
-              <span class="rb-tile-dot" aria-label="New service charge filings"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="service_charge" aria-label="New service charge filings"></span>
             @endif
           </a>
           @endcan
@@ -506,7 +506,7 @@
               : (auth()->user()?->can('initialize leave credits')
                 ? route('setup.leave-credit-year-initialization.index')
                 : route('setup.leave-credit-adjustments.index'))) }}">
-            <i class="fi-rr-calendar-day"></i><span>Leave Credit</span>
+            <i class="fi-rr-calendar-day" data-rb-icon="/images/setup-icon/leave credit.png"></i><span>Leave Credit</span>
           </a>
           @endcanany
           @can('view events')
@@ -577,16 +577,25 @@
         <div class="rb-group-title">Leave</div>
         <div class="rb-group-items">
           @can('view employee leave')
-          <a class="rb-tile rb-tile--hero" href="{{ url('/employee_page/filling/leave') }}">
+          <a class="rb-tile rb-tile--hero" data-live-notification-category="filing_leave" href="{{ url('/employee_page/filling/leave') }}">
             <i class="fi-rr-calendar-day" data-rb-icon="/images/transaction-icons/leave.png"></i><span>Leave</span>
+            @if($employeeFilingNotificationState['categories']['filing_leave']['has_unread'] ?? false)
+              <span class="rb-tile-dot" data-notification-dot-category="filing_leave" aria-label="Updated leave filing status"></span>
+            @endif
           </a>
           @endcan
-          @can('employee travel pass filing')<a class="rb-tile" href="{{ route('employee_page.filling.travel_pass.index') }}">
+          @can('employee travel pass filing')<a class="rb-tile" data-live-notification-category="filing_travel_pass" href="{{ route('employee_page.filling.travel_pass.index') }}">
             <i class="fi-rr-plane" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Pass</span>
+            @if($employeeFilingNotificationState['categories']['filing_travel_pass']['has_unread'] ?? false)
+              <span class="rb-tile-dot" data-notification-dot-category="filing_travel_pass" aria-label="Updated travel pass filing status"></span>
+            @endif
           </a>@endcan
           @can('view employee official business')
-          <a class="rb-tile" href="{{ url('/employee_page/filling/official_business/index') }}">
+          <a class="rb-tile" data-live-notification-category="filing_official_business" href="{{ url('/employee_page/filling/official_business/index') }}">
             <i class="fi-rr-briefcase" data-rb-icon="/images/transaction-icons/official business time.png"></i><span>Official Business</span>
+            @if($employeeFilingNotificationState['categories']['filing_official_business']['has_unread'] ?? false)
+              <span class="rb-tile-dot" data-notification-dot-category="filing_official_business" aria-label="Updated official business filing status"></span>
+            @endif
           </a>
           @endcan
         </div>
@@ -596,13 +605,19 @@
         <div class="rb-group-title">Overtime</div>
         <div class="rb-group-items">
           @can('view employee overtime request')
-          <a class="rb-tile" href="{{ url('/employee_page/filling/overtime_request/index') }}">
+          <a class="rb-tile" data-live-notification-category="filing_overtime_request" href="{{ url('/employee_page/filling/overtime_request/index') }}">
             <i class="fi-rr-time-past" data-rb-icon="/images/transaction-icons/overtime.png"></i><span>Overtime Request</span>
+            @if($employeeFilingNotificationState['categories']['filing_overtime_request']['has_unread'] ?? false)
+              <span class="rb-tile-dot" data-notification-dot-category="filing_overtime_request" aria-label="Updated overtime request status"></span>
+            @endif
           </a>
           @endcan
           @can('view employee overtime claim')
-          <a class="rb-tile" href="{{ url('/employee_page/filling/overtime_claim') }}">
+          <a class="rb-tile" data-live-notification-category="filing_overtime_claim" href="{{ url('/employee_page/filling/overtime_claim') }}">
             <i class="fi-rr-money-bills" data-rb-icon="/images/transaction-icons/overtime claim.png"></i><span>Overtime Claim</span>
+            @if($employeeFilingNotificationState['categories']['filing_overtime_claim']['has_unread'] ?? false)
+              <span class="rb-tile-dot" data-notification-dot-category="filing_overtime_claim" aria-label="Updated overtime claim status"></span>
+            @endif
           </a>
           @endcan
         </div>
@@ -612,28 +627,43 @@
         <div class="rb-group-title">Others</div>
         <div class="rb-group-items">
           @can('view employee cash advance')
-          <a class="rb-tile" href="{{ url('/employee_page/filling/cash_advance') }}">
+          <a class="rb-tile" data-live-notification-category="filing_cash_advance" href="{{ url('/employee_page/filling/cash_advance') }}">
             <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Cash Advance</span>
+            @if($employeeFilingNotificationState['categories']['filing_cash_advance']['has_unread'] ?? false)
+              <span class="rb-tile-dot" data-notification-dot-category="filing_cash_advance" aria-label="Updated cash advance status"></span>
+            @endif
           </a>
           @endcan
           @can('employee retention filing')
-          <a class="rb-tile" href="{{ route('employee_page.filling.retention.index') }}">
+          <a class="rb-tile" data-live-notification-category="filing_retention" href="{{ route('employee_page.filling.retention.index') }}">
             <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention Filing</span>
+            @if($employeeFilingNotificationState['categories']['filing_retention']['has_unread'] ?? false)
+              <span class="rb-tile-dot" data-notification-dot-category="filing_retention" aria-label="Updated retention filing status"></span>
+            @endif
           </a>
           @endcan
-          @can('employee government loan filing')
-          <a class="rb-tile" href="{{ route('employee_page.filling.government_loans.index') }}">
+          @canany(['employee government loan filing', 'employee government loan view'])
+          <a class="rb-tile" data-live-notification-category="filing_government_loan" href="{{ route('employee_page.filling.government_loans.index') }}">
             <i class="fi-rr-landmark" data-rb-icon="/images/transaction-icons/loan.png"></i><span>Government Loan</span>
+            @if($employeeFilingNotificationState['categories']['filing_government_loan']['has_unread'] ?? false)
+              <span class="rb-tile-dot" data-notification-dot-category="filing_government_loan" aria-label="Updated government loan status"></span>
+            @endif
           </a>
-          @endcan
+          @endcanany
           @can('employee retention withdrawal filing')
-          <a class="rb-tile" href="{{ route('employee_page.filling.retention_withdrawal.index') }}">
+          <a class="rb-tile" data-live-notification-category="filing_retention_withdrawal" href="{{ route('employee_page.filling.retention_withdrawal.index') }}">
             <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/retention withdrawal.png"></i><span>Retention Withdrawal</span>
+            @if($employeeFilingNotificationState['categories']['filing_retention_withdrawal']['has_unread'] ?? false)
+              <span class="rb-tile-dot" data-notification-dot-category="filing_retention_withdrawal" aria-label="Updated retention withdrawal status"></span>
+            @endif
           </a>
           @endcan
           @can('employee service charge filing view')
-          <a class="rb-tile" href="{{ route('employee_page.filling.service_charge.index') }}">
+          <a class="rb-tile" data-live-notification-category="filing_service_charge" href="{{ route('employee_page.filling.service_charge.index') }}">
             <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/service charge.png"></i><span>Service Charge Filing</span>
+            @if($employeeFilingNotificationState['categories']['filing_service_charge']['has_unread'] ?? false)
+              <span class="rb-tile-dot" data-notification-dot-category="filing_service_charge" aria-label="Updated service charge filing status"></span>
+            @endif
           </a>
           @endcan
         </div>
@@ -646,26 +676,26 @@
         <div class="rb-group-title">Leave</div>
         <div class="rb-group-items">
           @can('employee approval leave')
-          <a class="rb-tile rb-tile--hero" href="{{ route('employee_page.approval.leave.index') }}">
+          <a class="rb-tile rb-tile--hero" data-live-notification-category="leave" href="{{ route('employee_page.approval.leave.index') }}">
             <i class="fi-rr-calendar-day" data-rb-icon="/images/transaction-icons/leave.png"></i><span>Leave</span>
             @if(($employeeApprovalCounts['leave'] ?? 0) > 0)
-              <span class="rb-tile-dot" aria-label="Pending leave approvals"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="leave" aria-label="Pending leave approvals"></span>
             @endif
           </a>
           @endcan
           @can('employee travel pass approvals view')
-          <a class="rb-tile" href="{{ route('employee_page.approval.travel_pass.index') }}">
+          <a class="rb-tile" data-live-notification-category="travel_pass" href="{{ route('employee_page.approval.travel_pass.index') }}">
             <i class="fi-rr-globe" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Pass</span>
             @if(($employeeApprovalCounts['travel_pass'] ?? 0) > 0)
-              <span class="rb-tile-dot" aria-label="Pending travel pass approvals"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="travel_pass" aria-label="Pending travel pass approvals"></span>
             @endif
           </a>
           @endcan
           @can('employee approval official business')
-          <a class="rb-tile" href="{{ route('employee_page.approval.official_business.index') }}">
+          <a class="rb-tile" data-live-notification-category="official_business" href="{{ route('employee_page.approval.official_business.index') }}">
             <i class="fi-rr-briefcase" data-rb-icon="/images/transaction-icons/official business time.png"></i><span>Official Business</span>
             @if(($employeeApprovalCounts['official_business'] ?? 0) > 0)
-              <span class="rb-tile-dot" aria-label="Pending official business approvals"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="official_business" aria-label="Pending official business approvals"></span>
             @endif
           </a>
           @endcan
@@ -676,18 +706,18 @@
         <div class="rb-group-title">Overtime</div>
         <div class="rb-group-items">
           @can('employee approval overtime request')
-          <a class="rb-tile" data-live-notification-category="employee_overtime_request" href="{{ route('employee_page.approval.overtime_request.index') }}">
+          <a class="rb-tile" data-live-notification-category="overtime_request" href="{{ route('employee_page.approval.overtime_request.index') }}">
             <i class="fi-rr-time-past" data-rb-icon="/images/transaction-icons/overtime.png"></i><span>Overtime Request</span>
             @if(($employeeApprovalCounts['overtime_request'] ?? 0) > 0)
-              <span class="rb-tile-dot" data-notification-dot-category="employee_overtime_request" aria-label="Pending overtime request approvals"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="overtime_request" aria-label="Pending overtime request approvals"></span>
             @endif
           </a>
           @endcan
           @can('employee approval overtime claim')
-          <a class="rb-tile" href="{{ route('employee_page.approval.overtime_claim.index') }}">
+          <a class="rb-tile" data-live-notification-category="overtime_claim" href="{{ route('employee_page.approval.overtime_claim.index') }}">
             <i class="fi-rr-money-bills" data-rb-icon="/images/transaction-icons/overtime claim.png"></i><span>Overtime Claim</span>
             @if(($employeeApprovalCounts['overtime_claim'] ?? 0) > 0)
-              <span class="rb-tile-dot" aria-label="Pending overtime claim approvals"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="overtime_claim" aria-label="Pending overtime claim approvals"></span>
             @endif
           </a>
           @endcan
@@ -698,26 +728,26 @@
         <div class="rb-group-title">Retention</div>
         <div class="rb-group-items">
           @can('employee retention approvals view')
-          <a class="rb-tile" href="{{ route('employee_page.retention_approvals.index') }}">
+          <a class="rb-tile" data-live-notification-category="atd_authorization" href="{{ route('employee_page.retention_approvals.index') }}">
             <i class="fi-rr-file-signature" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Authorization to Deduct</span>
             @if(($employeeApprovalCounts['atd_authorization'] ?? 0) > 0)
-              <span class="rb-tile-dot" aria-label="Pending Authorization to Deduct requests"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="atd_authorization" aria-label="Pending Authorization to Deduct requests"></span>
             @endif
           </a>
           @endcan
           @can('operations manager retention approvals view')
-          <a class="rb-tile" href="{{ route('employee_page.approval.retention_requests.index') }}">
+          <a class="rb-tile" data-live-notification-category="employee_retention_requests" href="{{ route('employee_page.approval.retention_requests.index') }}">
             <i class="fi-rr-user-check" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Employee Retention Requests</span>
             @if(($employeeApprovalCounts['employee_retention_requests'] ?? 0) > 0)
-              <span class="rb-tile-dot" aria-label="Pending employee retention requests"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="employee_retention_requests" aria-label="Pending employee retention requests"></span>
             @endif
           </a>
           @endcan
           @can('operations manager retention withdrawal approvals view')
-          <a class="rb-tile" href="{{ route('employee_page.approval.retention_withdrawals.index') }}">
+          <a class="rb-tile" data-live-notification-category="retention_withdrawal_requests" href="{{ route('employee_page.approval.retention_withdrawals.index') }}">
             <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/retention withdrawal.png"></i><span>Retention Withdrawals</span>
             @if(($employeeApprovalCounts['retention_withdrawal_requests'] ?? 0) > 0)
-              <span class="rb-tile-dot" aria-label="Pending retention withdrawal requests"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="retention_withdrawal_requests" aria-label="Pending retention withdrawal requests"></span>
             @endif
           </a>
           @endcan
@@ -728,10 +758,10 @@
       <div class="rb-group rb-group--balanced">
         <div class="rb-group-title">Vale</div>
         <div class="rb-group-items">
-          <a class="rb-tile" href="{{ route('employee_page.approval.cash_advance_requests.index') }}">
+          <a class="rb-tile" data-live-notification-category="cash_advance_requests" href="{{ route('employee_page.approval.cash_advance_requests.index') }}">
             <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Employee Vale Requests</span>
             @if(($employeeApprovalCounts['cash_advance_requests'] ?? 0) > 0)
-              <span class="rb-tile-dot" aria-label="Pending Vale requests"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="cash_advance_requests" aria-label="Pending Vale requests"></span>
             @endif
           </a>
         </div>
@@ -742,10 +772,10 @@
       <div class="rb-group rb-group--balanced">
         <div class="rb-group-title">Government Loan</div>
         <div class="rb-group-items">
-          <a class="rb-tile" href="{{ route('employee_page.approval.government_loans.index') }}">
+          <a class="rb-tile" data-live-notification-category="government_loan_requests" href="{{ route('employee_page.approval.government_loans.index') }}">
             <i class="fi-rr-landmark" data-rb-icon="/images/transaction-icons/loan.png"></i><span>Government Loan Requests</span>
             @if(($employeeApprovalCounts['government_loan_requests'] ?? 0) > 0)
-              <span class="rb-tile-dot" aria-label="Pending Government Loan requests"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="government_loan_requests" aria-label="Pending Government Loan requests"></span>
             @endif
           </a>
         </div>
@@ -756,10 +786,10 @@
       <div class="rb-group rb-group--balanced">
         <div class="rb-group-title">Service Charge</div>
         <div class="rb-group-items">
-          <a class="rb-tile" href="{{ route('employee_page.approval.service_charge.index') }}">
+          <a class="rb-tile" data-live-notification-category="service_charge" href="{{ route('employee_page.approval.service_charge.index') }}">
             <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/service charge.png"></i><span>Service Charge</span>
             @if(($employeeApprovalCounts['service_charge'] ?? 0) > 0)
-              <span class="rb-tile-dot" aria-label="Pending service charge approvals"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="service_charge" aria-label="Pending service charge approvals"></span>
             @endif
           </a>
         </div>
@@ -773,16 +803,19 @@
         <div class="rb-group-title">Others</div>
         <div class="rb-group-items">
           @can('view employee announcements')
-          <a class="rb-tile rb-tile--hero rb-tile--hero-wide" href="{{ route('employee_page.announcements.index') }}">
+          <a class="rb-tile rb-tile--hero rb-tile--hero-wide" data-live-notification-category="announcements" href="{{ route('employee_page.announcements.index') }}">
             <i class="fi-rr-comment-alt" data-rb-icon="/images/setup-icon/announcement.png"></i><span>Announcements</span>
             @if($employeeAnnouncementHasUnseen)
-              <span class="rb-tile-dot" aria-label="Unread announcements"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="announcements" aria-label="Unread announcements"></span>
             @endif
           </a>
           @endcan
           @can('view employee memos')
-          <a class="rb-tile" href="{{ route('employee_page.memos.index') }}">
+          <a class="rb-tile" data-live-notification-category="memos" href="{{ route('employee_page.memos.index') }}">
             <i class="fi-rr-clipboard-list" data-rb-icon="/images/setup-icon/memo.png"></i><span>Memos</span>
+            @if($employeeMemoHasUnread)
+              <span class="rb-tile-dot" data-notification-dot-category="memos" aria-label="Unread memos"></span>
+            @endif
           </a>
           @endcan
           @can('view employee payables')

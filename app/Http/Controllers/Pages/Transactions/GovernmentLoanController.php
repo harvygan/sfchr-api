@@ -33,9 +33,19 @@ final class GovernmentLoanController extends Controller
     public function index(): View { return view('pages.transaction.government_loans'); }
     public function list(Request $request): JsonResponse
     {
-        $status = $request->validate(['status' => ['nullable', 'string', 'max:40']])['status'] ?? null;
+        $filters = $request->validate([
+            'status' => ['nullable', 'string', 'max:40'],
+            'agency_status' => ['nullable', Rule::in([
+                GovernmentLoan::AGENCY_PENDING,
+                GovernmentLoan::AGENCY_APPROVED,
+                GovernmentLoan::AGENCY_DECLINED,
+            ])],
+        ]);
+        $status = $filters['status'] ?? null;
         $rows = GovernmentLoan::query()->with(['employee', 'agency', 'loanType', 'departmentApprover'])
-            ->when($status && $status !== 'all', fn ($q) => $q->where('status', $status))->latest('id')->get();
+            ->when($status && $status !== 'all', fn ($q) => $q->where('status', $status))
+            ->when(($filters['agency_status'] ?? null) && $filters['agency_status'] !== 'all', fn ($q) => $q->where('agency_status', $filters['agency_status']))
+            ->latest('id')->get();
         return response()->json(['status' => true, 'data' => $rows->map(fn ($loan) => $this->query->payload($loan))->values()]);
     }
     public function show(int $id): JsonResponse { return response()->json(['status' => true, 'data' => $this->query->payload(GovernmentLoan::query()->findOrFail($id), true)]); }
