@@ -23,6 +23,7 @@ final class BackOfficeNotificationService
 {
     private const UTILITY_CATEGORIES = [
         self::CATEGORY_CASH_ADVANCE,
+        self::CATEGORY_CASH_ADVANCE_ADDITIONAL,
         self::CATEGORY_GOVERNMENT_LOAN,
         self::CATEGORY_RETENTION_REQUESTS,
         self::CATEGORY_RETENTION_WITHDRAWALS,
@@ -36,6 +37,7 @@ final class BackOfficeNotificationService
     public const CATEGORY_TRAVEL_PASS = 'travel_pass';
     public const CATEGORY_SERVICE_CHARGE = 'service_charge';
     public const CATEGORY_CASH_ADVANCE = 'cash_advance';
+    public const CATEGORY_CASH_ADVANCE_ADDITIONAL = 'cash_advance_additional';
     public const CATEGORY_GOVERNMENT_LOAN = 'government_loan';
     public const CATEGORY_RETENTION_REQUESTS = 'retention_requests';
     public const CATEGORY_RETENTION_WITHDRAWALS = 'retention_withdrawals';
@@ -82,6 +84,11 @@ final class BackOfficeNotificationService
         ],
         self::CATEGORY_CASH_ADVANCE => [
             'label' => 'Cash Advance',
+            'permission' => 'transaction cash advance',
+            'path' => 'transaction/cash-advance',
+        ],
+        self::CATEGORY_CASH_ADVANCE_ADDITIONAL => [
+            'label' => 'Additional Deduction Requests',
             'permission' => 'transaction cash advance',
             'path' => 'transaction/cash-advance',
         ],
@@ -269,13 +276,14 @@ final class BackOfficeNotificationService
                     })
                     ->get(['id', 'status', 'operations_manager_status'])
                     ->map(fn (CashAdvance $row): string => $this->key($category, $row->id, $row->status, $row->operations_manager_status))
-                    ->all(),
-                CashAdvanceAdditionalDeductionRequest::query()
-                    ->where('status', CashAdvanceAdditionalDeductionRequest::STATUS_PENDING)
-                    ->get(['id', 'status'])
-                    ->map(fn (CashAdvanceAdditionalDeductionRequest $row): string => $this->key($category . '_additional', $row->id, $row->status))
                     ->all()
             ),
+
+            self::CATEGORY_CASH_ADVANCE_ADDITIONAL => CashAdvanceAdditionalDeductionRequest::query()
+                ->where('status', CashAdvanceAdditionalDeductionRequest::STATUS_PENDING)
+                ->get(['id', 'status'])
+                ->map(fn (CashAdvanceAdditionalDeductionRequest $row): string => $this->key($category, $row->id, $row->status))
+                ->all(),
 
             self::CATEGORY_GOVERNMENT_LOAN => GovernmentLoan::query()
                 ->where('status', GovernmentLoan::STATUS_PENDING_ADMIN)

@@ -78,6 +78,107 @@
             justify-content:flex-start;
         }
     }
+
+    #cashAdvanceSetupModal .modal-dialog{
+        max-width:1280px;
+    }
+
+    #cashAdvanceSetupModal .modal-content{
+        border-radius:18px;
+        overflow:hidden;
+    }
+
+    #cashAdvanceSetupModal .modal-header{
+        padding:22px 26px;
+    }
+
+    #cashAdvanceSetupModal .modal-body{
+        background:#f8fafc;
+        padding:20px 26px;
+    }
+
+    #cashAdvanceSetupModal .setup-modal-title,
+    #cashAdvanceSetupModal .setup-card-heading{
+        align-items:center;
+        display:flex;
+        gap:12px;
+    }
+
+    #cashAdvanceSetupModal .setup-modal-icon,
+    #cashAdvanceSetupModal .setup-card-icon{
+        align-items:center;
+        background:#eaf2ff;
+        border-radius:12px;
+        color:#1769ff;
+        display:inline-flex;
+        flex:0 0 auto;
+        height:44px;
+        justify-content:center;
+        width:44px;
+    }
+
+    #cashAdvanceSetupModal .setup-card-icon{
+        border-radius:10px;
+        height:36px;
+        width:36px;
+    }
+
+    #cashAdvanceSetupModal .setup-card{
+        background:#fff;
+        border:1px solid rgba(15,23,42,.08);
+        border-radius:14px;
+        height:100%;
+        overflow:hidden;
+    }
+
+    #cashAdvanceSetupModal .setup-card-header{
+        background:#fbfdff;
+        border-bottom:1px solid rgba(15,23,42,.08);
+        padding:16px 18px;
+    }
+
+    #cashAdvanceSetupModal .setup-card-body{
+        padding:18px;
+    }
+
+    #cashAdvanceSetupModal .setup-help{
+        background:#f8fafc;
+        border:1px solid rgba(15,23,42,.08);
+        border-radius:10px;
+        color:#64748b;
+        font-size:.9rem;
+        line-height:1.5;
+        padding:12px;
+    }
+
+    #cashAdvanceSetupModal .setup-option{
+        align-items:center;
+        background:#f8fafc;
+        border:1px solid #e2e8f0;
+        border-radius:10px;
+        display:flex;
+        gap:8px;
+        min-height:44px;
+        padding:10px 12px;
+    }
+
+    #cashAdvanceSetupModal .setup-purpose-table-wrap{
+        max-height:340px;
+        overflow:auto;
+    }
+
+    #cashAdvanceSetupModal .setup-purpose-table-wrap thead th{
+        background:#f8fafc;
+        position:sticky;
+        top:0;
+        white-space:nowrap;
+        z-index:1;
+    }
+
+    #cashAdvanceSetupModal .modal-footer{
+        background:#fff;
+        padding:14px 26px;
+    }
 </style>
 @endpush
 
@@ -90,14 +191,20 @@
                 <small class="text-muted" id="cashAdvancePageSubtitle">Review employee requests and configure amortization before approval.</small>
             </div>
             <div class="cash-advance-page-toolbar" id="cashAdvanceMainToolbar">
-                <button type="button" class="btn btn-outline-secondary btn-sm" id="cashAdvanceViewToggle" aria-controls="cashAdvanceManagementView additionalDeductionRequestsView" aria-expanded="false" aria-pressed="false" aria-label="Show additional deduction requests">
+                <button type="button" class="btn btn-outline-secondary btn-sm position-relative" id="cashAdvanceViewToggle" aria-controls="cashAdvanceManagementView additionalDeductionRequestsView" aria-expanded="false" aria-pressed="false" aria-label="Show additional deduction requests" data-live-notification-category="cash_advance_additional">
                     <i class="fas fa-list me-1" aria-hidden="true"></i><span id="cashAdvanceViewToggleLabel">Additional Deduction Requests</span>
                     <span class="badge bg-warning text-dark ms-1" id="cashAdvancePendingBadge">0</span>
+                    @if($additionalDeductionHasUnread ?? false)
+                        <span class="rb-tile-dot" data-notification-dot-category="cash_advance_additional" aria-label="New additional deduction requests"></span>
+                    @endif
                 </button>
                 <span id="cashAdvanceMainOnlyControls" class="cash-advance-page-toolbar gap-2">
-                    @can('transaction cash advance setup manage')<a class="btn btn-outline-primary btn-sm" href="{{ route('transaction.cash_advance.setup') }}">Cash Advance Setup</a>@endcan
+                    @can('transaction cash advance setup manage')<button type="button" class="btn btn-outline-primary btn-sm" id="btnCashAdvanceSetup"><i class="fas fa-sliders-h me-1" aria-hidden="true"></i>Cash Advance Setup</button>@endcan
                     @can('cash advance print settings manage')<button type="button" class="btn btn-outline-primary btn-sm" id="btnValePrintSettings">Print Settings</button>@endcan
                     <input type="text" class="form-control form-control-sm table-search" id="adminCashAdvanceSearch" placeholder="Search cash advances..." aria-label="Search cash advances">
+                </span>
+                <span id="cashAdvanceAdditionalOnlyControls" class="cash-advance-page-toolbar gap-2 d-none">
+                    <input type="text" class="form-control form-control-sm table-search" id="additionalRequestSearch" placeholder="Search requests..." aria-label="Search additional deduction requests">
                 </span>
             </div>
         </div>
@@ -146,17 +253,198 @@
                 </table>
             </div>
         </div>
-    </div>
-    <div class="card border-0 shadow-sm d-none" id="additionalDeductionRequestsView" aria-hidden="true">
-        <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2" id="additionalDeductionToolbar">
-            <div class="d-flex gap-2 align-items-center flex-wrap">
-                <label class="form-label mb-0 fw-semibold" for="additionalRequestStatus">Status</label>
-                <select class="form-select form-select-sm" id="additionalRequestStatus" style="width:140px"><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Disapproved</option><option value="all">All</option></select>
-                <span class="badge bg-warning text-dark" id="additionalRequestCount">0 pending</span>
+        <div class="card-body p-3 d-none" id="additionalDeductionRequestsView" aria-hidden="true">
+            <div class="admin-cash-advance-filters" id="additionalDeductionFilters">
+                <div class="row g-3 align-items-end">
+                    <div class="col-lg-3 col-md-6">
+                        <label class="form-label fw-semibold mb-1" for="additionalRequestStatus">Status</label>
+                        <select class="form-select" id="additionalRequestStatus">
+                            <option value="pending">Pending</option>
+                            <option value="approved">Approved</option>
+                            <option value="rejected">Disapproved</option>
+                            <option value="all">All</option>
+                        </select>
+                    </div>
+                </div>
             </div>
-            <input type="text" class="form-control form-control-sm table-search" id="additionalRequestSearch" placeholder="Search requests..." aria-label="Search additional deduction requests">
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 w-100" id="additionalDeductionRequestTable">
+                    <thead class="table-light text-uppercase small">
+                        <tr>
+                            <th>No.</th>
+                            <th>Request</th>
+                            <th>Employee</th>
+                            <th>Cash Advance</th>
+                            <th>Charge</th>
+                            <th>Approved CA</th>
+                            <th>Balance</th>
+                            <th>Base</th>
+                            <th>Current Additional</th>
+                            <th>Requested</th>
+                            <th>Effective Cut-off</th>
+                            <th>Status</th>
+                            <th>Request Date</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
         </div>
-        <div class="card-body"><div class="table-responsive"><table class="table table-hover align-middle w-100" id="additionalDeductionRequestTable"><thead class="table-light"><tr><th>No.</th><th>Request</th><th>Employee</th><th>Cash Advance</th><th>Charge</th><th>Approved CA</th><th>Balance</th><th>Base</th><th>Current Additional</th><th>Requested</th><th>Effective Cut-off</th><th>Status</th><th>Request Date</th><th>Action</th></tr></thead><tbody></tbody></table></div></div>
+    </div>
+</div>
+
+<div class="modal fade" id="cashAdvanceSetupModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header">
+                <div class="setup-modal-title">
+                    <div class="setup-modal-icon">
+                        <i class="fas fa-sliders-h" aria-hidden="true"></i>
+                    </div>
+                    <div>
+                        <h4 class="modal-title fw-semibold mb-0">Cash Advance Setup</h4>
+                        <small class="text-muted">Control filing availability and configure cash advance purposes.</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-lg-5">
+                        <section class="setup-card">
+                            <div class="setup-card-header">
+                                <div class="setup-card-heading">
+                                    <div class="setup-card-icon">
+                                        <i class="fas fa-door-open" aria-hidden="true"></i>
+                                    </div>
+                                    <div>
+                                        <h6 class="fw-semibold mb-0">Cash Advance Filing</h6>
+                                        <small class="text-muted">Control whether employees can submit new requests.</small>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="setup-card-body">
+                                <form id="cashAdvanceFilingSettingsForm">
+                                    @csrf
+                                    <label class="form-label fw-semibold" for="cashAdvanceFilingStatus">Filing status</label>
+                                    <select class="form-select" name="filing_status" id="cashAdvanceFilingStatus" required>
+                                        <option value="open" @selected($cashAdvanceFilingStatus === 'open')>Open</option>
+                                        <option value="closed" @selected($cashAdvanceFilingStatus === 'closed')>Closed</option>
+                                    </select>
+                                    <div class="setup-help mt-3">
+                                        Closed filing holds non-priority submissions out of approver queues. Reopening releases held requests and recalculates their payroll-dependent schedule at HR approval.
+                                    </div>
+                                    <div class="text-end mt-3">
+                                        <button class="btn btn-primary" type="submit">
+                                            <i class="fas fa-save me-1" aria-hidden="true"></i>Save Filing Setting
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </section>
+                    </div>
+
+                    <div class="col-lg-7">
+                        <section class="setup-card">
+                            <div class="setup-card-header">
+                                <div class="setup-card-heading">
+                                    <div class="setup-card-icon">
+                                        <i class="fas fa-list-alt" aria-hidden="true"></i>
+                                    </div>
+                                    <div>
+                                        <h6 class="fw-semibold mb-0">Cash Advance Purposes</h6>
+                                        <small class="text-muted">Maintain the choices available when employees file.</small>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="setup-card-body">
+                                <form id="cashAdvancePurposeForm">
+                                    @csrf
+                                    <input type="hidden" name="id" id="cashAdvancePurposeId">
+                                    <div class="row g-3">
+                                        <div class="col-md-4">
+                                            <label class="form-label fw-semibold" for="cashAdvancePurposeCode">Code</label>
+                                            <input class="form-control" name="code" id="cashAdvancePurposeCode" pattern="[a-z0-9_-]+" required>
+                                        </div>
+                                        <div class="col-md-8">
+                                            <label class="form-label fw-semibold" for="cashAdvancePurposeName">Label / Name</label>
+                                            <input class="form-control" name="name" id="cashAdvancePurposeName" required>
+                                        </div>
+                                        <div class="col-12">
+                                            <div class="row g-2">
+                                                <div class="col-md-4"><label class="setup-option"><input class="form-check-input mt-0" type="checkbox" name="is_active" value="1" id="cashAdvancePurposeActive" checked><span>Active</span></label></div>
+                                                <div class="col-md-4"><label class="setup-option"><input class="form-check-input mt-0" type="checkbox" name="is_priority" value="1" id="cashAdvancePurposePriority"><span>Priority</span></label></div>
+                                                <div class="col-md-4"><label class="setup-option"><input class="form-check-input mt-0" type="checkbox" name="requires_specify" value="1" id="cashAdvancePurposeSpecify"><span>Requires Specify</span></label></div>
+                                            </div>
+                                        </div>
+                                        <div class="col-12 d-flex gap-2 justify-content-end">
+                                            <button class="btn btn-primary" type="submit"><i class="fas fa-save me-1" aria-hidden="true"></i>Save Purpose</button>
+                                            <button class="btn btn-outline-secondary" type="button" id="cashAdvancePurposeReset">New</button>
+                                        </div>
+                                    </div>
+                                </form>
+
+                                <div class="setup-purpose-table-wrap table-responsive mt-4">
+                                    <table class="table table-hover align-middle mb-0">
+                                        <thead class="text-uppercase small">
+                                            <tr>
+                                                <th>Purpose</th>
+                                                <th>Code</th>
+                                                <th>Active</th>
+                                                <th>Priority</th>
+                                                <th>Specify</th>
+                                                <th class="text-end">Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @forelse($cashAdvancePurposes ?? [] as $purpose)
+                                                <tr>
+                                                    <td class="fw-semibold">{{ $purpose->name }}</td>
+                                                    <td>{{ $purpose->code }}</td>
+                                                    <td>{{ $purpose->is_active ? 'Yes' : 'No' }}</td>
+                                                    <td>{{ $purpose->is_priority ? 'Yes' : 'No' }}</td>
+                                                    <td>{{ $purpose->requires_specify ? 'Yes' : 'No' }}</td>
+                                                    <td class="text-end">
+                                                        <button
+                                                            type="button"
+                                                            class="btn btn-sm btn-outline-primary btn-edit-cash-advance-purpose"
+                                                            data-purpose-id="{{ $purpose->id ?? '' }}"
+                                                            data-purpose-code="{{ $purpose->code }}"
+                                                            data-purpose-name="{{ $purpose->name }}"
+                                                            data-purpose-active="{{ $purpose->is_active ? '1' : '0' }}"
+                                                            data-purpose-priority="{{ $purpose->is_priority ? '1' : '0' }}"
+                                                            data-purpose-specify="{{ $purpose->requires_specify ? '1' : '0' }}"
+                                                        >
+                                                            <i class="fas fa-pen me-1" aria-hidden="true"></i>Edit
+                                                        </button>
+                                                        @if($purpose->id)
+                                                            <button type="button" class="btn btn-sm btn-outline-danger btn-delete-cash-advance-purpose" data-purpose-id="{{ $purpose->id }}">
+                                                                <i class="fas fa-trash me-1" aria-hidden="true"></i>Delete
+                                                            </button>
+                                                        @endif
+                                                    </td>
+                                                </tr>
+                                            @empty
+                                                <tr><td colspan="6" class="text-center text-muted py-4">No cash advance purposes configured.</td></tr>
+                                            @endforelse
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times me-1" aria-hidden="true"></i>Close
+                </button>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -290,7 +578,11 @@ window.pageConfig = {
         print: @json(route('transaction.cash_advance.print', ['id' => '__ID__'])),
         printSettings: @json(route('transaction.cash_advance.print_settings')),
         savePrintSettings: @json(route('transaction.cash_advance.print_settings.save'))
+        ,setupFilingStatus: @json(route('transaction.cash_advance.setup.filing_status.save'))
+        ,setupPurpose: @json(route('transaction.cash_advance.setup.purposes.save'))
+        ,setupPurposeDelete: @json(route('transaction.cash_advance.setup.purposes.delete', ['id' => '__ID__']))
         ,additionalRequests: @json(route('transaction.cash_advance.additional_deduction_requests'))
+        ,additionalRead: @json(route('backoffice.notifications.cash-advance-additional.read'))
         ,additionalApprove: @json(route('transaction.cash_advance.additional_deduction_approve', ['id' => '__ID__']))
         ,additionalCutoffs: @json(route('transaction.cash_advance.additional_deduction_cutoffs', ['id' => '__ID__']))
         ,additionalReject: @json(route('transaction.cash_advance.additional_deduction_reject', ['id' => '__ID__']))
@@ -303,6 +595,10 @@ window.pageConfig = {
         managePrintSettings: @json(auth()->user()?->can('cash advance print settings manage'))
         ,additionalApprove: @json(auth()->user()?->can('transaction cash advance additional deduction approve'))
         ,additionalReject: @json(auth()->user()?->can('transaction cash advance additional deduction reject'))
+    },
+    cashAdvanceSetup: {
+        open: @json($openCashAdvanceSetup ?? false),
+        filingStatus: @json($cashAdvanceFilingStatus)
     }
 };
 </script>

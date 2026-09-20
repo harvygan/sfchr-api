@@ -50,6 +50,13 @@ function initSelect2() {
         });
     }
 
+    if (!$('#additionalRequestStatus').hasClass('select2-hidden-accessible')) {
+        $('#additionalRequestStatus').select2({
+            width: '100%',
+            minimumResultsForSearch: Infinity
+        });
+    }
+
     if (!$('#cashAdvanceDeductionId').hasClass('select2-hidden-accessible')) {
         $('#cashAdvanceDeductionId').select2({
             width: '100%',
@@ -57,6 +64,176 @@ function initSelect2() {
             allowClear: true,
             dropdownParent: $('#approveCashAdvanceModal')
         });
+    }
+}
+
+function resetCashAdvancePurposeForm() {
+    const form = document.getElementById('cashAdvancePurposeForm');
+    if (!form) return;
+
+    form.reset();
+    $('#cashAdvancePurposeId').val('');
+    $('#cashAdvancePurposeActive').prop('checked', true);
+    $('#cashAdvancePurposeCode').trigger('focus');
+}
+
+function initCashAdvanceSetup() {
+    if (!$('#cashAdvanceSetupModal').length) return;
+
+    let currentFilingStatus = CFG.cashAdvanceSetup?.filingStatus || 'open';
+
+    const showSetupModal = function () {
+        const modalElement = document.getElementById('cashAdvanceSetupModal');
+        if (!modalElement) return;
+
+        if (window.bootstrap?.Modal) {
+            window.bootstrap.Modal.getOrCreateInstance(modalElement).show();
+            return;
+        }
+
+        $('#cashAdvanceSetupModal').modal('show');
+    };
+
+    $(document)
+        .off('click.cashAdvanceSetup', '#btnCashAdvanceSetup')
+        .on('click.cashAdvanceSetup', '#btnCashAdvanceSetup', showSetupModal);
+
+    $(document)
+        .off('click.cashAdvanceSetup', '#cashAdvancePurposeReset')
+        .on('click.cashAdvanceSetup', '#cashAdvancePurposeReset', resetCashAdvancePurposeForm);
+
+    $(document)
+        .off('submit.cashAdvanceSetup', '#cashAdvanceFilingSettingsForm')
+        .on('submit.cashAdvanceSetup', '#cashAdvanceFilingSettingsForm', function (event) {
+        event.preventDefault();
+
+        const form = this;
+        const nextStatus = $(form).find('[name="filing_status"]').val();
+        const save = function () {
+            return fetch(CFG.routes.setupFilingStatus, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': CSRF, Accept: 'application/json' },
+                body: new FormData(form)
+            })
+                .then(response => response.json())
+                .then(data => {
+                    if (!data.status) {
+                        throw new Error(data.message || 'Unable to save filing setting.');
+                    }
+
+                    currentFilingStatus = nextStatus;
+                    Swal.fire('Saved', data.message, 'success');
+                })
+                .catch(error => Swal.fire('Error', error.message || 'Unable to save filing setting.', 'error'));
+        };
+
+        if (currentFilingStatus === 'closed' && nextStatus === 'open') {
+            Swal.fire({
+                title: 'Reopen Cash Advance filing?',
+                text: 'Reopening releases currently held non-priority Cash Advance requests to their configured approvers.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Reopen Filing'
+            }).then(result => {
+                if (result.isConfirmed) save();
+            });
+            return;
+        }
+
+        save();
+    });
+
+    $(document)
+        .off('submit.cashAdvanceSetup', '#cashAdvancePurposeForm')
+        .on('submit.cashAdvanceSetup', '#cashAdvancePurposeForm', function (event) {
+        event.preventDefault();
+
+        const form = this;
+        const submitButton = $(form).find('button[type="submit"]');
+        submitButton.prop('disabled', true);
+
+        fetch(CFG.routes.setupPurpose, {
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': CSRF, Accept: 'application/json' },
+            body: new FormData(form)
+        })
+            .then(async response => {
+                const data = await response.json();
+                if (!response.ok) {
+                    const validationMessage = data.errors
+                        ? Object.values(data.errors).flat().join('<br>')
+                        : data.message;
+                    throw new Error(validationMessage || 'Unable to save purpose.');
+                }
+                return data;
+            })
+            .then(data => {
+                if (!data.status) {
+                    throw new Error(data.message || 'Unable to save purpose.');
+                }
+
+                window.location.reload();
+            })
+            .catch(error => Swal.fire('Error', error.message || 'Unable to save purpose.', 'error'))
+            .finally(() => submitButton.prop('disabled', false));
+    });
+
+    $(document)
+        .off('click.cashAdvanceSetup', '.btn-edit-cash-advance-purpose')
+        .on('click.cashAdvanceSetup', '.btn-edit-cash-advance-purpose', function () {
+            const button = this;
+
+            $('#cashAdvancePurposeId').val(button.dataset.purposeId || '');
+            $('#cashAdvancePurposeCode').val(button.dataset.purposeCode || '');
+            $('#cashAdvancePurposeName').val(button.dataset.purposeName || '');
+            $('#cashAdvancePurposeActive').prop('checked', button.dataset.purposeActive === '1');
+            $('#cashAdvancePurposePriority').prop('checked', button.dataset.purposePriority === '1');
+            $('#cashAdvancePurposeSpecify').prop('checked', button.dataset.purposeSpecify === '1');
+            $('#cashAdvancePurposeCode').trigger('focus');
+        });
+
+    $(document)
+        .off('click.cashAdvanceSetup', '.btn-delete-cash-advance-purpose')
+        .on('click.cashAdvanceSetup', '.btn-delete-cash-advance-purpose', function () {
+            const purposeId = this.dataset.purposeId;
+            const deleteUrl = (CFG.routes.setupPurposeDelete || '').replace('__ID__', purposeId);
+
+            if (!purposeId || !deleteUrl) return;
+
+            Swal.fire({
+                title: 'Delete this purpose?',
+                text: 'It will no longer be available for new Cash Advance requests.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Delete',
+                confirmButtonColor: '#dc3545'
+            }).then(result => {
+                if (!result.isConfirmed) return;
+
+                fetch(deleteUrl, {
+                    method: 'DELETE',
+                    headers: { 'X-CSRF-TOKEN': CSRF, Accept: 'application/json' }
+                })
+                    .then(async response => {
+                        const data = await response.json();
+                        if (!response.ok) {
+                            throw new Error(data.message || 'Unable to delete purpose.');
+                        }
+                        return data;
+                    })
+                    .then(data => {
+                        if (!data.status) {
+                            throw new Error(data.message || 'Unable to delete purpose.');
+                        }
+
+                        window.location.reload();
+                    })
+                    .catch(error => Swal.fire('Error', error.message || 'Unable to delete purpose.', 'error'));
+            });
+        });
+
+    if (CFG.cashAdvanceSetup?.open) {
+        window.setTimeout(showSetupModal, 0);
     }
 }
 
@@ -121,6 +298,7 @@ function setCashAdvanceView(viewName) {
     $('#cashAdvanceManagementView').toggleClass('d-none', additional).attr('aria-hidden', String(additional));
     $('#additionalDeductionRequestsView').toggleClass('d-none', !additional).attr('aria-hidden', String(!additional));
     $('#cashAdvanceMainOnlyControls, #cashAdvanceMainFilters').toggleClass('d-none', additional);
+    $('#cashAdvanceAdditionalOnlyControls').toggleClass('d-none', !additional);
     $('#cashAdvancePageTitle').text(additional ? 'Additional Deduction Requests' : 'Cash Advance Management');
     $('#cashAdvancePageSubtitle').text(additional
         ? 'Review and process employee requests for increased recurring deductions.'
@@ -134,6 +312,18 @@ function setCashAdvanceView(viewName) {
     });
     adjustVisibleTable();
     $('#cashAdvancePageTitle').trigger('focus');
+
+    if (additional && ROUTES.additionalRead) {
+        $.ajax({
+            type: 'POST',
+            url: ROUTES.additionalRead,
+            headers: { 'X-CSRF-TOKEN': CSRF }
+        }).always(function () {
+            if (typeof window.refreshNotifications === 'function') {
+                window.refreshNotifications();
+            }
+        });
+    }
 }
 
 function actionButtons(row) {
@@ -225,7 +415,6 @@ function loadAdditionalRequests() {
         rows.forEach((row, index) => additionalRequestTable.row.add([index + 1, `#${row.id}`, escapeHtml(row.employee_name || `Employee #${row.employee_id}`), `#${row.cash_advance_id || '-'}`, `#${row.charge_id || '-'}`, money(row.approved_cash_advance_amount), money(row.remaining_balance), money(row.base_deduction), money(row.current_additional_recurring_deduction), money(row.requested_amount), escapeHtml(row.requested_effective_cutoff_label || row.requested_effective_date || ''), badge(row.status), escapeHtml(row.requested_at || ''), row.status === 'pending' ? `<button type="button" class="btn btn-sm btn-outline-primary btn-review-additional" data-id="${row.id}" data-amount="${row.requested_amount}" data-cutoff-label="${escapeHtml(row.requested_effective_cutoff_label || row.requested_effective_date || '')}" data-name="${escapeHtml(row.employee_name || '')}">Review</button>` : '']));
         additionalRequestTable.draw();
         const pendingCount = Number(response.pending_count ?? (status === 'pending' ? rows.length : 0));
-        $('#additionalRequestCount').text(`${pendingCount} pending`);
         $('#cashAdvancePendingBadge').text(pendingCount);
     }).fail(xhr => validationError(xhr, 'Failed to load additional deduction requests.'));
 }
@@ -466,6 +655,7 @@ function showDetails(id) {
 }
 
 $(function () {
+    initCashAdvanceSetup();
     initTable();
     initSelect2();
     initAdditionalRequestTable();

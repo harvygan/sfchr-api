@@ -11,6 +11,7 @@ use App\Models\DeductionModel;
 use App\Models\EmployeeModel;
 use App\Services\EmployeeAccountChargeService;
 use App\Services\CashAdvancePrintService;
+use App\Services\BackOfficeNotificationService;
 use App\Models\CashAdvanceAdditionalDeductionRequest;
 use App\Services\CashAdvanceAdditionalDeductionService;
 use App\Services\CashAdvanceCanonicalScheduleService;
@@ -20,6 +21,7 @@ use App\Services\PayrollDeductionScheduleService;
 use App\ValueObjects\PayrollCutoff;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
@@ -41,22 +43,24 @@ class CashAdvanceController extends Controller
         $this->middleware('permission:transaction cash advance reject')->only(['reject']);
         $this->middleware('permission:cash advance print')->only(['print']);
         $this->middleware('permission:cash advance print settings manage')->only(['printSettings', 'savePrintSettings']);
-        $this->middleware('permission:transaction cash advance setup manage')->only(['setup', 'saveFilingSettings', 'savePurpose']);
+        $this->middleware('permission:transaction cash advance setup manage')->only(['setup', 'saveFilingSettings', 'savePurpose', 'deletePurpose']);
     }
 
-    public function index(): View
+    public function index(Request $request): View
     {
+        $notificationState = app(BackOfficeNotificationService::class)->state(Auth::user());
+
         return view('pages.transaction.cash_advance', [
             'cashAdvanceFilingStatus' => $this->filingService->status(),
+            'cashAdvancePurposes' => $this->purposeService->all(),
+            'openCashAdvanceSetup' => $request->boolean('open_setup'),
+            'additionalDeductionHasUnread' => (bool) ($notificationState['categories'][BackOfficeNotificationService::CATEGORY_CASH_ADVANCE_ADDITIONAL]['has_unread'] ?? false),
         ]);
     }
 
-    public function setup(): View
+    public function setup(): RedirectResponse
     {
-        return view('pages.transaction.cash_advance_setup', [
-            'cashAdvanceFilingStatus' => $this->filingService->status(),
-            'cashAdvancePurposes' => $this->purposeService->all(),
-        ]);
+        return redirect()->route('transaction.cash_advance.index', ['open_setup' => 1]);
     }
 
     public function saveFilingSettings(Request $request): JsonResponse
@@ -109,6 +113,27 @@ class CashAdvanceController extends Controller
         $purpose->save();
 
         return response()->json(['status' => true, 'message' => 'Cash Advance purpose saved.', 'data' => $purpose]);
+    }
+
+    public function deletePurpose(int $id): JsonResponse
+    {
+        $purpose = CashAdvancePurpose::query()->find($id);
+
+        if (! $purpose) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Cash Advance purpose not found.',
+            ], 404);
+        }
+
+        // cash_advances.cash_advance_purpose_id is nullable-on-delete, so existing
+        // requests keep their snapshot values when a setup purpose is removed.
+        $purpose->delete();
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Cash Advance purpose deleted.',
+        ]);
     }
 
     public function list(Request $request): JsonResponse

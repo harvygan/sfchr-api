@@ -186,6 +186,10 @@ Route::middleware(['auth', 'backoffice.notifications.read'])->group(function () 
         ->middleware('backoffice.context')
         ->name('backoffice.notifications.status');
 
+    Route::post('notification-status/cash-advance-additional/read', [BackOfficeNotificationStatusController::class, 'markCashAdvanceAdditionalRead'])
+        ->middleware('backoffice.context')
+        ->name('backoffice.notifications.cash-advance-additional.read');
+
 Route::prefix('employee_page')
     ->name('employee_page.')
     ->middleware('employee.context')
@@ -2447,6 +2451,11 @@ Route::prefix('transaction')
 
             Route::post('/setup/purposes', 'savePurpose')
                 ->name('setup.purposes.save')
+                ->middleware('permission:transaction cash advance setup manage');
+
+            Route::delete('/setup/purposes/{id}', 'deletePurpose')
+                ->whereNumber('id')
+                ->name('setup.purposes.delete')
                 ->middleware('permission:transaction cash advance setup manage');
 
             Route::get('/print-settings', 'printSettings')
