@@ -368,7 +368,7 @@ final class DtrLeaveCreditConversionTest extends TestCase
             ['status' => 'pending'],
             ['base_date_from' => '2026-09-16'],
             ['credit_month' => 13],
-            ['credit_cutoff' => '4'],
+            ['credit_cutoff' => '9'],
         ] as $index => $override) {
             $rejected = false;
             try {

@@ -28,6 +28,10 @@ class DtrLatePostCoverageContractTest extends TestCase
         self::assertStringContainsString('base_from: baseFrom', $script);
         self::assertStringContainsString('base_to: baseTo', $script);
         self::assertStringContainsString('batch_fingerprint: batchFingerprint ||', $script);
+        self::assertStringContainsString('deleteForSalaryPost', $this->source('app/Services/DTR/DtrMinuteAllocationService.php'));
+        self::assertStringContainsString('deleteForLeaveSourcePosts', $this->source('app/Services/DTR/DtrMinuteAllocationService.php'));
+        self::assertStringNotContainsString('<th width="110">Status</th>', $script);
+        self::assertStringNotContainsString("escapeHtml(r.status ?? 'active')", $script);
     }
 
     public function test_migration_preserves_existing_salary_posts_and_backfills_their_coverage(): void
@@ -137,7 +141,16 @@ class DtrLatePostCoverageContractTest extends TestCase
         self::assertStringContainsString('@for($y = $curY; $y >= 2015; $y--)', $view);
         self::assertStringContainsString('id="lateLeavePostMonth"', $view);
         self::assertStringContainsString('id="lateLeavePostYear"', $view);
+        self::assertStringContainsString('id="lateLeavePostCoverageType"', $view);
         self::assertStringContainsString('id="lateLeavePostCutoff"', $view);
+        self::assertStringContainsString('<option value="weekly">Weekly</option>', $view);
+        self::assertStringContainsString('Payroll Posting Period', $view);
+        self::assertStringContainsString('Payroll month', $view);
+        self::assertStringContainsString('Payroll year', $view);
+        self::assertStringContainsString('Payroll period', $view);
+        self::assertStringNotContainsString('id="lateLeavePostPeriodSummary"', $view);
+        self::assertStringContainsString('syncLateLeavePostCoverageType', $this->source('public/js/transaction/daily_time_record/dtr_record.js'));
+        self::assertStringContainsString("window.bootstrap.Tab.getOrCreateInstance(salaryTab).show()", $this->source('public/js/transaction/daily_time_record/dtr_record.js'));
     }
 
     public function test_leave_credit_source_date_is_display_only_and_exact_source_identity_drives_posting(): void
@@ -147,8 +160,10 @@ class DtrLatePostCoverageContractTest extends TestCase
         $dtrScript = $this->source('public/js/transaction/daily_time_record/dtr_record.js');
         $lateScript = $this->source('public/js/transaction/daily_time_record/late_record.js');
 
-        foreach ([$dtrView, $lateView] as $view) {
-            self::assertStringContainsString('id="lateLeaveSourceDate"', $view);
+        self::assertStringNotContainsString('id="lateLeaveSourceDate"', $dtrView);
+        self::assertStringContainsString('id="lateLeaveSourceDate"', $lateView);
+
+        foreach ([$lateView] as $view) {
             self::assertStringContainsString('aria-readonly="true"', $view);
             self::assertStringNotContainsString('name="source_date"', $view);
         }
@@ -167,10 +182,20 @@ class DtrLatePostCoverageContractTest extends TestCase
         $dtrScript = $this->source('public/js/transaction/daily_time_record/dtr_record.js');
         $lateScript = $this->source('public/js/transaction/daily_time_record/late_record.js');
 
-        foreach ([$dtrScript, $lateScript] as $script) {
-            self::assertStringContainsString('no authoritative scheduled workday exists for this DTR source date', $script);
-            self::assertStringContainsString('scheduled <= 0 || units <= 0', $script);
-        }
+        self::assertStringContainsString(
+            'no authoritative scheduled workday exists for this DTR source date',
+            $lateScript
+        );
+        self::assertStringContainsString('scheduled <= 0 || units <= 0', $lateScript);
+
+        self::assertStringContainsString(
+            'Leave Credit conversion unavailable: no authoritative scheduled workday exists for an eligible source in this frame.',
+            $dtrScript
+        );
+        self::assertStringContainsString(
+            '!conversionReady || requested < 1 || remaining > 0 || units <= 0 || available < units',
+            $dtrScript
+        );
     }
 
     public function test_minute_allocation_status_and_grouped_history_contract_are_shared_by_both_pages(): void
@@ -207,16 +232,16 @@ class DtrLatePostCoverageContractTest extends TestCase
         self::assertStringContainsString('selected base-date frame', $dtrScript);
     }
 
-    public function test_main_rows_preserve_evaluated_late_and_distinguish_partial_and_full_allocation(): void
+    public function test_main_rows_use_ot_style_late_posting_actions(): void
     {
         $script = $this->source('public/js/transaction/daily_time_record/dtr_record.js');
         $view = $this->source('resources/views/pages/transaction/daily_time_record/dtr_record.blade.php');
         $lateScript = $this->source('public/js/transaction/daily_time_record/late_record.js');
 
-        self::assertStringContainsString('evaluated_late', $script);
-        self::assertStringContainsString('Posted:', $script);
-        self::assertStringContainsString('Remaining:', $script);
-        self::assertStringContainsString('fully_allocated', $script);
+        self::assertStringContainsString('postedLateCount > 0', $script);
+        self::assertStringContainsString('openLatePostedList', $script);
+        self::assertStringContainsString('Post late as salary', $script);
+        self::assertStringContainsString('remainingLateMinutes > 0', $script);
         self::assertStringContainsString('partially-posted', $view);
         self::assertStringContainsString('allocation-posted-partial', $lateScript);
         self::assertStringContainsString('remaining_unallocated_minutes', $lateScript);

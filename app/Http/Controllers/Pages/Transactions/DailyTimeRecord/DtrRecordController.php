@@ -1472,7 +1472,7 @@ class DtrRecordController extends Controller
             'source_date' => ['nullable', 'date'],
             'post_month' => ['nullable', 'integer', 'between:1,12'],
             'post_year' => ['nullable', 'integer', 'between:2000,2100'],
-            'post_cutoff' => ['nullable', 'string', 'in:1,2,3,15,30,1530'],
+            'post_cutoff' => ['nullable', 'string', 'in:1,2,3,4,5,6,7,8,15,30,1530'],
             'base_from' => ['required', 'date'],
             'base_to' => ['required', 'date', 'after_or_equal:base_from'],
             'dtr_record_id' => ['nullable', 'integer'],
@@ -3523,6 +3523,10 @@ class DtrRecordController extends Controller
                 null,
                 null,
             );
+        $allocationHistory = array_values(array_filter(
+            $allocationHistory,
+            static fn (array $row): bool => ($row['status'] ?? 'active') === 'active'
+        ));
 
         $rows = collect();
         if (Schema::hasTable('laterecordpost')) {
@@ -3668,11 +3672,11 @@ class DtrRecordController extends Controller
 
             if ($crtype === '1') {
                 foreach ($ids as $salaryPostId) {
-                    $this->minuteAllocations->voidForSalaryPost((int) $salaryPostId);
+                    $this->minuteAllocations->deleteForSalaryPost((int) $salaryPostId);
                 }
             }
             if ($crtype === '2') {
-                $this->minuteAllocations->voidForLeaveSourcePosts(
+                $this->minuteAllocations->deleteForLeaveSourcePosts(
                     array_map('intval', $ids)
                 );
             }
@@ -3713,13 +3717,6 @@ class DtrRecordController extends Controller
                     ->whereIn('recid', $ids)
                     ->where('typerec', 5)
                     ->delete();
-            }
-
-            if ($crtype === '2' && Schema::hasTable('dtr_leave_credit_conversions') && !empty($ids)) {
-                DB::table('dtr_leave_credit_conversions')
-                    ->whereIn('source_record_id', $ids)
-                    ->where('status', 'active')
-                    ->update(['status' => 'voided', 'voided_at' => now(), 'updated_at' => now()]);
             }
 
             $deleteQuery = DB::table('laterecordpost');
