@@ -214,13 +214,19 @@ class EmployeeAccountChargeDeductionService
                 // Canonical account-charge schedules are owned by payroll
                 // year + month + post period. Coverage type and dates remain
                 // audit metadata and must not suppress a matching schedule.
+                $isWholeMonthCashAdvance = $charge->source_type === EmployeeAccountCharge::SOURCE_CASH_ADVANCE
+                    && $charge->cash_advance_coverage_type === 'whole_month';
                 $schedulePeriods = $coverageType === 'weekly'
                     ? [$period + 3]
-                    : ($period === 3 && $charge->source_type === EmployeeAccountCharge::SOURCE_CASH_ADVANCE ? [1, 2] : [$period]);
+                    : ($period === 3 && $charge->source_type === EmployeeAccountCharge::SOURCE_CASH_ADVANCE
+                        ? ($isWholeMonthCashAdvance ? [3] : [1, 2])
+                        : [$period]);
                 $schedules = $charge->schedules()->where('payroll_month', $month)->where('payroll_year', $year)->whereIn('payroll_period', $schedulePeriods)
-                    ->when(Schema::hasColumn('employee_account_charge_schedules', 'payroll_coverage_type'), function ($query) use ($coverageType) {
+                    ->when(Schema::hasColumn('employee_account_charge_schedules', 'payroll_coverage_type'), function ($query) use ($coverageType, $isWholeMonthCashAdvance) {
                         if ($coverageType === 'weekly') {
                             $query->where('payroll_coverage_type', 'weekly');
+                        } elseif ($isWholeMonthCashAdvance) {
+                            $query->where('payroll_coverage_type', 'whole_month');
                         } else {
                             // Preserve pre-coverage canonical schedules (NULL)
                             // and regular/custom schedules owned by the same
@@ -262,6 +268,7 @@ class EmployeeAccountChargeDeductionService
                     'employee_account_charge_id' => (int) $charge->id,
                     'employee_account_charge_schedule_id' => (int) $dueRow['schedule']->id,
                     'charge_source_type' => (string) $charge->source_type,
+                    'feature_coverage_type' => (string) ($charge->cash_advance_coverage_type ?: 'cutoff'),
                     'payroll_run_key' => $payrollRunKey,
                     'atomic_payroll_period' => $coverageType === 'cutoff' && $period === 3
                         ? (int) $dueRow['schedule']->payroll_period

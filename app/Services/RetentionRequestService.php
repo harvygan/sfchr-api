@@ -313,10 +313,29 @@ class RetentionRequestService
         if ($coverageType === 'cutoff' && $frequency === PayrollDeductionScheduleService::FREQUENCY_WEEKLY) {
             throw ValidationException::withMessages(['payroll_coverage_type' => 'Regular Retention requires a regular Cut-off frequency.']);
         }
+        if ($coverageType === 'cutoff' && array_key_exists('regular_periods', $data)) {
+            $regularPeriods = array_values(array_unique(array_map('intval', (array) $data['regular_periods'])));
+            sort($regularPeriods);
+            if ($regularPeriods === []) {
+                throw ValidationException::withMessages(['regular_periods' => 'Select 15th Cut-off, 30th Cut-off, or both Cut-offs.']);
+            }
+            $frequency = match ($regularPeriods) {
+                [1] => PayrollDeductionScheduleService::FREQUENCY_MONTHLY_FIRST_CUTOFF,
+                [2] => PayrollDeductionScheduleService::FREQUENCY_MONTHLY_MONTH_END,
+                [1, 2] => PayrollDeductionScheduleService::FREQUENCY_SEMI_MONTHLY,
+                default => throw ValidationException::withMessages(['regular_periods' => 'Invalid regular Retention period selection.']),
+            };
+        }
 
         $start = null;
         $end = null;
         $selectedWeeks = null;
+        $regularPeriods = array_values(array_unique(array_map('intval', (array) ($data['regular_periods'] ?? []))));
+        if ($coverageType === 'weekly' && $regularPeriods !== []) {
+            throw ValidationException::withMessages([
+                'regular_periods' => 'Weekly Retention cannot be combined with regular Cut-off selections.',
+            ]);
+        }
         if ($coverageType === 'weekly') {
             if (!Schema::hasTable('employee_retention_period_selections')) {
                 throw ValidationException::withMessages([
@@ -343,7 +362,7 @@ class RetentionRequestService
         }
         $scheduleCount = count($schedule);
         $totalAmount = $deductionMethod === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT
-            ? round($scheduleCount * $deductionAmount, 2)
+            ? round(array_sum(array_map(static fn (array $row): float => (float) ($row['amount'] ?? 0), $schedule)), 2)
             : null;
 
         if ($deductionMethod === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT && $deductionAmount <= 0) {
@@ -455,7 +474,11 @@ class RetentionRequestService
     {
         $normalized = array_values(array_unique(array_map('intval', $periods ?? [])));
         sort($normalized);
-        $normalized = array_values(array_filter($normalized, fn (int $period): bool => $period >= 1 && $period <= 4));
+        if (array_diff($normalized, [1, 2, 3, 4]) !== []) {
+            throw ValidationException::withMessages([
+                'weekly_periods' => 'New Retention weekly selections may use only the 1st through 4th Week.',
+            ]);
+        }
 
         if ($normalized === []) {
             throw ValidationException::withMessages([

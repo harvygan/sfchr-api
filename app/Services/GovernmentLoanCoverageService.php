@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\ValueObjects\PayrollCutoff;
 use App\ValueObjects\WeeklyPayrollPeriod;
+use App\ValueObjects\WholeMonthPayrollPeriod;
 use Carbon\CarbonInterface;
 use Illuminate\Validation\ValidationException;
 
@@ -19,7 +20,7 @@ final class GovernmentLoanCoverageService
     public function build(int $employeeId, array $terms, ?CarbonInterface $asOf = null): array
     {
         $coverageType = strtolower(trim((string) ($terms['coverage_type'] ?? '')));
-        if (! in_array($coverageType, [GovernmentLoanScheduleCalculator::COVERAGE_CUTOFF, GovernmentLoanScheduleCalculator::COVERAGE_WEEKLY], true)) {
+        if (! in_array($coverageType, [GovernmentLoanScheduleCalculator::COVERAGE_CUTOFF, GovernmentLoanScheduleCalculator::COVERAGE_WEEKLY, GovernmentLoanScheduleCalculator::COVERAGE_WHOLE_MONTH], true)) {
             throw ValidationException::withMessages(['coverage_type' => 'Coverage Type is required.']);
         }
         $periods = $this->calculator->normalizePeriods($coverageType, (array) ($terms['selected_periods'] ?? []));
@@ -44,7 +45,11 @@ final class GovernmentLoanCoverageService
         $result['coverage_type'] = $coverageType;
         $result['selected_periods'] = $periods;
         $result['selected_period_labels'] = $this->selectedPeriodLabels($coverageType, $periods);
-        $result['coverage_label'] = $coverageType === GovernmentLoanScheduleCalculator::COVERAGE_WEEKLY ? 'Weekly' : 'Regular Cut-off';
+        $result['coverage_label'] = match ($coverageType) {
+            GovernmentLoanScheduleCalculator::COVERAGE_WEEKLY => 'Weekly',
+            GovernmentLoanScheduleCalculator::COVERAGE_WHOLE_MONTH => '15th & 30th of the Month',
+            default => 'Regular Cut-off',
+        };
         $result['planned_end_mode'] = $plannedEndMode;
         $result['frequency'] = $this->legacyFrequency($coverageType, $periods);
         $result['start_period'] = $this->periodPayload($start, $coverageType);
@@ -67,8 +72,11 @@ final class GovernmentLoanCoverageService
         return $result;
     }
 
-    public function resolveStart(int $employeeId, string $coverageType, array $selectedPeriods, ?CarbonInterface $asOf = null): PayrollCutoff|WeeklyPayrollPeriod
+    public function resolveStart(int $employeeId, string $coverageType, array $selectedPeriods, ?CarbonInterface $asOf = null): PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod
     {
+        if ($coverageType === GovernmentLoanScheduleCalculator::COVERAGE_WHOLE_MONTH) {
+            return $this->payrollSchedule->resolveNextAvailableWholeMonthForEmployee($employeeId, $asOf);
+        }
         if ($coverageType === GovernmentLoanScheduleCalculator::COVERAGE_WEEKLY) {
             $rawWeeks = array_map(static fn (int $period): int => $period - 3, $selectedPeriods);
             return $this->payrollSchedule->resolveNextAvailableWeeklyForEmployee($employeeId, $asOf, null, $rawWeeks);
@@ -97,9 +105,11 @@ final class GovernmentLoanCoverageService
         };
     }
 
-    public function periodPayload(PayrollCutoff|WeeklyPayrollPeriod $period, string $coverageType): array
+    public function periodPayload(PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod $period, string $coverageType): array
     {
-        $payrollPeriod = $period instanceof WeeklyPayrollPeriod ? $period->period + 3 : $period->cutoff;
+        $payrollPeriod = $period instanceof WeeklyPayrollPeriod
+            ? $period->period + 3
+            : ($period instanceof WholeMonthPayrollPeriod ? 3 : $period->cutoff);
         $payload = [
             'year' => $period->year,
             'month' => $period->month,
@@ -119,6 +129,9 @@ final class GovernmentLoanCoverageService
         $month = \DateTimeImmutable::createFromFormat('!m', (string) ($period['month'] ?? 0))?->format('F') ?? (string) ($period['month'] ?? '');
         $year = (int) ($period['year'] ?? 0);
         $payrollPeriod = (int) ($period['payroll_period'] ?? $period['cutoff'] ?? 0);
+        if ($coverageType === GovernmentLoanScheduleCalculator::COVERAGE_WHOLE_MONTH) {
+            return sprintf('%s %d - 15th & 30th of the Month', $month, $year);
+        }
         if ($coverageType === GovernmentLoanScheduleCalculator::COVERAGE_WEEKLY) {
             $week = $payrollPeriod - 3;
             $suffix = match ($week) { 1 => 'st', 2 => 'nd', 3 => 'rd', default => 'th' };
@@ -148,6 +161,9 @@ final class GovernmentLoanCoverageService
     /** @return list<string> */
     public function selectedPeriodLabels(string $coverageType, array $periods): array
     {
+        if ($coverageType === GovernmentLoanScheduleCalculator::COVERAGE_WHOLE_MONTH) {
+            return [];
+        }
         $labels = array_map(function (int $period) use ($coverageType): string {
             if ($coverageType === GovernmentLoanScheduleCalculator::COVERAGE_WEEKLY) {
                 $week = $period - 3;
@@ -160,13 +176,16 @@ final class GovernmentLoanCoverageService
         return array_values($labels);
     }
 
-    private function fixedEnd(string $coverageType, array $terms): PayrollCutoff|WeeklyPayrollPeriod
+    private function fixedEnd(string $coverageType, array $terms): PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod
     {
         $year = (int) ($terms['planned_end_year'] ?? 0);
         $month = (int) ($terms['planned_end_month'] ?? 0);
         $payrollPeriod = (int) ($terms['planned_end_payroll_period'] ?? $terms['planned_end_cutoff'] ?? 0);
 
         try {
+            if ($coverageType === GovernmentLoanScheduleCalculator::COVERAGE_WHOLE_MONTH) {
+                return new WholeMonthPayrollPeriod($year, $month);
+            }
             return $coverageType === GovernmentLoanScheduleCalculator::COVERAGE_WEEKLY
                 ? new WeeklyPayrollPeriod($year, $month, $payrollPeriod - 3)
                 : new PayrollCutoff($year, $month, $payrollPeriod);

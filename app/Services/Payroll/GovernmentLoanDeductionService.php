@@ -8,6 +8,7 @@ use App\Models\GovernmentLoan;
 use App\Models\GovernmentLoanSchedule;
 use App\Models\GovernmentLoanTransaction;
 use App\Models\PayrollDeductionArrear;
+use App\Services\GovernmentLoanScheduleCalculator;
 use App\Support\MoneyCents;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -35,7 +36,7 @@ final class GovernmentLoanDeductionService
         $lookupPeriod = $coverageType === 'weekly' && $cutoff >= 1 && $cutoff <= 5
             ? $cutoff + 3
             : $cutoff;
-        $atomicPeriods = $coverageType === 'cutoff' && $cutoff === 3 ? [1, 2] : [$lookupPeriod];
+        $atomicPeriods = $coverageType === 'cutoff' && $cutoff === 3 ? [1, 2, 3] : [$lookupPeriod];
         $combinedRegular = $coverageType === 'cutoff' && $cutoff === 3;
 
         $relations = ['agency', 'loanType', 'schedules' => fn ($query) => $query
@@ -70,6 +71,10 @@ final class GovernmentLoanDeductionService
 
         $groups = [];
         foreach ($loans as $sequence => $loan) {
+            $isWholeMonth = $loan->coverage_type === GovernmentLoanScheduleCalculator::COVERAGE_WHOLE_MONTH;
+            if ($isWholeMonth && ! ($coverageType === 'cutoff' && $cutoff === 3)) {
+                continue;
+            }
             if ($coverageType === 'weekly') {
                 $selected = $loan->relationLoaded('periodSelections')
                     ? $loan->periodSelections->pluck('payroll_period')->map(fn ($period): int => (int) $period)->all()
@@ -83,10 +88,18 @@ final class GovernmentLoanDeductionService
                 continue;
             }
 
+            if ($isWholeMonth) {
+                $loan->setRelation('schedules', $loan->schedules->filter(fn (GovernmentLoanSchedule $schedule): bool => (int) $schedule->cutoff === 3)->values());
+            } else {
+                $loan->setRelation('schedules', $loan->schedules->filter(fn (GovernmentLoanSchedule $schedule): bool => (int) $schedule->cutoff !== 3)->values());
+            }
+
             $loanArrears = $arrears->get((int) $loan->id, collect())->values();
-            $scheduleGroups = $combinedRegular
+            $scheduleGroups = $isWholeMonth
+                ? collect([3 => $loan->schedules])
+                : ($combinedRegular
                 ? $loan->schedules->groupBy(fn (GovernmentLoanSchedule $schedule): int => (int) $schedule->cutoff)
-                : collect([(int) $lookupPeriod => $loan->schedules]);
+                : collect([(int) $lookupPeriod => $loan->schedules]));
 
             foreach ($scheduleGroups as $atomicPeriod => $schedules) {
                 $atomicPeriod = (int) $atomicPeriod;
@@ -94,23 +107,28 @@ final class GovernmentLoanDeductionService
                     'government_loan_id' => (int) $loan->id,
                     'government_loan_schedule_id' => (int) $schedule->id,
                     'atomic_payroll_period' => (int) $schedule->cutoff,
+                    'feature_coverage_type' => (string) ($loan->coverage_type ?: 'cutoff'),
                     'amount' => (string) $schedule->scheduled_amount,
                     'label' => $this->label($loan),
                 ])->values();
-                $groupArrears = $combinedRegular
+                $groupArrears = $isWholeMonth
+                    ? $loanArrears->filter(fn (PayrollDeductionArrear $arrear): bool => (int) $arrear->original_cutoff === 3)->values()
+                    : ($combinedRegular
                     ? $loanArrears->filter(fn (PayrollDeductionArrear $arrear): bool => (int) $arrear->original_cutoff === $atomicPeriod)->values()
-                    : $loanArrears;
+                    : $loanArrears);
                 if ($currentRows->isEmpty() && $groupArrears->isEmpty()) {
                     continue;
                 }
 
-                $key = $combinedRegular
+                $key = $isWholeMonth
+                    ? 'government_loan:'.$loan->id.':whole_month'
+                    : ($combinedRegular
                     ? 'government_loan:'.$loan->id.':atomic:'.$atomicPeriod
-                    : 'government_loan:'.$loan->id;
+                    : 'government_loan:'.$loan->id);
                 $groups[$key] = [
                     'type' => \App\ValueObjects\Payroll\ProtectedDeductionCandidate::TYPE_GOVERNMENT_LOAN,
                     'source_id' => (int) $loan->id,
-                    'sequence' => $combinedRegular ? $atomicPeriod : $sequence,
+                    'sequence' => $isWholeMonth ? $sequence : ($combinedRegular ? $atomicPeriod : $sequence),
                     'label' => $this->label($loan),
                     'schedule_key' => 'government_loan_schedule_id',
                     'current_rows' => $currentRows,

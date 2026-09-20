@@ -20,9 +20,11 @@ final readonly class PayrollDeductionArrearRequest
         public int $amountDeferredCents,
         public string $reasonCode,
         public string $payrollRunKey,
+        public bool $allowWholeMonthPeriod3 = false,
     ) {
         if ($employeeId <= 0 || $originalYear <= 0 || ! in_array($originalMonth, range(1, 12), true)
-            || ! in_array($originalCutoff, self::ALLOWED_PAYROLL_PERIODS, true) || $amountDeferredCents <= 0
+            || (! in_array($originalCutoff, self::ALLOWED_PAYROLL_PERIODS, true)
+                && ! ($originalCutoff === 3 && $allowWholeMonthPeriod3)) || $amountDeferredCents <= 0
             || $reasonCode === '' || $payrollRunKey === '') {
             throw new InvalidArgumentException('A complete positive payroll deduction arrears request is required.');
         }

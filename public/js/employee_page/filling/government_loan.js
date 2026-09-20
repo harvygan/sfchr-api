@@ -29,6 +29,7 @@
   const label = value => {
     if (value === 'cutoff') return 'Regular Cut-off';
     if (value === 'weekly') return 'Weekly';
+    if (value === 'whole_month') return '15th & 30th of the Month';
     return escapeHtml(String(value || '-').replaceAll('_', ' ').replace(/\b\w/g, char => char.toUpperCase()));
   };
 

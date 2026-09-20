@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Models\UserManagement\UserModel;
 use App\ValueObjects\PayrollCutoff;
 use App\ValueObjects\WeeklyPayrollPeriod;
+use App\ValueObjects\WholeMonthPayrollPeriod;
 use Illuminate\Database\Eloquent\Model;
 
 class EmployeeAccountCharge extends Model
@@ -134,6 +135,10 @@ class EmployeeAccountCharge extends Model
 
     public function deductionFrequencyLabel(): string
     {
+        if ($this->cash_advance_coverage_type === 'whole_month') {
+            return '15th & 30th of the Month';
+        }
+
         return match ($this->resolvedDeductionFrequency()) {
             self::FREQUENCY_SEMI_MONTHLY => 'Every Payroll — 15th and Month-End',
             self::FREQUENCY_MONTHLY_FIRST_CUTOFF => 'Monthly — 15th Cut-off Only',
@@ -158,6 +163,10 @@ class EmployeeAccountCharge extends Model
     {
         if (!$year || !$month) {
             return '';
+        }
+
+        if ($this->cash_advance_coverage_type === 'whole_month' && (int) $period === WholeMonthPayrollPeriod::PAYROLL_PERIOD) {
+            return (new WholeMonthPayrollPeriod((int) $year, (int) $month))->label();
         }
 
         if ($this->resolvedDeductionFrequency() === self::FREQUENCY_WEEKLY && in_array((int) $period, [1, 2, 3, 4, 5], true)) {
@@ -224,6 +233,10 @@ class EmployeeAccountCharge extends Model
 
     public function cashAdvanceCoverageLabel(): string
     {
-        return $this->cash_advance_coverage_type === 'weekly' ? 'Weekly' : 'Regular Cut-off';
+        return match ($this->cash_advance_coverage_type) {
+            'weekly' => 'Weekly',
+            'whole_month' => '15th & 30th of the Month',
+            default => 'Regular Cut-off',
+        };
     }
 }

@@ -30,10 +30,12 @@ class EmployeeRetentionDeductionService
 
     public function dueRowsForEmployee(int $employeeId, int $month, int $year, int $period, ?string $coverageTo = null, string $coverageType = 'cutoff', ?float $actualGross = null, array $actualGrossByPeriod = []): array
     {
-        $scheduleCoverageType = $coverageType === 'weekly' ? 'weekly' : 'cutoff';
+        $scheduleCoverageType = $coverageType === 'weekly' ? 'weekly' : ($coverageType === 'whole_month' ? 'whole_month' : 'cutoff');
+        $combinedRegular = $coverageType === 'cutoff' && $period === 3;
         $schedulePeriods = $coverageType === 'weekly'
             ? (($period >= 1 && $period <= 5) ? [$period + 3] : [])
-            : ($period === 3 ? [1, 2] : (in_array($period, [1, 2], true) ? [$period] : []));
+            : ($coverageType === 'whole_month' && $period === 3 ? [3]
+            : ($combinedRegular ? [1, 2, 3] : (in_array($period, [1, 2], true) ? [$period] : [])));
         if ($schedulePeriods === []) return [];
         $deductionId = $this->retentionDeductionId();
         if (!$deductionId) return [];
@@ -44,11 +46,23 @@ class EmployeeRetentionDeductionService
             ->whereIn('status', [EmployeeRetentionSchedule::STATUS_PENDING, EmployeeRetentionSchedule::STATUS_REVERSED])
             ->whereIn('payroll_period', $schedulePeriods);
         if (Schema::hasColumn('employee_retention_schedules', 'payroll_coverage_type')) {
-            $query->where(function ($scope) use ($scheduleCoverageType) {
-                $scope->where('payroll_coverage_type', $scheduleCoverageType);
-                if ($scheduleCoverageType === 'cutoff') {
-                    $scope->orWhereNull('payroll_coverage_type');
+            $query->where(function ($scope) use ($scheduleCoverageType, $combinedRegular) {
+                if ($combinedRegular) {
+                    $scope->where(function ($atomic) {
+                        $atomic->whereIn('payroll_period', [1, 2])
+                            ->where(function ($legacy) {
+                                $legacy->where('payroll_coverage_type', 'cutoff')
+                                    ->orWhereNull('payroll_coverage_type');
+                            });
+                    })->orWhere(function ($whole) {
+                        $whole->where('payroll_period', 3)
+                            ->where('payroll_coverage_type', 'whole_month');
+                    });
+                    return;
                 }
+
+                $scope->where('payroll_coverage_type', $scheduleCoverageType);
+                if ($scheduleCoverageType === 'cutoff') $scope->orWhereNull('payroll_coverage_type');
             });
         }
 
@@ -56,9 +70,10 @@ class EmployeeRetentionDeductionService
             ->map(function (EmployeeRetentionSchedule $schedule) use ($deductionId, $employeeId, $month, $year, $period, $coverageType, $coverageTo, $actualGross, $actualGrossByPeriod) {
                 $setting = $schedule->setting;
                 $atomicPeriod = (int) $schedule->payroll_period;
+                $featureCoverageType = (string) ($schedule->payroll_coverage_type ?: 'cutoff');
                 $method = (string) ($setting->deduction_method ?: $setting->deduction_type);
                 $amount = $method === EmployeeRetentionRequest::TYPE_PERCENTAGE
-                    ? round(max(0, (float) ($actualGrossByPeriod[$atomicPeriod] ?? $actualGross)) * ((float) $setting->deduction_percentage / 100), 2)
+                    ? round(max(0, (float) ($featureCoverageType === 'whole_month' ? $actualGross : ($actualGrossByPeriod[$atomicPeriod] ?? $actualGross))) * ((float) $setting->deduction_percentage / 100), 2)
                     : round((float) $schedule->scheduled_amount, 2);
                 if ($amount <= 0) return null;
 
@@ -69,8 +84,9 @@ class EmployeeRetentionDeductionService
                     'schedule_id' => (int) $schedule->id,
                     'retention_source_type' => 'payroll_deduction',
                     'retention_period' => $atomicPeriod,
-                    'payroll_run_key' => $this->payrollReference($employeeId, $month, $year, $period) . ':atomic:' . $atomicPeriod . ':setting:' . $setting->id,
+                    'payroll_run_key' => $this->payrollReference($employeeId, $month, $year, $period) . ($featureCoverageType === 'whole_month' ? ':whole_month' : ':atomic:' . $atomicPeriod) . ':setting:' . $setting->id,
                     'payroll_coverage_type' => $coverageType,
+                    'feature_coverage_type' => $featureCoverageType,
                     'payroll_coverage_to' => $coverageTo,
                 ];
             })->filter()->values()->all();

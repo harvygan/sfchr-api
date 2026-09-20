@@ -105,11 +105,11 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="deduction_frequency">Deduction Frequency</label>
-                        <select class="form-select" id="deduction_frequency" name="deduction_frequency" required>
-                            <option value="semi_monthly">15th &amp; 30th of the Month</option>
-                            <option value="monthly_first_cutoff">15th of the Month</option>
-                            <option value="monthly_month_end">30th of the Month</option>
-                        </select>
+                        <div id="retentionAtomicFrequencyOptions" class="d-flex gap-3 flex-wrap mb-2">
+                            <label class="form-check"><input class="form-check-input retention-regular-frequency" type="checkbox" name="regular_periods[]" value="1"> 15th Cut-off</label>
+                            <label class="form-check"><input class="form-check-input retention-regular-frequency" type="checkbox" name="regular_periods[]" value="2"> 30th Cut-off</label>
+                        </div>
+                        <input type="hidden" id="deduction_frequency" name="deduction_frequency" value="semi_monthly">
                         <input type="hidden" id="weekly_deduction_frequency" name="deduction_frequency" value="weekly" disabled>
                     </div>
                     <div class="col-md-6 d-none" id="weeklyDeductionWeeksPanel">

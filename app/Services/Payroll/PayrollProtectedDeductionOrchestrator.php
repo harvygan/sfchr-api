@@ -357,7 +357,10 @@ final class PayrollProtectedDeductionOrchestrator
                 ? (int) ($row->retention_period ?? $period)
                 : ($coverageType === 'weekly'
                     ? $period + 3
-                    : (int) ($row->atomic_payroll_period ?? $period));
+                : (int) ($row->atomic_payroll_period ?? $period));
+
+            $allowWholeMonthPeriod3 = $originalPeriod === 3
+                && (($row->feature_coverage_type ?? null) === 'whole_month');
 
             $this->arrearsService->recordDeferred(new PayrollDeductionArrearRequest(
                 employeeId: $employeeId,
@@ -368,6 +371,7 @@ final class PayrollProtectedDeductionOrchestrator
                 amountDeferredCents: $amountCents,
                 reasonCode: $reasonCode,
                 payrollRunKey: $protectedRunKey,
+                allowWholeMonthPeriod3: $allowWholeMonthPeriod3,
             ));
         }
     }

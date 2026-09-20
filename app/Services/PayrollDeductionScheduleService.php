@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\ValueObjects\PayrollCutoff;
 use App\ValueObjects\WeeklyPayrollPeriod;
+use App\ValueObjects\WholeMonthPayrollPeriod;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -173,6 +174,26 @@ final class PayrollDeductionScheduleService
         while (! $candidate->hasCanonicalOccurrence()
             || !in_array($candidate->period, $eligibleWeeks, true)
             || $this->isReleasedForEmployee($employeeId, $candidate->period, 'weekly', $candidate->year, $candidate->month)) {
+            $candidate = $candidate->next();
+        }
+
+        return $candidate;
+    }
+
+    public function resolveNextAvailableWholeMonthForEmployee(
+        int $employeeId,
+        CarbonInterface|string|null $asOf = null,
+    ): WholeMonthPayrollPeriod {
+        $date = $asOf instanceof CarbonInterface
+            ? CarbonImmutable::instance($asOf)->setTimezone(self::FILING_TIMEZONE)
+            : ($asOf ? CarbonImmutable::parse((string) $asOf, self::FILING_TIMEZONE) : CarbonImmutable::now(self::FILING_TIMEZONE));
+        $candidate = new WholeMonthPayrollPeriod($date->year, $date->month);
+
+        while (
+            $this->isReleasedForEmployee($employeeId, 1, 'cutoff', $candidate->year, $candidate->month)
+            || $this->isReleasedForEmployee($employeeId, 2, 'cutoff', $candidate->year, $candidate->month)
+            || $this->isReleasedForEmployee($employeeId, 3, 'cutoff', $candidate->year, $candidate->month)
+        ) {
             $candidate = $candidate->next();
         }
 

@@ -92,9 +92,11 @@ class EmployeeRetentionController extends Controller
         }
 
         $coverageType = (string) ($transaction->payroll_coverage_type ?: 'cutoff');
-        $periodLabel = $coverageType === 'weekly'
-            ? (new \App\ValueObjects\WeeklyPayrollPeriod((int) $transaction->payroll_year, (int) $transaction->payroll_month, max(1, (int) $transaction->payroll_period - 3)))->label()
-            : ((int) $transaction->payroll_period === 1 ? '15th Cut-off' : '30th Cut-off');
+        $periodLabel = match ($coverageType) {
+            'whole_month' => '15th & 30th of the Month',
+            'weekly' => (new \App\ValueObjects\WeeklyPayrollPeriod((int) $transaction->payroll_year, (int) $transaction->payroll_month, max(1, (int) $transaction->payroll_period - 3)))->label(),
+            default => (int) $transaction->payroll_period === 1 ? '15th Cut-off' : '30th Cut-off',
+        };
 
         return sprintf(
             '%s %d / %s',

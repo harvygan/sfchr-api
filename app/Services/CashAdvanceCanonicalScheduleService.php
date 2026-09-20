@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\ValueObjects\PayrollCutoff;
 use App\ValueObjects\WeeklyPayrollPeriod;
+use App\ValueObjects\WholeMonthPayrollPeriod;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Validation\ValidationException;
@@ -49,6 +50,16 @@ final class CashAdvanceCanonicalScheduleService
             ? static fn (int $period): bool => $period >= 4 && $period <= 7
             : static fn (int $period): bool => in_array($period, [1, 2], true);
 
+        if ($coverageType === 'whole_month') {
+            if ($periods !== []) {
+                throw ValidationException::withMessages([
+                    'regular_periods' => '15th & 30th of the Month uses one monthly obligation and no atomic period selections.',
+                ]);
+            }
+
+            return [];
+        }
+
         if (array_filter($periods, fn (int $period): bool => ! $valid($period)) !== []) {
             throw ValidationException::withMessages([
                 'payroll_period' => $coverageType === 'weekly'
@@ -70,9 +81,9 @@ final class CashAdvanceCanonicalScheduleService
     public function normalizeCoverageType(string $coverageType): string
     {
         $coverageType = strtolower(trim($coverageType));
-        if (! in_array($coverageType, ['cutoff', 'weekly'], true)) {
+        if (! in_array($coverageType, ['cutoff', 'weekly', 'whole_month'], true)) {
             throw ValidationException::withMessages([
-                'coverage_type' => 'Select Regular Cut-off or Weekly coverage.',
+                'coverage_type' => 'Select Regular Cut-off, Weekly, or 15th & 30th of the Month coverage.',
             ]);
         }
 
@@ -117,7 +128,14 @@ final class CashAdvanceCanonicalScheduleService
         $termMonths = $this->validateTerm($termMonths);
         $frequency = $this->frequencyFor($coverageType, $selectedPeriods);
 
-        if ($coverageType === 'weekly') {
+        if ($coverageType === 'whole_month') {
+            $start = $this->payrollScheduleService->resolveNextAvailableWholeMonthForEmployee($employeeId, $asOf);
+            $occurrences = [];
+            $cursor = $start;
+            for ($index = 0; $index < $termMonths; $index++, $cursor = $cursor->next()) {
+                $occurrences[] = $cursor;
+            }
+        } elseif ($coverageType === 'weekly') {
             $start = $this->resolveWeeklyStart($employeeId, $selectedPeriods, $asOf);
             $occurrences = $this->weeklyOccurrencesWithinTerm($start, $selectedPeriods, $termMonths);
         } else {
@@ -149,7 +167,7 @@ final class CashAdvanceCanonicalScheduleService
             'installments' => count($occurrences),
             'regular_amortization' => $regularAmortization,
             'final_amortization' => $finalAmortization,
-            'occurrences' => array_map(fn (array|PayrollCutoff|WeeklyPayrollPeriod $occurrence): array => $this->occurrenceArray($occurrence), $occurrences),
+            'occurrences' => array_map(fn (array|PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod $occurrence): array => $this->occurrenceArray($occurrence), $occurrences),
         ];
     }
 
@@ -168,6 +186,9 @@ final class CashAdvanceCanonicalScheduleService
 
     private function frequencyFor(string $coverageType, array $selectedPeriods): string
     {
+        if ($coverageType === 'whole_month') {
+            return PayrollDeductionScheduleService::FREQUENCY_SEMI_MONTHLY;
+        }
         if ($coverageType === 'weekly') {
             return PayrollDeductionScheduleService::FREQUENCY_WEEKLY;
         }
@@ -268,7 +289,7 @@ final class CashAdvanceCanonicalScheduleService
             ->format('Y-m-d');
     }
 
-    private function occurrenceArray(PayrollCutoff|WeeklyPayrollPeriod|array $occurrence): array
+    private function occurrenceArray(PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod|array $occurrence): array
     {
         if (is_array($occurrence)) {
             return $occurrence;
@@ -282,6 +303,17 @@ final class CashAdvanceCanonicalScheduleService
                 'display_period' => $occurrence->cutoff,
                 'canonical_date' => $occurrence->canonicalDate(),
                 'label' => str_replace('Cutoff', 'Cut-off', $occurrence->label()),
+            ];
+        }
+
+        if ($occurrence instanceof WholeMonthPayrollPeriod) {
+            return [
+                'year' => $occurrence->year,
+                'month' => $occurrence->month,
+                'payroll_period' => 3,
+                'display_period' => 3,
+                'canonical_date' => $occurrence->canonicalDate(),
+                'label' => $occurrence->label(),
             ];
         }
 

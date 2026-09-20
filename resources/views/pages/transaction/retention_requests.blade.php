@@ -247,11 +247,11 @@
                                 </div>
                                 <div class="col-md-6">
                                     <label class="form-label fw-semibold" for="deductionFrequency">Deduction Frequency</label>
-                                    <select class="form-select" id="deductionFrequency" name="deduction_frequency" required>
-                                        <option value="semi_monthly">15th &amp; 30th of the Month</option>
-                                        <option value="monthly_first_cutoff">15th of the Month</option>
-                                        <option value="monthly_month_end">30th of the Month</option>
-                                    </select>
+                                    <div id="retentionAtomicFrequencyOptions" class="d-flex gap-3 flex-wrap mb-2">
+                                        <label class="form-check"><input class="form-check-input retention-regular-frequency" type="checkbox" name="regular_periods[]" value="1"> 15th Cut-off</label>
+                                        <label class="form-check"><input class="form-check-input retention-regular-frequency" type="checkbox" name="regular_periods[]" value="2"> 30th Cut-off</label>
+                                    </div>
+                                    <input type="hidden" id="deductionFrequency" name="deduction_frequency" value="semi_monthly">
                                     <input type="hidden" id="weeklyDeductionFrequency" name="deduction_frequency" value="weekly" disabled>
                                 </div>
                                 <div class="col-md-6 d-none" id="weeklyDeductionWeeksPanel">
@@ -332,5 +332,5 @@ window.pageConfig = {
 };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
-<script src="{{ asset('js/transaction/retention_requests.js') }}"></script>
+<script src="{{ asset('js/transaction/retention_requests.js') }}?v={{ filemtime(public_path('js/transaction/retention_requests.js')) }}"></script>
 @endpush

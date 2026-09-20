@@ -181,7 +181,9 @@ class EmployeeRetentionApprovalController extends Controller
         $selectedLabels = $this->scheduleCalculator->selectedPeriodLabels($selections, $coverageType, $request->deduction_frequency);
         $selectedDisplay = $coverageType === 'weekly'
             ? implode(', ', $selectedLabels)
-            : (count($selectedLabels) > 1 ? '15th & 30th of the Month' : ($selectedLabels[0] ?? ''));
+            : ($coverageType === 'whole_month'
+                ? '15th & 30th of the Month'
+                : (count($selectedLabels) > 1 ? '15th & 30th of the Month' : ($selectedLabels[0] ?? '')));
         $payload['coverage_type'] = $coverageType;
         $payload['coverage_label'] = $this->scheduleCalculator->coverageLabel($coverageType);
         $payload['deduction_frequency_label'] = $this->scheduleCalculator->label($request->deduction_frequency);
@@ -241,6 +243,10 @@ class EmployeeRetentionApprovalController extends Controller
     {
         if (!$year || !$month || !$period) {
             return '';
+        }
+
+        if ($coverageType === 'whole_month') {
+            return (new \App\ValueObjects\WholeMonthPayrollPeriod((int) $year, (int) $month))->label();
         }
 
         return $coverageType === 'weekly'

@@ -123,7 +123,9 @@ class RetentionBreakdownService
         );
         $selectedDisplay = $coverageType === 'weekly'
             ? implode(', ', $selectedLabels)
-            : (count($selectedLabels) > 1 ? '15th & 30th of the Month' : ($selectedLabels[0] ?? ''));
+            : ($coverageType === 'whole_month'
+                ? '15th & 30th of the Month'
+                : (count($selectedLabels) > 1 ? '15th & 30th of the Month' : ($selectedLabels[0] ?? '')));
         $start = $request?->start_year && $request?->start_month && $request?->start_pay_period
             ? $this->scheduleCalculator->periodLabel(
                 (int) $request->start_year,

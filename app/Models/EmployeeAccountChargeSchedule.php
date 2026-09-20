@@ -79,6 +79,11 @@ class EmployeeAccountChargeSchedule extends Model
             });
         }
 
+        if ($this->payroll_coverage_type === 'whole_month' && (int) $this->payroll_period === 3) {
+            $month = \DateTimeImmutable::createFromFormat('!m', (string) $this->payroll_month)?->format('F') ?? (string) $this->payroll_month;
+            return sprintf('%s %d — 15th & 30th of the Month', $month, $this->payroll_year);
+        }
+
         if ($this->payroll_year && $this->payroll_month && in_array((int) $this->payroll_period, [1, 2], true)) {
             return str_replace('Cutoff', 'Cut-off', (new PayrollCutoff(
                 (int) $this->payroll_year,

@@ -154,6 +154,8 @@ class RetentionRequestController extends Controller
             'deduction_frequency' => ['required', 'in:semi_monthly,monthly_first_cutoff,monthly_month_end,weekly'],
             'weekly_periods' => ['nullable', 'array', 'min:1'],
             'weekly_periods.*' => ['integer', 'between:1,4'],
+            'regular_periods' => ['nullable', 'array'],
+            'regular_periods.*' => ['integer', 'in:1,2'],
             'end_month' => ['required', 'integer', 'between:1,12'],
             'end_year' => ['required', 'integer', 'between:2000,2100'],
             'end_pay_period' => ['required', 'integer', 'between:1,4'],
@@ -223,6 +225,8 @@ class RetentionRequestController extends Controller
             'deduction_frequency' => ['required', 'in:semi_monthly,monthly_first_cutoff,monthly_month_end,weekly'],
             'weekly_periods' => ['nullable', 'array', 'min:1'],
             'weekly_periods.*' => ['integer', 'between:1,4'],
+            'regular_periods' => ['nullable', 'array'],
+            'regular_periods.*' => ['integer', 'in:1,2'],
             'end_month' => ['required', 'integer', 'between:1,12'],
             'end_year' => ['required', 'integer', 'between:2000,2100'],
             'end_pay_period' => ['required', 'integer', 'between:1,4'],
@@ -231,6 +235,9 @@ class RetentionRequestController extends Controller
         $coverageType = $validated['payroll_coverage_type'] ?? ($validated['deduction_frequency'] === 'weekly' ? 'weekly' : 'cutoff');
         if (($coverageType === 'weekly') !== ($validated['deduction_frequency'] === 'weekly')) {
             throw ValidationException::withMessages(['payroll_coverage_type' => 'Weekly Retention requires the Weekly coverage and frequency selections together.']);
+        }
+        if ($coverageType === 'weekly' && ! empty($validated['regular_periods'])) {
+            throw ValidationException::withMessages(['regular_periods' => 'Weekly Retention cannot be combined with regular Cut-off selections.']);
         }
         $weeklyPeriods = $this->normalizeWeeklyPeriods($validated['weekly_periods'] ?? null, $coverageType === 'weekly');
         if ($coverageType === 'weekly') {
@@ -250,7 +257,8 @@ class RetentionRequestController extends Controller
                 $validated['deduction_method'] === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? (float) $validated['deduction_amount'] : null);
         }
         $data = ['start' => $start->toArray(), 'end' => $end->toArray(), 'schedule' => $rows, 'schedule_count' => count($rows),
-            'calculated_total' => $validated['deduction_method'] === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? round(count($rows) * (float) $validated['deduction_amount'], 2) : null];
+            'calculated_total' => $validated['deduction_method'] === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT
+                ? round(array_sum(array_map(static fn (array $row): float => (float) ($row['amount'] ?? 0), $rows)), 2) : null];
         if ($validated['deduction_method'] === EmployeeRetentionRequest::TYPE_PERCENTAGE) {
             $data['percentage_preview'] = $this->percentagePreview->preview($employeeId, (float) $validated['deduction_percentage'], count($rows));
         }

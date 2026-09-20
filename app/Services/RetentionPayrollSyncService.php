@@ -11,6 +11,7 @@ use App\Models\EmployeeRetentionSetting;
 use App\Models\EmployeeRetentionSchedule;
 use App\ValueObjects\PayrollCutoff;
 use App\ValueObjects\WeeklyPayrollPeriod;
+use App\ValueObjects\WholeMonthPayrollPeriod;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -67,9 +68,21 @@ class RetentionPayrollSyncService
             if ($lockedRequest->start_year && $lockedRequest->start_month && $lockedRequest->start_pay_period) {
                 $filingStart = $coverageType === 'weekly'
                     ? new WeeklyPayrollPeriod((int) $lockedRequest->start_year, (int) $lockedRequest->start_month, max(1, (int) $lockedRequest->start_pay_period - 3))
-                    : new PayrollCutoff((int) $lockedRequest->start_year, (int) $lockedRequest->start_month, (int) $lockedRequest->start_pay_period);
+                    : ($coverageType === 'whole_month'
+                        ? new WholeMonthPayrollPeriod((int) $lockedRequest->start_year, (int) $lockedRequest->start_month)
+                    : new PayrollCutoff((int) $lockedRequest->start_year, (int) $lockedRequest->start_month, (int) $lockedRequest->start_pay_period));
             }
-            if ($coverageType === 'weekly') {
+            if ($coverageType === 'whole_month') {
+                $start = $this->cutoffSchedule->resolveNextAvailableWholeMonthForEmployee((int) $lockedRequest->employee_id);
+                $end = new WholeMonthPayrollPeriod((int) $lockedRequest->end_year, (int) $lockedRequest->end_month);
+                $scheduleRows = $this->scheduleCalculator->scheduleWholeMonth(
+                    $start,
+                    $end,
+                    $method === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? (float) $lockedRequest->deduction_amount : null,
+                );
+                $startPeriod = 3;
+                $endPeriod = 3;
+            } elseif ($coverageType === 'weekly') {
                 $start = $this->cutoffSchedule->resolveNextAvailableWeeklyForEmployee((int) $lockedRequest->employee_id, null, $filingStart, $selectedWeeks);
                 $end = new WeeklyPayrollPeriod((int) $lockedRequest->end_year, (int) $lockedRequest->end_month, max(1, (int) $lockedRequest->end_pay_period - 3));
                 $scheduleRows = $this->scheduleCalculator->scheduleWeekly(
@@ -98,7 +111,7 @@ class RetentionPayrollSyncService
                 $endPeriod = $end->cutoff;
             }
             $total = $method === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT
-                ? round(count($scheduleRows) * (float) $lockedRequest->deduction_amount, 2)
+                ? round(array_sum(array_map(static fn (array $row): float => (float) ($row['amount'] ?? 0), $scheduleRows)), 2)
                 : null;
 
             $lockedRequest->update([

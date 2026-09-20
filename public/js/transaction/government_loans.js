@@ -59,7 +59,7 @@
   const attachmentEndpoint = (loanId, attachmentId) => cfg.routes.attachment.replace('__LOAN__', loanId).replace('__ATTACHMENT__', attachmentId);
   const message = data => data?.message || Object.values(data?.errors || {}).flat().join(' ') || 'The request could not be completed.';
   const label = value => escapeHtml(String(value || '-').replaceAll('_', ' ').replace(/\b\w/g, char => char.toUpperCase()));
-  const coverageLabel = value => value === 'weekly' ? 'Weekly' : value === 'cutoff' ? 'Regular Cut-off' : label(value);
+  const coverageLabel = value => value === 'weekly' ? 'Weekly' : value === 'whole_month' ? '15th & 30th of the Month' : value === 'cutoff' ? 'Regular Cut-off' : label(value);
   const selectedPeriodLabel = (value, coverageType) => {
     const periodValue = Number(value);
     if (coverageType === 'weekly') {
@@ -67,7 +67,7 @@
       const suffix = week === 1 ? 'st' : week === 2 ? 'nd' : week === 3 ? 'rd' : 'th';
       return String(week) + suffix + ' Week';
     }
-    return periodValue === 1 ? '15th Cut-off' : periodValue === 2 ? '30th Cut-off' : 'Combined payroll scope';
+    return periodValue === 1 ? '15th Cut-off' : periodValue === 2 ? '30th Cut-off' : '15th & 30th of the Month';
   };
 
   function period(value) {
@@ -76,7 +76,9 @@
 
   function formData() {
     const values = Object.fromEntries(new FormData(form).entries());
-    values.selected_periods = [...form.querySelectorAll('input[name="selected_periods[]"]:checked')].map(input => Number(input.value));
+    values.selected_periods = coverage.value === 'whole_month'
+      ? []
+      : [...form.querySelectorAll('input[name="selected_periods[]"]:checked')].map(input => Number(input.value));
     values.calculator_mode = mode.value;
     values.planned_end_mode = plannedEndMode.value;
     return values;
@@ -87,18 +89,33 @@
     target.classList.remove('d-none');
   }
 
+  function syncRegularFrequencyAvailability() {
+    const atomicInputs = [...form.querySelectorAll('input[name="selected_periods[]"][value="1"], input[name="selected_periods[]"][value="2"]')];
+    const unavailable = coverage.value === 'weekly' || coverage.value === 'whole_month';
+
+    atomicInputs.forEach(input => {
+      input.disabled = unavailable;
+      input.closest('label')?.classList.toggle('d-none', unavailable);
+    });
+  }
+
   function setCoverageInputs(reset = false) {
     const isWeekly = coverage.value === 'weekly';
-    regularPeriods.classList.toggle('d-none', isWeekly);
+    const isWhole = coverage.value === 'whole_month';
+    regularPeriods.classList.toggle('d-none', isWeekly || isWhole);
     weeklyPeriods.classList.toggle('d-none', !isWeekly);
-    selectionTitle.textContent = isWeekly ? 'Deduction Weeks' : 'Deduction Cut-offs';
+    selectionTitle.textContent = isWeekly ? 'Deduction Weeks' : isWhole ? 'Legacy Monthly Deduction' : 'Deduction Cut-offs';
     if (reset) form.querySelectorAll('input[name="selected_periods[]"]').forEach(input => { input.checked = false; });
+    syncRegularFrequencyAvailability();
     syncPlannedEndPeriods();
   }
 
   function syncPlannedEndPeriods() {
     const isWeekly = coverage.value === 'weekly';
-    plannedEndPeriodLabel.textContent = isWeekly ? 'End Week' : 'End Cut-off';
+    const isWhole = coverage.value === 'whole_month';
+    plannedEndPeriodLabel.textContent = isWeekly ? 'End Week' : isWhole ? 'End Period' : 'End Cut-off';
+    plannedEndPeriod.disabled = isWhole;
+    plannedEndPeriod.closest('.col-md-6')?.classList.toggle('d-none', isWhole);
     const selected = [...form.querySelectorAll('input[name="selected_periods[]"]:checked')].map(input => Number(input.value));
     const current = Number(plannedEndPeriod.value);
     plannedEndPeriod.innerHTML = '<option value="">Select period</option>';
@@ -108,7 +125,10 @@
       option.textContent = selectedPeriodLabel(value, coverage.value);
       plannedEndPeriod.appendChild(option);
     });
-    if (selected.includes(current)) {
+    if (isWhole) {
+      plannedEndPeriod.innerHTML = '<option value="3">15th & 30th of the Month</option>';
+      plannedEndPeriod.value = '3';
+    } else if (selected.includes(current)) {
       plannedEndPeriod.value = String(current);
     } else if (plannedEndMode.value === 'fixed' && current) {
       plannedEndMode.value = 'auto';
@@ -121,7 +141,7 @@
     fixedEndGroup.classList.toggle('d-none', plannedEndMode.value !== 'fixed');
     plannedEndYear.required = plannedEndMode.value === 'fixed';
     plannedEndMonth.required = plannedEndMode.value === 'fixed';
-    plannedEndPeriod.required = plannedEndMode.value === 'fixed';
+    plannedEndPeriod.required = plannedEndMode.value === 'fixed' && !isWhole;
   }
 
   function syncMode() {
@@ -137,6 +157,7 @@
   }
 
   function defaultPeriods(row) {
+    if (row.coverage_type === 'whole_month') return [];
     if (Array.isArray(row.selected_periods) && row.selected_periods.length) return row.selected_periods.map(Number);
     if (row.frequency === 'monthly_first_cutoff') return [1];
     if (row.frequency === 'monthly_month_end') return [2];
@@ -162,7 +183,7 @@
       running += Number(item.scheduled_amount || 0);
       return `<tr><td>${item.cutoff_sequence}</td><td>${escapeHtml(item.period || `${item.year}-${item.month}-${item.cutoff}`)}</td><td>${item.monthly_sequence}</td><td class="text-end">₱${money(item.scheduled_amount)}</td><td class="text-end">₱${money(running)}</td></tr>`;
     }).join('');
-    return `<div class="row g-3 mb-3"><div class="col-md-3"><strong>Coverage Type</strong><div>${label(result.coverage_type)}</div></div><div class="col-md-3"><strong>Selected Periods</strong><div>${(result.selected_periods || []).join(', ')}</div></div><div class="col-md-3"><strong>Start Period</strong><div>${period(result.start_period)}</div></div><div class="col-md-3"><strong>Planned End</strong><div>${period(result.planned_end)}</div></div></div><div class="table-responsive"><table class="table table-sm table-bordered"><thead><tr><th>No.</th><th>Payroll Period</th><th>Monthly Sequence</th><th class="text-end">Scheduled</th><th class="text-end">Running</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><th colspan="3">Total Scheduled</th><th class="text-end">₱${money(result.official_total_payable)}</th><th></th></tr></tfoot></table></div>`;
+    return `<div class="row g-3 mb-3"><div class="col-md-3"><strong>Coverage Type</strong><div>${label(result.coverage_type)}</div></div><div class="col-md-3"><strong>Selected Periods</strong><div>${(result.selected_periods || []).join(', ') || 'Not applicable — one monthly obligation'}</div></div><div class="col-md-3"><strong>Start Period</strong><div>${period(result.start_period)}</div></div><div class="col-md-3"><strong>Planned End</strong><div>${period(result.planned_end)}</div></div></div><div class="table-responsive"><table class="table table-sm table-bordered"><thead><tr><th>No.</th><th>Payroll Period</th><th>Monthly Sequence</th><th class="text-end">Scheduled</th><th class="text-end">Running</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><th colspan="3">Total Scheduled</th><th class="text-end">₱${money(result.official_total_payable)}</th><th></th></tr></tfoot></table></div>`;
   }
 
   function humanizeScheduleTable(container) {
@@ -235,7 +256,7 @@
   async function refreshPreview(showFull = false) {
     const values = formData();
     const fixed = values.planned_end_mode === 'fixed';
-    if (!values.government_loan_id || !values.approved_principal || !values.official_total_payable || !values.selected_periods.length || (!fixed && (values.calculator_mode === 'term' ? !values.term_months : !values.official_monthly_amortization)) || (fixed && (!values.planned_end_year || !values.planned_end_month || !values.planned_end_payroll_period))) {
+    if (!values.government_loan_id || !values.approved_principal || !values.official_total_payable || (values.coverage_type !== 'whole_month' && !values.selected_periods.length) || (!fixed && (values.calculator_mode === 'term' ? !values.term_months : !values.official_monthly_amortization)) || (fixed && (!values.planned_end_year || !values.planned_end_month || (values.coverage_type !== 'whole_month' && !values.planned_end_payroll_period)))) {
       preview.textContent = 'Complete the authoritative schedule inputs to calculate a preview.';
       return;
     }
@@ -288,10 +309,17 @@
     plannedEndYear.value = row.planned_end?.year ?? '';
     plannedEndMonth.value = row.planned_end?.month ?? '';
     plannedEndPeriod.value = row.planned_end?.payroll_period ?? row.planned_end?.cutoff ?? '';
+    const legacyWholeMonthOption = coverage.querySelector('option[value="whole_month"]');
+    if (row.coverage_type === 'whole_month' && !legacyWholeMonthOption) {
+      coverage.add(new Option('15th & 30th of the Month (legacy)', 'whole_month'));
+    } else if (row.coverage_type !== 'whole_month' && legacyWholeMonthOption) {
+      legacyWholeMonthOption.remove();
+    }
     coverage.value = row.coverage_type || 'cutoff';
     setCoverageInputs(true);
     const selected = new Set(defaultPeriods(row));
     form.querySelectorAll('input[name="selected_periods[]"]').forEach(input => { input.checked = selected.has(Number(input.value)); });
+    syncRegularFrequencyAvailability();
     syncPlannedEndPeriods();
     plannedEndYear.value = row.planned_end?.year ?? '';
     plannedEndMonth.value = row.planned_end?.month ?? '';
@@ -336,7 +364,11 @@
     syncMode();
     queuePreview();
   });
-  form.querySelectorAll('input[name="selected_periods[]"]').forEach(input => input.addEventListener('change', () => { syncPlannedEndPeriods(); queuePreview(); }));
+  form.querySelectorAll('input[name="selected_periods[]"]').forEach(input => input.addEventListener('change', () => {
+    syncRegularFrequencyAvailability();
+    syncPlannedEndPeriods();
+    queuePreview();
+  }));
   plannedEndYear.addEventListener('input', queuePreview);
   plannedEndMonth.addEventListener('change', queuePreview);
   plannedEndPeriod.addEventListener('change', queuePreview);

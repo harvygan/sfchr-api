@@ -281,6 +281,11 @@ class EmployeeAccountChargeService
         }
 
         $coverageType = $this->canonicalCashAdvanceSchedule->normalizeCoverageType((string) ($data['coverage_type'] ?? ''));
+        if ($coverageType === 'whole_month') {
+            throw ValidationException::withMessages([
+                'coverage_type' => 'The 15th & 30th of the Month frequency is legacy-only and cannot be used for new Cash Advance approvals.',
+            ]);
+        }
         $selectedPeriods = $this->canonicalCashAdvanceSchedule->normalizeSelections(
             $coverageType,
             regularPeriods: isset($data['regular_periods']) ? (array) $data['regular_periods'] : null,

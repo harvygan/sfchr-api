@@ -209,8 +209,17 @@ final class GovernmentLoanController extends Controller
     {
         $data = $request->validate($this->scheduleRules());
         $loan = GovernmentLoan::query()->findOrFail((int) $data['government_loan_id']);
+        if ($data['coverage_type'] === GovernmentLoanScheduleCalculator::COVERAGE_WHOLE_MONTH
+            && $loan->coverage_type !== GovernmentLoanScheduleCalculator::COVERAGE_WHOLE_MONTH) {
+            throw ValidationException::withMessages([
+                'coverage_type' => 'The 15th & 30th of the Month frequency is legacy-only and cannot be selected for a new Government Loan configuration.',
+            ]);
+        }
         $this->assertStructuredAmountRules($loan, $data);
-        $this->calculator->normalizePeriods((string) $data['coverage_type'], (array) $data['selected_periods']);
+        $this->calculator->normalizePeriods((string) $data['coverage_type'], (array) ($data['selected_periods'] ?? []));
+        if ($data['coverage_type'] === GovernmentLoanScheduleCalculator::COVERAGE_WHOLE_MONTH && ! empty($data['selected_periods'])) {
+            throw ValidationException::withMessages(['selected_periods' => 'The 15th & 30th of the Month option does not use atomic period selections.']);
+        }
         $data['planned_end_mode'] = $data['planned_end_mode'] ?? 'auto';
         if ($data['planned_end_mode'] === 'auto') {
             if ($data['calculator_mode'] === 'monthly_amount' && blank($data['official_monthly_amortization'] ?? null)) {
@@ -232,13 +241,13 @@ final class GovernmentLoanController extends Controller
             'calculator_mode' => ['required', Rule::in(['monthly_amount', 'term'])],
             'official_monthly_amortization' => ['nullable', 'numeric', 'gt:0', 'decimal:0,2'],
             'term_months' => ['nullable', 'integer', 'between:1,1200'],
-            'coverage_type' => ['required', Rule::in([GovernmentLoanScheduleCalculator::COVERAGE_CUTOFF, GovernmentLoanScheduleCalculator::COVERAGE_WEEKLY])],
-            'selected_periods' => ['required', 'array', 'min:1'],
+            'coverage_type' => ['required', Rule::in([GovernmentLoanScheduleCalculator::COVERAGE_CUTOFF, GovernmentLoanScheduleCalculator::COVERAGE_WEEKLY, GovernmentLoanScheduleCalculator::COVERAGE_WHOLE_MONTH])],
+            'selected_periods' => ['nullable', 'array'],
             'selected_periods.*' => ['integer'],
             'planned_end_mode' => ['nullable', Rule::in(['auto', 'fixed'])],
             'planned_end_year' => ['nullable', 'required_if:planned_end_mode,fixed', 'integer', 'between:2000,2100'],
             'planned_end_month' => ['nullable', 'required_if:planned_end_mode,fixed', 'integer', 'between:1,12'],
-            'planned_end_payroll_period' => ['nullable', 'required_if:planned_end_mode,fixed', 'integer', 'between:1,8'],
+            'planned_end_payroll_period' => ['nullable', 'integer', 'between:1,8'],
         ];
     }
 

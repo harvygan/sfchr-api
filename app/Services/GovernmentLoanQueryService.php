@@ -45,7 +45,11 @@ final class GovernmentLoanQueryService
             'department_approver_source' => $loan->department_approver_source,
             'department_approved_at' => optional($loan->department_approved_at)->format('Y-m-d H:i:s'),
             'coverage_type' => $loan->coverage_type,
-            'coverage_label' => $coverageType === GovernmentLoanScheduleCalculator::COVERAGE_WEEKLY ? 'Weekly' : 'Regular Cut-off',
+            'coverage_label' => match ($coverageType) {
+                GovernmentLoanScheduleCalculator::COVERAGE_WEEKLY => 'Weekly',
+                GovernmentLoanScheduleCalculator::COVERAGE_WHOLE_MONTH => '15th & 30th of the Month',
+                default => 'Regular Cut-off',
+            },
             'planned_end_mode' => $loan->planned_end_mode ?: 'auto',
             'selected_periods' => $details && $loan->relationLoaded('periodSelections')
                 ? $loan->periodSelections->pluck('payroll_period')->map(fn ($period): int => (int) $period)->values()->all()

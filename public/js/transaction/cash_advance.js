@@ -296,16 +296,35 @@ function calculateLegacyCashAdvanceSchedule() {
 }
 
 function syncCashAdvanceCoverageInputs() {
-    const weekly = $('#cashAdvanceCoverageType').val() === 'weekly';
-    $('#regularPeriodSelection').toggleClass('d-none', weekly);
+    const coverageType = $('#cashAdvanceCoverageType').val();
+    const weekly = coverageType === 'weekly';
+    const legacyWholeMonth = coverageType === 'whole_month';
+    const $regularInputs = $('#regularPeriodSelection input[name="regular_periods[]"]');
+    $('#regularPeriodSelection').toggleClass('d-none', weekly || legacyWholeMonth);
     $('#weeklyPeriodSelection').toggleClass('d-none', !weekly);
-    $('#cashAdvanceEndPeriodLabel').text(weekly ? 'End Week' : 'End Cut-Off');
+    $regularInputs.each(function () {
+        $(this).closest('label').toggleClass('d-none', weekly || legacyWholeMonth);
+        $(this).prop('disabled', weekly || legacyWholeMonth);
+    });
+    $('#cashAdvanceEndPeriodLabel').text(weekly ? 'End Week' : legacyWholeMonth ? 'End Period' : 'End Cut-Off');
     calculateCashAdvanceSchedule();
 }
 
 function calculateCashAdvanceSchedule() {
     const id = $('#approveCashAdvanceId').val();
     if (!id || !$('#cashAdvancePayableTerm').val()) {
+        return;
+    }
+
+    const coverageType = $('#cashAdvanceCoverageType').val();
+    if (coverageType === 'whole_month') {
+        // Explicit Whole Month rows are legacy-readable only. Do not send the
+        // new approval/preview contract for them.
+        return;
+    }
+    const hasRegularSelection = $('#regularPeriodSelection input[name="regular_periods[]"]:checked').length > 0;
+    const hasWeeklySelection = $('.cash-advance-week:checked').length > 0;
+    if ((coverageType === 'cutoff' && !hasRegularSelection) || (coverageType === 'weekly' && !hasWeeklySelection)) {
         return;
     }
 
@@ -347,14 +366,31 @@ function openApprove(id) {
         selectedRequest = response.data || {};
         $('#approveCashAdvanceId').val(id);
         $('#approvedAmount').val(selectedRequest.requested_amount || '');
-        $('#cashAdvanceCoverageType').val('cutoff');
+        const coverageType = selectedRequest.coverage_type || 'cutoff';
+        const coverage = $('#cashAdvanceCoverageType')[0];
+        const legacyWholeMonthOption = coverage?.querySelector('option[value="whole_month"]');
+        if (coverageType === 'whole_month' && !legacyWholeMonthOption) {
+            coverage?.add(new Option('15th & 30th of the Month (legacy)', 'whole_month'));
+        } else if (coverageType !== 'whole_month' && legacyWholeMonthOption) {
+            legacyWholeMonthOption.remove();
+        }
+        const selectedPeriods = new Set((selectedRequest.selected_periods || []).map(Number));
+        const hasPersistedFrequency = Boolean(selectedRequest.coverage_type || selectedPeriods.size);
+        $('#cashAdvanceCoverageType').val(coverageType);
         $('#cashAdvancePayableTerm').val(String(selectedRequest.payable_term_months || 4));
-        $('#regularPeriodSelection input[name="regular_periods[]"]').prop('checked', true);
-        $('.cash-advance-week').prop('checked', false);
-        $('#cashAdvanceSelectAllWeeks').prop('checked', false);
-        $('#regularPeriodSelection').removeClass('d-none');
-        $('#weeklyPeriodSelection').addClass('d-none');
-        $('#cashAdvancePayrollType').val('regular_cutoff');
+        $('#regularPeriodSelection input[name="regular_periods[]"]').each(function () {
+            const period = Number(this.value);
+            this.checked = coverageType === 'cutoff'
+                ? (hasPersistedFrequency ? selectedPeriods.has(period) : false)
+                : false;
+        });
+        $('.cash-advance-week').each(function () {
+            const week = Number(this.value);
+            this.checked = coverageType === 'weekly'
+                && (selectedPeriods.has(week) || selectedPeriods.has(week + 3));
+        });
+        $('#cashAdvanceSelectAllWeeks').prop('checked', coverageType === 'weekly' && $('.cash-advance-week:checked').length === $('.cash-advance-week').length);
+        $('#cashAdvancePayrollType').val(coverageType === 'weekly' ? 'weekly' : 'regular_cutoff');
         $('#deductionFrequency').val('semi_monthly').trigger('change');
         $('#approvalRemarks').val('');
         $('#approveCashAdvanceInfo').html(`
@@ -366,6 +402,7 @@ function openApprove(id) {
             Authorization: ${selectedRequest.authorized_for_deduction ? 'Confirmed' : 'Not authorized'}
             <br>Existing unpaid Vale balance: ${money(selectedRequest.existing_balance_amount)}
         `);
+        syncCashAdvanceCoverageInputs();
         calculateCashAdvanceSchedule();
         $('#approveCashAdvanceModal').modal('show');
     });
@@ -407,7 +444,7 @@ function showDetails(id) {
                 <div class="col-md-4"><small class="text-muted">Operations Manager</small><div>${escapeHtml(row.operations_manager_name || '')}</div></div>
                 <div class="col-md-4"><small class="text-muted">Manager Status</small><div>${badge(row.operations_manager_status || 'legacy')}</div></div>
             </div>
-            <div class="small text-muted mt-3">Deduction frequency: ${escapeHtml(row.deduction_frequency_label || 'Legacy')}. Schedule: ${escapeHtml(row.start_cutoff_label || row.start_deduction_date || '')} through ${escapeHtml(row.end_cutoff_label || '')}.</div>
+            <div class="small text-muted mt-3">Deduction frequency: ${escapeHtml(row.coverage_type === 'whole_month' ? '15th & 30th of the Month' : (row.deduction_frequency_label || 'Legacy'))}. Schedule: ${escapeHtml(row.start_cutoff_label || row.start_deduction_date || '')} through ${escapeHtml(row.end_cutoff_label || '')}.</div>
             ${detailTable('Projected Amortization Plan', row.schedules, [
                 { key: 'installment_sequence', label: 'No.' },
                 { key: 'payroll_cutoff_label', label: 'Payroll Period' },
@@ -450,6 +487,10 @@ $(function () {
     $('#deductionFrequency').on('change', syncDeductionFrequency);
     $('#approvedAmount, #cashAdvanceEndMonth, #cashAdvanceEndCutoff, #deductionFrequency').on('change', calculateCashAdvanceSchedule);
     $('#cashAdvanceCoverageType').on('change', syncCashAdvanceCoverageInputs);
+    $('#regularPeriodSelection input[name="regular_periods[]"]').on('change', function () {
+        $('#cashAdvanceCoverageType').val('cutoff');
+        syncCashAdvanceCoverageInputs();
+    });
     $('#cashAdvancePayableTerm, #approvedAmount, input[name="regular_periods[]"], .cash-advance-week').on('change', calculateCashAdvanceSchedule);
     $('#cashAdvanceSelectAllWeeks').on('change', function () {
         $('.cash-advance-week').prop('checked', this.checked).trigger('change');

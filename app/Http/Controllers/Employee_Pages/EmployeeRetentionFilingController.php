@@ -15,6 +15,7 @@ use App\Services\RetentionPercentagePreviewService;
 use App\Services\RetentionScheduleCalculator;
 use App\ValueObjects\PayrollCutoff;
 use App\ValueObjects\WeeklyPayrollPeriod;
+use App\ValueObjects\WholeMonthPayrollPeriod;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -105,6 +106,8 @@ class EmployeeRetentionFilingController extends Controller
             'deduction_frequency' => ['required', 'in:semi_monthly,monthly_first_cutoff,monthly_month_end,weekly'],
             'weekly_periods' => ['nullable', 'array', 'min:1'],
             'weekly_periods.*' => ['integer', 'between:1,4'],
+            'regular_periods' => ['nullable', 'array'],
+            'regular_periods.*' => ['integer', 'in:1,2'],
             'end_month' => ['required', 'integer', 'between:1,12'],
             'end_year' => ['required', 'integer', 'between:2000,2100'],
             'end_pay_period' => ['required', 'integer', 'between:1,4'],
@@ -112,6 +115,8 @@ class EmployeeRetentionFilingController extends Controller
             'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'purpose' => ['nullable', 'string', 'max:2000'],
         ]);
+
+        $coverageType = $validated['payroll_coverage_type'] ?? ($validated['deduction_frequency'] === 'weekly' ? 'weekly' : 'cutoff');
 
         [$manager, $source] = $this->resolveDepartmentApprover($employee, $validated);
 
@@ -128,6 +133,7 @@ class EmployeeRetentionFilingController extends Controller
                 'retention_type' => $validated['retention_type'],
                 'deduction_frequency' => $validated['deduction_frequency'],
                 'weekly_periods' => $validated['weekly_periods'] ?? null,
+                'regular_periods' => $validated['regular_periods'] ?? null,
                 'payroll_coverage_type' => $validated['payroll_coverage_type'] ?? ($validated['deduction_frequency'] === 'weekly' ? 'weekly' : 'cutoff'),
                 'end_month' => $validated['end_month'],
                 'end_year' => $validated['end_year'],
@@ -160,6 +166,8 @@ class EmployeeRetentionFilingController extends Controller
             'deduction_frequency' => ['required', 'in:semi_monthly,monthly_first_cutoff,monthly_month_end,weekly'],
             'weekly_periods' => ['nullable', 'array', 'min:1'],
             'weekly_periods.*' => ['integer', 'between:1,4'],
+            'regular_periods' => ['nullable', 'array'],
+            'regular_periods.*' => ['integer', 'in:1,2'],
             'end_month' => ['required', 'integer', 'between:1,12'],
             'end_year' => ['required', 'integer', 'between:2000,2100'],
             'end_pay_period' => ['required', 'integer', 'between:1,4'],
@@ -168,6 +176,9 @@ class EmployeeRetentionFilingController extends Controller
         $coverageType = $validated['payroll_coverage_type'] ?? ($validated['deduction_frequency'] === 'weekly' ? 'weekly' : 'cutoff');
         if (($coverageType === 'weekly') !== ($validated['deduction_frequency'] === 'weekly')) {
             throw ValidationException::withMessages(['payroll_coverage_type' => 'Weekly Retention requires the Weekly coverage and frequency selections together.']);
+        }
+        if ($coverageType === 'weekly' && ! empty($validated['regular_periods'])) {
+            throw ValidationException::withMessages(['regular_periods' => 'Weekly Retention cannot be combined with regular Cut-off selections.']);
         }
         $weeklyPeriods = $this->normalizeWeeklyPeriods($validated['weekly_periods'] ?? null, $coverageType === 'weekly');
         if ($coverageType === 'weekly') {
@@ -194,7 +205,7 @@ class EmployeeRetentionFilingController extends Controller
             'start' => $start->toArray(), 'end' => $end->toArray(), 'schedule' => $rows,
             'schedule_count' => count($rows),
             'calculated_total' => $validated['deduction_method'] === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT
-                ? round(count($rows) * (float) $validated['deduction_amount'], 2) : null,
+                ? round(array_sum(array_map(static fn (array $row): float => (float) ($row['amount'] ?? 0), $rows)), 2) : null,
         ];
         if ($validated['deduction_method'] === EmployeeRetentionRequest::TYPE_PERCENTAGE) {
             $data['percentage_preview'] = $this->percentagePreview->preview((int) $employee->id, (float) $validated['deduction_percentage'], count($rows));
@@ -319,6 +330,10 @@ class EmployeeRetentionFilingController extends Controller
 
         if (($request->payroll_coverage_type ?: 'cutoff') === 'weekly') {
             return (new WeeklyPayrollPeriod($year, $month, max(1, $period - 3)))->label();
+        }
+
+        if (($request->payroll_coverage_type ?: 'cutoff') === 'whole_month') {
+            return (new WholeMonthPayrollPeriod($year, $month))->label();
         }
 
         return (new PayrollCutoff($year, $month, $period))->label();

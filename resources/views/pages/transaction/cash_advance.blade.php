@@ -186,8 +186,8 @@
                     <div class="col-md-8" id="regularPeriodSelection">
                         <label class="form-label fw-semibold">Regular Cut-Off Periods</label>
                         <div class="d-flex gap-3 flex-wrap">
-                            <label class="form-check"><input class="form-check-input" type="checkbox" name="regular_periods[]" value="1" checked> 15th Cut-Off</label>
-                            <label class="form-check"><input class="form-check-input" type="checkbox" name="regular_periods[]" value="2" checked> 30th Cut-Off</label>
+                            <label class="form-check"><input class="form-check-input" type="checkbox" name="regular_periods[]" value="1"> 15th Cut-Off</label>
+                            <label class="form-check"><input class="form-check-input" type="checkbox" name="regular_periods[]" value="2"> 30th Cut-Off</label>
                         </div>
                     </div>
                     <div class="col-md-8 d-none" id="weeklyPeriodSelection">
@@ -306,7 +306,7 @@ window.pageConfig = {
     }
 };
 </script>
-<script src="{{ asset('js/transaction/cash_advance.js') }}"></script>
+<script src="{{ asset('js/transaction/cash_advance.js') }}?v={{ filemtime(public_path('js/transaction/cash_advance.js')) }}"></script>
 <script>window.cashAdvancePrintConfig=window.pageConfig;</script>
 <script src="{{ asset('js/cash_advance/cash_advance_print.js') }}"></script>
 @endpush

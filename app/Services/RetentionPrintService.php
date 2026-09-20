@@ -66,7 +66,9 @@ class RetentionPrintService
         $selectedLabels = $calculator->selectedPeriodLabels($selections, $coverageType, $request->deduction_frequency);
         $selectedDisplay = $coverageType === 'weekly'
             ? implode(', ', $selectedLabels)
-            : (count($selectedLabels) > 1 ? '15th & 30th of the Month' : ($selectedLabels[0] ?? ''));
+            : ($coverageType === 'whole_month'
+                ? '15th & 30th of the Month'
+                : (count($selectedLabels) > 1 ? '15th & 30th of the Month' : ($selectedLabels[0] ?? '')));
 
         return [
             'request' => $request,

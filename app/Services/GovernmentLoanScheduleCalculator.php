@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Support\MoneyCents;
 use App\ValueObjects\PayrollCutoff;
 use App\ValueObjects\WeeklyPayrollPeriod;
+use App\ValueObjects\WholeMonthPayrollPeriod;
 use Illuminate\Validation\ValidationException;
 
 final class GovernmentLoanScheduleCalculator
@@ -14,6 +15,7 @@ final class GovernmentLoanScheduleCalculator
     public const FREQUENCIES = ['semi_monthly', 'monthly_first_cutoff', 'monthly_month_end'];
     public const COVERAGE_CUTOFF = 'cutoff';
     public const COVERAGE_WEEKLY = 'weekly';
+    public const COVERAGE_WHOLE_MONTH = 'whole_month';
 
     public function fromMonthlyAmount(string|int $total, string|int $monthly, string $frequency, PayrollCutoff $start): array
     {
@@ -49,7 +51,7 @@ final class GovernmentLoanScheduleCalculator
         ?int $termMonths,
         string $coverageType,
         array $selectedPeriods,
-        PayrollCutoff|WeeklyPayrollPeriod $start,
+        PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod $start,
     ): array {
         $totalCents = $this->positiveMoney($total, 'official_total_payable');
         $coverageType = strtolower(trim($coverageType));
@@ -73,13 +75,19 @@ final class GovernmentLoanScheduleCalculator
 
         while ($remaining > 0) {
             $monthlyDue = min($monthlyCents, $remaining);
-            $fullMonthOccurrences = $coverageType === self::COVERAGE_WEEKLY
-                ? $this->weeklyOccurrences($year, $month, $selectedPeriods)
-                : $selectedPeriods;
+            if ($coverageType === self::COVERAGE_WHOLE_MONTH) {
+                $fullMonthOccurrences = [3];
+            } else {
+                $fullMonthOccurrences = $coverageType === self::COVERAGE_WEEKLY
+                    ? $this->weeklyOccurrences($year, $month, $selectedPeriods)
+                    : $selectedPeriods;
+            }
             $occurrences = $fullMonthOccurrences;
 
             if ($monthOffset === 0) {
-                $startPeriod = $start instanceof PayrollCutoff ? $start->cutoff : $start->period + 3;
+                $startPeriod = $start instanceof PayrollCutoff
+                    ? $start->cutoff
+                    : ($start instanceof WholeMonthPayrollPeriod ? 3 : $start->period + 3);
                 $occurrences = array_values(array_filter($occurrences, static fn (int $period): bool => $period >= $startPeriod));
             }
 
@@ -134,14 +142,56 @@ final class GovernmentLoanScheduleCalculator
         string|int $total,
         string $coverageType,
         array $selectedPeriods,
-        PayrollCutoff|WeeklyPayrollPeriod $start,
-        PayrollCutoff|WeeklyPayrollPeriod $end,
+        PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod $start,
+        PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod $end,
     ): array {
         $totalCents = $this->positiveMoney($total, 'official_total_payable');
         $coverageType = strtolower(trim($coverageType));
         $selectedPeriods = $this->normalizePeriods($coverageType, $selectedPeriods);
         $this->validateStart($coverageType, $selectedPeriods, $start);
         $this->validateEnd($coverageType, $selectedPeriods, $start, $end);
+
+        if ($coverageType === self::COVERAGE_WHOLE_MONTH) {
+            if (! $start instanceof WholeMonthPayrollPeriod || ! $end instanceof WholeMonthPayrollPeriod) {
+                throw ValidationException::withMessages(['planned_end' => 'Whole Month Government Loans require Whole Month start and end periods.']);
+            }
+            if ($end->compare($start) < 0) {
+                throw ValidationException::withMessages(['planned_end' => 'The Fixed Planned End cannot be before the calculated Start Period.']);
+            }
+
+            $occurrences = [];
+            for ($cursor = $start; $cursor->compare($end) <= 0; $cursor = $cursor->next()) {
+                $occurrences[] = ['year' => $cursor->year, 'month' => $cursor->month, 'period' => 3];
+            }
+
+            $baseCents = intdiv($totalCents, count($occurrences));
+            $remainderCents = $totalCents - ($baseCents * count($occurrences));
+            $rows = [];
+            foreach ($occurrences as $index => $occurrence) {
+                $amount = $baseCents + ($index === array_key_last($occurrences) ? $remainderCents : 0);
+                $rows[] = [
+                    'year' => $occurrence['year'],
+                    'month' => $occurrence['month'],
+                    'cutoff' => 3,
+                    'coverage_type' => self::COVERAGE_WHOLE_MONTH,
+                    'scheduled_amount' => MoneyCents::toDecimal($amount),
+                    'monthly_sequence' => $index + 1,
+                    'cutoff_sequence' => $index + 1,
+                    'status' => 'scheduled',
+                ];
+            }
+
+            return [
+                'rows' => $rows,
+                'coverage_type' => self::COVERAGE_WHOLE_MONTH,
+                'official_total_payable' => MoneyCents::toDecimal($totalCents),
+                'official_monthly_amortization' => MoneyCents::toDecimal($baseCents),
+                'month_count' => count($occurrences),
+                'cutoff_count' => count($occurrences),
+                'planned_end' => ['year' => $end->year, 'month' => $end->month, 'cutoff' => 3],
+                'final_payment' => $rows[array_key_last($rows)]['scheduled_amount'],
+            ];
+        }
 
         $startKey = $this->periodKey($start);
         $endKey = $this->periodKey($end);
@@ -230,14 +280,23 @@ final class GovernmentLoanScheduleCalculator
         $allowed = match ($coverageType) {
             self::COVERAGE_CUTOFF => [1, 2],
             self::COVERAGE_WEEKLY => [4, 5, 6, 7],
+            self::COVERAGE_WHOLE_MONTH => [],
             default => [],
         };
-        if ($allowed === []) {
+        if ($allowed === [] && $coverageType !== self::COVERAGE_WHOLE_MONTH) {
             throw ValidationException::withMessages(['coverage_type' => 'The selected Government Loan coverage type is invalid.']);
         }
 
         $normalized = array_values(array_unique(array_map('intval', $periods)));
         sort($normalized);
+        if ($coverageType === self::COVERAGE_WHOLE_MONTH) {
+            if ($normalized !== []) {
+                throw ValidationException::withMessages(['selected_periods' => 'Whole Month Government Loans do not use atomic payroll period selections.']);
+            }
+
+            return [];
+        }
+
         if ($normalized === [] || array_diff($normalized, $allowed) !== []) {
             throw ValidationException::withMessages([
                 'selected_periods' => $coverageType === self::COVERAGE_WEEKLY
@@ -265,8 +324,15 @@ final class GovernmentLoanScheduleCalculator
         return $allocations;
     }
 
-    private function validateStart(string $coverageType, array $selectedPeriods, PayrollCutoff|WeeklyPayrollPeriod $start): void
+    private function validateStart(string $coverageType, array $selectedPeriods, PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod $start): void
     {
+        if ($coverageType === self::COVERAGE_WHOLE_MONTH) {
+            if (! $start instanceof WholeMonthPayrollPeriod) {
+                throw ValidationException::withMessages(['start_period' => 'Whole Month Government Loans require a Whole Month start period.']);
+            }
+
+            return;
+        }
         if ($coverageType === self::COVERAGE_CUTOFF && ! $start instanceof PayrollCutoff) {
             throw ValidationException::withMessages(['start_period' => 'Regular Government Loans require a regular payroll start period.']);
         }
@@ -283,9 +349,16 @@ final class GovernmentLoanScheduleCalculator
     private function validateEnd(
         string $coverageType,
         array $selectedPeriods,
-        PayrollCutoff|WeeklyPayrollPeriod $start,
-        PayrollCutoff|WeeklyPayrollPeriod $end,
+        PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod $start,
+        PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod $end,
     ): void {
+        if ($coverageType === self::COVERAGE_WHOLE_MONTH) {
+            if (! $end instanceof WholeMonthPayrollPeriod || $end->compare($start instanceof WholeMonthPayrollPeriod ? $start : $end) < 0) {
+                throw ValidationException::withMessages(['planned_end' => 'The Fixed Planned End must be on or after the Whole Month Start Period.']);
+            }
+
+            return;
+        }
         if ($coverageType === self::COVERAGE_CUTOFF && ! $end instanceof PayrollCutoff) {
             throw ValidationException::withMessages(['planned_end' => 'Regular Government Loans require a regular Fixed Planned End.']);
         }
@@ -302,9 +375,11 @@ final class GovernmentLoanScheduleCalculator
         }
     }
 
-    private function periodKey(PayrollCutoff|WeeklyPayrollPeriod $period): int
+    private function periodKey(PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod $period): int
     {
-        $payrollPeriod = $period instanceof PayrollCutoff ? $period->cutoff : $period->period + 3;
+        $payrollPeriod = $period instanceof PayrollCutoff
+            ? $period->cutoff
+            : ($period instanceof WholeMonthPayrollPeriod ? 3 : $period->period + 3);
 
         return (($period->year * 12) + $period->month) * 10 + $payrollPeriod;
     }

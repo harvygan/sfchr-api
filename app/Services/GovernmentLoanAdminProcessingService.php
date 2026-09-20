@@ -44,6 +44,12 @@ final class GovernmentLoanAdminProcessingService
             ];
 
             if ($structured) {
+                if (($data['coverage_type'] ?? null) === GovernmentLoanScheduleCalculator::COVERAGE_WHOLE_MONTH
+                    && $loan->coverage_type !== GovernmentLoanScheduleCalculator::COVERAGE_WHOLE_MONTH) {
+                    throw ValidationException::withMessages([
+                        'coverage_type' => 'The 15th & 30th of the Month frequency is legacy-only and cannot be selected for a new Government Loan configuration.',
+                    ]);
+                }
                 $this->assertAmountRules($loan, $approved, $total);
                 $schedule = $this->coverage->build((int) $loan->employee_id, $data + [
                     'approved_principal' => $approved,

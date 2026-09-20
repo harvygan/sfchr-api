@@ -35,6 +35,12 @@ final class GovernmentLoanActivationService
             $approved = $terms['approved_principal'] ?? $loan->approved_principal ?? $loan->requested_principal;
             $total = $terms['official_total_payable'] ?? $approved;
             if ($structured) {
+                if (($terms['coverage_type'] ?? null) === GovernmentLoanScheduleCalculator::COVERAGE_WHOLE_MONTH
+                    && $loan->coverage_type !== GovernmentLoanScheduleCalculator::COVERAGE_WHOLE_MONTH) {
+                    throw ValidationException::withMessages([
+                        'coverage_type' => 'The 15th & 30th of the Month frequency is legacy-only and cannot be selected for a new Government Loan configuration.',
+                    ]);
+                }
                 $this->assertAmountRules($loan, $approved, $total);
             }
 
