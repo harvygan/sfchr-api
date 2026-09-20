@@ -858,6 +858,32 @@ function getFilters() {
     };
 }
 
+const DTR_MONTH_NAMES = [
+    'january', 'february', 'march', 'april', 'may', 'june',
+    'july', 'august', 'september', 'october', 'november', 'december'
+];
+
+function selectedDtrPostMonth(selector) {
+    const option = $(`${selector} option:selected`);
+    const label = String(option.text() || '').trim().toLowerCase();
+    const namedMonth = DTR_MONTH_NAMES.indexOf(label);
+
+    if (namedMonth >= 0) {
+        return namedMonth + 1;
+    }
+
+    return Number(option.val() || 0);
+}
+
+function defaultDtrPostingPeriod() {
+    const now = new Date();
+
+    return {
+        month: now.getMonth() + 1,
+        year: now.getFullYear()
+    };
+}
+
 function toIsoDate(dateObj) {
     const y = dateObj.getFullYear();
     const m = String(dateObj.getMonth() + 1).padStart(2, '0');
@@ -1169,8 +1195,9 @@ function openBulkPost(mode) {
 
     $('#bulkPostTitle').text(`Bulk ${isLate ? 'Late' : 'OT'} Posting`);
     $('#bulkPostSubtitle').text(`${selectedRows.length} selected unposted ${isLate ? 'late' : 'OT'} employee(s)`);
-    $('#bulkPostMonth').val(f.month).trigger('change.select2');
-    $('#bulkPostYear').val(f.year).trigger('change.select2');
+    const defaultPostingPeriod = defaultDtrPostingPeriod();
+    $('#bulkPostMonth').val(defaultPostingPeriod.month).trigger('change.select2');
+    $('#bulkPostYear').val(defaultPostingPeriod.year).trigger('change.select2');
     $('#bulkPostSchedule').val(defaultPostSchedule).trigger('change.select2');
     syncDtrPostPeriodOptions('#bulkPostSchedule', '#bulkPostCutoff', defaultPostCutoff);
     $('#bulkLateDeductionWrap').toggleClass('d-none', !isLate);
@@ -1290,7 +1317,7 @@ function submitBulkPost() {
             cutoff: f.cutoff,
             base_from: f.base_from,
             base_to: f.base_to,
-            post_month: $('#bulkPostMonth').val(),
+            post_month: selectedDtrPostMonth('#bulkPostMonth'),
             post_year: $('#bulkPostYear').val(),
             post_cutoff: $('#bulkPostCutoff').val(),
             deduction_id: $('#bulkLateDeductionType').val(),
@@ -1644,14 +1671,15 @@ function openLatePostModal(dtrid, name, dtrRecordId) {
     latePostState.payload = null;
 
     $('#latePostEmployeeName').text(name);
-    $('#lateSalaryPostMonth').val(f.month);
-    $('#lateSalaryPostYear').val(f.year);
+    const defaultPostingPeriod = defaultDtrPostingPeriod();
+    $('#lateSalaryPostMonth').val(defaultPostingPeriod.month).trigger('change.select2');
+    $('#lateSalaryPostYear').val(defaultPostingPeriod.year).trigger('change.select2');
     const defaultPostCutoff = ['1', '2', '3'].includes(String(f.cutoff)) ? String(f.cutoff) : '1';
     $('#lateSalaryPostSchedule').val(dtrPostScheduleTypeForPeriod(defaultPostCutoff)).trigger('change.select2');
     syncDtrPostPeriodOptions('#lateSalaryPostSchedule', '#lateSalaryPostCutoff', defaultPostCutoff);
     $('#lateSalaryPostCutoff').val(['1', '2', '3'].includes(String(f.cutoff)) ? String(f.cutoff) : '1');
-    $('#lateLeavePostMonth').val(f.month);
-    $('#lateLeavePostYear').val(f.year);
+    $('#lateLeavePostMonth').val(defaultPostingPeriod.month).trigger('change.select2');
+    $('#lateLeavePostYear').val(defaultPostingPeriod.year).trigger('change.select2');
     const defaultLeavePostCutoff = ['1', '2', '3'].includes(String(f.cutoff)) ? String(f.cutoff) : '1';
     $('#lateLeavePostCoverageType').val(dtrPostScheduleTypeForPeriod(defaultLeavePostCutoff)).trigger('change.select2');
     syncDtrPostPeriodOptions('#lateLeavePostCoverageType', '#lateLeavePostCutoff', defaultLeavePostCutoff);
@@ -1920,7 +1948,7 @@ function submitLateSalaryPost() {
             base_to: f.base_to,
             allocation_mode: 'aggregate',
             posting_token: latePostState.allocationToken,
-            post_month: $('#lateSalaryPostMonth').val(),
+            post_month: selectedDtrPostMonth('#lateSalaryPostMonth'),
             post_year: $('#lateSalaryPostYear').val(),
             post_cutoff: $('#lateSalaryPostCutoff').val(),
             deduction_id: $('#lateSalaryDeductionType').val(),
@@ -1965,7 +1993,7 @@ function submitLateLeavePost() {
             base_from: f.base_from,
             base_to: f.base_to,
             dtr_record_id: '',
-            post_month: $('#lateLeavePostMonth').val(),
+            post_month: selectedDtrPostMonth('#lateLeavePostMonth'),
             post_year: $('#lateLeavePostYear').val(),
             post_cutoff: $('#lateLeavePostCutoff').val(),
             posting_mode: 'leave_credit',
@@ -2007,8 +2035,9 @@ function openOtPostModal(dtrid, name) {
     $('#otPostControls').removeClass('d-none');
     $('#btnSubmitOtPost, #btnCancelOtPost').removeClass('d-none');
     $('#otPostedTableBody').html('<tr><td colspan="6" class="text-center text-muted py-4">Select the Posted tab to load records.</td></tr>');
-    $('#otPostMonth').val(f.month);
-    $('#otPostYear').val(f.year);
+    const defaultPostingPeriod = defaultDtrPostingPeriod();
+    $('#otPostMonth').val(defaultPostingPeriod.month).trigger('change.select2');
+    $('#otPostYear').val(defaultPostingPeriod.year).trigger('change.select2');
     const defaultPostCutoff = ['1', '2', '3'].includes(String(f.cutoff)) ? String(f.cutoff) : '1';
     $('#otPostSchedule').val(dtrPostScheduleTypeForPeriod(defaultPostCutoff)).trigger('change.select2');
     syncDtrPostPeriodOptions('#otPostSchedule', '#otPostCutoff', defaultPostCutoff);
@@ -2240,7 +2269,7 @@ function submitOtPost() {
             cutoff: f.cutoff,
             base_from: f.base_from,
             base_to: f.base_to,
-            post_month: $('#otPostMonth').val(),
+            post_month: selectedDtrPostMonth('#otPostMonth'),
             post_year: $('#otPostYear').val(),
             post_cutoff: $('#otPostCutoff').val(),
             rows: JSON.stringify(rows)

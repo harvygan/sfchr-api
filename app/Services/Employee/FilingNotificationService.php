@@ -150,7 +150,6 @@ final class FilingNotificationService
         return [
             self::CATEGORY_LEAVE => ['label' => 'Leave'],
             self::CATEGORY_TRAVEL_PASS => ['label' => 'Travel Pass'],
-            self::CATEGORY_TRAVEL_ORDER => ['label' => 'Travel Order'],
             self::CATEGORY_OFFICIAL_BUSINESS => ['label' => 'Official Business'],
             self::CATEGORY_OVERTIME_REQUEST => ['label' => 'Overtime Request'],
             self::CATEGORY_OVERTIME_CLAIM => ['label' => 'Overtime Claim'],

@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Leaveconsume;
 use App\Models\LeaveFile;
 use App\Models\Leavehrapp;
+use App\Services\DTR\DtrEvaluationService;
 use App\Services\Leave\LeaveCreditBalanceService;
 use App\Services\Leave\LeaveDtrEffectService;
 use App\Services\Leave\LeaveFundingProposalService;
@@ -362,9 +363,12 @@ class LeaveController extends Controller
                 $consumption->save();
             }
 
-                if ($hasNormalizedFunding) {
-                    $this->leaveDtrEffectService->apply($lockedLeave);
-                }
+                // Final HR approval must immediately flow through the DTR
+                // print/evaluation snapshot. LeaveDtrEffectService creates
+                // the approved leave rows, while the evaluator writes the
+                // visible "Leave" values consumed by DTR Print.
+                $this->leaveDtrEffectService->apply($lockedLeave);
+                $this->refreshLeaveDtrPrint($lockedLeave);
             });
         } catch (ValidationException|HttpExceptionInterface $exception) {
             throw $exception;
@@ -482,6 +486,26 @@ class LeaveController extends Controller
             6 => 'Service Incentive Leave',
             default => 'Others',
         };
+    }
+
+    private function refreshLeaveDtrPrint(LeaveFile $leave): void
+    {
+        if (! Schema::hasTable('dtrrec')
+            || ! Schema::hasTable('dtrrecprint')
+            || ! Schema::hasTable('evaltime')) {
+            return;
+        }
+
+        $dtrId = (string) ($leave->emdtrid ?: $leave->employee?->dtrid ?: '');
+        if ($dtrId === '' || !$leave->dincfdate || !$leave->dinctdate) {
+            return;
+        }
+
+        app(DtrEvaluationService::class)->evaluateEmployee(
+            $dtrId,
+            Carbon::parse($leave->dincfdate)->toDateString(),
+            Carbon::parse($leave->dinctdate)->toDateString(),
+        );
     }
 
     public function disapprove(Request $request): JsonResponse

@@ -201,9 +201,12 @@ final class BackOfficeNotificationService
             self::CATEGORY_OFFICIAL_BUSINESS => OBTime::query()
                 ->officialBusiness()
                 ->where('emreq', 1)
-                ->whereIn('noteapp', [1, 2])
-                ->get(['id', 'emreq', 'noteapp'])
-                ->map(fn (OBTime $row): string => $this->key($category, $row->id, $row->emreq, $row->noteapp))
+                // HR receives Official Business after the department
+                // approver completes the approval step.
+                ->where('noteapp', 0)
+                ->where('obtype', 1)
+                ->get(['id', 'emreq', 'noteapp', 'obtype', 'suppapp'])
+                ->map(fn (OBTime $row): string => $this->key($category, $row->id, $row->emreq, $row->noteapp, $row->obtype, $row->suppapp))
                 ->all(),
 
             self::CATEGORY_OVERTIME_CLAIM => Ovtimereq::query()
@@ -238,7 +241,10 @@ final class BackOfficeNotificationService
                 ->all(),
 
             self::CATEGORY_TRAVEL_PASS => TravelPass::query()
-                ->where('status', 'pending')
+                // HR receives the Travel Pass after Department approval.
+                // The approver changes this workflow status from pending to
+                // approved, so pending records are not yet HR notifications.
+                ->where('status', 'approved')
                 ->get(['id', 'status'])
                 ->map(fn (TravelPass $row): string => $this->key($category, $row->id, $row->status))
                 ->all(),
