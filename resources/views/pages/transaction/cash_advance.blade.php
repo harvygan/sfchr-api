@@ -196,7 +196,7 @@
                             <label class="form-check small"><input class="form-check-input" type="checkbox" id="cashAdvanceSelectAllWeeks"> Select All</label>
                         </div>
                         <div class="d-flex gap-3 flex-wrap">
-                            @foreach([1 => '1st Week', 2 => '2nd Week', 3 => '3rd Week', 4 => '4th Week', 5 => '5th Week'] as $week => $label)
+                            @foreach([1 => '1st Week', 2 => '2nd Week', 3 => '3rd Week', 4 => '4th Week'] as $week => $label)
                                 <label class="form-check"><input class="form-check-input cash-advance-week" type="checkbox" name="weekly_periods[]" value="{{ $week }}"> {{ $label }}</label>
                             @endforeach
                         </div>

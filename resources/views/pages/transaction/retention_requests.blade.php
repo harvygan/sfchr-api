@@ -257,7 +257,7 @@
                                 <div class="col-md-6 d-none" id="weeklyDeductionWeeksPanel">
                                     <label class="form-label fw-semibold d-block">Deduction Weeks</label>
                                     <div class="d-flex flex-wrap gap-3 align-items-center">
-                                        @foreach ([1 => '1st Week', 2 => '2nd Week', 3 => '3rd Week', 4 => '4th Week', 5 => '5th Week'] as $week => $label)
+                                        @foreach ([1 => '1st Week', 2 => '2nd Week', 3 => '3rd Week', 4 => '4th Week'] as $week => $label)
                                             <label class="form-check mb-0">
                                                 <input class="form-check-input weekly-period-checkbox" type="checkbox" name="weekly_periods[]" value="{{ $week }}" id="adminWeeklyPeriod{{ $week }}">
                                                 <span class="form-check-label">{{ $label }}</span>

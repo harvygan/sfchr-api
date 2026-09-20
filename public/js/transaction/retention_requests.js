@@ -246,7 +246,7 @@ function syncRetentionControls(preferHighest = false) {
         $('#adminRetentionEndPeriodLabel').text('End Cut-off');
         if (current === '1' || current === '2') $period.val(current);
     }
-    $('#adminSelectAllWeeklyPeriods').prop('checked', weekly && selectedWeeklyPeriods('#retentionRequestForm').length === 5);
+    $('#adminSelectAllWeeklyPeriods').prop('checked', weekly && selectedWeeklyPeriods('#retentionRequestForm').length === 4);
     const percentage = $('#deductionMethod').val() === 'percentage';
     const mandatory = $('#retentionType').val() === 'mandatory';
     const $approverHidden = $('#departmentApproverEmployeeId');

@@ -22,7 +22,7 @@ final class GovernmentLoanDeductionService
     public function __construct(private readonly PayrollDeductionArrearsService $arrearsService) {}
 
     /** @return array<string, array<string, mixed>> */
-    public function groupsForEmployee(int $employeeId, int $year, int $month, int $cutoff): array
+    public function groupsForEmployee(int $employeeId, int $year, int $month, int $cutoff, string $coverageType = 'cutoff'): array
     {
         if (! $this->schemaReady()) {
             return [];
@@ -32,19 +32,30 @@ final class GovernmentLoanDeductionService
             ->groupBy('government_loan_id');
         $loanIdsWithArrears = $arrears->keys()->map(fn ($id): int => (int) $id)->all();
 
-        $loans = GovernmentLoan::query()
-            ->with(['agency', 'loanType', 'schedules' => fn ($query) => $query
+        $lookupPeriod = $coverageType === 'weekly' && $cutoff >= 1 && $cutoff <= 5
+            ? $cutoff + 3
+            : $cutoff;
+        $atomicPeriods = $coverageType === 'cutoff' && $cutoff === 3 ? [1, 2] : [$lookupPeriod];
+        $combinedRegular = $coverageType === 'cutoff' && $cutoff === 3;
+
+        $relations = ['agency', 'loanType', 'schedules' => fn ($query) => $query
                 ->where('year', $year)
                 ->where('month', $month)
-                ->where('cutoff', $cutoff)
-                ->where('status', GovernmentLoanSchedule::STATUS_SCHEDULED)])
+                ->whereIn('cutoff', $atomicPeriods)
+                ->where('status', GovernmentLoanSchedule::STATUS_SCHEDULED)];
+        if ($coverageType === 'weekly' && Schema::hasTable('government_loan_period_selections')) {
+            $relations[] = 'periodSelections';
+        }
+
+        $loans = GovernmentLoan::query()
+            ->with($relations)
             ->where('employee_id', $employeeId)
             ->where('status', GovernmentLoan::STATUS_ACTIVE)
-            ->where(function (Builder $query) use ($year, $month, $cutoff, $loanIdsWithArrears): void {
+            ->where(function (Builder $query) use ($year, $month, $atomicPeriods, $loanIdsWithArrears): void {
                 $query->whereHas('schedules', fn (Builder $schedule) => $schedule
                     ->where('year', $year)
                     ->where('month', $month)
-                    ->where('cutoff', $cutoff)
+                    ->whereIn('cutoff', $atomicPeriods)
                     ->where('status', GovernmentLoanSchedule::STATUS_SCHEDULED));
                 if ($loanIdsWithArrears !== []) {
                     $query->orWhereIn('id', $loanIdsWithArrears);
@@ -59,26 +70,93 @@ final class GovernmentLoanDeductionService
 
         $groups = [];
         foreach ($loans as $sequence => $loan) {
-            $currentRows = $loan->schedules->map(fn (GovernmentLoanSchedule $schedule): object => (object) [
-                'government_loan_id' => (int) $loan->id,
-                'government_loan_schedule_id' => (int) $schedule->id,
-                'amount' => (string) $schedule->scheduled_amount,
-                'label' => $this->label($loan),
-            ])->values();
-            /** @var Collection<int, PayrollDeductionArrear> $loanArrears */
-            $loanArrears = $arrears->get((int) $loan->id, collect())->values();
+            if ($coverageType === 'weekly') {
+                $selected = $loan->relationLoaded('periodSelections')
+                    ? $loan->periodSelections->pluck('payroll_period')->map(fn ($period): int => (int) $period)->all()
+                    : [];
+                if ($loan->coverage_type !== 'weekly' || ! in_array($lookupPeriod, $selected, true)) {
+                    continue;
+                }
+            } elseif ($loan->coverage_type === 'weekly') {
+                // A weekly loan belongs only to weekly payroll runs. Its open
+                // arrears must not leak into a regular 15th/30th run.
+                continue;
+            }
 
-            $groups['government_loan:'.$loan->id] = [
-                'type' => \App\ValueObjects\Payroll\ProtectedDeductionCandidate::TYPE_GOVERNMENT_LOAN,
-                'source_id' => (int) $loan->id,
-                'sequence' => $sequence,
-                'label' => $this->label($loan),
-                'schedule_key' => 'government_loan_schedule_id',
-                'current_rows' => $currentRows,
-                'current_cents' => $currentRows->sum(fn (object $row): int => MoneyCents::fromDecimal($row->amount)),
-                'arrears' => $loanArrears,
-                'arrears_cents' => $loanArrears->sum(fn (PayrollDeductionArrear $arrear): int => MoneyCents::fromDecimal((string) $arrear->remaining_amount)),
-            ];
+            $loanArrears = $arrears->get((int) $loan->id, collect())->values();
+            $scheduleGroups = $combinedRegular
+                ? $loan->schedules->groupBy(fn (GovernmentLoanSchedule $schedule): int => (int) $schedule->cutoff)
+                : collect([(int) $lookupPeriod => $loan->schedules]);
+
+            foreach ($scheduleGroups as $atomicPeriod => $schedules) {
+                $atomicPeriod = (int) $atomicPeriod;
+                $currentRows = collect($schedules)->map(fn (GovernmentLoanSchedule $schedule): object => (object) [
+                    'government_loan_id' => (int) $loan->id,
+                    'government_loan_schedule_id' => (int) $schedule->id,
+                    'atomic_payroll_period' => (int) $schedule->cutoff,
+                    'amount' => (string) $schedule->scheduled_amount,
+                    'label' => $this->label($loan),
+                ])->values();
+                $groupArrears = $combinedRegular
+                    ? $loanArrears->filter(fn (PayrollDeductionArrear $arrear): bool => (int) $arrear->original_cutoff === $atomicPeriod)->values()
+                    : $loanArrears;
+                if ($currentRows->isEmpty() && $groupArrears->isEmpty()) {
+                    continue;
+                }
+
+                $key = $combinedRegular
+                    ? 'government_loan:'.$loan->id.':atomic:'.$atomicPeriod
+                    : 'government_loan:'.$loan->id;
+                $groups[$key] = [
+                    'type' => \App\ValueObjects\Payroll\ProtectedDeductionCandidate::TYPE_GOVERNMENT_LOAN,
+                    'source_id' => (int) $loan->id,
+                    'sequence' => $combinedRegular ? $atomicPeriod : $sequence,
+                    'label' => $this->label($loan),
+                    'schedule_key' => 'government_loan_schedule_id',
+                    'current_rows' => $currentRows,
+                    'current_cents' => $currentRows->sum(fn (object $row): int => MoneyCents::fromDecimal($row->amount)),
+                    'arrears' => $groupArrears,
+                    'arrears_cents' => $groupArrears->sum(fn (PayrollDeductionArrear $arrear): int => MoneyCents::fromDecimal((string) $arrear->remaining_amount)),
+                ];
+            }
+
+            if ($combinedRegular) {
+                foreach ($loanArrears->groupBy(fn (PayrollDeductionArrear $arrear): int => (int) $arrear->original_cutoff) as $atomicPeriod => $groupArrears) {
+                    $atomicPeriod = (int) $atomicPeriod;
+                    if (! in_array($atomicPeriod, [1, 2], true)) {
+                        continue;
+                    }
+                    $key = 'government_loan:'.$loan->id.':atomic:'.$atomicPeriod;
+                    if (isset($groups[$key])) {
+                        continue;
+                    }
+                    $groups[$key] = [
+                        'type' => \App\ValueObjects\Payroll\ProtectedDeductionCandidate::TYPE_GOVERNMENT_LOAN,
+                        'source_id' => (int) $loan->id,
+                        'sequence' => $atomicPeriod,
+                        'label' => $this->label($loan),
+                        'schedule_key' => 'government_loan_schedule_id',
+                        'current_rows' => collect(),
+                        'current_cents' => 0,
+                        'arrears' => $groupArrears->values(),
+                        'arrears_cents' => $groupArrears->sum(fn (PayrollDeductionArrear $arrear): int => MoneyCents::fromDecimal((string) $arrear->remaining_amount)),
+                    ];
+                }
+            }
+
+            if (! $combinedRegular && $loanArrears->isNotEmpty() && ! isset($groups['government_loan:'.$loan->id])) {
+                $groups['government_loan:'.$loan->id] = [
+                    'type' => \App\ValueObjects\Payroll\ProtectedDeductionCandidate::TYPE_GOVERNMENT_LOAN,
+                    'source_id' => (int) $loan->id,
+                    'sequence' => $sequence,
+                    'label' => $this->label($loan),
+                    'schedule_key' => 'government_loan_schedule_id',
+                    'current_rows' => collect(),
+                    'current_cents' => 0,
+                    'arrears' => $loanArrears,
+                    'arrears_cents' => $loanArrears->sum(fn (PayrollDeductionArrear $arrear): int => MoneyCents::fromDecimal((string) $arrear->remaining_amount)),
+                ];
+            }
         }
 
         return $groups;

@@ -12,6 +12,7 @@ use App\Services\Approval\DepartmentApproverResolver;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Carbon\CarbonImmutable;
 
 final class GovernmentLoanFilingService
 {
@@ -29,17 +30,18 @@ final class GovernmentLoanFilingService
             throw ValidationException::withMessages(['government_loan_type_id' => 'The selected loan type is inactive or does not belong to the agency.']);
         }
 
-        $date = $data['application_date'];
-        $resolution = $this->resolver->resolve($employee, 'government_loan', $date);
+        $applicationDate = $data['application_date'];
+        $routingDate = CarbonImmutable::now(config('app.timezone', 'Asia/Manila'))->toDateString();
+        $resolution = $this->resolver->resolve($employee, 'government_loan', $routingDate);
         $approver = $resolution->approver;
         $source = $resolution->approverType;
         if (! $approver) { throw ValidationException::withMessages(['department_approver_employee_id' => 'No eligible configured Department Approver is available.']); }
 
-        return DB::transaction(function () use ($employee, $agency, $type, $data, $attachment, $actorUserId, $approver, $source) {
+        return DB::transaction(function () use ($employee, $agency, $type, $data, $attachment, $actorUserId, $approver, $source, $applicationDate) {
             $loan = GovernmentLoan::query()->create([
                 'employee_id' => $employee->id, 'government_loan_agency_id' => $agency->id, 'government_loan_type_id' => $type->id,
-                'application_reference' => $data['application_reference'] ?? null, 'application_date' => $data['application_date'],
-                'requested_principal' => $data['requested_principal'], 'employee_remarks' => $data['employee_remarks'] ?? null,
+                'application_reference' => null, 'application_date' => $applicationDate,
+                'requested_principal' => $data['requested_principal'], 'employee_remarks' => null,
                 'filed_at' => now(), 'status' => GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL,
                 'agency_status' => GovernmentLoan::AGENCY_PENDING, 'department_approver_employee_id' => $approver->id,
                 'department_approver_source' => $source, 'employee_name_snapshot' => $employee->full_name,

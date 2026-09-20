@@ -192,7 +192,7 @@ class CashAdvanceController extends Controller
                 'regular_periods' => ['nullable', 'array'],
                 'regular_periods.*' => ['integer', 'in:1,2'],
                 'weekly_periods' => ['nullable', 'array'],
-                'weekly_periods.*' => ['integer', 'between:1,5'],
+                'weekly_periods.*' => ['integer', 'between:1,4'],
                 'payable_term_months' => ['required', 'integer', 'between:4,24'],
                 'deduction_id' => ['nullable', 'integer', 'exists:deduction,id'],
                 'remarks' => ['nullable', 'string', 'max:4000'],
@@ -250,7 +250,7 @@ class CashAdvanceController extends Controller
                 'regular_periods' => ['nullable', 'array'],
                 'regular_periods.*' => ['integer', 'in:1,2'],
                 'weekly_periods' => ['nullable', 'array'],
-                'weekly_periods.*' => ['integer', 'between:1,5'],
+                'weekly_periods.*' => ['integer', 'between:1,4'],
                 'payable_term_months' => ['required', 'integer', 'between:4,24'],
             ]);
 

@@ -266,8 +266,7 @@ function syncDeductionFrequency() {
             '<option value="1">1st Week</option>',
             '<option value="2">2nd Week</option>',
             '<option value="3">3rd Week</option>',
-            '<option value="4">4th Week</option>',
-            '<option value="5">5th Week</option>'
+            '<option value="4">4th Week</option>'
         ].join(''));
         $('#cashAdvanceEndPeriodLabel').text('End Week');
     } else {

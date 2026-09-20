@@ -170,7 +170,8 @@ final class PayrollDeductionScheduleService
             $candidate = $notBefore;
         }
 
-        while (!in_array($candidate->period, $eligibleWeeks, true)
+        while (! $candidate->hasCanonicalOccurrence()
+            || !in_array($candidate->period, $eligibleWeeks, true)
             || $this->isReleasedForEmployee($employeeId, $candidate->period, 'weekly', $candidate->year, $candidate->month)) {
             $candidate = $candidate->next();
         }
@@ -254,6 +255,10 @@ final class PayrollDeductionScheduleService
         }
 
         $period = $cutoff instanceof PayrollCutoff ? $cutoff->cutoff : $cutoff;
+        // Payroll generation stores the selected weekly display week in
+        // payrelease.payprd (1 through 5). The deduction schedules and
+        // transactions use canonical ownership periods 4 through 8, but the
+        // release lock must inspect the payroll run's own period key.
         $year ??= $cutoff instanceof PayrollCutoff ? $cutoff->year : 0;
         $month ??= $cutoff instanceof PayrollCutoff ? $cutoff->month : 0;
 

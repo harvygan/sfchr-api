@@ -22,7 +22,7 @@ final class CashAdvanceCanonicalScheduleService
     /**
      * Convert approval-form selections into the canonical values persisted by
      * cash_advance_period_selections. Regular values are 1/2; weekly values
-     * are 4/5/6/7/8 and never the display week numbers 1..5.
+     * are 4/5/6/7 and never the display week numbers 1..4.
      */
     public function normalizeSelections(
         string $coverageType,
@@ -46,13 +46,13 @@ final class CashAdvanceCanonicalScheduleService
         sort($periods);
 
         $valid = $coverageType === 'weekly'
-            ? static fn (int $period): bool => $period >= 4 && $period <= 8
+            ? static fn (int $period): bool => $period >= 4 && $period <= 7
             : static fn (int $period): bool => in_array($period, [1, 2], true);
 
         if (array_filter($periods, fn (int $period): bool => ! $valid($period)) !== []) {
             throw ValidationException::withMessages([
                 'payroll_period' => $coverageType === 'weekly'
-                    ? 'Weekly Cash Advance periods must use canonical periods 4 through 8.'
+                    ? 'Weekly Cash Advance periods must use canonical periods 4 through 7.'
                     : 'Regular Cash Advance periods must use only periods 1 or 2.',
             ]);
         }

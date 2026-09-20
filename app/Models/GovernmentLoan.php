@@ -28,6 +28,8 @@ final class GovernmentLoan extends Model
         'agency_approved_at', 'official_loan_reference', 'approved_principal', 'interest_rate_percent', 'interest_amount',
         'fees', 'penalties', 'prior_balance', 'official_total_payable', 'official_monthly_amortization', 'frequency',
         'start_year', 'start_month', 'start_cutoff', 'planned_end_year', 'planned_end_month', 'planned_end_cutoff',
+        'coverage_type', 'official_term_months', 'start_payroll_period', 'planned_end_payroll_period',
+        'planned_end_mode',
         'original_month_count', 'original_cutoff_count', 'activated_at', 'completed_at',
     ];
 
@@ -40,6 +42,8 @@ final class GovernmentLoan extends Model
         'requested_principal' => 'decimal:2', 'approved_principal' => 'decimal:2', 'interest_rate_percent' => 'decimal:4',
         'interest_amount' => 'decimal:2', 'fees' => 'decimal:2', 'penalties' => 'decimal:2', 'prior_balance' => 'decimal:2',
         'official_total_payable' => 'decimal:2', 'official_monthly_amortization' => 'decimal:2',
+        'official_term_months' => 'integer', 'start_payroll_period' => 'integer', 'planned_end_payroll_period' => 'integer',
+        'planned_end_mode' => 'string',
     ];
 
     public function employee() { return $this->belongsTo(EmployeeModel::class, 'employee_id'); }
@@ -50,4 +54,5 @@ final class GovernmentLoan extends Model
     public function schedules() { return $this->hasMany(GovernmentLoanSchedule::class); }
     public function transactions() { return $this->hasMany(GovernmentLoanTransaction::class); }
     public function attachments() { return $this->hasMany(GovernmentLoanAttachment::class); }
+    public function periodSelections() { return $this->hasMany(GovernmentLoanPeriodSelection::class, 'government_loan_id'); }
 }

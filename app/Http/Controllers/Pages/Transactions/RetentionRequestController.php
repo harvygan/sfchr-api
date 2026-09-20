@@ -153,10 +153,10 @@ class RetentionRequestController extends Controller
             'payroll_coverage_type' => ['nullable', 'in:cutoff,weekly'],
             'deduction_frequency' => ['required', 'in:semi_monthly,monthly_first_cutoff,monthly_month_end,weekly'],
             'weekly_periods' => ['nullable', 'array', 'min:1'],
-            'weekly_periods.*' => ['integer', 'between:1,5'],
+            'weekly_periods.*' => ['integer', 'between:1,4'],
             'end_month' => ['required', 'integer', 'between:1,12'],
             'end_year' => ['required', 'integer', 'between:2000,2100'],
-            'end_pay_period' => ['required', 'integer', 'between:1,5'],
+            'end_pay_period' => ['required', 'integer', 'between:1,4'],
             'purpose' => ['required', 'string', 'max:2000'],
             'retention_type' => ['required', Rule::in([
                 EmployeeRetentionRequest::RETENTION_TYPE_MANDATORY,
@@ -222,10 +222,10 @@ class RetentionRequestController extends Controller
             'payroll_coverage_type' => ['nullable', 'in:cutoff,weekly'],
             'deduction_frequency' => ['required', 'in:semi_monthly,monthly_first_cutoff,monthly_month_end,weekly'],
             'weekly_periods' => ['nullable', 'array', 'min:1'],
-            'weekly_periods.*' => ['integer', 'between:1,5'],
+            'weekly_periods.*' => ['integer', 'between:1,4'],
             'end_month' => ['required', 'integer', 'between:1,12'],
             'end_year' => ['required', 'integer', 'between:2000,2100'],
-            'end_pay_period' => ['required', 'integer', 'between:1,5'],
+            'end_pay_period' => ['required', 'integer', 'between:1,4'],
         ]);
         $employeeId = (int) $validated['employee_id'];
         $coverageType = $validated['payroll_coverage_type'] ?? ($validated['deduction_frequency'] === 'weekly' ? 'weekly' : 'cutoff');
@@ -269,7 +269,7 @@ class RetentionRequestController extends Controller
     {
         $normalized = array_values(array_unique(array_map('intval', $periods ?? [])));
         sort($normalized);
-        $normalized = array_values(array_filter($normalized, fn (int $period): bool => $period >= 1 && $period <= 5));
+        $normalized = array_values(array_filter($normalized, fn (int $period): bool => $period >= 1 && $period <= 4));
         if ($required && $normalized === []) {
             throw ValidationException::withMessages(['weekly_periods' => 'Select at least one weekly deduction period.']);
         }

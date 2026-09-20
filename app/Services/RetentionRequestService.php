@@ -401,7 +401,7 @@ class RetentionRequestService
             'deduction_method' => $deductionMethod,
             'mode_of_payment' => $modeOfPayment,
             'payment_schedule' => $coverageType === 'weekly'
-                ? 'Deduction Weeks: ' . $this->weeklyPeriodLabels($selectedWeeks ?? [1, 2, 3, 4, 5])
+                ? 'Deduction Weeks: ' . $this->weeklyPeriodLabels($selectedWeeks ?? [1, 2, 3, 4])
                 : $this->cutoffSchedule->label($frequency),
             'start_month' => $start->month,
             'start_year' => $start->year,
@@ -450,12 +450,12 @@ class RetentionRequestService
         return array_filter($attributes, fn ($value, $column): bool => Schema::hasColumn($table, (string) $column), ARRAY_FILTER_USE_BOTH);
     }
 
-    /** @return list<int> Raw weekly periods 1 through 5. */
+    /** @return list<int> New request weekly periods 1 through 4. */
     private function normalizeWeeklyPeriods(?array $periods): array
     {
         $normalized = array_values(array_unique(array_map('intval', $periods ?? [])));
         sort($normalized);
-        $normalized = array_values(array_filter($normalized, fn (int $period): bool => $period >= 1 && $period <= 5));
+        $normalized = array_values(array_filter($normalized, fn (int $period): bool => $period >= 1 && $period <= 4));
 
         if ($normalized === []) {
             throw ValidationException::withMessages([

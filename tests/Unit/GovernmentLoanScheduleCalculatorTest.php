@@ -6,6 +6,7 @@ namespace Tests\Unit;
 
 use App\Services\GovernmentLoanScheduleCalculator;
 use App\ValueObjects\PayrollCutoff;
+use App\ValueObjects\WeeklyPayrollPeriod;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -64,6 +65,105 @@ final class GovernmentLoanScheduleCalculatorTest extends TestCase
         $result = $this->calculator->fromTerm('1000.01', 3, 'monthly_first_cutoff', new PayrollCutoff(2026, 10, 1));
         self::assertSame('333.34', $result['official_monthly_amortization']);
         self::assertSame(['333.34','333.34','333.33'], array_column($result['rows'], 'scheduled_amount'));
+    }
+
+    public function test_weekly_selected_periods_split_the_total_monthly_obligation(): void
+    {
+        $result = $this->calculator->fromCoverage(
+            total: '4000.00',
+            monthly: '4000.00',
+            termMonths: null,
+            coverageType: GovernmentLoanScheduleCalculator::COVERAGE_WEEKLY,
+            selectedPeriods: [5, 7],
+            start: new WeeklyPayrollPeriod(2026, 10, 2),
+        );
+
+        self::assertSame([5, 7], array_column($result['rows'], 'cutoff'));
+        self::assertSame(['2000.00', '2000.00'], array_column($result['rows'], 'scheduled_amount'));
+        self::assertSame('4000.00', $result['official_total_payable']);
+    }
+
+    public function test_weekly_partial_first_month_does_not_redistribute_missed_occurrence(): void
+    {
+        $result = $this->calculator->fromCoverage(
+            total: '6000.00',
+            monthly: '4000.00',
+            termMonths: null,
+            coverageType: GovernmentLoanScheduleCalculator::COVERAGE_WEEKLY,
+            selectedPeriods: [5, 7],
+            start: new WeeklyPayrollPeriod(2026, 10, 4),
+        );
+
+        self::assertSame([7, 5, 7], array_column($result['rows'], 'cutoff'));
+        self::assertSame(['2000.00', '2000.00', '2000.00'], array_column($result['rows'], 'scheduled_amount'));
+        self::assertSame(3, $result['cutoff_count']);
+    }
+
+    public function test_new_government_loan_weekly_configuration_rejects_period_eight(): void
+    {
+        $this->expectException(ValidationException::class);
+        $this->calculator->fromCoverage(
+            total: '6000.00',
+            monthly: '2000.00',
+            termMonths: null,
+            coverageType: GovernmentLoanScheduleCalculator::COVERAGE_WEEKLY,
+            selectedPeriods: [8],
+            start: new WeeklyPayrollPeriod(2026, 1, 4),
+        );
+    }
+
+    public function test_fixed_regular_end_reconciles_and_uses_selected_atomic_periods(): void
+    {
+        $result = $this->calculator->fromFixedEnd(
+            total: '100.01',
+            coverageType: GovernmentLoanScheduleCalculator::COVERAGE_CUTOFF,
+            selectedPeriods: [1, 2],
+            start: new PayrollCutoff(2026, 10, 1),
+            end: new PayrollCutoff(2026, 11, 2),
+        );
+
+        self::assertSame([1, 2, 1, 2], array_column($result['rows'], 'cutoff'));
+        self::assertSame(['25.00', '25.00', '25.00', '25.01'], array_column($result['rows'], 'scheduled_amount'));
+        self::assertSame(2, $result['month_count']);
+        self::assertSame('50.00', $result['official_monthly_amortization']);
+        self::assertSame('100.01', $result['official_total_payable']);
+    }
+
+    public function test_fixed_weekly_end_rejects_unselected_period_and_reconciles_final_cent(): void
+    {
+        $result = $this->calculator->fromFixedEnd(
+            total: '2000.00',
+            coverageType: GovernmentLoanScheduleCalculator::COVERAGE_WEEKLY,
+            selectedPeriods: [5, 7],
+            start: new WeeklyPayrollPeriod(2026, 10, 2),
+            end: new WeeklyPayrollPeriod(2026, 12, 4),
+        );
+
+        self::assertSame([5, 7, 5, 7, 5, 7], array_column($result['rows'], 'cutoff'));
+        self::assertSame('333.35', $result['rows'][array_key_last($result['rows'])]['scheduled_amount']);
+        self::assertSame('2000.00', $result['official_total_payable']);
+
+        $this->expectException(ValidationException::class);
+        $this->calculator->fromFixedEnd(
+            total: '2000.00',
+            coverageType: GovernmentLoanScheduleCalculator::COVERAGE_WEEKLY,
+            selectedPeriods: [5, 7],
+            start: new WeeklyPayrollPeriod(2026, 10, 2),
+            end: new WeeklyPayrollPeriod(2026, 12, 3),
+        );
+    }
+
+    public function test_period_three_is_not_a_valid_structured_government_loan_period(): void
+    {
+        $this->expectException(ValidationException::class);
+        $this->calculator->fromCoverage(
+            total: '1000.00',
+            monthly: '1000.00',
+            termMonths: null,
+            coverageType: GovernmentLoanScheduleCalculator::COVERAGE_CUTOFF,
+            selectedPeriods: [3],
+            start: new PayrollCutoff(2026, 10, 1),
+        );
     }
 
     #[DataProvider('invalidInputs')]

@@ -18,7 +18,7 @@
     dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
     pageLength: 10,
     language: { emptyTable: 'No government loan requests found.' },
-    columnDefs: [{ targets: [7], orderable: false, searchable: false, className: 'text-end' }]
+    columnDefs: [{ targets: [6], orderable: false, searchable: false, className: 'text-end' }]
   });
 
   const money = value => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -26,16 +26,21 @@
   const endpoint = (url, id) => url.replace('__ID__', id);
   const attachmentEndpoint = (loanId, attachmentId) => cfg.routes.attachment.replace('__LOAN__', loanId).replace('__ATTACHMENT__', attachmentId);
   const message = data => data?.message || Object.values(data?.errors || {}).flat().join(' ') || 'The request could not be completed.';
-  const label = value => escapeHtml(String(value || '-').replaceAll('_', ' ').replace(/\b\w/g, char => char.toUpperCase()));
+  const label = value => {
+    if (value === 'cutoff') return 'Regular Cut-off';
+    if (value === 'weekly') return 'Weekly';
+    return escapeHtml(String(value || '-').replaceAll('_', ' ').replace(/\b\w/g, char => char.toUpperCase()));
+  };
 
   function period(value) {
     if (!value) return '-';
     const month = new Date(2000, Number(value.month) - 1, 1).toLocaleString(undefined, { month: 'long' });
-    return `${month} ${value.year} - ${Number(value.cutoff) === 1 ? '15th' : '30th'} Cutoff`;
+    return value.label || `${month} ${value.year} - ${Number(value.cutoff) === 1 ? '15th' : '30th'} Cut-off`;
   }
 
   function detailMarkup(row) {
     const schedules = row.schedules || [];
+    schedules.forEach(item => { if (!item.period) item.period = 'Payroll period unavailable'; });
     const summary = row.schedule_summary || { total_scheduled: 0, official_total: row.official_total_payable || 0, difference: 0 };
     const attachments = row.attachments || [];
     const stat = (title, value) => `<div class="col-md-3"><div class="border rounded p-3 h-100"><div class="small text-muted text-uppercase">${title}</div><div class="fw-semibold mt-1">${value}</div></div></div>`;
@@ -49,8 +54,8 @@
           ${stat('Application Date', escapeHtml(row.application_date || '-'))}
           ${stat('Official Reference', escapeHtml(row.official_loan_reference || '-'))}
           ${stat('Status', `${label(row.status)} / ${label(row.agency_status)}`)}
-          ${stat('Requested Amount', `&#8369;${money(row.requested_principal)}`)}
-          ${stat('Approved Principal', row.approved_principal == null ? '-' : `&#8369;${money(row.approved_principal)}`)}
+          ${stat('Requested Loan Amount', `&#8369;${money(row.requested_principal)}`)}
+          ${stat('Approved Loan Amount', row.approved_principal == null ? '-' : `&#8369;${money(row.approved_principal)}`)}
           ${stat('Amount Paid', `&#8369;${money(row.amount_paid)}`)}
           ${stat('Outstanding Balance', `&#8369;${money(row.outstanding_balance)}`)}
           <div class="col-12"><div class="border rounded p-3"><div class="small text-muted text-uppercase">Application Remarks</div><div class="mt-1">${escapeHtml(row.employee_remarks || '-')}</div></div></div>
@@ -59,16 +64,16 @@
       <div class="filing-section">
         <div class="filing-section-title">Official Terms</div>
         <div class="row g-3">
-          ${stat('Official Total Payable', row.official_total_payable == null ? 'Pending' : `&#8369;${money(row.official_total_payable)}`)}
+          ${stat('Total Loan Amount with Interest', row.official_total_payable == null ? 'Pending' : `&#8369;${money(row.official_total_payable)}`)}
           ${stat('Monthly Amortization', row.official_monthly_amortization == null ? '-' : `&#8369;${money(row.official_monthly_amortization)}`)}
-          ${stat('Frequency', label(row.frequency))}
+          ${stat('Coverage Type', label(row.coverage_type || row.frequency))}
           ${stat('Interest', row.interest_rate_percent == null ? '-' : `${money(row.interest_rate_percent)}% / &#8369;${money(row.interest_amount)}`)}
           ${stat('Fees / Penalties', `&#8369;${money(row.fees)} / &#8369;${money(row.penalties)}`)}
           ${stat('Prior Balance', `&#8369;${money(row.prior_balance)}`)}
           ${stat('First Amortization', period(row.start))}
           ${stat('Planned End', period(row.planned_end))}
           ${stat('Number of Months', row.original_month_count ?? '-')}
-          ${stat('Payroll Cutoffs', row.original_cutoff_count ?? schedules.length)}
+          ${stat('Payroll Periods', row.original_cutoff_count ?? schedules.length)}
         </div>
       </div>
       <div class="filing-section">
@@ -88,9 +93,9 @@
         <div class="filing-section-title">Amortization Schedule</div>
         <div class="table-responsive" style="max-height:460px">
           <table class="table table-sm table-bordered align-middle">
-            <thead class="table-light sticky-top"><tr><th>No.</th><th>Payroll Period</th><th>Year</th><th>Month</th><th>Cutoff</th><th>Monthly Sequence</th><th class="text-end">Scheduled Amount</th><th>Status</th></tr></thead>
-            <tbody>${schedules.map(item => `<tr><td>${item.cutoff_sequence}</td><td>${escapeHtml(item.period)}</td><td>${item.year}</td><td>${item.month}</td><td>${item.cutoff === 1 ? '15th' : '30th'}</td><td>${item.monthly_sequence}</td><td class="text-end">&#8369;${money(item.scheduled_amount)}</td><td>${label(item.status_display)}</td></tr>`).join('') || '<tr><td colspan="8" class="text-center text-muted">Schedule will be available after activation.</td></tr>'}</tbody>
-            <tfoot class="table-light"><tr><th colspan="6">Total Scheduled</th><th class="text-end">&#8369;${money(summary.total_scheduled)}</th><th></th></tr><tr><th colspan="6">Official Total</th><th class="text-end">&#8369;${money(summary.official_total)}</th><th></th></tr><tr><th colspan="6">Difference</th><th class="text-end">&#8369;${money(summary.difference)}</th><th></th></tr></tfoot>
+            <thead class="table-light sticky-top"><tr><th>No.</th><th>Payroll Period</th><th>Loan Month</th><th class="text-end">Scheduled Amount</th><th>Status</th></tr></thead>
+            <tbody>${schedules.map(item => `<tr><td>${item.cutoff_sequence}</td><td>${escapeHtml(item.period)}</td><td>Month ${item.monthly_sequence}</td><td class="text-end">&#8369;${money(item.scheduled_amount)}</td><td>${label(item.status_display)}</td></tr>`).join('') || '<tr><td colspan="5" class="text-center text-muted">Schedule will be available after activation.</td></tr>'}</tbody>
+            <tfoot class="table-light"><tr><th colspan="3">Total Scheduled</th><th class="text-end">&#8369;${money(summary.total_scheduled)}</th><th></th></tr><tr><th colspan="3">Official Total</th><th class="text-end">&#8369;${money(summary.official_total)}</th><th></th></tr><tr><th colspan="3">Difference</th><th class="text-end">&#8369;${money(summary.difference)}</th><th></th></tr></tfoot>
           </table>
         </div>
       </div>`;
@@ -110,7 +115,6 @@
         index + 1,
         escapeHtml(row.agency || ''),
         escapeHtml(row.loan_type || ''),
-        escapeHtml(row.application_reference || ''),
         `&#8369;${money(row.requested_principal)}`,
         label(row.status),
         label(row.agency_status),
@@ -127,7 +131,7 @@
   });
 
   $('#governmentLoanStatus').on('change', function () {
-    governmentLoanTable.column(5).search(this.value === 'all' ? '' : this.value).draw();
+    governmentLoanTable.column(4).search(this.value === 'all' ? '' : this.value).draw();
   });
 
   form?.addEventListener('submit', async event => {
@@ -150,6 +154,8 @@
       }
       employeeSubmitGuardEnd(form);
       form.reset();
+      const applicationDate = form.elements.application_date;
+      if (applicationDate) applicationDate.value = cfg.applicationDate;
       bootstrap.Modal.getInstance(document.querySelector('#governmentLoanFilingModal'))?.hide();
       Swal.fire('Submitted', payload.message || 'Government loan request submitted.', 'success');
       await load();

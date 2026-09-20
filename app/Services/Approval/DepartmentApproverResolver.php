@@ -38,7 +38,9 @@ final class DepartmentApproverResolver
         // Some legacy filing controllers pass a deliberately narrow employee
         // projection. Reload the authoritative Branch/Department identity.
         $filingEmployee = EmployeeModel::query()->findOrFail((int) $filingEmployee->id);
-        $routingDate = Carbon::now()->startOfDay();
+        $routingDate = $from instanceof CarbonInterface
+            ? Carbon::instance($from)->setTimezone(config('app.timezone', 'Asia/Manila'))->startOfDay()
+            : Carbon::parse((string) $from, config('app.timezone', 'Asia/Manila'))->startOfDay();
         $branchId = (int) ($filingEmployee->branch ?? 0);
         $departmentId = (int) ($filingEmployee->dept ?? 0);
         if ($branchId <= 0 || $departmentId <= 0) {

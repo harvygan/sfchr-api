@@ -89,7 +89,7 @@
         } else if (selected.length) {
             $period.val(String(selected[selected.length - 1]));
         }
-        $('#selectAllWeeklyPeriods').prop('checked', selected.length === 5);
+        $('#selectAllWeeklyPeriods').prop('checked', selected.length === 4);
     }
 
     function syncCoverage(preferHighest = false) {

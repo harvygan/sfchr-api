@@ -16,6 +16,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Carbon\CarbonImmutable;
 
 final class EmployeeGovernmentLoanController extends Controller
 {
@@ -29,6 +30,7 @@ final class EmployeeGovernmentLoanController extends Controller
     {
         return view('pages.employee_page.filling.government_loan.index', [
             'agencies' => GovernmentLoanAgency::query()->with(['loanTypes' => fn ($q) => $q->where('active', true)->orderBy('display_order')])->where('active', true)->orderBy('display_order')->get(),
+            'applicationDate' => CarbonImmutable::now(config('app.timezone', 'Asia/Manila'))->toDateString(),
         ]);
     }
 
@@ -46,8 +48,8 @@ final class EmployeeGovernmentLoanController extends Controller
         $validated = $request->validate([
             'government_loan_agency_id' => ['required', 'integer', 'exists:government_loan_agencies,id'],
             'government_loan_type_id' => ['required', 'integer', 'exists:government_loan_types,id'],
-            'application_reference' => ['nullable', 'string', 'max:100'], 'application_date' => ['required', 'date'],
-            'requested_principal' => ['required', 'numeric', 'gt:0'], 'employee_remarks' => ['nullable', 'string', 'max:2000'],
+            'application_date' => ['required', 'date_format:Y-m-d'],
+            'requested_principal' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
             'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'attachment' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
         ]);

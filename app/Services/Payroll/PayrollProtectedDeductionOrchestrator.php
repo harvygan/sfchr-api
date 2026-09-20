@@ -53,7 +53,7 @@ final class PayrollProtectedDeductionOrchestrator
         iterable $currentRetentionRows,
     ): array {
         $protectedRunKey = self::protectedRunKey($payrollRunKey, $employeeId);
-        $groups = $this->governmentLoanDeductions->groupsForEmployee($employeeId, $year, $month, $period);
+        $groups = $this->governmentLoanDeductions->groupsForEmployee($employeeId, $year, $month, $period, $coverageType);
         $groups += $this->cashAdvanceGroups($employeeId, $currentCashAdvanceRows, $period, $coverageType);
         $groups += $this->retentionGroups($employeeId, $currentRetentionRows);
 
@@ -386,7 +386,7 @@ final class PayrollProtectedDeductionOrchestrator
                 employeeId: $employeeId,
                 year: $year,
                 month: $month,
-                cutoff: $period,
+                cutoff: (int) ($schedule?->cutoff ?? $period),
                 amountCents: MoneyCents::fromDecimal($amount),
                 payrollRunKey: $payrollRunKey,
                 coverageType: $coverageType,
@@ -457,7 +457,7 @@ final class PayrollProtectedDeductionOrchestrator
                 employeeId: $employeeId,
                 year: $year,
                 month: $month,
-                cutoff: $period,
+                cutoff: (int) ($row->atomic_payroll_period ?? ($coverageType === 'weekly' ? $period + 3 : $period)),
                 amountCents: MoneyCents::fromDecimal((string) $row->amount),
                 payrollRunKey: $payrollRunKey,
                 coverageType: $coverageType,
