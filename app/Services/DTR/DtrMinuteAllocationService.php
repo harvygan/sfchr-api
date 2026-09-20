@@ -655,6 +655,24 @@ final class DtrMinuteAllocationService
     }
 
     /**
+     * Permanently remove the active Salary allocation for a deleted post.
+     * Unlike a mode transition, deleting posted history must not leave a
+     * visible voided allocation behind.
+     */
+    public function deleteForSalaryPost(int $salaryPostId): void
+    {
+        if (! $this->isAvailable()) {
+            return;
+        }
+
+        DtrMinuteAllocation::query()
+            ->where('salary_post_id', $salaryPostId)
+            ->where('allocation_mode', 'salary')
+            ->where('status', 'active')
+            ->delete();
+    }
+
+    /**
      * Void the normalized Leave Credit allocations for the supplied source
      * posting rows. The conversion ledger remains immutable history; balance
      * calculation sees the units restored because the conversion is no longer
@@ -693,6 +711,54 @@ final class DtrMinuteAllocationService
         DtrMinuteAllocation::query()
             ->whereIn('id', $allocations->pluck('id')->all())
             ->update(['status' => 'voided', 'voided_at' => now(), 'updated_at' => now()]);
+    }
+
+    /**
+     * Permanently remove active Leave Credit allocations and their active
+     * conversion rows for deleted posted history. The balance service then
+     * recalculates the used units and the source frame exposes the minutes
+     * as unallocated again.
+     *
+     * @param array<int, int> $sourcePostIds
+     */
+    public function deleteForLeaveSourcePosts(array $sourcePostIds): void
+    {
+        if ($sourcePostIds === [] || ! Schema::hasTable('dtr_leave_credit_conversions')) {
+            return;
+        }
+
+        $sourcePostIds = array_values(array_unique(array_filter(
+            array_map('intval', $sourcePostIds),
+            static fn (int $id): bool => $id > 0
+        )));
+        if ($sourcePostIds === []) {
+            return;
+        }
+
+        $conversionIds = DB::table('dtr_leave_credit_conversions')
+            ->whereIn('source_record_id', $sourcePostIds)
+            ->where('status', 'active')
+            ->lockForUpdate()
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        if ($conversionIds === []) {
+            return;
+        }
+
+        if ($this->isAvailable()) {
+            DtrMinuteAllocation::query()
+                ->where('allocation_mode', 'leave_credit')
+                ->whereIn('leave_conversion_id', $conversionIds)
+                ->where('status', 'active')
+                ->delete();
+        }
+
+        DB::table('dtr_leave_credit_conversions')
+            ->whereIn('id', $conversionIds)
+            ->where('status', 'active')
+            ->delete();
     }
 
     /** @return array<string, mixed> */
@@ -795,8 +861,8 @@ final class DtrMinuteAllocationService
             throw new RuntimeException('DTR allocation posting month must be between 1 and 12.');
         }
 
-        if (! in_array($cutoff, ['1', '2', '3'], true)) {
-            throw new RuntimeException('DTR allocation posting cutoff must be 1, 2, or 3.');
+        if (! in_array($cutoff, ['1', '2', '3', '4', '5', '6', '7', '8'], true)) {
+            throw new RuntimeException('DTR allocation posting cutoff must be 1, 2, 3, or a weekly period from 4 to 8.');
         }
     }
 

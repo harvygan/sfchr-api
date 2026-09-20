@@ -1138,7 +1138,7 @@ class DtrLateRecordController extends Controller
             'source_date' => ['nullable', 'date'],
             'post_month' => ['nullable', 'integer', 'between:1,12'],
             'post_year' => ['nullable', 'integer', 'between:2000,2100'],
-            'post_cutoff' => ['nullable', 'string', 'in:1,2,3,15,30,1530'],
+            'post_cutoff' => ['nullable', 'string', 'in:1,2,3,4,5,6,7,8,15,30,1530'],
             'base_from' => ['nullable', 'date'],
             'base_to' => ['nullable', 'date', 'after_or_equal:base_from'],
         ]);

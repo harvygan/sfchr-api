@@ -11,17 +11,23 @@ const EMPLOYEE_PERMS = EMPLOYEE_CFG.permissions || {};
 const superiorListUrl = EMPLOYEE_CFG.superiorListUrl || '';
 const csrfToken = EMPLOYEE_CFG.csrfToken || '';
 
-const employeeTable = $('#employeeTable').DataTable({
+let employeeTable = null;
+
+employeeTable = $('#employeeTable').DataTable({
   deferRender: true,
   processing: true,
   paging: true,
   searching: true,
   ordering: false,
   lengthChange: true,
-  dom:
-    "<'dt-scroll'tr>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+  autoWidth: false,
+  responsive: false,
+  scrollX: false,
+  dom: "<'dt-scroll'tr>",
   pageLength: 10,
+  language: {
+    emptyTable: 'No employees found.'
+  },
   columnDefs: [
     { targets: 0, orderable: false, searchable: false, className: 'text-center' },
     { targets: 3, orderable: false },
@@ -34,10 +40,124 @@ const employeeTable = $('#employeeTable').DataTable({
     api.column(0, { page: 'current' }).nodes().each(function (cell, i) {
       cell.innerHTML = start + i + 1;
     });
+
+    renderEmployeeFooter();
+  },
+  initComplete: function () {
+    renderEmployeeFooter();
   }
 });
 
 employeeTable.columns.adjust();
+renderEmployeeFooter();
+
+function employeeFooterHost() {
+  return document.querySelector('.employee-dt-bottom-host[data-table-host="employeeTable"]');
+}
+
+function employeePageButtons(currentPage, totalPages) {
+  const pages = [];
+  const start = Math.max(0, currentPage - 1);
+  const end = Math.min(totalPages - 1, currentPage + 1);
+
+  for (let i = start; i <= end; i += 1) {
+    pages.push(i);
+  }
+
+  return pages;
+}
+
+function employeeFooterInfo(info) {
+  if (!info || info.recordsDisplay === 0) {
+    return 'Showing 0 to 0 of 0 entries';
+  }
+
+  return `Showing ${info.start + 1} to ${info.end} of ${info.recordsDisplay} entries`;
+}
+
+function renderEmployeeFooter() {
+  const host = employeeFooterHost();
+
+  if (!host || !employeeTable) {
+    return;
+  }
+
+  const info = employeeTable.page.info();
+  const currentLength = employeeTable.page.len();
+  const currentPage = info.page;
+  const totalPages = Math.max(info.pages, 1);
+  const lastPage = Math.max(totalPages - 1, 0);
+
+  const numberButtons = employeePageButtons(currentPage, totalPages)
+    .map(function (pageIndex) {
+      const active = pageIndex === currentPage ? ' is-active' : '';
+      return `<button type="button" class="employee-dt-page-btn${active}" data-page="${pageIndex}">${pageIndex + 1}</button>`;
+    })
+    .join('');
+
+  host.innerHTML = `
+    <div class="employee-dt-bottom">
+      <div class="employee-dt-footer__length">
+        <label class="employee-dt-footer__label">
+          <select class="employee-dt-footer__select form-select form-select-sm" data-role="length">
+            <option value="10" ${currentLength === 10 ? 'selected' : ''}>10</option>
+            <option value="25" ${currentLength === 25 ? 'selected' : ''}>25</option>
+            <option value="50" ${currentLength === 50 ? 'selected' : ''}>50</option>
+            <option value="100" ${currentLength === 100 ? 'selected' : ''}>100</option>
+          </select>
+          <span>entries per page</span>
+        </label>
+      </div>
+
+      <div class="employee-dt-footer__info">
+        ${employeeFooterInfo(info)}
+      </div>
+
+      <div class="employee-dt-footer__paginate">
+        <button type="button" class="employee-dt-page-btn" data-page="first" ${currentPage <= 0 ? 'disabled' : ''}>&laquo;</button>
+        <button type="button" class="employee-dt-page-btn" data-page="prev" ${currentPage <= 0 ? 'disabled' : ''}>&lsaquo;</button>
+        ${numberButtons}
+        <button type="button" class="employee-dt-page-btn" data-page="next" ${currentPage >= lastPage ? 'disabled' : ''}>&rsaquo;</button>
+        <button type="button" class="employee-dt-page-btn" data-page="last" ${currentPage >= lastPage ? 'disabled' : ''}>&raquo;</button>
+      </div>
+    </div>
+  `;
+
+  const lengthSelect = host.querySelector('[data-role="length"]');
+  if (lengthSelect) {
+    lengthSelect.addEventListener('change', function () {
+      employeeTable.page.len(Number(this.value)).draw();
+    });
+  }
+
+  host.querySelectorAll('[data-page]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      const target = this.getAttribute('data-page');
+
+      if (target === 'first') {
+        employeeTable.page('first').draw('page');
+        return;
+      }
+
+      if (target === 'prev') {
+        employeeTable.page('previous').draw('page');
+        return;
+      }
+
+      if (target === 'next') {
+        employeeTable.page('next').draw('page');
+        return;
+      }
+
+      if (target === 'last') {
+        employeeTable.page('last').draw('page');
+        return;
+      }
+
+      employeeTable.page(Number(target)).draw('page');
+    });
+  });
+}
 
 $(document).ready(function () {
   initPage();
