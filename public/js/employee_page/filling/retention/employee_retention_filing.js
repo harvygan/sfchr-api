@@ -121,16 +121,24 @@
     }
 
     function selectedWeeklyPeriods() {
-        return $('.weekly-period-checkbox:checked').map(function () {
+        return $('#weeklyDeductionWeeksPanel .weekly-period-checkbox:checked').map(function () {
             return Number(this.value);
         }).get().sort((a, b) => a - b);
     }
 
-    function rebuildWeeklyEndWeeks(preferHighest = false) {
+    function syncWeeklyPeriodSelection(preferHighest = false) {
+        const $weeks = $('#weeklyDeductionWeeksPanel .weekly-period-checkbox');
+        const selected = selectedWeeklyPeriods();
+        const allSelected = $weeks.length > 0 && selected.length === $weeks.length;
+
+        $('#selectAllWeeklyPeriods')
+            .prop('checked', allSelected)
+            .prop('indeterminate', false);
+
         const $period = $('#end_pay_period');
         const current = preferHighest ? 0 : Number($period.val() || 0);
-        const selected = selectedWeeklyPeriods();
         const labels = ['', '1st Week', '2nd Week', '3rd Week', '4th Week', '5th Week'];
+
         $period.empty();
         selected.forEach(period => $period.append(new Option(labels[period], period)));
         $period.prop('disabled', selected.length === 0).prop('required', selected.length > 0);
@@ -139,9 +147,6 @@
         } else if (selected.length) {
             $period.val(String(selected[selected.length - 1]));
         }
-        $('#selectAllWeeklyPeriods')
-            .prop('checked', selected.length === 4)
-            .prop('indeterminate', selected.length > 0 && selected.length < 4);
         $period.trigger('change.select2');
     }
 
@@ -166,7 +171,7 @@
         $('#weeklyDeductionWeeksPanel').toggleClass('d-none', !weekly);
         const $period = $('#end_pay_period');
         if (weekly) {
-            rebuildWeeklyEndWeeks(preferHighest);
+            syncWeeklyPeriodSelection(preferHighest);
             $('#retentionEndPeriodLabel').text('End Week');
         } else {
             const current = $period.val();
@@ -253,22 +258,27 @@
         syncCoverage();
         queuePreview();
     });
-    $('#selectAllWeeklyPeriods').off('change.retentionWeeks').on('change.retentionWeeks', function (event) {
-        event.stopPropagation();
-        $('.weekly-period-checkbox').prop('checked', this.checked);
-        syncCoverage();
-        queuePreview();
-    });
-    $('.weekly-period-checkbox').off('change.retentionWeeks').on('change.retentionWeeks', function (event) {
-        event.stopPropagation();
-        syncCoverage();
-        queuePreview();
-    });
-    $('#retentionEndMonth').on('change', function () { syncEndPeriod(); queuePreview(); });
-    $('#retentionFilingForm input, #retentionFilingForm textarea, #retentionFilingForm select').on('input change', function () {
-        syncCoverage();
-        queuePreview();
-    });
+    $('#retentionFilingForm')
+        .off('change.retentionWeeks', '#selectAllWeeklyPeriods')
+        .on('change.retentionWeeks', '#selectAllWeeklyPeriods', function () {
+            $('#weeklyDeductionWeeksPanel .weekly-period-checkbox')
+                .prop('checked', this.checked)
+                .trigger('change');
+        })
+        .off('change.retentionWeeks', '.weekly-period-checkbox')
+        .on('change.retentionWeeks', '.weekly-period-checkbox', function () {
+            syncWeeklyPeriodSelection();
+            updateConfirmationPreview();
+            queuePreview();
+        })
+        .off('input.retentionFields change.retentionFields')
+        .on('input.retentionFields change.retentionFields', 'input:not(.weekly-period-checkbox):not(#selectAllWeeklyPeriods), textarea, select', function () {
+            if (this.id === 'retentionEndMonth') {
+                syncEndPeriod();
+            }
+            syncCoverage();
+            queuePreview();
+        });
     $('#retentionFilingModal').on('shown.bs.modal', function () { queuePreview(); });
     $('#btnCalculateRetention').on('click', function () { calculatePreview(true); });
 
