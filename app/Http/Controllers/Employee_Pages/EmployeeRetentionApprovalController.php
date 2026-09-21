@@ -9,6 +9,7 @@ use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionRequestHistory;
 use App\Services\RetentionApprovalService;
+use App\Services\RetentionPrintService;
 use App\Services\RetentionScheduleCalculator;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
@@ -22,7 +23,8 @@ class EmployeeRetentionApprovalController extends Controller
 
     public function __construct(
         private readonly RetentionApprovalService $approvalService,
-        private readonly RetentionScheduleCalculator $scheduleCalculator
+        private readonly RetentionScheduleCalculator $scheduleCalculator,
+        private readonly RetentionPrintService $printService
     ) {
     }
 
@@ -70,6 +72,18 @@ class EmployeeRetentionApprovalController extends Controller
             'status' => true,
             'data' => $this->payload($request, true),
         ]);
+    }
+
+    public function print(int $id): View
+    {
+        $employee = $this->currentEmployee();
+        $request = EmployeeRetentionRequest::query()
+            ->with(['employee.department', 'employee.position', 'departmentApprover', 'operationsManager', 'periodSelections', 'approvedSetting.periodSelections'])
+            ->employeeOwnedBy((int) $employee->id)
+            ->whereKey($id)
+            ->firstOrFail();
+
+        return view('pages.report.retention_atd_print', $this->printService->buildPrintablePayload($request));
     }
 
     public function approve(Request $request, int $id): JsonResponse

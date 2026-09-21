@@ -586,6 +586,10 @@ Route::prefix('employee_page')
                 Route::get('/list', 'list')
                     ->name('list');
 
+                Route::get('/{id}/print', 'print')
+                    ->whereNumber('id')
+                    ->name('print');
+
                 Route::get('/{id}', 'show')
                     ->whereNumber('id')
                     ->name('show');
@@ -2618,6 +2622,11 @@ Route::prefix('transaction')
             Route::post('/', 'store')
                 ->name('store')
                 ->middleware('permission:transaction retention requests create');
+
+            Route::get('/{id}/print', 'print')
+                ->whereNumber('id')
+                ->name('print')
+                ->middleware('permission:transaction retention requests view');
 
             Route::get('/{id}', 'show')
                 ->whereNumber('id')

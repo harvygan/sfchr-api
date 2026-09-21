@@ -104,11 +104,18 @@ class CashAdvanceReportController extends Controller
             'show_logo' => ['nullable', 'boolean'],
             'auto_print' => ['nullable', 'boolean'],
             'footer_notes' => ['nullable', 'string', 'max:4000'],
+            'verified_by_label' => ['nullable', 'string', 'max:255'],
+            'verified_by_signature_label' => ['nullable', 'string', 'max:255'],
+            'approved_by_label' => ['nullable', 'string', 'max:255'],
+            'approved_by_signature_label' => ['nullable', 'string', 'max:255'],
+            'noted_by_name' => ['nullable', 'string', 'max:255'],
+            'noted_by_label' => ['nullable', 'string', 'max:255'],
+            'noted_by_signature_label' => ['nullable', 'string', 'max:255'],
         ]);
 
         return response()->json([
             'status' => true,
-            'message' => 'Vale print settings saved successfully.',
+            'message' => 'Cash Advance print settings saved successfully.',
             'settings' => $this->printService->saveSettings($validated, Auth::id()),
         ]);
     }

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Vale Requests')
+@section('title', 'Cash Advance Requests')
 
 @push('styles')
 <style>
@@ -294,15 +294,15 @@
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
-                <h5 class="mb-0 fw-semibold">Employee Vale Requests</h5>
-                <small class="text-muted">Review Vale requests assigned to you before HR/Payroll processing.</small>
+                <h5 class="mb-0 fw-semibold">Employee Cash Advance Requests</h5>
+                <small class="text-muted">Review Cash Advance requests assigned to you before HR/Payroll processing.</small>
             </div>
 
             <input
                 type="text"
                 id="valeManagerSearch"
                 class="form-control form-control-sm table-search"
-                placeholder="Search vale requests..."
+                placeholder="Search cash advance requests..."
                 autocomplete="off"
             >
         </div>

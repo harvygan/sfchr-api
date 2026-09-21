@@ -1366,6 +1366,7 @@ window.pageConfig = {
         store: @json(route('transaction.retention_requests.store')),
         preview: @json(route('transaction.retention_requests.preview')),
         cancel: @json(route('transaction.retention_requests.cancel', ['id' => '__ID__'])),
+        print: @json(route('transaction.retention_requests.print', ['id' => '__ID__'])),
         employees: @json(route('transaction.retention_requests.employees'))
         ,stopList: @json(route('transaction.retention_requests.stop_requests.list'))
         ,stopApprove: @json(route('transaction.retention_requests.stop_requests.approve',['id'=>'__ID__']))
@@ -1376,7 +1377,8 @@ window.pageConfig = {
     },
     permissions: {
         create: @json(auth()->user()?->can('transaction retention requests create') ?? false),
-        cancel: @json(auth()->user()?->can('transaction retention requests cancel') ?? false)
+        cancel: @json(auth()->user()?->can('transaction retention requests cancel') ?? false),
+        print: @json(auth()->user()?->can('transaction retention requests view') ?? false)
     },
     csrfToken: @json(csrf_token())
 };

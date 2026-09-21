@@ -52,14 +52,21 @@ final class DepartmentApproverContractTest extends TestCase
         self::assertStringNotContainsString("dropColumn('headid')", $source);
     }
 
-    public function test_cash_advance_new_print_contract_uses_department_approver_workflow(): void
+    public function test_cash_advance_new_print_contract_uses_the_simplified_signatory_layout(): void
     {
         $view = $this->read('resources/views/pages/print/cash_advance_request_print.blade.php');
 
-        self::assertStringContainsString('usesDepartmentApproverWorkflow()', $view);
         self::assertStringContainsString('APPROVED BY:', $view);
         self::assertStringContainsString('VERIFIED BY:', $view);
         self::assertStringContainsString('NOTED BY:', $view);
+        self::assertStringContainsString('{{ $verified_by }}', $view);
+        self::assertStringContainsString('{{ $approved_by }}', $view);
+        self::assertStringContainsString('$settings->verified_by_label', $view);
+        self::assertStringContainsString('$settings->approved_by_label', $view);
+        self::assertStringContainsString('$settings->noted_by_name', $view);
+        self::assertStringContainsString('$settings->noted_by_label', $view);
+        self::assertStringNotContainsString('CHECKED BY:', $view);
+        self::assertStringNotContainsString('Planned Payments:', $view);
     }
 
     public function test_preview_route_is_server_backed(): void
@@ -89,7 +96,7 @@ final class DepartmentApproverContractTest extends TestCase
             'Overtime Claim' => 'overtime_claim',
             'Employee Retention Requests' => 'employee_retention_requests',
             'Retention Withdrawals' => 'retention_withdrawal_requests',
-            'Employee Vale Requests' => 'cash_advance_requests',
+            'Cash Advance Request' => 'cash_advance_requests',
             'Service Charge' => 'service_charge',
         ];
 

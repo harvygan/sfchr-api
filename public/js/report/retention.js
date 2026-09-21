@@ -359,9 +359,15 @@ function openPrintSettings() {
             $('#printCompanyAddress').val(row.company_address || '');
             $('#printCompanyContact').val(row.company_contact || '');
             $('#printCompanyEmail').val(row.company_email || '');
-            $('#printDefaultNotedBy').val(row.default_noted_by || '');
-            $('#printEmployeeSignatureLabel').val(row.employee_signature_label || 'Employee Signature over Printed Name');
-            $('#printNotedBySignatureLabel').val(row.noted_by_signature_label || 'Signature over Printed Name');
+            $('#printAtdEmployeeLabel').val(row.atd_employee_label || 'Employee');
+            $('#printAtdEmployeeSignatureLabel').val(row.atd_employee_signature_label || 'Signature over Printed Name');
+            $('#printAtdNotedByLabel').val(row.atd_noted_by_label || 'OPERATIONS MANAGER');
+            $('#printAtdNotedBySignatureLabel').val(row.atd_noted_by_signature_label || 'Signature over Printed Name');
+            $('#printRrfApprovedByLabel').val(row.rrf_approved_by_label || 'OPERATIONS MANAGER');
+            $('#printRrfApprovedBySignatureLabel').val(row.rrf_approved_by_signature_label || 'Signature over Printed Name');
+            $('#printRrfNotedByLabel').val(row.rrf_noted_by_label || 'PRESIDENT / VICE PRESIDENT');
+            $('#printRrfNotedByName').val(row.rrf_noted_by_name || row.default_noted_by || 'AR. ARMANDO S. TAN / EDINA L. TAN');
+            $('#printRrfNotedBySignatureLabel').val(row.rrf_noted_by_signature_label || 'Signature over Printed Name');
             setCheckbox('#printShowLogo', row.show_logo);
             setCheckbox('#printAutoPrint', row.auto_print);
             setCheckbox('#printShowSignatureLines', row.show_signature_lines);
@@ -443,8 +449,8 @@ $(function () {
             url: ROUTES.savePrintSettings,
             data: $(this).serialize(),
             successCallback: function (response) {
-                $('#retentionPrintSettingsModal').modal('hide');
-                Swal.fire('Saved', response.message || 'Print settings saved.', 'success');
+                button.prop('disabled', false).text('Save Settings');
+                window.location.reload();
             },
             errorCallback: function (xhr) {
                 validationError(xhr, 'Unable to save print settings.');

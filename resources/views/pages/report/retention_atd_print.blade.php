@@ -44,7 +44,7 @@
                 </div>
             </header>
 
-            <h1 class="atd-title">AUTHORIZATION TO DEDUCT</h1>
+            <h1 class="atd-title">AUTHORIZATION TO DEDUCT (ATD)</h1>
 
             <div class="atd-date-row">
                 <div class="atd-line-field">
@@ -78,7 +78,7 @@
                             Mode of Payment
                             <small>(Salary Deduction, Cash, etc.)</small>
                         </th>
-                        <th>Deduction per Cut-off</th>
+                        <th>Deduction Amount</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -117,12 +117,13 @@
                         <div><span>Date Hired:</span> {{ $employee['date_hired'] }}</div>
                     </div>
 
-                    <div class="atd-signature-block">
+                    <div class="atd-signature-block atd-employee-signature-block">
                         <strong>{{ $employee['name'] }}</strong>
                         @if($settings->show_signature_lines)
                             <div class="atd-signature-line"></div>
                         @endif
                         <div>{{ $signatories['employee_label'] }}</div>
+                        <div>{{ $signatories['employee_signature_label'] }}</div>
                     </div>
                 </div>
 
@@ -132,12 +133,12 @@
                     </div>
 
                     <div class="atd-signature-block">
-                        <strong>{{ $signatories['operations_manager'] ?: ($signatories['noted_by'] ?: 'Operations Manager') }}</strong>
+                        <strong>{{ $signatories['noted_by'] ?: 'Department Approver' }}</strong>
                         @if($settings->show_signature_lines)
                             <div class="atd-signature-line"></div>
                         @endif
                         <div>{{ $signatories['noted_by_label'] }}</div>
-                        <div>Status: {{ $signatories['operations_manager_status'] ?: 'Pending' }}</div>
+                        <div>{{ $signatories['noted_by_signature_label'] }}</div>
                     </div>
                 </div>
             </section>

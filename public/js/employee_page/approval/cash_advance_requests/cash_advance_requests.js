@@ -11,7 +11,7 @@ $(function () {
     const table = $('#valeManagerTable').DataTable({
         pageLength: 10,
         dom: "<'dt-scroll't><'dt-bottom'lip>",
-        language: { emptyTable: 'No Vale requests found.' }
+        language: { emptyTable: 'No Cash Advance requests found.' }
     });
 
     const route = (url, id) => url.replace('__ID__', id);

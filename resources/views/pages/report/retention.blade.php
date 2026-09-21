@@ -199,17 +199,43 @@
                         <label class="form-label fw-semibold">Company Contact</label>
                         <input type="text" class="form-control" name="company_contact" id="printCompanyContact">
                     </div>
+                    <div class="col-12"><hr class="my-1"><h6 class="mb-0">Authorization to Deduct (ATD) Signatories</h6></div>
                     <div class="col-md-6">
-                        <label class="form-label fw-semibold">Default Noted By</label>
-                        <input type="text" class="form-control" name="default_noted_by" id="printDefaultNotedBy">
+                        <label class="form-label fw-semibold">Employee Label</label>
+                        <input type="text" class="form-control" name="atd_employee_label" id="printAtdEmployeeLabel" required>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label fw-semibold">Employee Signature Label</label>
-                        <input type="text" class="form-control" name="employee_signature_label" id="printEmployeeSignatureLabel" required>
+                        <label class="form-label fw-semibold">Employee Signature Caption</label>
+                        <input type="text" class="form-control" name="atd_employee_signature_label" id="printAtdEmployeeSignatureLabel" required>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label fw-semibold">Noted By Signature Label</label>
-                        <input type="text" class="form-control" name="noted_by_signature_label" id="printNotedBySignatureLabel" required>
+                        <label class="form-label fw-semibold">Noted By Role Label</label>
+                        <input type="text" class="form-control" name="atd_noted_by_label" id="printAtdNotedByLabel" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Noted By Signature Caption</label>
+                        <input type="text" class="form-control" name="atd_noted_by_signature_label" id="printAtdNotedBySignatureLabel" required>
+                    </div>
+                    <div class="col-12"><hr class="my-1"><h6 class="mb-0">Retention Request Form Signatories</h6></div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Approved By Role Label</label>
+                        <input type="text" class="form-control" name="rrf_approved_by_label" id="printRrfApprovedByLabel" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Approved By Signature Caption</label>
+                        <input type="text" class="form-control" name="rrf_approved_by_signature_label" id="printRrfApprovedBySignatureLabel" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Noted By Role Label</label>
+                        <input type="text" class="form-control" name="rrf_noted_by_label" id="printRrfNotedByLabel" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Noted By Name</label>
+                        <input type="text" class="form-control" name="rrf_noted_by_name" id="printRrfNotedByName" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Noted By Signature Caption</label>
+                        <input type="text" class="form-control" name="rrf_noted_by_signature_label" id="printRrfNotedBySignatureLabel" required>
                     </div>
                     <div class="col-md-12">
                         <div class="d-flex flex-wrap gap-4">

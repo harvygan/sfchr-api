@@ -18,6 +18,7 @@ use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\PayrollDeductionScheduleService;
 use App\Services\RetentionPercentagePreviewService;
 use App\Services\RetentionScheduleCalculator;
+use App\Services\EmployeeRetentionFilingPrintService;
 use App\ValueObjects\PayrollCutoff;
 use App\ValueObjects\WeeklyPayrollPeriod;
 use App\Models\EmployeeRetentionStopRequest;
@@ -39,6 +40,7 @@ class RetentionRequestController extends Controller
         ,private readonly RetentionScheduleCalculator $scheduleCalculator
         ,private readonly RetentionPercentagePreviewService $percentagePreview
         ,private readonly RetentionPercentagePolicyService $percentagePolicies
+        ,private readonly EmployeeRetentionFilingPrintService $printService
     ) {
         $this->middleware('permission:transaction retention requests view')->only([
             'index',
@@ -292,6 +294,18 @@ class RetentionRequestController extends Controller
     {
         $rows=EmployeeRetentionStopRequest::query()->with(['setting.retentionRequest','employee'])->where('status',EmployeeRetentionStopRequest::STATUS_PENDING_HR)->latest('id')->get();
         return response()->json(['status'=>true,'data'=>$rows->map(fn($row)=>['id'=>(int)$row->id,'reference_no'=>$row->reference_no,'employee'=>$row->employee?->full_name,'retention_reference'=>$row->setting?->retentionRequest?->reference_no,'authorized_amount'=>(float)($row->setting?->retentionRequest?->total_amount ?? 0),'deduction_amount'=>(float)($row->setting?->deduction_amount ?? 0),'frequency'=>$row->setting?->deduction_frequency,'stop_reason'=>$row->stop_reason,'status'=>$row->status,'requested_at'=>optional($row->created_at)->format('Y-m-d H:i:s')])->values()]);
+    }
+
+    public function print(int $id): View
+    {
+        $retentionRequest = EmployeeRetentionRequest::query()
+            ->with(['employee.branchDetail', 'employee.department', 'employee.position', 'operationsManager', 'departmentApprover', 'periodSelections', 'approvedSetting.periodSelections'])
+            ->findOrFail($id);
+
+        return view(
+            'pages.employee_page.filling.retention.retention_request_employee_print',
+            $this->printService->buildPayload($retentionRequest)
+        );
     }
 
     /** @return list<int> */

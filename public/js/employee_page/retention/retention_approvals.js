@@ -78,6 +78,8 @@ function initTable() {
 function actionButtons(row) {
     const buttons = [`<button type="button" class="btn btn-sm btn-outline-primary btn-view-retention-approval" data-id="${row.id}">Review</button>`];
 
+    buttons.push(`<a class="btn btn-sm btn-outline-secondary" href="${ROUTES.print.replace('__ID__', row.id)}" target="_blank" rel="noopener">Print</a>`);
+
     if (row.can_approve) {
         buttons.push(`<button type="button" class="btn btn-sm btn-outline-success btn-open-approve-retention" data-id="${row.id}">Authorize Deduction</button>`);
     }

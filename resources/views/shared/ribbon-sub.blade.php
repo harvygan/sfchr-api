@@ -202,7 +202,7 @@
           @endcan
           @can('report cash advance view')
           <a class="rb-tile" href="{{ route('report.cash_advance.index') }}">
-            <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Vale Requests</span>
+            <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Cash Advance</span>
           </a>
           @endcan
         </div>
@@ -725,7 +725,7 @@
       </div>
 
       <div class="rb-group rb-group--balanced">
-        <div class="rb-group-title">Retention</div>
+        <div class="rb-group-title">Others</div>
         <div class="rb-group-items">
           @can('operations manager retention approvals view')
           <a class="rb-tile" data-live-notification-category="employee_retention_requests" href="{{ route('employee_page.approval.retention_requests.index') }}">
@@ -743,50 +743,32 @@
             @endif
           </a>
           @endcan
-        </div>
-      </div>
-
-      @can('operations manager cash advance approvals view')
-      <div class="rb-group rb-group--balanced">
-        <div class="rb-group-title">Vale</div>
-        <div class="rb-group-items">
+          @can('operations manager cash advance approvals view')
           <a class="rb-tile" data-live-notification-category="cash_advance_requests" href="{{ route('employee_page.approval.cash_advance_requests.index') }}">
-            <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Employee Vale Requests</span>
+            <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Cash Advance Request</span>
             @if(($employeeApprovalCounts['cash_advance_requests'] ?? 0) > 0)
-              <span class="rb-tile-dot" data-notification-dot-category="cash_advance_requests" aria-label="Pending Vale requests"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="cash_advance_requests" aria-label="Pending cash advance requests"></span>
             @endif
           </a>
-        </div>
-      </div>
-      @endcan
-
-      @can('employee government loan approvals view')
-      <div class="rb-group rb-group--balanced">
-        <div class="rb-group-title">Government Loan</div>
-        <div class="rb-group-items">
+          @endcan
+          @can('employee government loan approvals view')
           <a class="rb-tile" data-live-notification-category="government_loan_requests" href="{{ route('employee_page.approval.government_loans.index') }}">
             <i class="fi-rr-landmark" data-rb-icon="/images/transaction-icons/loan.png"></i><span>Government Loan Requests</span>
             @if(($employeeApprovalCounts['government_loan_requests'] ?? 0) > 0)
               <span class="rb-tile-dot" data-notification-dot-category="government_loan_requests" aria-label="Pending Government Loan requests"></span>
             @endif
           </a>
-        </div>
-      </div>
-      @endcan
-
-      @can('employee service charge approval view')
-      <div class="rb-group rb-group--balanced">
-        <div class="rb-group-title">Service Charge</div>
-        <div class="rb-group-items">
+          @endcan
+          @can('employee service charge approval view')
           <a class="rb-tile" data-live-notification-category="service_charge" href="{{ route('employee_page.approval.service_charge.index') }}">
             <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/service charge.png"></i><span>Service Charge</span>
             @if(($employeeApprovalCounts['service_charge'] ?? 0) > 0)
               <span class="rb-tile-dot" data-notification-dot-category="service_charge" aria-label="Pending service charge approvals"></span>
             @endif
           </a>
+          @endcan
         </div>
       </div>
-      @endcan
     </section>
 
     @if($isEmployeeContext)

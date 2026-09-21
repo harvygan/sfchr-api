@@ -123,6 +123,14 @@ function actionButtons(row) {
         `);
     }
 
+    if (PERMISSIONS.print) {
+        buttons.push(`
+            <a class="btn btn-sm btn-outline-secondary" href="${ROUTES.print.replace('__ID__', row.id)}" target="_blank" rel="noopener" title="Print Retention Request">
+                <i class="fas fa-print"></i>
+            </a>
+        `);
+    }
+
     return `<div class="d-flex justify-content-end gap-1">${buttons.join('')}</div>`;
 }
 

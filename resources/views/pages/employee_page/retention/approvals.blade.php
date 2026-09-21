@@ -153,6 +153,7 @@ window.pageConfig = {
     routes: {
         list: @json(route('employee_page.retention_approvals.list')),
         show: @json(route('employee_page.retention_approvals.show', ['id' => '__ID__'])),
+        print: @json(route('employee_page.retention_approvals.print', ['id' => '__ID__'])),
         approve: @json(route('employee_page.retention_approvals.approve', ['id' => '__ID__'])),
         reject: @json(route('employee_page.retention_approvals.reject', ['id' => '__ID__']))
     },

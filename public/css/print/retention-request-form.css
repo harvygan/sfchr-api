@@ -22,6 +22,7 @@ h1 { margin: 16px 0 24px; text-align: center; font-size: 15px; }
 .rrf-employee-signature { display: flex; margin: 22px 0 22px; align-items: flex-end; }
 .rrf-employee-signature span { margin-right: 6px; }
 .rrf-employee-signature strong { width: 156px; min-height: 12px; border-bottom: 1px solid #333; text-align: center; }
+.rrf-employee-signature strong.rrf-line-hidden { border-bottom-color: transparent; }
 .rrf-signatures { margin: 0; gap: 52px; padding-bottom: 1px; }
 .rrf-signatures h2 { margin: 0 0 18px; font-size: 12px; }
 .rrf-signature-block { text-align: center; line-height: 1.22; }

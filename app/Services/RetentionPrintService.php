@@ -8,6 +8,7 @@ use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\RetentionPrintSetting;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 
 class RetentionPrintService
 {
@@ -19,7 +20,7 @@ class RetentionPrintService
             return $settings;
         }
 
-        return RetentionPrintSetting::create($this->defaultSettings());
+        return RetentionPrintSetting::create($this->onlyExistingColumns($this->defaultSettings()));
     }
 
     public function saveSettings(array $data, ?int $actorUserId = null): RetentionPrintSetting
@@ -28,7 +29,7 @@ class RetentionPrintService
         $payload = $this->validatedSettingsPayload($data, $actorUserId);
         $settings = $this->settings();
 
-        $settings->fill($payload);
+        $settings->fill($this->onlyExistingColumns($payload));
         $settings->updated_by = $actorUserId;
 
         if (!$settings->exists) {
@@ -49,7 +50,7 @@ class RetentionPrintService
             'company_address_snapshot' => $settings->company_address ?: config('app.company_address'),
             'company_contact_snapshot' => $settings->company_contact,
             'company_email_snapshot' => $settings->company_email,
-            'noted_by_snapshot' => $settings->default_noted_by,
+            'noted_by_snapshot' => $settings->rrf_noted_by_name ?: $settings->default_noted_by,
             'operations_manager_snapshot' => $settings->default_noted_by,
         ];
     }
@@ -57,7 +58,7 @@ class RetentionPrintService
     public function buildPrintablePayload(EmployeeRetentionRequest $request): array
     {
         $settings = $this->settings();
-        $request->loadMissing(['employee.department', 'employee.position', 'departmentApprover', 'periodSelections', 'approvedSetting.periodSelections']);
+        $request->loadMissing(['employee.department', 'employee.position', 'departmentApprover', 'operationsManager', 'periodSelections', 'approvedSetting.periodSelections']);
         $coverageType = $request->payroll_coverage_type ?: ($request->deduction_frequency === PayrollDeductionScheduleService::FREQUENCY_WEEKLY ? 'weekly' : 'cutoff');
         $calculator = app(RetentionScheduleCalculator::class);
         $selections = $request->approvedSetting?->periodSelections?->isNotEmpty()
@@ -116,10 +117,12 @@ class RetentionPrintService
                 'pay_period' => $this->payPeriodLabel($request->start_year, $request->start_month, $request->start_pay_period, $coverageType),
             ],
             'signatories' => [
-                'employee_label' => $settings->employee_signature_label,
-                'noted_by_label' => $settings->noted_by_signature_label,
-                'noted_by' => $request->noted_by_snapshot ?: $settings->default_noted_by,
-                'operations_manager' => $request->operations_manager_status === 'approved' ? ($request->operations_manager_snapshot ?: $request->departmentApprover?->full_name ?: 'Department Approver') : 'Pending Department Approver Approval',
+                'employee_label' => $settings->atd_employee_label ?: 'Employee',
+                'employee_signature_label' => $settings->atd_employee_signature_label ?: 'Signature over Printed Name',
+                'noted_by_label' => $settings->atd_noted_by_label ?: 'OPERATIONS MANAGER',
+                'noted_by_signature_label' => $settings->atd_noted_by_signature_label ?: ($settings->noted_by_signature_label ?: 'Signature over Printed Name'),
+                'noted_by' => $request->departmentApprover?->full_name ?: ($request->operations_manager_snapshot ?: ($request->operationsManager?->full_name ?: 'Department Approver')),
+                'operations_manager' => $request->departmentApprover?->full_name ?: ($request->operations_manager_snapshot ?: ($request->operationsManager?->full_name ?: 'Department Approver')),
                 'operations_manager_status' => $request->operations_manager_status,
                 'employee_acknowledgment_status' => $request->employee_acknowledgment_status,
             ],
@@ -149,6 +152,17 @@ class RetentionPrintService
             'default_noted_by' => null,
             'employee_signature_label' => 'Employee Signature over Printed Name',
             'noted_by_signature_label' => 'Signature over Printed Name',
+            'atd_employee_label' => 'Employee',
+            'atd_employee_signature_label' => 'Signature over Printed Name',
+            'atd_noted_by_label' => 'OPERATIONS MANAGER',
+            'atd_noted_by_signature_label' => 'Signature over Printed Name',
+            'rrf_employee_label' => 'EMPLOYEE SIGNATURE:',
+            'rrf_employee_signature_label' => 'Signature over Printed Name',
+            'rrf_approved_by_label' => 'OPERATIONS MANAGER',
+            'rrf_approved_by_signature_label' => 'Signature over Printed Name',
+            'rrf_noted_by_label' => 'PRESIDENT / VICE PRESIDENT',
+            'rrf_noted_by_name' => 'AR. ARMANDO S. TAN / EDINA L. TAN',
+            'rrf_noted_by_signature_label' => 'Signature over Printed Name',
             'show_logo' => true,
             'auto_print' => false,
             'show_signature_lines' => true,
@@ -168,6 +182,17 @@ class RetentionPrintService
             'default_noted_by' => filled($data['default_noted_by'] ?? null) ? trim((string) $data['default_noted_by']) : null,
             'employee_signature_label' => trim((string) ($data['employee_signature_label'] ?? 'Employee Signature over Printed Name')),
             'noted_by_signature_label' => trim((string) ($data['noted_by_signature_label'] ?? 'Signature over Printed Name')),
+            'atd_employee_label' => trim((string) ($data['atd_employee_label'] ?? 'Employee')),
+            'atd_employee_signature_label' => trim((string) ($data['atd_employee_signature_label'] ?? ($data['employee_signature_label'] ?? 'Signature over Printed Name'))),
+            'atd_noted_by_label' => trim((string) ($data['atd_noted_by_label'] ?? 'OPERATIONS MANAGER')),
+            'atd_noted_by_signature_label' => trim((string) ($data['atd_noted_by_signature_label'] ?? ($data['noted_by_signature_label'] ?? 'Signature over Printed Name'))),
+            'rrf_employee_label' => trim((string) ($data['rrf_employee_label'] ?? 'EMPLOYEE SIGNATURE:')),
+            'rrf_employee_signature_label' => trim((string) ($data['rrf_employee_signature_label'] ?? ($data['employee_signature_label'] ?? 'Signature over Printed Name'))),
+            'rrf_approved_by_label' => trim((string) ($data['rrf_approved_by_label'] ?? 'OPERATIONS MANAGER')),
+            'rrf_approved_by_signature_label' => trim((string) ($data['rrf_approved_by_signature_label'] ?? ($data['noted_by_signature_label'] ?? 'Signature over Printed Name'))),
+            'rrf_noted_by_label' => trim((string) ($data['rrf_noted_by_label'] ?? 'PRESIDENT / VICE PRESIDENT')),
+            'rrf_noted_by_name' => trim((string) ($data['rrf_noted_by_name'] ?? ($data['default_noted_by'] ?? 'AR. ARMANDO S. TAN / EDINA L. TAN'))),
+            'rrf_noted_by_signature_label' => trim((string) ($data['rrf_noted_by_signature_label'] ?? ($data['noted_by_signature_label'] ?? 'Signature over Printed Name'))),
             'show_logo' => (bool) ($data['show_logo'] ?? false),
             'auto_print' => (bool) ($data['auto_print'] ?? false),
             'show_signature_lines' => (bool) ($data['show_signature_lines'] ?? false),
@@ -210,5 +235,18 @@ class RetentionPrintService
         }
 
         return app(RetentionScheduleCalculator::class)->periodLabel((int) $year, (int) $month, (int) $period, $coverageType);
+    }
+
+    private function onlyExistingColumns(array $payload): array
+    {
+        if (!Schema::hasTable('retention_print_settings')) {
+            return $payload;
+        }
+
+        return array_filter(
+            $payload,
+            static fn (mixed $value, string $column): bool => Schema::hasColumn('retention_print_settings', $column),
+            ARRAY_FILTER_USE_BOTH
+        );
     }
 }
