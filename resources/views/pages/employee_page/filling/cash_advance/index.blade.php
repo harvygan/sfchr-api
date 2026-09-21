@@ -30,6 +30,10 @@
     .cash-advance-request-modal .cash-advance-approver { padding: 15px 16px; border: 1px solid #dce7f5; border-radius: 14px; background: #f7faff; }
     .cash-advance-request-modal .cash-advance-approver-label { margin-bottom: 4px; color: #667085; font-size: .75rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
     .cash-advance-request-modal .cash-advance-approver [data-approver-display] { min-height: 42px; display: flex; align-items: center; margin-top: 7px; padding: 9px 12px; border: 1px solid #d7e0e9; border-radius: 11px; background: #fff; color: #263449; }
+    .cash-advance-request-modal .cash-advance-authorization { display: flex; align-items: center; justify-content: center; margin-top: 0; padding: 14px 16px; border: 1px solid #dce7f5; border-radius: 14px; background: #f7faff; grid-column: 2; grid-row: 3; align-self: start; }
+    .cash-advance-request-modal .cash-advance-authorization .form-check { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 0; }
+    .cash-advance-request-modal .cash-advance-authorization .form-check-input { position: static; flex: 0 0 auto; margin: 3px 0 0; }
+    .cash-advance-request-modal .cash-advance-authorization .form-check-label { margin: 0; color: #344054; line-height: 1.45; }
     .cash-advance-request-modal .cash-advance-file-note { margin-top: 6px; color: #667085; font-size: .8rem; }
     .cash-advance-request-modal .cash-advance-request-details { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; }
     .cash-advance-request-modal .cash-advance-request-details .cash-advance-section-heading { grid-column: 1 / -1; margin-bottom: 0; }
@@ -41,7 +45,7 @@
     .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-term { grid-column: 1; grid-row: 3; }
     .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-amount { grid-column: 1; grid-row: 2; }
     .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-purpose { grid-column: 2; grid-row: 2; }
-    .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-specify:not([hidden]) { grid-column: 2; grid-row: 3; }
+    .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-specify:not([hidden]) { grid-column: 2; grid-row: 4; }
     .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-term { align-self: start; }
     .cash-advance-request-modal .modal-footer { justify-content: flex-end; gap: 8px; }
     .cash-advance-request-modal .select2-container { width: 100% !important; }
@@ -98,6 +102,7 @@
         .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-purpose,
         .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-specify,
         .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-term { margin-bottom: 16px !important; }
+        .cash-advance-request-modal .cash-advance-authorization { margin-top: 0; }
         .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-term:last-child { margin-bottom: 0 !important; }
         .cash-advance-details-modal .cash-advance-detail-metrics,
         .cash-advance-details-modal .cash-advance-repayment-strip,
@@ -187,8 +192,8 @@
                 <div class="filing-modal-title">
                     <div class="filing-modal-title-icon"><i class="bi bi-cash-stack"></i></div>
                     <div>
-                        <h5 class="modal-title fw-semibold">New Cash Advance Request</h5>
-                        <small>Complete the request details.</small>
+                         <h5 class="modal-title fw-semibold">New Cash Advance Request</h5>
+                         <small>Complete the request details and authorization.</small>
                     </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -217,16 +222,22 @@
                     <label class="form-label" for="purposeSpecify">Purpose details <span class="text-muted">(required when configured)</span></label>
                     <textarea class="form-control" name="purpose_specify" id="purposeSpecify" rows="3" maxlength="4000" placeholder="Add the details for this purpose" disabled></textarea>
                 </div>
-                <div class="mb-3 cash-advance-field-term">
-                    <label class="form-label" for="payableTermMonths">Payable term</label>
-                    <select class="form-select js-cash-advance-select2" name="payable_term_months" id="payableTermMonths" required>
+                 <div class="mb-3 cash-advance-field-term">
+                     <label class="form-label" for="payableTermMonths">Payable term</label>
+                     <select class="form-select js-cash-advance-select2" name="payable_term_months" id="payableTermMonths" required>
                         <option value="">Select a term</option>
                         @for($months = 4; $months <= 24; $months++)
                             <option value="{{ $months }}">{{ $months }} month{{ $months === 1 ? '' : 's' }}</option>
                         @endfor
-                    </select>
-                    <div class="cash-advance-file-note">The approved amount will be scheduled across this term.</div>
-                </div>
+                     </select>
+                     <div class="cash-advance-file-note">The approved amount will be scheduled across this term.</div>
+                 </div>
+                 <div class="cash-advance-authorization">
+                     <div class="form-check">
+                         <input class="form-check-input" type="checkbox" name="authorization_confirmed" value="1" id="cashAdvanceAuthorization" required>
+                         <label class="form-check-label" for="cashAdvanceAuthorization">I authorize the deduction of this cash advance from my salary based on the approved amortization schedule.</label>
+                     </div>
+                 </div>
                  </div>
                  <div class="cash-advance-form-section">
                      <div class="cash-advance-section-heading">
@@ -240,9 +251,9 @@
                     <input type="hidden" id="cashAdvanceEmployee" value="{{ auth()->user()?->employee_id }}">
                     <input type="hidden" id="cashAdvanceRequestDate" value="{{ now()->toDateString() }}">
                      <div class="cash-advance-approver department-approver-preview" data-department-approver data-department-approver-type="cash_advance" data-employee-selector="#cashAdvanceEmployee" data-from-selector="#cashAdvanceRequestDate" data-to-selector="#cashAdvanceRequestDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
-                        <div class="small text-muted" data-approver-mode></div><div class="form-control bg-light" data-approver-display>Resolving Department approver…</div>
-                    </div>
-                 </div>
+                         <div class="small text-muted" data-approver-mode></div><div class="form-control bg-light" data-approver-display>Resolving Department approver…</div>
+                     </div>
+                  </div>
                  </div>
              </div>
             <div class="modal-footer">

@@ -374,6 +374,11 @@ $(function () {
             return;
         }
 
+        if (!$('#cashAdvanceAuthorization').is(':checked')) {
+            Swal.fire('Authorization Required', 'Please authorize the salary deduction before submitting the request.', 'warning');
+            return;
+        }
+
         const form = this;
         if (!employeeSubmitGuardBegin(form)) {
             return;

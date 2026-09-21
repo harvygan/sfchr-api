@@ -103,11 +103,13 @@ class EmployeeCashAdvanceController extends Controller
             'purpose_id' => ['required', 'integer'],
             'purpose_specify' => ['nullable', 'string', 'max:4000'],
             'payable_term_months' => ['required', 'integer', 'between:4,24'],
+            'authorization_confirmed' => ['accepted'],
             'operations_manager_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
         ], [
             'purpose_id.required' => 'Please select a Purpose / Reason.',
             'purpose_id.integer' => 'Please select a valid Purpose / Reason.',
+            'authorization_confirmed.accepted' => 'Please authorize the salary deduction before submitting the request.',
         ]);
 
         $purpose = $this->purposeService->resolveForFiling(
