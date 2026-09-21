@@ -33,6 +33,559 @@
         margin-bottom: 12px;
     }
 
+    .retention-request-modal-dialog {
+        width: 100%;
+        max-width: min(94vw, 1240px);
+    }
+
+    #retentionRequestModal .modal-content {
+        border: 0;
+        border-radius: 18px;
+        overflow: hidden;
+        box-shadow: 0 24px 70px rgba(15, 23, 42, .22);
+    }
+
+    #retentionRequestModal .modal-header {
+        padding: 1.25rem 1.5rem;
+        border-bottom: 1px solid #e6ebf2;
+        background: #fff;
+    }
+
+    #retentionRequestModal .modal-header .modal-title {
+        color: #172033;
+        font-size: 1.2rem;
+    }
+
+    #retentionRequestModal .modal-body {
+        padding: 1.25rem 1.5rem;
+        background: #f4f7fb;
+    }
+
+    #retentionRequestModal .modal-footer {
+        padding: .9rem 1.5rem;
+        border-top: 1px solid #e6ebf2;
+        background: #fff;
+    }
+
+    #retentionRequestModal .select2-container {
+        width: 100% !important;
+    }
+
+    #retentionRequestModal .select2-container--default .select2-selection--single {
+        min-height: 38px;
+        height: 38px;
+        border-color: #dbe3ed;
+        border-radius: .55rem;
+        background: #fff;
+    }
+
+    #retentionRequestModal .select2-container--default .select2-selection--single .select2-selection__rendered {
+        padding-left: .75rem;
+        color: #334155;
+        line-height: 36px;
+    }
+
+    #retentionRequestModal .select2-container--default .select2-selection--single .select2-selection__arrow {
+        height: 36px;
+        right: .25rem;
+    }
+
+    #retentionRequestModal .select2-container--default.select2-container--focus .select2-selection--single,
+    #retentionRequestModal .select2-container--default.select2-container--open .select2-selection--single {
+        border-color: #86b7fe;
+        box-shadow: 0 0 0 .2rem rgba(13, 110, 253, .1);
+    }
+
+    .retention-details-dialog {
+        width: 100%;
+        max-width: min(94vw, 1120px);
+    }
+
+    #retentionRequestDetailsModal .modal-content {
+        border: 0;
+        border-radius: 20px;
+        overflow: hidden;
+        box-shadow: 0 24px 70px rgba(15, 23, 42, .22);
+    }
+
+    #retentionRequestDetailsModal .modal-header {
+        padding: 20px 24px;
+        border-bottom: 1px solid #e6ebf2;
+        background: #fff;
+    }
+
+    .retention-details-title {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .retention-details-title-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 42px;
+        width: 42px;
+        height: 42px;
+        border-radius: 12px;
+        background: #eaf2ff;
+        color: #1769ff;
+        font-size: 1.05rem;
+    }
+
+    #retentionRequestDetailsModal .modal-title {
+        color: #172033;
+        font-size: 1.18rem;
+    }
+
+    .retention-details-title small {
+        display: block;
+        margin-top: 3px;
+        color: #64748b;
+        font-size: .82rem;
+    }
+
+    #retentionRequestDetailsModal .modal-body {
+        padding: 18px 22px 22px;
+        background: #f4f7fb;
+    }
+
+    .retention-details-card {
+        margin-bottom: 14px;
+        overflow: hidden;
+        border: 1px solid #e1e8f0;
+        border-radius: 16px;
+        background: #fff;
+    }
+
+    .retention-details-card:last-child {
+        margin-bottom: 0;
+    }
+
+    .retention-details-card-header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 14px 18px;
+        border-bottom: 1px solid #edf1f5;
+        background: #fbfdff;
+    }
+
+    .retention-details-card-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 34px;
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        background: #eaf2ff;
+        color: #1769ff;
+    }
+
+    .retention-details-card-title {
+        margin: 0;
+        color: #172033;
+        font-size: .98rem;
+        font-weight: 700;
+    }
+
+    .retention-details-card-subtitle {
+        display: block;
+        margin-top: 2px;
+        color: #64748b;
+        font-size: .78rem;
+    }
+
+    .retention-details-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0 22px;
+        padding: 2px 18px 6px;
+    }
+
+    .retention-details-item {
+        min-width: 0;
+        padding: 13px 0;
+        border-bottom: 1px solid #edf1f5;
+    }
+
+    .retention-details-item--wide {
+        grid-column: 1 / -1;
+    }
+
+    .retention-details-item-label {
+        display: block;
+        margin-bottom: 4px;
+        color: #64748b;
+        font-size: .75rem;
+    }
+
+    .retention-details-item-value {
+        color: #172033;
+        font-size: .9rem;
+        font-weight: 650;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
+
+    .retention-details-card--request-summary .retention-details-card-title {
+        color: #1769ff;
+    }
+
+    .retention-details-card--request-summary .retention-details-item:nth-child(6) .retention-details-item-value {
+        color: #1769ff;
+        font-size: 1rem;
+    }
+
+    #retentionRequestDetailsModal .retention-details-audit {
+        padding-bottom: 4px;
+    }
+
+    #retentionRequestDetailsModal .retention-details-audit .retention-request-history {
+        margin: 0 18px 14px;
+    }
+
+    #retentionRequestDetailsModal .retention-details-audit .table {
+        margin-bottom: 0;
+        font-size: .82rem;
+    }
+
+    #retentionRequestDetailsModal .modal-footer {
+        padding: 14px 24px;
+        border-top: 1px solid #e6ebf2;
+        background: #fff;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-hero {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        margin-bottom: 14px;
+        padding: 18px 20px;
+        border: 1px solid #dbe7f5;
+        border-radius: 16px;
+        background: linear-gradient(135deg, #eff6ff 0%, #f8fbff 58%, #ffffff 100%);
+    }
+
+    #retentionRequestDetailsModal .retention-detail-identity {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-avatar {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 46px;
+        width: 46px;
+        height: 46px;
+        border-radius: 13px;
+        background: #1769ff;
+        color: #fff;
+        font-size: 1.1rem;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-eyebrow {
+        display: block;
+        margin-bottom: 3px;
+        color: #2563eb;
+        font-size: .7rem;
+        font-weight: 800;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-name {
+        margin: 0;
+        color: #172033;
+        font-size: 1.05rem;
+        font-weight: 750;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-meta,
+    #retentionRequestDetailsModal .retention-detail-reference {
+        display: block;
+        margin-top: 3px;
+        color: #64748b;
+        font-size: .78rem;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-status {
+        display: flex;
+        flex: 0 0 auto;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 6px;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-highlights {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 14px;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-highlight {
+        min-width: 0;
+        padding: 13px 14px;
+        border: 1px solid #e1e8f0;
+        border-radius: 12px;
+        background: #fff;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-highlight span,
+    #retentionRequestDetailsModal .retention-detail-highlight small {
+        display: block;
+        color: #64748b;
+        font-size: .72rem;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-highlight strong {
+        display: block;
+        margin-top: 4px;
+        overflow-wrap: anywhere;
+        color: #172033;
+        font-size: .92rem;
+        line-height: 1.3;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-highlight small {
+        margin-top: 3px;
+        color: #94a3b8;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.6fr) minmax(275px, .9fr);
+        gap: 14px;
+        align-items: start;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-panel {
+        overflow: hidden;
+        margin-bottom: 14px;
+        border: 1px solid #e1e8f0;
+        border-radius: 15px;
+        background: #fff;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-panel:last-child {
+        margin-bottom: 0;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-panel-header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 13px 16px;
+        border-bottom: 1px solid #edf1f5;
+        background: #fbfdff;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-panel-header i {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        background: #eaf2ff;
+        color: #1769ff;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-panel-header strong {
+        display: block;
+        color: #172033;
+        font-size: .92rem;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-panel-header small {
+        display: block;
+        margin-top: 2px;
+        color: #64748b;
+        font-size: .74rem;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-panel-body {
+        padding: 4px 16px 10px;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-fields {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0 20px;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-field {
+        min-width: 0;
+        padding: 11px 0;
+        border-bottom: 1px solid #edf1f5;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-field--wide {
+        grid-column: 1 / -1;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-field-label {
+        display: block;
+        margin-bottom: 4px;
+        color: #64748b;
+        font-size: .72rem;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-field-value {
+        color: #172033;
+        font-size: .86rem;
+        font-weight: 650;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-field-value--muted {
+        color: #94a3b8;
+        font-weight: 500;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-note {
+        margin: 12px 16px 16px;
+        padding: 10px 12px;
+        border: 1px solid #bfdbfe;
+        border-radius: 10px;
+        background: #eff6ff;
+        color: #1e3a8a;
+        font-size: .78rem;
+        line-height: 1.45;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-pill {
+        display: inline-flex;
+        align-items: center;
+        min-height: 24px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: .7rem;
+        font-weight: 700;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-pill--success { background: #dcfce7; color: #166534; }
+    #retentionRequestDetailsModal .retention-detail-pill--warning { background: #fef3c7; color: #92400e; }
+    #retentionRequestDetailsModal .retention-detail-pill--danger { background: #fee2e2; color: #991b1b; }
+    #retentionRequestDetailsModal .retention-detail-pill--secondary { background: #e2e8f0; color: #475569; }
+
+    #retentionRequestDetailsModal .retention-detail-timeline {
+        padding: 4px 16px 12px;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-timeline-item {
+        position: relative;
+        display: grid;
+        grid-template-columns: 16px minmax(0, 1fr);
+        gap: 10px;
+        padding: 10px 0;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-timeline-item:not(:last-child)::after {
+        position: absolute;
+        top: 27px;
+        bottom: -10px;
+        left: 7px;
+        width: 1px;
+        background: #dbe3ed;
+        content: '';
+    }
+
+    #retentionRequestDetailsModal .retention-detail-timeline-dot {
+        position: relative;
+        z-index: 1;
+        width: 15px;
+        height: 15px;
+        margin-top: 2px;
+        border: 3px solid #dbeafe;
+        border-radius: 50%;
+        background: #2563eb;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-timeline-title {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        color: #172033;
+        font-size: .78rem;
+        font-weight: 700;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-timeline-meta {
+        margin-top: 3px;
+        color: #64748b;
+        font-size: .72rem;
+        line-height: 1.4;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-audit {
+        margin-top: 14px;
+        border: 1px solid #e1e8f0;
+        border-radius: 12px;
+        background: #fff;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-audit summary {
+        cursor: pointer;
+        padding: 11px 14px;
+        color: #475569;
+        font-size: .78rem;
+        font-weight: 700;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-audit .retention-request-history {
+        margin: 0 12px 12px;
+    }
+
+    #retentionRequestDetailsModal .retention-detail-audit .table {
+        margin-bottom: 0;
+        font-size: .74rem;
+    }
+
+    @media (max-width: 767.98px) {
+        #retentionRequestDetailsModal .modal-header,
+        #retentionRequestDetailsModal .modal-body,
+        #retentionRequestDetailsModal .modal-footer {
+            padding-left: 16px;
+            padding-right: 16px;
+        }
+
+        .retention-details-grid {
+            grid-template-columns: 1fr;
+            gap: 0;
+        }
+
+        .retention-details-item--wide {
+            grid-column: auto;
+        }
+
+        #retentionRequestDetailsModal .retention-detail-hero {
+            align-items: flex-start;
+            flex-direction: column;
+        }
+
+        #retentionRequestDetailsModal .retention-detail-status {
+            align-items: flex-start;
+        }
+
+        #retentionRequestDetailsModal .retention-detail-highlights,
+        #retentionRequestDetailsModal .retention-detail-layout,
+        #retentionRequestDetailsModal .retention-detail-fields {
+            grid-template-columns: 1fr;
+        }
+
+        #retentionRequestDetailsModal .retention-detail-field--wide {
+            grid-column: auto;
+        }
+    }
+
     .retention-readonly {
         min-height: 38px;
         border-radius: 9px;
@@ -43,28 +596,214 @@
     }
 
     .retention-summary-card {
-        background: linear-gradient(135deg, #0f766e, #134e4a);
-        color: #fff;
+        position: sticky;
+        top: 12px;
+        color: #172033;
+        background: #fff;
+        border: 1px solid #dfe7f1;
         border-radius: 16px;
-        padding: 18px;
-        min-height: 100%;
+        overflow: hidden;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, .06);
     }
 
-    .retention-summary-card small {
-        color: rgba(255, 255, 255, .76);
+    .retention-summary-header {
+        padding: 1.15rem 1.2rem;
+        background: linear-gradient(135deg, #eff6ff, #f8fbff);
+        border-bottom: 1px solid #e2eaf4;
+    }
+
+    .retention-summary-eyebrow {
+        display: block;
+        margin-bottom: .25rem;
+        color: #2563eb;
+        font-size: .72rem;
+        font-weight: 800;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+    }
+
+    .retention-summary-header h5 {
+        margin: 0;
+        color: #172033;
+        font-size: 1.08rem;
+        font-weight: 750;
+    }
+
+    .retention-summary-header p {
+        margin: .35rem 0 0;
+        color: #64748b;
+        font-size: .82rem;
+        line-height: 1.45;
+    }
+
+    .retention-summary-body {
+        padding: 1.1rem 1.2rem 1.2rem;
+    }
+
+    .retention-summary-employee {
+        display: flex;
+        align-items: center;
+        gap: .75rem;
+        margin-bottom: 1rem;
+        padding-bottom: 1rem;
+        border-bottom: 1px solid #e8edf3;
+    }
+
+    .retention-summary-avatar {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 42px;
+        width: 42px;
+        height: 42px;
+        border-radius: 12px;
+        background: #e8f1ff;
+        color: #1769e0;
+        font-size: 1.1rem;
+    }
+
+    .retention-summary-employee-label {
+        display: block;
+        margin-bottom: .15rem;
+        color: #64748b;
+        font-size: .72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+    }
+
+    .retention-summary-employee-name {
+        display: block;
+        color: #172033;
+        font-size: .98rem;
+        font-weight: 750;
+        line-height: 1.25;
+    }
+
+    .retention-summary-employee-meta {
+        display: block;
+        margin-top: .18rem;
+        color: #64748b;
+        font-size: .8rem;
+    }
+
+    .retention-summary-group {
+        margin-bottom: 1rem;
+    }
+
+    .retention-summary-group:last-of-type {
+        margin-bottom: 0;
+    }
+
+    .retention-summary-group-title {
+        margin-bottom: .25rem;
+        color: #475569;
+        font-size: .72rem;
+        font-weight: 800;
+        letter-spacing: .06em;
+        text-transform: uppercase;
     }
 
     .retention-summary-line {
         display: flex;
         justify-content: space-between;
         gap: 12px;
-        border-bottom: 1px solid rgba(255, 255, 255, .18);
-        padding: 8px 0;
-        font-size: .9rem;
+        align-items: baseline;
+        border-bottom: 1px solid #edf1f5;
+        padding: .55rem 0;
+        color: #64748b;
+        font-size: .82rem;
     }
 
-    .retention-summary-line:last-child {
-        border-bottom: 0;
+    .retention-summary-line strong {
+        max-width: 62%;
+        color: #172033;
+        font-size: .84rem;
+        font-weight: 700;
+        line-height: 1.35;
+    }
+
+    .retention-summary-note {
+        margin-top: 1rem;
+        padding: .8rem .85rem;
+        border: 1px solid #bfdbfe;
+        border-radius: 10px;
+        background: #eff6ff;
+        color: #1e3a8a;
+        font-size: .8rem;
+        line-height: 1.45;
+    }
+
+    .retention-calculation-preview {
+        margin-top: 1rem;
+        padding: .9rem;
+        border: 1px solid #bfdbfe;
+        border-radius: 12px;
+        background: #f8fbff;
+    }
+
+    .retention-calculation-heading {
+        display: flex;
+        align-items: center;
+        gap: .55rem;
+        margin-bottom: .75rem;
+        color: #1d4ed8;
+    }
+
+    .retention-calculation-heading i {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: #dbeafe;
+    }
+
+    .retention-calculation-heading strong {
+        display: block;
+        color: #172033;
+        font-size: .84rem;
+    }
+
+    .retention-calculation-heading small {
+        display: block;
+        margin-top: .1rem;
+        color: #64748b;
+        font-size: .72rem;
+    }
+
+    .retention-calculation-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .55rem;
+    }
+
+    .retention-calculation-item {
+        padding: .55rem .6rem;
+        border: 1px solid #e2eaf4;
+        border-radius: 8px;
+        background: #fff;
+    }
+
+    .retention-calculation-item span {
+        display: block;
+        color: #64748b;
+        font-size: .7rem;
+    }
+
+    .retention-calculation-item strong {
+        display: block;
+        margin-top: .15rem;
+        color: #172033;
+        font-size: .85rem;
+    }
+
+    .retention-calculation-source {
+        margin: .7rem 0 0;
+        color: #64748b;
+        font-size: .72rem;
+        line-height: 1.4;
     }
 
     .retention-policy-modal .modal-content {
@@ -223,6 +962,18 @@
     }
 
     @media (max-width: 767.98px) {
+        .retention-request-modal-dialog {
+            max-width: 96vw;
+        }
+
+        .retention-summary-card {
+            position: static;
+        }
+
+        .retention-calculation-grid {
+            grid-template-columns: 1fr;
+        }
+
         .retention-policy-modal-dialog {
             max-width: 96vw;
         }
@@ -441,7 +1192,7 @@
 @endcan
 
 <div class="modal fade" id="retentionRequestModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-dialog retention-request-modal-dialog modal-dialog-scrollable">
         <form class="modal-content" id="retentionRequestForm">
             @csrf
             <div class="modal-header">
@@ -502,7 +1253,7 @@
                                     <label class="form-label fw-semibold">Department Approver</label>
                                     <input type="hidden" name="department_approver_employee_id" id="departmentApproverEmployeeId">
                                     <input type="hidden" id="retentionAdminApproverDate" value="{{ now()->toDateString() }}"><div class="department-approver-preview" data-department-approver data-department-approver-type="retention" data-employee-selector="#retentionEmployeeSelect" data-from-selector="#retentionAdminApproverDate" data-to-selector="#retentionAdminApproverDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
-                                        <div class="small text-muted" data-approver-mode></div><div class="form-control-plaintext" data-approver-display>Choose an employee to resolve the Department approver.</div>
+                                        <div class="small text-muted mb-1" data-approver-mode></div><input type="text" class="form-control bg-light" data-approver-display value="Choose an employee to resolve the Department approver." readonly>
                                     </div>
                                 </div>
                                 <div class="col-md-12">
@@ -548,22 +1299,29 @@
                                     </div>
                                 </div>
                                 <div class="col-md-6"><label class="form-label fw-semibold">End Month</label><input type="month" class="form-control" id="adminRetentionEndMonth" required><input type="hidden" name="end_month" id="adminRetentionEndMonthValue"><input type="hidden" name="end_year" id="adminRetentionEndYearValue"></div>
-                                <div class="col-md-6"><label class="form-label fw-semibold" id="adminRetentionEndPeriodLabel">End Cut-off</label><select class="form-select" name="end_pay_period" id="adminRetentionEndCutoff" required><option value="1">15th of the Month</option><option value="2">30th of the Month</option></select></div>
-                                <div class="col-12"><button type="button" class="btn btn-outline-primary btn-sm" id="btnAdminRetentionCalculate">Calculate Schedule</button><div class="alert alert-light border mt-2 mb-0 d-none" id="adminRetentionSchedulePreview"></div><div class="alert alert-info mt-2 mb-0 d-none" id="mandatoryRetentionNotice">This Mandatory Retention will activate immediately and does not require approval.</div></div>
+                                <div class="col-md-3"><label class="form-label fw-semibold" id="adminRetentionEndPeriodLabel">End Cut-off</label><select class="form-select" name="end_pay_period" id="adminRetentionEndCutoff" required><option value="1">15th of the Month</option><option value="2">30th of the Month</option></select></div>
+                                <div class="col-md-3 d-flex align-items-end"><button type="button" class="btn btn-outline-primary w-100" id="btnAdminRetentionCalculate"><i class="fas fa-calculator me-1"></i>Calculate</button></div>
+                                <div class="col-12"><div class="alert alert-info mt-2 mb-0 d-none" id="mandatoryRetentionNotice">This Mandatory Retention will activate immediately and does not require approval.</div></div>
                             </div>
                         </div>
 
                     </div>
 
                     <div class="col-lg-4">
-                        <div class="retention-summary-card position-sticky" style="top: 12px;">
-                            <small>Confirmation Preview</small>
-                            <h5 class="mt-1 mb-3">Authorization Request Summary</h5>
-                            <div id="retentionRequestPreview"></div>
-                            <div class="alert alert-light mt-3 mb-0 small" id="retentionWorkflowNotice">
-                                Saving this form creates a pending request only. The employee must approve before payroll can deduct retention.
+                        <aside class="retention-summary-card" aria-live="polite">
+                            <div class="retention-summary-header">
+                                <span class="retention-summary-eyebrow">Before you submit</span>
+                                <h5>Confirmation preview</h5>
+                                <p>Review the employee and payroll deduction plan that will be submitted.</p>
                             </div>
-                        </div>
+                            <div class="retention-summary-body">
+                                <div id="retentionRequestPreview"></div>
+                                <div class="retention-calculation-preview d-none" id="adminRetentionSchedulePreview"></div>
+                                <div class="retention-summary-note" id="retentionWorkflowNotice">
+                                    This request will remain pending until the employee acknowledges it. Payroll deductions will not start before approval.
+                                </div>
+                            </div>
+                        </aside>
                     </div>
                 </div>
             </div>
@@ -576,13 +1334,24 @@
 </div>
 
 <div class="modal fade" id="retentionRequestDetailsModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable retention-details-dialog">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title fw-semibold">Retention Request Details</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <div class="retention-details-title">
+                    <div class="retention-details-title-icon"><i class="fas fa-file-alt" aria-hidden="true"></i></div>
+                    <div>
+                        <h5 class="modal-title fw-semibold mb-0">Retention Request Details</h5>
+                        <small>Review the request, employee information, schedule, and approval history.</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body" id="retentionRequestDetailsBody"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times me-1" aria-hidden="true"></i>Close
+                </button>
+            </div>
         </div>
     </div>
 </div>

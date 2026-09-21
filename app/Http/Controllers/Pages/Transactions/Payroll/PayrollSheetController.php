@@ -35,6 +35,7 @@ class PayrollSheetController extends Controller
             ->only([
                 'release',
                 'releaseAll',
+                'unreleaseAll',
             ]);
 
         $this->middleware('permission:download payroll sheet')
@@ -409,6 +410,86 @@ class PayrollSheetController extends Controller
         ]);
     }
 
+    public function unreleaseAll(Request $request)
+    {
+        $filters = $this->validatedFilters($request);
+
+        $employeeIds = DB::table('employee as e')
+            ->join('emsalary as s', 's.emid', '=', 'e.id')
+            ->where('e.emrem', 1)
+            ->where('s.ohs', $filters['on_hold'])
+            ->when($filters['branch_id'], fn ($q) => $q->where('e.branch', $filters['branch_id']))
+            ->when($filters['department_id'], fn ($q) => $q->where('e.dept', $filters['department_id']))
+            ->pluck('e.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if (empty($employeeIds)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'No employees match the selected payroll filters.',
+            ], 422);
+        }
+
+        [$unreleasedEmployeeCount, $unreleasedRowCount] = DB::transaction(function () use ($employeeIds, $filters) {
+            $rowsQuery = DB::table('payrelease')
+                ->whereIn('emid', $employeeIds)
+                ->where('lmnth', $filters['month'])
+                ->where('lyr', $filters['year'])
+                ->where('payprd', $filters['cutoff'])
+                ->where('onhold', $filters['on_hold'])
+                ->where('payrel', 1);
+
+            $this->applyCoverageScope($rowsQuery, $filters);
+            $releasedRows = $rowsQuery->lockForUpdate()->get(['emid']);
+
+            $unreleasedRowCount = $releasedRows->count();
+            $unreleasedEmployeeCount = $releasedRows->pluck('emid')->unique()->count();
+
+            if ($unreleasedRowCount > 0) {
+                $unreleaseUpdate = DB::table('payrelease')
+                    ->whereIn('emid', $employeeIds)
+                    ->where('lmnth', $filters['month'])
+                    ->where('lyr', $filters['year'])
+                    ->where('payprd', $filters['cutoff'])
+                    ->where('onhold', $filters['on_hold'])
+                    ->where('payrel', 1);
+
+                $this->applyCoverageScope($unreleaseUpdate, $filters);
+                $unreleaseUpdate->update(['payrel' => 0]);
+            }
+
+            return [$unreleasedEmployeeCount, $unreleasedRowCount];
+        });
+
+        if ($unreleasedRowCount === 0) {
+            return response()->json([
+                'status' => true,
+                'message' => 'No released payroll remains under the selected filters.',
+            ]);
+        }
+
+        $this->logActivity(
+            actionKey: 'update',
+            activity: sprintf(
+                'Unreleased payroll: %s, employees=%d, rows=%d.',
+                $this->formatFilterAudit($filters),
+                $unreleasedEmployeeCount,
+                $unreleasedRowCount
+            )
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => sprintf(
+                'Unreleased payroll for %d %s (%d payroll rows).',
+                $unreleasedEmployeeCount,
+                $unreleasedEmployeeCount === 1 ? 'employee' : 'employees',
+                $unreleasedRowCount
+            ),
+        ]);
+    }
+
     public function print(Request $request)
     {
         $filters = $this->validatedFilters($request);
@@ -566,6 +647,8 @@ class PayrollSheetController extends Controller
         $releaseSummary = [
             'employee_count' => 0,
             'payroll_row_count' => 0,
+            'released_employee_count' => 0,
+            'released_row_count' => 0,
         ];
 
         $rows = [];
@@ -595,6 +678,11 @@ class PayrollSheetController extends Controller
                 $releaseState = 'draft';
                 $releaseSummary['employee_count']++;
                 $releaseSummary['payroll_row_count'] += $payrollRowCount;
+            }
+
+            if ($releasedRowCount > 0) {
+                $releaseSummary['released_employee_count']++;
+                $releaseSummary['released_row_count'] += $releasedRowCount;
             }
 
             foreach ($employeeReleaseRows as $releaseRow) {

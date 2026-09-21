@@ -5,6 +5,7 @@ const CSRF = CFG.csrfToken || '';
 let retentionRequestsTable = null;
 let retentionStopTable = null;
 let selectedEmployee = null;
+let retentionEmployeeOptions = Object.create(null);
 
 function money(value) {
     return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -161,14 +162,38 @@ function loadStopRows() {
 }
 
 function updateEmployeePreview(employee) {
-    selectedEmployee = employee || null;
-    $('#employeeCodePreview').text(employee?.employee_code || '-');
-    $('#employeeNamePreview').text(employee?.employee_name || '-');
-    $('#departmentPreview').text(employee?.department || '-');
-    $('#positionPreview').text(employee?.position || '-');
-    $('#dateHiredPreview').text(employee?.date_hired || '-');
+    selectedEmployee = employee ? normalizeEmployeeOption(employee) : null;
+    $('#employeeCodePreview').text(selectedEmployee?.employee_code || '-');
+    $('#employeeNamePreview').text(selectedEmployee?.employee_name || '-');
+    $('#departmentPreview').text(selectedEmployee?.department || '-');
+    $('#positionPreview').text(selectedEmployee?.position || '-');
+    $('#dateHiredPreview').text(selectedEmployee?.date_hired || '-');
     updatePreview();
-    queueRetentionSchedulePreview();
+}
+
+function normalizeEmployeeOption(employee) {
+    const $select = $('#retentionEmployeeSelect');
+    const id = String(employee?.id || $select.val() || '');
+    const cached = retentionEmployeeOptions[id] || {};
+    let selected = {};
+
+    if ($select.hasClass('select2-hidden-accessible')) {
+        selected = $select.select2('data')[0] || {};
+    }
+
+    const label = employee?.text || selected.text || cached.text || '';
+    const labelParts = label.split(' - ');
+    const fallbackCode = labelParts.length > 1 ? labelParts.shift() : '';
+    const fallbackName = labelParts.join(' - ') || label;
+
+    return {
+        id: employee?.id || selected.id || cached.id || id,
+        employee_code: employee?.employee_code || selected.employee_code || cached.employee_code || fallbackCode,
+        employee_name: employee?.employee_name || selected.employee_name || cached.employee_name || fallbackName,
+        department: employee?.department || selected.department || cached.department || '',
+        position: employee?.position || selected.position || cached.position || '',
+        date_hired: employee?.date_hired || selected.date_hired || cached.date_hired || ''
+    };
 }
 
 function updatePreview() {
@@ -178,29 +203,60 @@ function updatePreview() {
         : ($('#deductionFrequency').val() === 'monthly_first_cutoff' ? '15th Cut-off'
             : $('#deductionFrequency').val() === 'monthly_month_end' ? '30th Cut-off'
             : '15th and 30th Cut-off');
-    const lines = [
-        ['Employee', selectedEmployee?.employee_name || '-'],
-        ['Employee Code', selectedEmployee?.employee_code || '-'],
-        ['Method', $('#deductionMethod option:selected').text() || '-'],
-        ['Amount / Percentage', $('#deductionMethod').val() === 'percentage' ? `${$('#deductionPercentage').val() || 0}%` : money($('#deductionAmount').val())],
-        ['Retention Type', retentionTypeLabel($('#retentionType').val())],
-        ['Mode', 'Payroll Deduction'],
-        ['Start Period', $('#adminRetentionStartCutoff').val() || '-'],
-        [weekly ? 'Coverage' : 'Deduction Period', frequency]
-    ];
-
-    $('#retentionRequestPreview').html(lines.map(item => `
+    const amount = $('#deductionMethod').val() === 'percentage'
+        ? `${$('#deductionPercentage').val() || 0}%`
+        : money($('#deductionAmount').val());
+    const employeeName = selectedEmployee?.employee_name || '-';
+    const employeeMeta = [
+        selectedEmployee?.employee_code ? `Code: ${selectedEmployee.employee_code}` : '',
+        selectedEmployee?.department || '',
+        selectedEmployee?.position || ''
+    ].filter(Boolean).join(' • ') || 'Select an employee to view details';
+    const summaryLine = (label, value) => `
         <div class="retention-summary-line">
-            <span>${escapeHtml(item[0])}</span>
-            <strong class="text-end">${escapeHtml(item[1])}</strong>
+            <span>${escapeHtml(label)}</span>
+            <strong class="text-end">${escapeHtml(value || '-')}</strong>
         </div>
-    `).join(''));
+    `;
+
+    $('#retentionRequestPreview').html(`
+        <div class="retention-summary-employee">
+            <span class="retention-summary-avatar"><i class="fas fa-user"></i></span>
+            <div class="min-w-0">
+                <span class="retention-summary-employee-label">Employee</span>
+                <span class="retention-summary-employee-name text-truncate">${escapeHtml(employeeName)}</span>
+                <span class="retention-summary-employee-meta">${escapeHtml(employeeMeta)}</span>
+            </div>
+        </div>
+        <div class="retention-summary-group">
+            <div class="retention-summary-group-title">Request details</div>
+            ${summaryLine('Method', $('#deductionMethod option:selected').text() || '-')}
+            ${summaryLine('Amount / Percentage', amount)}
+            ${summaryLine('Retention type', retentionTypeLabel($('#retentionType').val()))}
+            ${summaryLine('Mode', 'Payroll Deduction')}
+        </div>
+        <div class="retention-summary-group">
+            <div class="retention-summary-group-title">Payroll schedule</div>
+            ${summaryLine('Start period', $('#adminRetentionStartCutoff').val() || '-')}
+            ${summaryLine(weekly ? 'Coverage' : 'Deduction period', frequency)}
+        </div>
+    `);
 }
 
 function selectedWeeklyPeriods(selector) {
     return $(`${selector} .weekly-period-checkbox:checked`).map(function () {
         return Number(this.value);
     }).get().sort((a, b) => a - b);
+}
+
+function syncWeeklySelectAllState() {
+    const $weeks = $('#weeklyDeductionWeeksPanel .weekly-period-checkbox');
+    const selectedCount = $weeks.filter(':checked').length;
+    const allSelected = $weeks.length > 0 && selectedCount === $weeks.length;
+
+    $('#adminSelectAllWeeklyPeriods')
+        .prop('checked', allSelected)
+        .prop('indeterminate', selectedCount > 0 && !allSelected);
 }
 
 function selectedWeeklyWeekLabels(selector) {
@@ -253,7 +309,12 @@ function syncRetentionControls(preferHighest = false) {
         $('#adminRetentionEndPeriodLabel').text('End Cut-off');
         if (current === '1' || current === '2') $period.val(current);
     }
-    $('#adminSelectAllWeeklyPeriods').prop('checked', weekly && selectedWeeklyPeriods('#retentionRequestForm').length === 4);
+    $period.trigger('change.select2');
+    if (weekly) {
+        syncWeeklySelectAllState();
+    } else {
+        $('#adminSelectAllWeeklyPeriods').prop('checked', false).prop('indeterminate', false);
+    }
     const percentage = $('#deductionMethod').val() === 'percentage';
     const mandatory = $('#retentionType').val() === 'mandatory';
     const $approverHidden = $('#departmentApproverEmployeeId');
@@ -265,21 +326,17 @@ function syncRetentionControls(preferHighest = false) {
     $approverHidden.prop('disabled', mandatory);
     if (mandatory) {
         $approverHidden.val('');
-    } else {
-        $('#retentionEmployeeSelect').trigger('change');
     }
     $('#mandatoryRetentionNotice').toggleClass('d-none', !mandatory);
     $('#retentionWorkflowNotice').text(mandatory
         ? 'Mandatory Retention activates immediately and bypasses Department approval and employee acknowledgment.'
         : 'Discretionary Retention remains pending for Department approval and employee acknowledgment.');
-    $('#saveRetentionRequestBtn').text(mandatory ? 'Create and Activate' : 'Create Pending Request');
+    $('#saveRetentionRequestBtn').text(mandatory ? 'Create and Activate' : 'Submit');
     const month = String($('#adminRetentionEndMonth').val() || '').split('-');
     $('#adminRetentionEndYearValue').val(month[0] || '');
     $('#adminRetentionEndMonthValue').val(month[1] ? Number(month[1]) : '');
     updatePreview();
 }
-
-let retentionPreviewTimer = null;
 
 function retentionPreviewReady() {
     const coverageType = $('#retentionCoverageType').val();
@@ -289,6 +346,11 @@ function retentionPreviewReady() {
         ? selectedWeeklyPeriods('#retentionRequestForm').length > 0
         : $('.retention-regular-frequency:checked').length > 0;
     return hasEmployee && hasEndMonth && hasPeriods;
+}
+
+function clearRetentionSchedulePreview() {
+    $('#adminRetentionSchedulePreview').addClass('d-none').empty();
+    $('#adminRetentionStartCutoff').val('Calculated from employee payroll state');
 }
 
 function calculateRetentionSchedule(showErrors = false) {
@@ -304,28 +366,54 @@ function calculateRetentionSchedule(showErrors = false) {
         $('#adminRetentionSchedulePreview').removeClass('d-none').html(pct
             ? `<strong>Preview only:</strong> ${money(pct.reference_gross)} reference gross (${escapeHtml(pct.source)}), estimated ${money(pct.estimated_deduction)} per ${unit}, ${data.schedule_count} payroll period(s), estimated total ${money(pct.estimated_total)}.`
             : `<strong>${data.schedule_count} payroll period(s)</strong> — calculated total ${money(data.calculated_total)}.`);
+        const items = pct
+            ? [
+                ['Reference gross', money(pct.reference_gross)],
+                [`Estimated per ${unit}`, money(pct.estimated_deduction)],
+                ['Payroll periods', String(data.schedule_count || 0)],
+                ['Estimated total', money(pct.estimated_total)]
+            ]
+            : [
+                ['Payroll periods', String(data.schedule_count || 0)],
+                ['Calculated total', money(data.calculated_total)]
+            ];
+        const source = pct
+            ? `Based on ${escapeHtml(pct.source || 'the selected payroll basis')}.`
+            : 'Calculated from the selected payroll periods and deduction settings.';
+        $('#adminRetentionSchedulePreview').removeClass('d-none').html(`
+            <div class="retention-calculation-heading">
+                <i class="fas fa-chart-line"></i>
+                <div>
+                    <strong>Schedule calculation</strong>
+                    <small>Preview only — nothing has been posted.</small>
+                </div>
+            </div>
+            <div class="retention-calculation-grid">
+                ${items.map(item => `
+                    <div class="retention-calculation-item">
+                        <span>${escapeHtml(item[0])}</span>
+                        <strong>${escapeHtml(item[1])}</strong>
+                    </div>
+                `).join('')}
+            </div>
+            <p class="retention-calculation-source">${source}</p>
+        `);
         updatePreview();
     }, errorCallback: xhr => { if (showErrors) validationError(xhr, 'Unable to calculate the Retention schedule.'); } });
 }
 
-function queueRetentionSchedulePreview(showErrors = false) {
-    clearTimeout(retentionPreviewTimer);
-    retentionPreviewTimer = setTimeout(() => calculateRetentionSchedule(showErrors), showErrors ? 0 : 250);
-}
-
 function initSelects() {
-    $('#retentionCoverageType').on('change', function () { syncRetentionControls(true); queueRetentionSchedulePreview(); });
+    $('#retentionCoverageType').on('change', function () { syncRetentionControls(true); });
     $('.retention-regular-frequency').on('change', function () {
-        $('#retentionCoverageType').val('cutoff');
+        $('#retentionCoverageType').val('cutoff').trigger('change.select2');
         syncRetentionControls();
-        queueRetentionSchedulePreview();
     });
     $('#adminSelectAllWeeklyPeriods').on('change', function () {
         $('#weeklyDeductionWeeksPanel .weekly-period-checkbox').prop('checked', this.checked);
+        syncWeeklySelectAllState();
         syncRetentionControls();
-        queueRetentionSchedulePreview();
     });
-    $('#weeklyDeductionWeeksPanel .weekly-period-checkbox').on('change', function () { syncRetentionControls(); queueRetentionSchedulePreview(); });
+    $('#weeklyDeductionWeeksPanel .weekly-period-checkbox').on('change', function () { syncRetentionControls(); });
 
     if (!$.fn.select2) {
         return;
@@ -333,6 +421,13 @@ function initSelects() {
 
     $('#retentionRequestStatus').select2({
         width: 'resolve',
+        minimumResultsForSearch: Infinity
+    });
+
+    const $requestModal = $('#retentionRequestModal');
+    $requestModal.find('select.form-select').not('#retentionEmployeeSelect').select2({
+        width: '100%',
+        dropdownParent: $requestModal,
         minimumResultsForSearch: Infinity
     });
 
@@ -345,10 +440,19 @@ function initSelects() {
             dataType: 'json',
             delay: 250,
             data: params => ({ q: params.term || '' }),
-            processResults: data => data
+            processResults: function (data) {
+                const results = Array.isArray(data?.results) ? data.results : [];
+                results.forEach(function (employee) {
+                    retentionEmployeeOptions[String(employee.id)] = employee;
+                });
+                return { ...data, results };
+            }
         }
     }).on('select2:select', function (event) {
-        updateEmployeePreview(event.params.data || null);
+        updateEmployeePreview(event.params?.data || null);
+    }).on('change', function () {
+        const employeeId = $(this).val();
+        updateEmployeePreview(employeeId ? (retentionEmployeeOptions[String(employeeId)] || $('#retentionEmployeeSelect').select2('data')[0] || null) : null);
     }).on('select2:clear', function () {
         updateEmployeePreview(null);
     });
@@ -472,12 +576,13 @@ function initRetentionMinimumModal() {
 function resetForm() {
     $('#retentionRequestForm')[0].reset();
     $('#retentionEmployeeSelect').val(null).trigger('change');
+    $('#retentionRequestForm select').trigger('change.select2');
     $('#retentionType').val('');
     $('.retention-regular-frequency').prop('checked', false);
     updateEmployeePreview(null);
     $('#deductionFrequency').val('semi_monthly');
     $('#weeklyDeductionFrequency').prop('disabled', true);
-    $('#adminSelectAllWeeklyPeriods').prop('checked', false);
+    $('#adminSelectAllWeeklyPeriods').prop('checked', false).prop('indeterminate', false);
     $('#weeklyDeductionWeeksPanel .weekly-period-checkbox').prop('checked', false);
     $('#deductionMethod').val('fixed_amount');
     $('#adminRetentionSchedulePreview').addClass('d-none').empty();
@@ -486,24 +591,34 @@ function resetForm() {
 }
 
 function detailBlock(title, items) {
+    const slug = String(title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const icons = {
+        'request-summary': 'fa-file-invoice',
+        'employee-snapshot': 'fa-user',
+        'schedule-and-approval-metadata': 'fa-calendar-check'
+    };
+
     return `
-        <div class="retention-request-panel mb-3">
-            <h6 class="fw-semibold mb-3">${escapeHtml(title)}</h6>
-            <div class="row g-3">
+        <section class="retention-details-card retention-details-card--${slug}">
+            <div class="retention-details-card-header">
+                <div class="retention-details-card-icon"><i class="fas ${icons[slug] || 'fa-info-circle'}" aria-hidden="true"></i></div>
+                <h6 class="retention-details-card-title">${escapeHtml(title)}</h6>
+            </div>
+            <div class="retention-details-grid">
                 ${items.map(item => `
-                    <div class="col-md-${item.w || 4}">
-                        <small class="text-muted">${escapeHtml(item.label)}</small>
-                        <div class="fw-semibold">${item.html ? item.value : escapeHtml(item.value || '-')}</div>
+                    <div class="retention-details-item ${item.w === 12 ? 'retention-details-item--wide' : ''}">
+                        <span class="retention-details-item-label">${escapeHtml(item.label)}</span>
+                        <div class="retention-details-item-value">${item.html ? item.value : escapeHtml(item.value || '-')}</div>
                     </div>
                 `).join('')}
             </div>
-        </div>
+        </section>
     `;
 }
 
 function historyTable(rows) {
     return `
-        <div class="table-responsive">
+        <div class="table-responsive retention-request-history">
             <table class="table table-sm table-bordered align-middle">
                 <thead class="table-light">
                     <tr>
@@ -530,6 +645,105 @@ function historyTable(rows) {
     `;
 }
 
+function detailHumanize(value, fallback = '-') {
+    const text = String(value ?? '').trim();
+    if (!text) return fallback;
+
+    return text
+        .replaceAll('_', ' ')
+        .replace(/\s+/g, ' ')
+        .replace(/\b\w/g, letter => letter.toUpperCase());
+}
+
+function detailPill(value, fallback = 'Pending') {
+    const raw = String(value || '').toLowerCase();
+    const tone = raw.includes('approved') || raw.includes('complete') || raw.includes('acknowledged')
+        ? 'success'
+        : raw.includes('reject') || raw.includes('cancel') || raw.includes('disapprov')
+            ? 'danger'
+            : raw.includes('pending') || raw.includes('review')
+                ? 'warning'
+                : 'secondary';
+
+    return `<span class="retention-detail-pill retention-detail-pill--${tone}">${escapeHtml(detailHumanize(value, fallback))}</span>`;
+}
+
+function detailField(label, value, options = {}) {
+    const empty = value === null || value === undefined || value === '';
+    const rendered = options.html
+        ? (empty ? '<span class="retention-detail-field-value--muted">-</span>' : value)
+        : `<span class="${empty ? 'retention-detail-field-value--muted' : ''}">${escapeHtml(empty ? '-' : value)}</span>`;
+
+    return `
+        <div class="retention-detail-field ${options.wide ? 'retention-detail-field--wide' : ''}">
+            <span class="retention-detail-field-label">${escapeHtml(label)}</span>
+            <div class="retention-detail-field-value">${rendered}</div>
+        </div>
+    `;
+}
+
+function detailPanel(title, subtitle, icon, fields, extraClass = '') {
+    return `
+        <section class="retention-detail-panel ${extraClass}">
+            <div class="retention-detail-panel-header">
+                <i class="fas ${icon}" aria-hidden="true"></i>
+                <div>
+                    <strong>${escapeHtml(title)}</strong>
+                    <small>${escapeHtml(subtitle)}</small>
+                </div>
+            </div>
+            <div class="retention-detail-panel-body">
+                <div class="retention-detail-fields">
+                    ${fields.join('')}
+                </div>
+            </div>
+        </section>
+    `;
+}
+
+function detailPeriod(row, end = false) {
+    const month = end ? row.end_month : row.start_month;
+    const year = end ? row.end_year : row.start_year;
+    const period = end ? row.end_pay_period : row.start_pay_period;
+    if (!month || !year) {
+        return end ? '-' : row.deduction_start_date || 'Calculated from payroll state';
+    }
+
+    const coverage = String(row.payroll_coverage_type || '').toLowerCase() === 'weekly'
+        ? `${['', '1st', '2nd', '3rd', '4th', '5th'][Number(period)] || period} Week`
+        : (Number(period) === 1 ? '15th Cut-off' : Number(period) === 2 ? '30th Cut-off' : 'Payroll Cut-off');
+
+    return `${monthName(month)} ${year} — ${coverage}`;
+}
+
+function detailFrequency(row) {
+    if (String(row.payroll_coverage_type || '').toLowerCase() === 'weekly' || row.deduction_frequency === 'weekly') {
+        return 'Weekly payroll periods';
+    }
+
+    return {
+        semi_monthly: '15th and 30th Cut-off',
+        monthly_first_cutoff: '15th Cut-off',
+        monthly_month_end: '30th Cut-off'
+    }[row.deduction_frequency] || 'Payroll deduction';
+}
+
+function detailTimelineItem(title, date, meta, state) {
+    return `
+        <div class="retention-detail-timeline-item">
+            <span class="retention-detail-timeline-dot"></span>
+            <div>
+                <div class="retention-detail-timeline-title">
+                    <span>${escapeHtml(title)}</span>
+                    ${state ? detailPill(state) : ''}
+                </div>
+                <div class="retention-detail-timeline-meta">${escapeHtml(date || meta || '-')}</div>
+                ${date && meta ? `<div class="retention-detail-timeline-meta">${escapeHtml(meta)}</div>` : ''}
+            </div>
+        </div>
+    `;
+}
+
 function showDetails(id) {
     request({
         method: 'GET',
@@ -540,49 +754,122 @@ function showDetails(id) {
             const approval = row.approval || {};
             const setting = row.setting || {};
 
+            const employeeMeta = [row.employee_code, snapshots.department, snapshots.position]
+                .filter(Boolean)
+                .join(' • ') || 'Employee information';
+            const totalAmount = row.total_amount === null || row.total_amount === undefined
+                ? 'Open-ended'
+                : money(row.total_amount);
+            const managerState = approval.operations_manager_rejected_at
+                ? 'rejected'
+                : approval.operations_manager_approved_at
+                    ? 'approved'
+                    : row.operations_manager_status || 'pending';
+            const finalStateDate = approval.completed_at || approval.cancelled_at || approval.approved_at || row.approval_date;
+
             $('#retentionRequestDetailsBody').html(`
-                ${detailBlock('Request Summary', [
-                    { label: 'Reference No.', value: row.reference_no },
-                    { label: 'Status', value: statusBadge(row.status), html: true },
-                    { label: 'Created Date', value: row.created_at },
-                    { label: 'Created By', value: row.created_by },
-                    { label: 'Deduction', value: row.deduction_display || money(row.deduction_amount) },
-                    { label: 'Total Amount', value: row.total_amount ? money(row.total_amount) : 'Open-ended' },
-                    { label: 'Retention Type', value: row.retention_type_label || retentionTypeLabel(row.retention_type) },
-                    { label: 'Purpose', value: row.purpose, w: 12 }
-                ])}
-                ${detailBlock('Employee Snapshot', [
-                    { label: 'Employee', value: row.employee_name },
-                    { label: 'Employee Code', value: row.employee_code },
-                    { label: 'Department', value: snapshots.department },
-                    { label: 'Position', value: snapshots.position },
-                    { label: 'Date Hired', value: snapshots.date_hired },
-                    { label: 'Company', value: snapshots.company_name }
-                ])}
-                ${detailBlock('Schedule and Approval Metadata', [
-                    { label: 'Mode of Payment', value: String(row.mode_of_payment || '').replaceAll('_', ' ') },
-                    { label: 'Payment Schedule', value: row.payment_schedule || 'Every payroll period' },
-                    { label: 'Start Period', value: row.deduction_start_label || `${monthName(row.start_month)} ${row.start_year || '-'} / ${payPeriodLabel(row.start_pay_period, row.payroll_coverage_type)}` },
-                    { label: 'Employee Approved At', value: approval.approved_at },
-                    { label: 'Employee Approved By', value: approval.approved_by },
-                    { label: 'Approval IP', value: approval.approval_ip },
-                    { label: 'Employee Disapproved At', value: approval.rejected_at },
-                    { label: 'Disapproval Reason', value: approval.rejection_reason },
-                    { label: 'Operations Manager', value: approval.operations_manager },
-                    { label: 'Operations Manager Approved At', value: approval.operations_manager_approved_at },
-                    { label: 'Operations Manager Disapproved At', value: approval.operations_manager_rejected_at },
-                    { label: 'Operations Manager Action By', value: approval.operations_manager_action_by },
-                    { label: 'Operations Manager Action IP', value: approval.operations_manager_action_ip },
-                    { label: 'Operations Manager Disapproval Reason', value: approval.operations_manager_rejection_reason },
-                    { label: 'Cancelled At', value: approval.cancelled_at },
-                    { label: 'Cancelled By', value: approval.cancelled_by },
-                    { label: 'Cancelled Reason', value: approval.cancelled_reason, w: 8 },
-                    { label: 'Payroll Setting', value: setting.id ? `#${setting.id} - ${setting.status}` : 'Not yet active', w: 4 }
-                ])}
-                <div class="retention-request-panel">
-                    <h6 class="fw-semibold mb-3">Audit History</h6>
-                    ${historyTable(row.histories)}
+                <div class="retention-detail-hero">
+                    <div class="retention-detail-identity">
+                        <span class="retention-detail-avatar"><i class="fas fa-user" aria-hidden="true"></i></span>
+                        <div class="min-w-0">
+                            <span class="retention-detail-eyebrow">Retention request</span>
+                            <h4 class="retention-detail-name">${escapeHtml(row.employee_name || '-')}</h4>
+                            <span class="retention-detail-meta">${escapeHtml(employeeMeta)}</span>
+                        </div>
+                    </div>
+                    <div class="retention-detail-status">
+                        ${detailPill(row.status || 'pending')}
+                        <span class="retention-detail-reference">${escapeHtml(row.reference_no || '-')}</span>
+                    </div>
                 </div>
+
+                <div class="retention-detail-highlights">
+                    <div class="retention-detail-highlight">
+                        <span>Deduction</span>
+                        <strong>${escapeHtml(row.deduction_display || money(row.deduction_amount))}</strong>
+                        <small>${escapeHtml(detailHumanize(row.deduction_method, 'Payroll deduction'))}</small>
+                    </div>
+                    <div class="retention-detail-highlight">
+                        <span>Total amount</span>
+                        <strong>${escapeHtml(totalAmount)}</strong>
+                        <small>${escapeHtml(row.retention_type_label || retentionTypeLabel(row.retention_type))}</small>
+                    </div>
+                    <div class="retention-detail-highlight">
+                        <span>Payroll schedule</span>
+                        <strong>${escapeHtml(detailFrequency(row))}</strong>
+                        <small>${escapeHtml(row.payment_schedule || 'Every payroll period')}</small>
+                    </div>
+                    <div class="retention-detail-highlight">
+                        <span>Filed</span>
+                        <strong>${escapeHtml(row.created_at || '-')}</strong>
+                        <small>${escapeHtml(row.created_by || 'System user')}</small>
+                    </div>
+                </div>
+
+                <div class="retention-detail-layout">
+                    <div>
+                        ${detailPanel('Request details', 'The request submitted for payroll retention.', 'fa-file-invoice', [
+                            detailField('Filed date', row.created_at),
+                            detailField('Retention type', row.retention_type_label || retentionTypeLabel(row.retention_type)),
+                            detailField('Created by', row.created_by),
+                            detailField('Request source', detailHumanize(row.request_origin)),
+                            detailField('Purpose / remarks', row.purpose, { wide: true })
+                        ])}
+                        ${detailPanel('Payroll setup', 'How the deduction is scheduled and applied.', 'fa-calendar-check', [
+                            detailField('Deduction method', row.deduction_method === 'percentage' ? 'Percentage of gross income' : 'Fixed amount per payroll period'),
+                            detailField('Amount / percentage', row.deduction_display || money(row.deduction_amount)),
+                            detailField('Coverage', row.payroll_coverage_type === 'weekly' ? 'Weekly' : 'Regular cut-off'),
+                            detailField('Deduction frequency', detailFrequency(row)),
+                            detailField('Start period', detailPeriod(row)),
+                            detailField('End period', detailPeriod(row, true)),
+                            detailField('Planned payroll periods', row.scheduled_installment_count || '-'),
+                            detailField('Mode of payment', detailHumanize(row.mode_of_payment, 'Payroll deduction')),
+                            detailField('Policy minimum', row.policy_minimum_percentage ? `${row.policy_minimum_percentage}% (${detailHumanize(row.policy_source)})` : 'Not specified')
+                        ])}
+                    </div>
+
+                    <aside>
+                        ${detailPanel('Employee snapshot', 'Information captured when the request was filed.', 'fa-user', [
+                            detailField('Employee code', row.employee_code),
+                            detailField('Department', snapshots.department),
+                            detailField('Position', snapshots.position),
+                            detailField('Company / branch', snapshots.company_name),
+                            detailField('Date hired', snapshots.date_hired)
+                        ])}
+                        ${detailPanel('Approval status', 'Current ownership and decision history.', 'fa-user-check', [
+                            detailField('Department approver', approval.operations_manager),
+                            detailField('Manager review', detailPill(managerState), { html: true }),
+                            detailField('Employee acknowledgement', detailPill(row.employee_acknowledgment_status || 'pending'), { html: true }),
+                            detailField('Approved by', approval.approved_by),
+                            detailField('Decision date', finalStateDate),
+                            detailField('Payroll setting', setting.id ? `#${setting.id} · ${detailHumanize(setting.status)}` : 'Not active yet')
+                        ])}
+                        <section class="retention-detail-panel">
+                            <div class="retention-detail-panel-header">
+                                <i class="fas fa-route" aria-hidden="true"></i>
+                                <div>
+                                    <strong>Activity</strong>
+                                    <small>Important events for this request.</small>
+                                </div>
+                            </div>
+                            <div class="retention-detail-timeline">
+                                ${detailTimelineItem('Request created', row.created_at, row.created_by ? `Filed by ${row.created_by}` : '')}
+                                ${detailTimelineItem('Department review', approval.operations_manager_approved_at || approval.operations_manager_rejected_at, approval.operations_manager || 'Assigned department approver', managerState)}
+                                ${detailTimelineItem('Final request status', finalStateDate, row.status ? `Request is ${detailHumanize(row.status)}` : '', row.status || 'pending')}
+                            </div>
+                            ${(approval.rejection_reason || approval.operations_manager_rejection_reason || approval.cancelled_reason || approval.approval_statement) ? `
+                                <div class="retention-detail-note">
+                                    <strong>Notes:</strong> ${escapeHtml(approval.rejection_reason || approval.operations_manager_rejection_reason || approval.cancelled_reason || approval.approval_statement)}
+                                </div>
+                            ` : ''}
+                        </section>
+                    </aside>
+                </div>
+
+                <details class="retention-detail-audit">
+                    <summary>View audit history (${(row.histories || []).length} record${(row.histories || []).length === 1 ? '' : 's'})</summary>
+                    ${historyTable(row.histories)}
+                </details>
             `);
             $('#retentionRequestDetailsModal').modal('show');
         },
@@ -664,11 +951,11 @@ $(function () {
     $('#retentionRequestForm input, #retentionRequestForm textarea, #retentionRequestForm select').on('input change', function () {
         updatePreview();
         syncRetentionControls();
-        queueRetentionSchedulePreview();
+        clearRetentionSchedulePreview();
     });
     $('#deductionMethod, #retentionType, #adminRetentionEndMonth').on('change', function () {
         syncRetentionControls();
-        queueRetentionSchedulePreview();
+        clearRetentionSchedulePreview();
     });
     $('#btnAdminRetentionCalculate').on('click', function () { calculateRetentionSchedule(true); });
 

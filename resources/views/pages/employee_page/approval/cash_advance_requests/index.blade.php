@@ -24,6 +24,242 @@
         text-align: right;
     }
 
+    #valeManagerDetailsModal .vale-manager-details-dialog {
+        max-width: 1040px;
+    }
+
+    #valeManagerDetailsModal .modal-content {
+        overflow: hidden;
+        border: 0;
+        border-radius: 20px;
+        box-shadow: 0 24px 70px rgba(15, 23, 42, .22);
+    }
+
+    #valeManagerDetailsModal .modal-header {
+        padding: 22px 26px;
+        border-bottom: 1px solid #e7edf4;
+        background: #fff;
+    }
+
+    #valeManagerDetailsModal .vale-manager-modal-title {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+    }
+
+    #valeManagerDetailsModal .vale-manager-modal-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+        flex: 0 0 auto;
+        border-radius: 13px;
+        color: #0d6efd;
+        background: #eef4ff;
+        font-size: 1.2rem;
+    }
+
+    #valeManagerDetailsModal .modal-title {
+        color: #172338;
+        font-size: 1.3rem;
+    }
+
+    #valeManagerDetailsModal .modal-header small {
+        display: block;
+        margin-top: 3px;
+        color: #667085;
+        font-size: .88rem;
+    }
+
+    #valeManagerDetailsModal .modal-body {
+        padding: 22px 26px 26px;
+        background: #f5f8fc;
+    }
+
+    #valeManagerDetailsModal .vale-request-overview {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        margin-bottom: 16px;
+        padding: 18px 20px;
+        border: 1px solid #dce7f5;
+        border-radius: 16px;
+        background: #eef5ff;
+    }
+
+    #valeManagerDetailsModal .vale-request-person {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+    }
+
+    #valeManagerDetailsModal .vale-request-person-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 42px;
+        height: 42px;
+        flex: 0 0 auto;
+        border-radius: 12px;
+        color: #0d6efd;
+        background: #fff;
+        font-size: 1.05rem;
+    }
+
+    #valeManagerDetailsModal .vale-request-eyebrow,
+    #valeManagerDetailsModal .vale-detail-label {
+        color: #667085;
+        font-size: .72rem;
+        font-weight: 800;
+        letter-spacing: .05em;
+        text-transform: uppercase;
+    }
+
+    #valeManagerDetailsModal .vale-request-person-name {
+        margin-top: 2px;
+        overflow: hidden;
+        color: #172338;
+        font-size: 1.08rem;
+        font-weight: 700;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    #valeManagerDetailsModal .vale-request-person-meta {
+        margin-top: 2px;
+        color: #667085;
+        font-size: .82rem;
+    }
+
+    #valeManagerDetailsModal .vale-request-overview-amount {
+        text-align: right;
+    }
+
+    #valeManagerDetailsModal .vale-request-overview-amount strong {
+        display: block;
+        margin-top: 2px;
+        color: #172338;
+        font-size: 1.35rem;
+    }
+
+    #valeManagerDetailsModal .vale-request-panels {
+        display: grid;
+        grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr);
+        gap: 16px;
+    }
+
+    #valeManagerDetailsModal .vale-request-card {
+        overflow: hidden;
+        border: 1px solid #e1e8f0;
+        border-radius: 16px;
+        background: #fff;
+    }
+
+    #valeManagerDetailsModal .vale-request-card-header {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 16px 18px;
+        border-bottom: 1px solid #edf1f5;
+    }
+
+    #valeManagerDetailsModal .vale-request-card-header i {
+        color: #0d6efd;
+        font-size: 1.1rem;
+    }
+
+    #valeManagerDetailsModal .vale-request-card-header h6 {
+        margin: 0;
+        color: #172338;
+        font-size: 1rem;
+        font-weight: 700;
+    }
+
+    #valeManagerDetailsModal .vale-request-card-header p {
+        margin: 3px 0 0;
+        color: #667085;
+        font-size: .8rem;
+    }
+
+    #valeManagerDetailsModal .vale-request-card-body {
+        padding: 18px;
+    }
+
+    #valeManagerDetailsModal .vale-request-detail-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px 24px;
+    }
+
+    #valeManagerDetailsModal .vale-detail-value {
+        margin-top: 5px;
+        color: #27364d;
+        font-size: .96rem;
+        font-weight: 600;
+        line-height: 1.4;
+    }
+
+    #valeManagerDetailsModal .vale-detail-value--amount {
+        color: #0d6efd;
+        font-size: 1.1rem;
+    }
+
+    #valeManagerDetailsModal .vale-request-note {
+        margin-top: 16px;
+        padding: 12px 14px;
+        border: 1px solid #e1e8f0;
+        border-radius: 12px;
+        color: #475467;
+        background: #f8fafc;
+        font-size: .88rem;
+        line-height: 1.45;
+    }
+
+    #valeManagerDetailsModal .vale-request-note strong {
+        color: #27364d;
+    }
+
+    #valeManagerDetailsModal .vale-request-approval-list {
+        display: grid;
+        gap: 16px;
+    }
+
+    #valeManagerDetailsModal .vale-request-approval-item {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 14px;
+    }
+
+    #valeManagerDetailsModal .vale-request-approval-item .vale-detail-value {
+        text-align: right;
+    }
+
+    #valeManagerDetailsModal .modal-footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        padding: 16px 26px;
+        border-top: 1px solid #e7edf4;
+        background: #fff;
+    }
+
+    @media (max-width: 767.98px) {
+        #valeManagerDetailsModal .modal-body,
+        #valeManagerDetailsModal .modal-header,
+        #valeManagerDetailsModal .modal-footer { padding-left: 16px; padding-right: 16px; }
+        #valeManagerDetailsModal .vale-request-overview { align-items: flex-start; flex-direction: column; }
+        #valeManagerDetailsModal .vale-request-overview-amount { text-align: left; }
+        #valeManagerDetailsModal .vale-request-panels,
+        #valeManagerDetailsModal .vale-request-detail-grid { grid-template-columns: 1fr; }
+        #valeManagerDetailsModal .vale-request-approval-item { flex-direction: column; gap: 3px; }
+        #valeManagerDetailsModal .vale-request-approval-item .vale-detail-value { text-align: left; }
+        #valeManagerDetailsModal .modal-footer { flex-wrap: wrap; }
+    }
+
     #valeManagerApproval .dt-bottom {
         align-items: center;
         border-top: 1px solid rgba(15, 23, 42, .12);
@@ -106,12 +342,15 @@
 </div>
 
 <div class="modal fade" id="valeManagerDetailsModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable vale-manager-details-dialog">
         <div class="modal-content border-0">
             <div class="modal-header">
-                <div>
-                    <h5 class="modal-title fw-semibold">Vale Request Details</h5>
-                    <small class="text-muted">Review the request before taking action.</small>
+                <div class="vale-manager-modal-title">
+                    <div class="vale-manager-modal-icon"><i class="bi bi-cash-stack"></i></div>
+                    <div>
+                        <h5 class="modal-title fw-semibold mb-0">Cash Advance Request Details</h5>
+                        <small>Review the request information before taking action.</small>
+                    </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -158,5 +397,5 @@
         csrfToken: @json(csrf_token())
     };
 </script>
-<script src="{{ asset('js/employee_page/approval/cash_advance_requests/cash_advance_requests.js') }}"></script>
+<script src="{{ asset('js/employee_page/approval/cash_advance_requests/cash_advance_requests.js') }}?v={{ filemtime(public_path('js/employee_page/approval/cash_advance_requests/cash_advance_requests.js')) }}"></script>
 @endpush

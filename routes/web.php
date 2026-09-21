@@ -2296,6 +2296,10 @@ Route::prefix('transaction')
                     ->middleware('permission:release payroll sheet')
                     ->name('release_all');
 
+                Route::post('/unrelease-all', 'unreleaseAll')
+                    ->middleware('permission:release payroll sheet')
+                    ->name('unrelease_all');
+
                 Route::get('/download/{type}', 'download')
                     ->middleware('permission:download payroll sheet')
                     ->name('download');

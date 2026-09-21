@@ -22,6 +22,10 @@
           <i class="fas fa-paper-plane me-1"></i> Release All
         </button>
 
+        <button class="btn btn-outline-danger btn-sm px-3" id="btnUnreleaseAllPayrollSheet" type="button">
+          <i class="fas fa-rotate-left me-1"></i> Unrelease All
+        </button>
+
         <div class="btn-group" id="payrollSheetDownloadGroup">
           <button class="btn btn-primary btn-sm px-3 dropdown-toggle" data-bs-toggle="dropdown" type="button">
             <i class="bi bi-download"></i> Download
@@ -159,6 +163,7 @@ window.pageConfig = {
         load: @json(route('transaction.payroll.payroll_sheet.load')),
         release: @json(route('transaction.payroll.payroll_sheet.release')),
         releaseAll: @json(route('transaction.payroll.payroll_sheet.release_all')),
+        unreleaseAll: @json(route('transaction.payroll.payroll_sheet.unrelease_all')),
         toggleHold: @json(route('transaction.payroll.payroll_sheet.toggle_hold')),
         print: @json(route('transaction.payroll.payroll_sheet.print')),
         download: @json(route('transaction.payroll.payroll_sheet.download', ['type' => '__TYPE__']))

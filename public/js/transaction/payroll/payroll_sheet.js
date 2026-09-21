@@ -7,7 +7,12 @@ const PAYROLL_SHEET_FILTER_STATE_KEY = 'hrmis.payroll-sheet.filter-state.v1';
 
 let payrollSheetTable = null;
 let payrollSheetRequestSequence = 0;
-let payrollReleaseSummary = { employee_count: 0, payroll_row_count: 0 };
+let payrollReleaseSummary = {
+    employee_count: 0,
+    payroll_row_count: 0,
+    released_employee_count: 0,
+    released_row_count: 0
+};
 const TABLE_IDS = ['payrollSheetTable'];
 const stickySyncFrames = {};
 let regularPayrollSheetPeriodOptions = [];
@@ -103,6 +108,14 @@ function bindPayrollSheetEvents() {
         confirmReleaseAllPayroll();
     });
 
+    $('#btnUnreleaseAllPayrollSheet').on('click', function () {
+        if (!PERMISSIONS.create) {
+            return;
+        }
+
+        confirmUnreleaseAllPayroll();
+    });
+
     $('#btnPrintPayrollSheet').on('click', function () {
         if (!PERMISSIONS.view || !ROUTES.print) {
             return;
@@ -177,7 +190,9 @@ function debounce(fn, wait) {
 
 function applyPayrollSheetPermissions() {
     $('#btnReleaseAllPayrollSheet').toggle(!!PERMISSIONS.create);
+    $('#btnUnreleaseAllPayrollSheet').toggle(!!PERMISSIONS.create);
     updateReleaseAllButton();
+    updateUnreleaseAllButton();
     $('#payrollSheetDownloadGroup').toggle(!!PERMISSIONS.download);
     $('#btnPrintPayrollSheet').toggle(!!PERMISSIONS.view);
     $('#payrollSheetSearch').prop('disabled', !PERMISSIONS.view);
@@ -386,7 +401,7 @@ function loadPayrollSheet() {
     payrollSheetRequestSequence += 1;
     const currentRequest = payrollSheetRequestSequence;
 
-    $('#btnReleaseAllPayrollSheet').prop('disabled', true);
+    $('#btnReleaseAllPayrollSheet, #btnUnreleaseAllPayrollSheet').prop('disabled', true);
     setPayrollSheetStatus('Loading payroll sheet...', true);
 
     payrollSheetAjax({
@@ -409,8 +424,14 @@ function loadPayrollSheet() {
                 return;
             }
 
-            payrollReleaseSummary = { employee_count: 0, payroll_row_count: 0 };
+            payrollReleaseSummary = {
+                employee_count: 0,
+                payroll_row_count: 0,
+                released_employee_count: 0,
+                released_row_count: 0
+            };
             updateReleaseAllButton();
+            updateUnreleaseAllButton();
             destroyPayrollSheetTable();
             setPayrollSheetStatus('Failed to load payroll sheet.', true);
         }
@@ -423,8 +444,14 @@ function renderPayrollSheetTable(payload) {
     const columns = payload.columns || [];
     const rows = payload.rows || [];
     const totals = payload.totals || {};
-    payrollReleaseSummary = payload.release_summary || { employee_count: 0, payroll_row_count: 0 };
+    payrollReleaseSummary = payload.release_summary || {
+        employee_count: 0,
+        payroll_row_count: 0,
+        released_employee_count: 0,
+        released_row_count: 0
+    };
     updateReleaseAllButton();
+    updateUnreleaseAllButton();
 
     $('#payrollSheetTable thead').html(buildPayrollSheetHeader(columns));
     $('#payrollSheetTable tbody').html(buildPayrollSheetRows(columns, rows));
@@ -664,6 +691,15 @@ function updateReleaseAllButton() {
             : 'No eligible draft payroll to release');
 }
 
+function updateUnreleaseAllButton() {
+    const employeeCount = Number(payrollReleaseSummary.released_employee_count || 0);
+    $('#btnUnreleaseAllPayrollSheet')
+        .prop('disabled', employeeCount === 0)
+        .attr('title', employeeCount > 0
+            ? `Move released payroll for ${employeeCount} employees back to draft`
+            : 'No released payroll to unrelease');
+}
+
 function confirmReleaseAllPayroll() {
     const employeeCount = Number(payrollReleaseSummary.employee_count || 0);
     const payrollRowCount = Number(payrollReleaseSummary.payroll_row_count || 0);
@@ -709,6 +745,55 @@ function releaseAllPayroll() {
             updateReleaseAllButton();
             const message = xhr?.responseJSON?.message || 'Eligible draft payroll could not be released.';
             Swal.fire('Release failed', message, 'error');
+        }
+    });
+}
+
+function confirmUnreleaseAllPayroll() {
+    const employeeCount = Number(payrollReleaseSummary.released_employee_count || 0);
+    const payrollRowCount = Number(payrollReleaseSummary.released_row_count || 0);
+
+    if (employeeCount === 0) {
+        Swal.fire('Nothing to unrelease', 'No released payroll remains under the selected payroll filters.', 'info');
+        return;
+    }
+
+    const employeeLabel = employeeCount === 1 ? '1 employee' : `${employeeCount} employees`;
+    const rowLabel = payrollRowCount === 1 ? '1 payroll row' : `${payrollRowCount} payroll rows`;
+
+    Swal.fire({
+        title: 'Unrelease payroll?',
+        text: `This will move ${employeeLabel} containing ${rowLabel} from Released back to Draft under the selected payroll filters.`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Yes, unrelease all',
+        cancelButtonText: 'Cancel',
+        confirmButtonColor: '#dc3545'
+    }).then(function (result) {
+        if (result.isConfirmed) {
+            unreleaseAllPayroll();
+        }
+    });
+}
+
+function unreleaseAllPayroll() {
+    $('#btnUnreleaseAllPayrollSheet').prop('disabled', true);
+
+    payrollSheetAjax({
+        method: 'POST',
+        url: ROUTES.unreleaseAll,
+        data: {
+            ...getPayrollSheetFilters(),
+            _token: CSRF
+        },
+        successCallback: function (response) {
+            Swal.fire('Unreleased', response.message || 'Released payroll moved back to draft.', 'success');
+            loadPayrollSheet();
+        },
+        errorCallback: function (xhr) {
+            updateUnreleaseAllButton();
+            const message = xhr?.responseJSON?.message || 'Released payroll could not be unreleased.';
+            Swal.fire('Unrelease failed', message, 'error');
         }
     });
 }

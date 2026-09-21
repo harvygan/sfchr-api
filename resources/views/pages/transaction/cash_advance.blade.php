@@ -358,6 +358,352 @@
         padding:14px 26px;
     }
 
+    #approveCashAdvanceModal .cash-advance-approval-dialog{
+        max-width:1120px;
+    }
+
+    #approveCashAdvanceModal .modal-content{
+        border:0;
+        border-radius:20px;
+        overflow:hidden;
+        box-shadow:0 24px 70px rgba(15,23,42,.22);
+    }
+
+    #approveCashAdvanceModal .modal-header{
+        background:#fff;
+        border-bottom:1px solid #e7edf4;
+        padding:22px 26px;
+    }
+
+    #approveCashAdvanceModal .approval-modal-title{
+        align-items:center;
+        display:flex;
+        gap:14px;
+    }
+
+    #approveCashAdvanceModal .approval-modal-icon,
+    #approveCashAdvanceModal .approval-card-icon{
+        align-items:center;
+        background:#eaf2ff;
+        border-radius:13px;
+        color:#1769ff;
+        display:inline-flex;
+        flex:0 0 auto;
+        height:44px;
+        justify-content:center;
+        width:44px;
+    }
+
+    #approveCashAdvanceModal .approval-card-icon{
+        border-radius:10px;
+        height:36px;
+        width:36px;
+    }
+
+    #approveCashAdvanceModal .approval-modal-title small,
+    #approveCashAdvanceModal .approval-card-heading small{
+        color:#667085;
+        display:block;
+        font-size:.86rem;
+        margin-top:3px;
+    }
+
+    #approveCashAdvanceModal .modal-title{
+        color:#172338;
+        font-size:1.3rem;
+    }
+
+    #approveCashAdvanceModal .modal-body{
+        background:#f5f8fc;
+        padding:22px 26px 26px;
+    }
+
+    #approveCashAdvanceModal .cash-advance-approval-summary{
+        background:#eef5ff;
+        border:1px solid #d8e7fb;
+        border-radius:16px;
+        margin-bottom:16px;
+        padding:18px 20px;
+    }
+
+    #approveCashAdvanceModal .approval-summary-top{
+        align-items:center;
+        display:flex;
+        gap:14px;
+        justify-content:space-between;
+    }
+
+    #approveCashAdvanceModal .approval-summary-employee{
+        align-items:center;
+        display:flex;
+        gap:12px;
+        min-width:0;
+    }
+
+    #approveCashAdvanceModal .approval-summary-avatar{
+        align-items:center;
+        background:#fff;
+        border-radius:12px;
+        color:#1769ff;
+        display:inline-flex;
+        flex:0 0 auto;
+        font-size:1.1rem;
+        height:42px;
+        justify-content:center;
+        width:42px;
+    }
+
+    #approveCashAdvanceModal .approval-summary-eyebrow,
+    #approveCashAdvanceModal .approval-summary-label,
+    #approveCashAdvanceModal .approval-field-label{
+        color:#667085;
+        font-size:.72rem;
+        font-weight:800;
+        letter-spacing:.05em;
+        text-transform:uppercase;
+    }
+
+    #approveCashAdvanceModal .approval-summary-name{
+        color:#172338;
+        font-size:1.08rem;
+        font-weight:700;
+        margin-top:2px;
+    }
+
+    #approveCashAdvanceModal .approval-summary-request-id{
+        color:#667085;
+        font-size:.82rem;
+        margin-top:2px;
+    }
+
+    #approveCashAdvanceModal .approval-summary-amount{
+        text-align:right;
+    }
+
+    #approveCashAdvanceModal .approval-summary-amount strong{
+        color:#1769ff;
+        display:block;
+        font-size:1.35rem;
+        margin-top:2px;
+    }
+
+    #approveCashAdvanceModal .approval-summary-grid{
+        border-top:1px solid rgba(23,105,255,.16);
+        display:grid;
+        gap:16px 22px;
+        grid-template-columns:repeat(4,minmax(0,1fr));
+        margin-top:16px;
+        padding-top:16px;
+    }
+
+    #approveCashAdvanceModal .approval-summary-value{
+        color:#27364d;
+        font-size:.92rem;
+        font-weight:600;
+        line-height:1.4;
+        margin-top:4px;
+    }
+
+    #approveCashAdvanceModal .approval-summary-value--muted{
+        color:#667085;
+        font-weight:500;
+    }
+
+    #approveCashAdvanceModal .cash-advance-approval-layout{
+        display:grid;
+        gap:16px;
+        grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    }
+
+    #approveCashAdvanceModal .cash-advance-approval-card{
+        background:#fff;
+        border:1px solid #e1e8f0;
+        border-radius:16px;
+        margin-bottom:16px;
+        overflow:hidden;
+    }
+
+    #approveCashAdvanceModal .cash-advance-approval-card--full{
+        grid-column:1 / -1;
+    }
+
+    #approveCashAdvanceModal .approval-card-heading{
+        align-items:flex-start;
+        display:flex;
+        gap:10px;
+        padding:16px 18px;
+    }
+
+    #approveCashAdvanceModal .approval-card-heading h6{
+        color:#172338;
+        font-size:1rem;
+        font-weight:700;
+        margin:0;
+    }
+
+    #approveCashAdvanceModal .approval-card-body{
+        border-top:1px solid #edf1f5;
+        padding:18px;
+    }
+
+    #approveCashAdvanceModal .approval-field-grid{
+        display:grid;
+        gap:16px;
+        grid-template-columns:repeat(2,minmax(0,1fr));
+    }
+
+    #approveCashAdvanceModal .approval-field{
+        min-width:0;
+    }
+
+    #approveCashAdvanceModal .approval-field--full{
+        grid-column:1 / -1;
+    }
+
+    #approveCashAdvanceModal .approval-field-label{
+        display:block;
+        margin-bottom:7px;
+    }
+
+    #approveCashAdvanceModal .approval-field .form-control,
+    #approveCashAdvanceModal .approval-field .select2-container .select2-selection--single{
+        min-height:42px;
+        border-color:#d7e0e9;
+        border-radius:11px;
+    }
+
+    #approveCashAdvanceModal .approval-field .form-control{
+        padding:10px 12px;
+    }
+
+    #approveCashAdvanceModal .approval-field .select2-container{
+        width:100% !important;
+    }
+
+    #approveCashAdvanceModal .approval-field .select2-container--default .select2-selection--single{
+        align-items:center;
+        display:flex;
+    }
+
+    #approveCashAdvanceModal .approval-field .select2-container--default .select2-selection--single .select2-selection__rendered{
+        line-height:40px;
+        padding-left:12px;
+    }
+
+    #approveCashAdvanceModal .approval-field .select2-container--default .select2-selection--single .select2-selection__arrow{
+        height:40px;
+    }
+
+    #approveCashAdvanceModal .approval-period-box{
+        background:#f8fafc;
+        border:1px solid #e1e8f0;
+        border-radius:12px;
+        padding:12px 14px;
+    }
+
+    #approveCashAdvanceModal .approval-period-box > .d-flex{
+        gap:8px;
+        flex-wrap:wrap;
+    }
+
+    #approveCashAdvanceModal .approval-period-box .approval-field-label{
+        font-size:.66rem;
+        line-height:1.2;
+    }
+
+    #approveCashAdvanceModal .approval-period-options{
+        display:flex;
+        flex-wrap:wrap;
+        gap:8px;
+    }
+
+    #approveCashAdvanceModal .approval-period-options .form-check{
+        align-items:center;
+        background:#fff;
+        border:1px solid #dfe7ef;
+        border-radius:9px;
+        display:flex;
+        gap:7px;
+        margin:0;
+        min-height:38px;
+        padding:8px 10px;
+        white-space:nowrap;
+    }
+
+    #approveCashAdvanceModal .approval-period-options .form-check-input{
+        float:none;
+        margin:0;
+        position:static;
+    }
+
+    #approveCashAdvanceModal .approval-select-all{
+        align-items:center;
+        color:#1769ff;
+        display:inline-flex;
+        font-size:.8rem;
+        font-weight:600;
+        gap:5px;
+        margin-left:auto;
+        white-space:nowrap;
+    }
+
+    #approveCashAdvanceModal .approval-schedule-grid{
+        display:grid;
+        gap:12px;
+        grid-template-columns:repeat(2,minmax(0,1fr));
+    }
+
+    #approveCashAdvanceModal .approval-schedule-field .approval-field-label{
+        font-size:.66rem;
+        line-height:1.2;
+        margin-bottom:5px;
+    }
+
+    #approveCashAdvanceModal .approval-schedule-field .form-control{
+        background:#f8fafc;
+        color:#27364d;
+        font-size:.82rem;
+        font-weight:600;
+        min-height:40px;
+        overflow:hidden;
+        padding:8px 10px;
+        text-overflow:ellipsis;
+        white-space:nowrap;
+    }
+
+    #approveCashAdvanceModal .cash-advance-approval-preview{
+        background:#eef6ff;
+        border:1px solid #d8e7fb;
+        border-radius:12px;
+        color:#475467;
+        font-size:.82rem;
+        line-height:1.45;
+        margin:16px 0 0;
+        padding:12px 14px;
+    }
+
+    #approveCashAdvanceModal .modal-footer{
+        align-items:center;
+        background:#fff;
+        border-top:1px solid #e7edf4;
+        gap:8px;
+        padding:16px 26px;
+    }
+
+    @media (max-width: 767.98px){
+        #approveCashAdvanceModal .modal-body,
+        #approveCashAdvanceModal .modal-header,
+        #approveCashAdvanceModal .modal-footer{padding-left:16px;padding-right:16px;}
+        #approveCashAdvanceModal .approval-summary-top{align-items:flex-start;flex-direction:column;}
+        #approveCashAdvanceModal .approval-summary-amount{text-align:left;}
+        #approveCashAdvanceModal .approval-summary-grid,
+        #approveCashAdvanceModal .cash-advance-approval-layout,
+        #approveCashAdvanceModal .approval-field-grid,
+        #approveCashAdvanceModal .approval-schedule-grid{grid-template-columns:1fr;}
+        #approveCashAdvanceModal .approval-field--full,
+        #approveCashAdvanceModal .cash-advance-approval-card--full{grid-column:auto;}
+    }
+
     .additional-review-title{
         align-items:center;
         display:flex;
@@ -1201,80 +1547,120 @@
 </div>
 
 <div class="modal fade" id="approveCashAdvanceModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable cash-advance-approval-dialog">
         <form class="modal-content" id="approveCashAdvanceForm">
             @csrf
             <input type="hidden" id="approveCashAdvanceId">
             <div class="modal-header">
-                <h5 class="modal-title fw-semibold">Approve Cash Advance</h5>
+                <div class="approval-modal-title">
+                    <div class="approval-modal-icon"><i class="fas fa-check-circle" aria-hidden="true"></i></div>
+                    <div>
+                        <h5 class="modal-title fw-semibold mb-0">Approve Cash Advance</h5>
+                        <small>Review the request and confirm the repayment schedule.</small>
+                    </div>
+                </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <div class="alert alert-info" id="approveCashAdvanceInfo"></div>
-                <div class="row g-3">
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold">Approved Amount</label>
-                        <input type="number" min="1" step="0.01" class="form-control" id="approvedAmount" name="approved_amount" required>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold">Coverage Type</label>
-                        <select class="form-select" id="cashAdvanceCoverageType" name="coverage_type" required>
-                            <option value="cutoff">Regular Cut-Off</option>
-                            <option value="weekly">Weekly</option>
-                        </select>
-                    </div>
-                    <div class="col-md-8" id="regularPeriodSelection">
-                        <label class="form-label fw-semibold">Regular Cut-Off Periods</label>
-                        <div class="d-flex gap-3 flex-wrap">
-                            <label class="form-check"><input class="form-check-input" type="checkbox" name="regular_periods[]" value="1"> 15th Cut-Off</label>
-                            <label class="form-check"><input class="form-check-input" type="checkbox" name="regular_periods[]" value="2"> 30th Cut-Off</label>
+                <div class="cash-advance-approval-summary" id="approveCashAdvanceInfo"></div>
+
+                <div class="cash-advance-approval-layout">
+                    <section class="cash-advance-approval-card">
+                        <div class="approval-card-heading">
+                            <div class="approval-card-icon"><i class="fas fa-sliders-h" aria-hidden="true"></i></div>
+                            <div><h6>Repayment setup</h6><small>Choose how the approved amount will be collected.</small></div>
                         </div>
-                    </div>
-                    <div class="col-md-8 d-none" id="weeklyPeriodSelection">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <label class="form-label fw-semibold mb-1">Weekly Periods</label>
-                            <label class="form-check small"><input class="form-check-input" type="checkbox" id="cashAdvanceSelectAllWeeks"> Select All</label>
+                        <div class="approval-card-body">
+                            <div class="approval-field-grid">
+                                <div class="approval-field">
+                                    <label class="approval-field-label" for="approvedAmount">Approved amount</label>
+                                    <input type="number" min="1" step="0.01" class="form-control" id="approvedAmount" name="approved_amount" required>
+                                </div>
+                                <div class="approval-field">
+                                    <label class="approval-field-label" for="cashAdvanceCoverageType">Coverage type</label>
+                                    <select class="form-select" id="cashAdvanceCoverageType" name="coverage_type" required>
+                                        <option value="cutoff">Regular Cut-Off</option>
+                                        <option value="weekly">Weekly</option>
+                                    </select>
+                                </div>
+                                <div class="approval-field">
+                                    <label class="approval-field-label" for="cashAdvancePayableTerm">Payable term</label>
+                                    <select class="form-select" id="cashAdvancePayableTerm" name="payable_term_months" required>
+                                        @for($months = 4; $months <= 24; $months++)
+                                            <option value="{{ $months }}">{{ $months }} months</option>
+                                        @endfor
+                                    </select>
+                                </div>
+                                <input type="hidden" name="end_year" id="cashAdvanceEndYearValue">
+                                <input type="hidden" name="end_month" id="cashAdvanceEndMonthValue">
+                                <input type="hidden" name="end_pay_period" id="cashAdvanceEndPayPeriodValue">
+                                <div class="approval-field approval-field--full" id="regularPeriodSelection">
+                                    <div class="approval-period-box">
+                                        <label class="approval-field-label">Regular cut-off periods</label>
+                                        <div class="approval-period-options">
+                                            <label class="form-check"><input class="form-check-input" type="checkbox" name="regular_periods[]" value="1"> <span>15th Cut-Off</span></label>
+                                            <label class="form-check"><input class="form-check-input" type="checkbox" name="regular_periods[]" value="2"> <span>30th Cut-Off</span></label>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="approval-field approval-field--full d-none" id="weeklyPeriodSelection">
+                                    <div class="approval-period-box">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <label class="approval-field-label mb-0">Weekly periods</label>
+                                            <label class="form-check approval-select-all"><input class="form-check-input" type="checkbox" id="cashAdvanceSelectAllWeeks"> Select all</label>
+                                        </div>
+                                        <div class="approval-period-options">
+                                            @foreach([1 => '1st Week', 2 => '2nd Week', 3 => '3rd Week', 4 => '4th Week'] as $week => $label)
+                                                <label class="form-check"><input class="form-check-input cash-advance-week" type="checkbox" name="weekly_periods[]" value="{{ $week }}"> <span>{{ $label }}</span></label>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
-                        <div class="d-flex gap-3 flex-wrap">
-                            @foreach([1 => '1st Week', 2 => '2nd Week', 3 => '3rd Week', 4 => '4th Week'] as $week => $label)
-                                <label class="form-check"><input class="form-check-input cash-advance-week" type="checkbox" name="weekly_periods[]" value="{{ $week }}"> {{ $label }}</label>
-                            @endforeach
+                    </section>
+
+                    <section class="cash-advance-approval-card">
+                        <div class="approval-card-heading">
+                            <div class="approval-card-icon"><i class="fas fa-calendar-check" aria-hidden="true"></i></div>
+                            <div><h6>Schedule preview</h6><small>Calculated from the selected payroll periods.</small></div>
                         </div>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold">Payable Term</label>
-                        <select class="form-select" id="cashAdvancePayableTerm" name="payable_term_months" required>
-                            @for($months = 4; $months <= 24; $months++)
-                                <option value="{{ $months }}">{{ $months }} months</option>
-                            @endfor
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold">Start of Deduction</label>
-                        <input class="form-control" id="cashAdvanceStartCutoff" value="Calculated from current payroll state" readonly>
-                    </div>
-                    <input type="hidden" name="end_year" id="cashAdvanceEndYearValue">
-                    <input type="hidden" name="end_month" id="cashAdvanceEndMonthValue">
-                    <input type="hidden" name="end_pay_period" id="cashAdvanceEndPayPeriodValue">
-                    <div class="col-md-4"><label class="form-label fw-semibold">End Month</label><input class="form-control" id="cashAdvanceEndMonth" readonly></div>
-                    <div class="col-md-4"><label class="form-label fw-semibold" id="cashAdvanceEndPeriodLabel">End Cut-Off / Week</label><input class="form-control" id="cashAdvanceEndCutoff" readonly></div>
-                    <div class="col-md-4"><label class="form-label fw-semibold">Installments</label><input class="form-control" id="cashAdvanceInstallmentCount" readonly></div>
-                    <div class="col-md-4"><label class="form-label fw-semibold">Regular Amortization</label><input class="form-control" id="cashAdvanceRegularAmortization" readonly></div>
-                    <div class="col-md-4"><label class="form-label fw-semibold">Final Amortization</label><input class="form-control" id="cashAdvanceFinalAmortization" readonly></div>
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold">Deduction Type</label>
-                        <select class="form-select" id="cashAdvanceDeductionId" name="deduction_id"></select>
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label fw-semibold">Remarks</label>
-                        <textarea class="form-control" id="approvalRemarks" name="remarks" rows="3"></textarea>
-                    </div>
+                        <div class="approval-card-body">
+                            <div class="approval-schedule-grid">
+                                <div class="approval-field approval-schedule-field"><label class="approval-field-label">Start of deduction</label><input class="form-control" id="cashAdvanceStartCutoff" value="Calculated from current payroll state" readonly></div>
+                                <div class="approval-field approval-schedule-field"><label class="approval-field-label">End month</label><input class="form-control" id="cashAdvanceEndMonth" readonly></div>
+                                <div class="approval-field approval-schedule-field"><label class="approval-field-label" id="cashAdvanceEndPeriodLabel">End cut-off / week</label><input class="form-control" id="cashAdvanceEndCutoff" readonly></div>
+                                <div class="approval-field approval-schedule-field"><label class="approval-field-label">Installments</label><input class="form-control" id="cashAdvanceInstallmentCount" readonly></div>
+                                <div class="approval-field approval-schedule-field"><label class="approval-field-label">Regular amortization</label><input class="form-control" id="cashAdvanceRegularAmortization" readonly></div>
+                                <div class="approval-field approval-schedule-field"><label class="approval-field-label">Final amortization</label><input class="form-control" id="cashAdvanceFinalAmortization" readonly></div>
+                            </div>
+                            <div class="cash-advance-approval-preview" id="amortizationPreview">Select coverage, eligible payroll periods, and Payable Term. The server will calculate the next valid deduction and complete amortization schedule.</div>
+                        </div>
+                    </section>
+
+                    <section class="cash-advance-approval-card cash-advance-approval-card--full">
+                        <div class="approval-card-heading">
+                            <div class="approval-card-icon"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i></div>
+                            <div><h6>Payroll deduction details</h6><small>Choose the deduction account and add any approval remarks.</small></div>
+                        </div>
+                        <div class="approval-card-body">
+                            <div class="approval-field-grid">
+                                <div class="approval-field">
+                                    <label class="approval-field-label" for="cashAdvanceDeductionId">Deduction type</label>
+                                    <select class="form-select" id="cashAdvanceDeductionId" name="deduction_id"></select>
+                                </div>
+                                <div class="approval-field">
+                                    <label class="approval-field-label" for="approvalRemarks">Remarks</label>
+                                    <textarea class="form-control" id="approvalRemarks" name="remarks" rows="2" placeholder="Add approval remarks if needed"></textarea>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
                 </div>
-                <div class="alert alert-light border small mt-3" id="amortizationPreview">Select coverage, eligible payroll periods, and Payable Term. The server will calculate the next valid deduction and complete amortization schedule.</div>
             </div>
             <div class="modal-footer">
-                <button type="submit" class="btn btn-primary">Approve</button>
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i> Close</button>
+                <button type="submit" class="btn btn-primary"><i class="fas fa-check-circle me-1" aria-hidden="true"></i> Approve Cash Advance</button>
             </div>
         </form>
     </div>

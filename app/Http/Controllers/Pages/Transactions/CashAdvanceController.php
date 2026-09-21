@@ -420,6 +420,7 @@ class CashAdvanceController extends Controller
             'data' => $this->additionalDeductionService->eligibleCutoffs($item->accountCharge),
             'requested_cutoff' => $this->additionalDeductionService->cutoffKeyForDate($item->requested_effective_date),
             'requested_cutoff_label' => $this->additionalDeductionService->cutoffLabelForDate($item->requested_effective_date),
+            'employee_reason' => $item->employee_reason,
         ]);
     }
 

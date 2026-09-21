@@ -444,7 +444,7 @@ function loadAdditionalRequests() {
         const status = $('#additionalRequestStatus').val() || 'pending';
         additionalRequestTable.settings()[0].oLanguage.sEmptyTable = status === 'pending' ? 'No pending additional deduction requests.' : 'No additional deduction requests found.';
         additionalRequestTable.clear();
-        rows.forEach((row, index) => additionalRequestTable.row.add([index + 1, `#${row.id}`, escapeHtml(row.employee_name || `Employee #${row.employee_id}`), `#${row.cash_advance_id || '-'}`, `#${row.charge_id || '-'}`, money(row.approved_cash_advance_amount), money(row.remaining_balance), money(row.base_deduction), money(row.current_additional_recurring_deduction), money(row.requested_amount), escapeHtml(row.requested_effective_cutoff_label || row.requested_effective_date || ''), badge(row.status), escapeHtml(row.requested_at || ''), row.status === 'pending' ? `<button type="button" class="btn btn-sm btn-outline-primary btn-review-additional" data-id="${row.id}" data-amount="${row.requested_amount}" data-cutoff-label="${escapeHtml(row.requested_effective_cutoff_label || row.requested_effective_date || '')}" data-name="${escapeHtml(row.employee_name || '')}">Review</button>` : '']));
+        rows.forEach((row, index) => additionalRequestTable.row.add([index + 1, `#${row.id}`, escapeHtml(row.employee_name || `Employee #${row.employee_id}`), `#${row.cash_advance_id || '-'}`, `#${row.charge_id || '-'}`, money(row.approved_cash_advance_amount), money(row.remaining_balance), money(row.base_deduction), money(row.current_additional_recurring_deduction), money(row.requested_amount), escapeHtml(row.requested_effective_cutoff_label || row.requested_effective_date || ''), badge(row.status), escapeHtml(row.requested_at || ''), row.status === 'pending' ? `<button type="button" class="btn btn-sm btn-outline-primary btn-review-additional" data-id="${row.id}" data-amount="${row.requested_amount}" data-cutoff-label="${escapeHtml(row.requested_effective_cutoff_label || row.requested_effective_date || '')}" data-name="${escapeHtml(row.employee_name || '')}" data-reason="${escapeHtml(row.employee_reason || '')}">Review</button>` : '']));
         additionalRequestTable.draw();
         const pendingCount = Number(response.pending_count ?? (status === 'pending' ? rows.length : 0));
         $('#cashAdvancePendingBadge').text(pendingCount);
@@ -466,6 +466,7 @@ function openAdditionalReview(button) {
         $('#reviewAdditionalCutoff').val(requestedIsAvailable ? response.requested_cutoff : '').trigger('change');
         $('#reviewAdditionalRemarks').val('');
         const requestedCutoff = response.requested_cutoff_label || selectedAdditional.cutoffLabel || 'Cut-off not provided';
+        const employeeReason = String(response.employee_reason || selectedAdditional.reason || '').trim();
         const availabilityMessage = requestedIsAvailable
             ? 'The requested cut-off is still available.'
             : 'The requested cut-off is no longer available. Select a later valid cut-off or disapprove the request.';
@@ -477,6 +478,7 @@ function openAdditionalReview(button) {
                 <div class="additional-review-summary-meta">Requested additional deduction effective ${escapeHtml(requestedCutoff)}</div>
             </div>
             <div class="additional-review-summary-amount"><small>Requested amount</small>${money(selectedAdditional.amount)}</div>
+            <div class="additional-review-note additional-review-employee-reason"><strong>Employee reason:</strong> ${escapeHtml(employeeReason || 'No reason provided.')}</div>
             <div class="additional-review-note ${requestedIsAvailable ? '' : 'is-warning'}">${escapeHtml(availabilityMessage)}</div>
         `);
         $('#reviewAdditionalDeductionModal').modal('show');
@@ -595,6 +597,44 @@ function calculateCashAdvanceSchedule() {
     });
 }
 
+function renderCashAdvanceApprovalSummary(request) {
+    const purpose = escapeHtml(request.purpose_name_snapshot || request.purpose || '-');
+    const payableTerm = escapeHtml(request.payable_term_months ? `${request.payable_term_months} months` : request.preferred_terms || 'Legacy');
+    const authorization = request.authorized_for_deduction
+        ? '<span class="badge rounded-pill bg-success">Confirmed</span>'
+        : '<span class="badge rounded-pill bg-secondary">Not confirmed</span>';
+    const priority = request.purpose_is_priority_snapshot
+        ? '<span class="badge rounded-pill bg-primary">Priority</span>'
+        : '<span class="badge rounded-pill bg-light text-dark border">Standard</span>';
+    const purposeDetails = request.purpose_specify
+        ? `<div class="approval-summary-value approval-summary-value--muted">${escapeHtml(request.purpose_specify)}</div>`
+        : '';
+
+    return `
+        <div class="approval-summary-top">
+            <div class="approval-summary-employee">
+                <div class="approval-summary-avatar"><i class="fas fa-user" aria-hidden="true"></i></div>
+                <div>
+                    <div class="approval-summary-eyebrow">Employee</div>
+                    <div class="approval-summary-name">${escapeHtml(request.employee_name || 'Employee')}</div>
+                    <div class="approval-summary-request-id">Cash advance request #${escapeHtml(request.id || '')}</div>
+                </div>
+            </div>
+            <div class="approval-summary-amount">
+                <div class="approval-summary-eyebrow">Requested amount</div>
+                <strong>PHP ${money(request.requested_amount)}</strong>
+            </div>
+        </div>
+        <div class="approval-summary-grid">
+            <div><div class="approval-summary-label">Purpose</div><div class="approval-summary-value">${purpose}</div>${purposeDetails}</div>
+            <div><div class="approval-summary-label">Requested term</div><div class="approval-summary-value">${payableTerm}</div></div>
+            <div><div class="approval-summary-label">Purpose type</div><div class="approval-summary-value">${priority}</div></div>
+            <div><div class="approval-summary-label">Salary authorization</div><div class="approval-summary-value">${authorization}</div></div>
+            <div><div class="approval-summary-label">Existing unpaid balance</div><div class="approval-summary-value">PHP ${money(request.existing_balance_amount)}</div></div>
+        </div>
+    `;
+}
+
 function openApprove(id) {
     $.get(ROUTES.show.replace('__ID__', id), function (response) {
         selectedRequest = response.data || {};
@@ -636,6 +676,7 @@ function openApprove(id) {
             Authorization: ${selectedRequest.authorized_for_deduction ? 'Confirmed' : 'Not authorized'}
             <br>Existing unpaid Vale balance: ${money(selectedRequest.existing_balance_amount)}
         `);
+        $('#approveCashAdvanceInfo').html(renderCashAdvanceApprovalSummary(selectedRequest));
         syncCashAdvanceCoverageInputs();
         calculateCashAdvanceSchedule();
         $('#approveCashAdvanceModal').modal('show');
