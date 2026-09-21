@@ -399,26 +399,10 @@ function initRetentionMinimumModal() {
     const $branch = $('#retentionMinimumBranch');
     const $department = $('#retentionMinimumDepartment');
     const filterDepartments = function () {
-        const selectedBranch = String($branch.val() || '');
-        const currentDepartment = String($department.val() || '');
-        let currentAllowed = !currentDepartment;
-
-        $department.find('option').each(function () {
-            if (!this.value) {
-                $(this).prop('disabled', false).show();
-                return;
-            }
-
-            const allowed = !selectedBranch || String($(this).data('branch')) === selectedBranch;
-            $(this).prop('disabled', !allowed).toggle(allowed);
-            if (this.value === currentDepartment) {
-                currentAllowed = allowed;
-            }
-        });
-
-        if (!currentAllowed) {
-            $department.val(null);
-        }
+        // Departments are currently shared across branches (comoffice.combranch = 0).
+        // Do not disable them when a branch is selected; the policy still stores
+        // the selected Branch + Department pair.
+        $department.find('option').prop('disabled', false).show();
         $department.trigger('change.select2');
     };
 

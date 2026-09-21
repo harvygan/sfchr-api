@@ -103,10 +103,8 @@ class EmployeeCashAdvanceController extends Controller
             'purpose_id' => ['required', 'integer'],
             'purpose_specify' => ['nullable', 'string', 'max:4000'],
             'payable_term_months' => ['required', 'integer', 'between:4,24'],
-            'authorized_for_deduction' => ['accepted'],
             'operations_manager_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
-            'employee_signature' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
         ], [
             'purpose_id.required' => 'Please select a Purpose / Reason.',
             'purpose_id.integer' => 'Please select a valid Purpose / Reason.',
@@ -130,8 +128,6 @@ class EmployeeCashAdvanceController extends Controller
         if (! $approver) {
             throw ValidationException::withMessages(['department_approver_employee_id' => 'No eligible configured Department Approver can approve this filing. Please contact an administrator.']);
         }
-
-        $signaturePath = $request->file('employee_signature')?->store('cash-advance-signatures', 'public');
 
         $cashAdvance = CashAdvance::create([
             'employee_id' => (int) $employee->id,
@@ -159,7 +155,6 @@ class EmployeeCashAdvanceController extends Controller
             'workflow_version' => CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2,
             'approved_by_employee_id' => null,
             'operations_manager_status' => CashAdvance::MANAGER_STATUS_PENDING,
-            'employee_signature_path' => $signaturePath,
             'status' => CashAdvance::STATUS_PENDING,
         ]);
 

@@ -367,11 +367,6 @@ $(function () {
             return;
         }
 
-        if (!$('#authorizeDeduction').is(':checked')) {
-            Swal.fire('Authorization Required', 'Please authorize salary deduction before submitting.', 'warning');
-            return;
-        }
-
         syncPurposeSpecify();
         const purposeId = String($('#purposeId').val() || '').trim();
         if (!purposeId) {

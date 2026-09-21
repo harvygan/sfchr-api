@@ -30,9 +30,6 @@
     .cash-advance-request-modal .cash-advance-approver { padding: 15px 16px; border: 1px solid #dce7f5; border-radius: 14px; background: #f7faff; }
     .cash-advance-request-modal .cash-advance-approver-label { margin-bottom: 4px; color: #667085; font-size: .75rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
     .cash-advance-request-modal .cash-advance-approver [data-approver-display] { min-height: 42px; display: flex; align-items: center; margin-top: 7px; padding: 9px 12px; border: 1px solid #d7e0e9; border-radius: 11px; background: #fff; color: #263449; }
-    .cash-advance-request-modal .cash-advance-authorization { padding: 14px 16px; border: 1px solid #dce7f5; border-radius: 14px; background: #f7faff; }
-    .cash-advance-request-modal .cash-advance-authorization .form-check { margin: 0; }
-    .cash-advance-request-modal .cash-advance-authorization .form-check-label { color: #344054; line-height: 1.5; }
     .cash-advance-request-modal .cash-advance-file-note { margin-top: 6px; color: #667085; font-size: .8rem; }
     .cash-advance-request-modal .cash-advance-request-details { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; }
     .cash-advance-request-modal .cash-advance-request-details .cash-advance-section-heading { grid-column: 1 / -1; margin-bottom: 0; }
@@ -41,11 +38,10 @@
     .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-purpose,
     .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-specify { margin-bottom: 0 !important; }
     .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-specify { grid-column: 2; }
-    .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-term { grid-column: 1; grid-row: 2; }
+    .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-term { grid-column: 1; grid-row: 3; }
     .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-amount { grid-column: 1; grid-row: 2; }
     .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-purpose { grid-column: 2; grid-row: 2; }
-    .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-specify:not([hidden]) { grid-row: 3; }
-    .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-specify:not([hidden]) ~ .cash-advance-field-term { grid-row: 3; }
+    .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-specify:not([hidden]) { grid-column: 2; grid-row: 3; }
     .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-term { align-self: start; }
     .cash-advance-request-modal .modal-footer { justify-content: flex-end; gap: 8px; }
     .cash-advance-request-modal .select2-container { width: 100% !important; }
@@ -192,7 +188,7 @@
                     <div class="filing-modal-title-icon"><i class="bi bi-cash-stack"></i></div>
                     <div>
                         <h5 class="modal-title fw-semibold">New Cash Advance Request</h5>
-                        <small>Complete the request details and authorization.</small>
+                        <small>Complete the request details.</small>
                     </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -248,30 +244,7 @@
                     </div>
                  </div>
                  </div>
-                 <div class="cash-advance-form-section">
-                     <div class="cash-advance-section-heading">
-                         <div class="cash-advance-section-icon"><i class="bi bi-shield-check"></i></div>
-                         <div><h6>Authorization</h6><p>Confirm the salary deduction and optionally attach your signature.</p></div>
-                     </div>
-                     <div class="row g-3 align-items-start">
-                         <div class="col-md-6 mb-3">
-                     <label class="form-label" for="cashAdvanceEmployeeSignature">Employee signature image <span class="text-muted">(optional)</span></label>
-                     <input type="file" class="form-control" name="employee_signature" id="cashAdvanceEmployeeSignature" accept=".jpg,.jpeg,.png">
-                     <div class="cash-advance-file-note">Accepted formats: JPG or PNG.</div>
-                         </div>
-                         <div class="col-md-6">
-                              <div class="cash-advance-authorization">
-                 <div class="form-check">
-                    <input class="form-check-input" type="checkbox" value="1" id="authorizeDeduction" name="authorized_for_deduction" required>
-                    <label class="form-check-label" for="authorizeDeduction">
-                        I authorize the deduction of this cash advance from my salary based on the approved amortization schedule.
-                    </label>
-                 </div>
-                             </div>
-                         </div>
-                     </div>
-                 </div>
-            </div>
+             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="bi bi-x-lg me-1"></i> Close</button>
                 <button type="submit" class="btn btn-primary" id="btnSubmitCashAdvance"><i class="bi bi-send me-1"></i> Submit</button>
