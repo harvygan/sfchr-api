@@ -188,8 +188,11 @@ class CashAdvanceController extends Controller
                 'employeeAccountCharge.additionalDeductionRequests',
                 'employeeAccountCharge.histories.actorUser',
                 'operationsManager',
+                'departmentApprover',
                 'approvedByEmployee',
+                'approvedBy',
                 'operationsManagerActionUser',
+                'operationsManagerActionUser.employee',
             ]))
             ->find($id);
 
@@ -541,6 +544,27 @@ class CashAdvanceController extends Controller
     {
         $employee = $cashAdvance->employee;
         $charge = $cashAdvance->employeeAccountCharge;
+        $usesDepartmentApproverWorkflow = $cashAdvance->usesDepartmentApproverWorkflow()
+            || filled($cashAdvance->department_approver_employee_id);
+        $approvalOwner = $usesDepartmentApproverWorkflow
+            ? ($cashAdvance->departmentApprover ?? $cashAdvance->operationsManager)
+            : ($cashAdvance->operationsManager ?? $cashAdvance->departmentApprover);
+        $approvalActionUser = $cashAdvance->operationsManagerActionUser;
+        $approvalHistoryActor = $charge && $charge->relationLoaded('histories')
+            ? $charge->histories
+                ->whereIn('action', ['operations_manager_approved', 'operations_manager_rejected'])
+                ->sortByDesc('id')
+                ->first()?->actorUser
+            : null;
+        $approvedByName = $cashAdvance->approvedByEmployee?->full_name
+            ?? $cashAdvance->approvedBy?->fullname
+            ?? $approvalActionUser?->employee?->full_name
+            ?? $approvalActionUser?->fullname
+            ?? $approvalHistoryActor?->fullname
+            ?? ($cashAdvance->operations_manager_status === CashAdvance::MANAGER_STATUS_APPROVED
+                ? $approvalOwner?->full_name
+                : null)
+            ?? '';
 
         $payload = [
             'id' => (int) $cashAdvance->id,
@@ -590,9 +614,14 @@ class CashAdvanceController extends Controller
             'rejected_reason' => $cashAdvance->rejected_reason,
             'existing_balance_amount' => (float) ($cashAdvance->existing_balance_amount ?? $this->activePriorValeBalance($cashAdvance)),
             'operations_manager_status' => $cashAdvance->operations_manager_status,
+            'approval_owner_label' => $usesDepartmentApproverWorkflow ? 'Department approver' : 'Operations manager',
+            'approval_owner_name' => $approvalOwner?->full_name ?? '',
+            'department_approver_name' => $cashAdvance->departmentApprover?->full_name ?? '',
             'operations_manager_name' => $cashAdvance->operationsManager?->full_name ?? '',
-            'checked_by_name' => $cashAdvance->operationsManager?->full_name ?? '',
+            'checked_by_name' => $approvalOwner?->full_name ?? '',
             'approved_by_employee_name' => $cashAdvance->approvedByEmployee?->full_name ?? '',
+            'approved_by_name' => $approvedByName,
+            'approval_action_user_name' => $approvalActionUser?->employee?->full_name ?? $approvalActionUser?->fullname ?? '',
             'operations_manager_approved_at' => optional($cashAdvance->operations_manager_approved_at)->format('Y-m-d H:i:s'),
             'operations_manager_rejected_at' => optional($cashAdvance->operations_manager_rejected_at)->format('Y-m-d H:i:s'),
             'operations_manager_rejection_reason' => $cashAdvance->operations_manager_rejection_reason,
@@ -659,7 +688,16 @@ class CashAdvanceController extends Controller
     {
         $relations = $baseRelations !== []
             ? $baseRelations
-            : ['employee', 'operationsManager', 'approvedByEmployee', 'employeeAccountCharge.schedules', 'employeeAccountCharge.additionalDeductionRequests'];
+            : [
+                'employee',
+                'operationsManager',
+                'departmentApprover',
+                'approvedByEmployee',
+                'approvedBy',
+                'operationsManagerActionUser.employee',
+                'employeeAccountCharge.schedules',
+                'employeeAccountCharge.additionalDeductionRequests',
+            ];
 
         if (Schema::hasTable('cash_advance_period_selections')) {
             $relations[] = 'employeeAccountCharge.cashAdvancePeriodSelections';

@@ -49,7 +49,7 @@ function initTable() {
         payablesTable.search(this.value).draw();
     });
 
-    $('#payablesTypeFilter, #payablesStatusFilter').on('change', function () {
+    $('#payablesTypeFilter, #payablesStatusFilter, #payablesMonthFilter, #payablesYearFilter').on('change', function () {
         renderPayables();
     });
 
@@ -62,8 +62,10 @@ function initPayablesSelect2() {
     }
 
     const base = {
-        width: 'resolve',
-        dropdownAutoWidth: false
+        width: '100%',
+        dropdownAutoWidth: false,
+        allowClear: true,
+        minimumResultsForSearch: Infinity
     };
 
     $('#payablesTypeFilter').select2({
@@ -77,6 +79,33 @@ function initPayablesSelect2() {
         placeholder: 'All Status',
         allowClear: true
     });
+
+    $('#payablesMonthFilter').select2({
+        ...base,
+        placeholder: 'All Months'
+    });
+
+    $('#payablesYearFilter').select2({
+        ...base,
+        placeholder: 'All Years'
+    });
+
+    $('#payableAdditionalEffectiveCutoff').select2({
+        width: '100%',
+        dropdownParent: $('#payableAdditionalDeductionModal'),
+        placeholder: 'Select an available cutoff',
+        allowClear: true
+    });
+}
+
+function nextPeriodParts(row) {
+    const value = String(row.next_deduction_period || '');
+    const year = Number(value.match(/\b(20\d{2})\b/)?.[1] || 0);
+    const monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+    const normalized = value.toLowerCase();
+    const month = monthNames.findIndex((name) => normalized.includes(name)) + 1;
+
+    return { month, year };
 }
 
 function detailTable(title, rows, columns) {
@@ -124,20 +153,50 @@ function payableNameMarkup(row) {
 function applyFilters(records) {
     const typeFilter = String($('#payablesTypeFilter').val() || '').trim().toLowerCase();
     const statusFilter = String($('#payablesStatusFilter').val() || '').trim().toLowerCase();
+    const monthFilter = Number($('#payablesMonthFilter').val() || 0);
+    const yearFilter = Number($('#payablesYearFilter').val() || 0);
 
     return records.filter((row) => {
         const sourceType = String(row.source_type || '').trim().toLowerCase();
         const statusValue = String(row.status || '').trim().toLowerCase();
+        const period = nextPeriodParts(row);
 
         const matchesType = !typeFilter || sourceType === typeFilter;
         const matchesStatus = !statusFilter || statusValue === statusFilter;
+        const matchesMonth = !monthFilter || period.month === monthFilter;
+        const matchesYear = !yearFilter || period.year === yearFilter;
 
-        return matchesType && matchesStatus;
+        return matchesType && matchesStatus && matchesMonth && matchesYear;
     });
+}
+
+function renderSummary(records) {
+    const totals = records.reduce((summary, row) => {
+        const amount = Number(row.approved_amount || 0);
+        const paid = Number(row.paid_amount || 0);
+        const balance = Number(row.remaining_balance || 0);
+
+        summary.total += amount;
+        summary.paid += paid;
+        summary.balance += balance;
+        if (row.source_type === 'loan') summary.loan += amount;
+        if (row.source_type === 'cash_advance') summary.cashAdvance += amount;
+        if (row.source_type === 'government_loan') summary.governmentLoan += amount;
+        return summary;
+    }, { loan: 0, cashAdvance: 0, governmentLoan: 0, total: 0, paid: 0, balance: 0 });
+
+    $('#sumLoan').text(money(totals.loan));
+    $('#sumCashAdvance').text(money(totals.cashAdvance));
+    $('#sumGovernmentLoan').text(money(totals.governmentLoan));
+    $('#sumTotalPayable').text(money(totals.total));
+    $('#sumPaid').text(money(totals.paid));
+    $('#sumBalance').text(money(totals.balance));
 }
 
 function renderPayables() {
     const filteredRecords = applyFilters(payablesRecords);
+    renderSummary(filteredRecords);
+    $('#payablesRecordCount').text(`${filteredRecords.length} record${filteredRecords.length === 1 ? '' : 's'}`);
 
     payablesTable.clear();
 
@@ -160,14 +219,6 @@ function renderPayables() {
 
 function loadPayables() {
     $.get(ROUTES.list, function (response) {
-        const summary = response.summary || {};
-        $('#sumLoan').text(money(summary.total_loan_amount));
-        $('#sumCashAdvance').text(money(summary.total_cash_advance_amount));
-        $('#sumGovernmentLoan').text(money(summary.total_government_loan_amount));
-        $('#sumTotalPayable').text(money(summary.total_payable_amount));
-        $('#sumPaid').text(money(summary.total_paid));
-        $('#sumBalance').text(money(summary.remaining_balance));
-
         payablesRecords = response.data || [];
         renderPayables();
     });
@@ -247,6 +298,13 @@ function showPayable(id, type) {
 $(function () {
     initTable();
     loadPayables();
+
+    $('#payablesResetFilters').on('click', function () {
+        $('#payablesTypeFilter, #payablesStatusFilter, #payablesMonthFilter, #payablesYearFilter')
+            .val('')
+            .trigger('change');
+    });
+
     $(document).on('click', '.btn-view-payable', function () {
         showPayable($(this).data('id'), $(this).data('type'));
     });
@@ -260,7 +318,7 @@ $(function () {
             }
             $('#payableAdditionalDeductionForm')[0].reset();
             $('#payableAdditionalId').val(id);
-            $('#payableAdditionalEffectiveCutoff').html('<option value="">Select an available cutoff</option>' + cutoffs.map(cutoff => `<option value="${escapeHtml(cutoff.key)}">${escapeHtml(cutoff.label)}</option>`).join(''));
+            $('#payableAdditionalEffectiveCutoff').html('<option value="">Select an available cutoff</option>' + cutoffs.map(cutoff => `<option value="${escapeHtml(cutoff.key)}">${escapeHtml(cutoff.label)}</option>`).join('')).trigger('change');
             $('#payableAdditionalDeductionModal').modal('show');
         }).fail(function (xhr) { Swal.fire('Error', xhr.responseJSON?.message || 'Failed to load available Cash Advance cutoffs.', 'error'); });
     });

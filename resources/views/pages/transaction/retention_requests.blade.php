@@ -67,6 +67,171 @@
         border-bottom: 0;
     }
 
+    .retention-policy-modal .modal-content {
+        border: 0;
+        border-radius: 1rem;
+        overflow: hidden;
+    }
+
+    .retention-policy-modal-dialog {
+        width: 100%;
+        max-width: min(92vw, 1450px);
+    }
+
+    .retention-policy-modal .modal-header {
+        padding: 1.25rem 1.5rem;
+        border-bottom: 1px solid #e5e7eb;
+        background: #fff;
+    }
+
+    .retention-policy-modal .modal-body {
+        padding: 1.25rem 1.5rem;
+        background: #f8fafc;
+    }
+
+    .retention-policy-modal .modal-footer {
+        padding: .85rem 1.5rem;
+        background: #fff;
+        border-top: 1px solid #e5e7eb;
+    }
+
+    .retention-policy-modal-heading {
+        display: flex;
+        align-items: center;
+        gap: .75rem;
+    }
+
+    .retention-policy-modal-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 42px;
+        height: 42px;
+        border-radius: 12px;
+        background: #e8f1ff;
+        color: #1769e0;
+        font-size: 1.2rem;
+    }
+
+    .retention-policy-modal-heading h5 {
+        margin: 0;
+        color: #172033;
+        font-weight: 700;
+    }
+
+    .retention-policy-modal-heading p {
+        margin: .15rem 0 0;
+        color: #64748b;
+        font-size: .88rem;
+    }
+
+    .retention-policy-card {
+        height: 100%;
+        border: 1px solid #e2e8f0;
+        border-radius: .85rem;
+        background: #fff;
+        overflow: hidden;
+    }
+
+    .retention-policy-card-header {
+        padding: 1rem 1.1rem;
+        border-bottom: 1px solid #e5e7eb;
+        background: #fbfdff;
+    }
+
+    .retention-policy-card-header h6 {
+        margin: 0;
+        color: #172033;
+        font-weight: 700;
+    }
+
+    .retention-policy-card-header small {
+        display: block;
+        margin-top: .2rem;
+        color: #64748b;
+    }
+
+    .retention-policy-card-body {
+        padding: 1.1rem;
+    }
+
+    .retention-policy-card .form-label {
+        color: #475569;
+        font-size: .85rem;
+        font-weight: 600;
+    }
+
+    .retention-policy-card .form-control,
+    .retention-policy-card .select2-container .select2-selection--single {
+        min-height: 40px;
+        height: 40px;
+        border-color: #dbe3ed;
+        border-radius: .55rem;
+    }
+
+    .retention-policy-card .select2-container {
+        width: 100% !important;
+    }
+
+    .retention-policy-card .select2-container .select2-selection__rendered {
+        line-height: 38px;
+        padding-left: .75rem;
+    }
+
+    .retention-policy-card .select2-container .select2-selection__arrow {
+        height: 38px;
+        right: .25rem;
+    }
+
+    .retention-policy-table-wrap {
+        overflow-x: auto;
+        border: 1px solid #e5e7eb;
+        border-radius: .65rem;
+    }
+
+    .retention-policy-table-wrap table {
+        width: 100%;
+        min-width: 0;
+        table-layout: fixed;
+        margin-bottom: 0;
+    }
+
+    .retention-policy-table-wrap th {
+        color: #475569;
+        font-size: .75rem;
+        letter-spacing: .03em;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+
+    .retention-policy-table-wrap td,
+    .retention-policy-table-wrap th {
+        padding: .7rem .75rem;
+        vertical-align: middle;
+    }
+
+    .retention-policy-table-wrap td:nth-child(1),
+    .retention-policy-table-wrap td:nth-child(2) {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .retention-policy-table-wrap td:last-child,
+    .retention-policy-table-wrap th:last-child {
+        width: 125px;
+        white-space: nowrap;
+    }
+
+    @media (max-width: 767.98px) {
+        .retention-policy-modal-dialog {
+            max-width: 96vw;
+        }
+
+        .retention-policy-table-wrap table {
+            min-width: 610px;
+        }
+    }
+
     @media (max-width: 575.98px) {
         #retentionRequestSearch {
             width: 100%;
@@ -80,15 +245,17 @@
 @section('content')
 <div class="page-section retention-request-page" id="retentionRequestsPage">
     <div class="card border-0 shadow-sm retention-request-page-card">
-        <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center gap-2">
             <div>
                 <h5 class="mb-0 fw-semibold">Retention Authorization Requests</h5>
                 <small class="text-muted">Create formal employee authorization requests before payroll retention can become active.</small>
             </div>
-            <div class="d-flex gap-2 flex-wrap">
-                <a href="{{ route('transaction.retention_withdrawals.index') }}" class="btn btn-outline-secondary btn-sm">
-                    Withdrawal Requests
-                </a>
+            <div class="retention-request-header-tools d-flex justify-content-end align-items-center gap-2 flex-wrap">
+                @can('transaction retention percentage policies manage')
+                <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#retentionMinimumModal">
+                    <i class="bi bi-percent me-1"></i> Retention Minimum
+                </button>
+                @endcan
                 <button type="button" class="btn btn-outline-warning btn-sm" id="retentionStopToggle">Stop Retention Requests <span class="badge bg-warning text-dark" id="retentionStopCount">0</span></button>
                 @can('transaction retention requests create')
                 <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#retentionRequestModal">
@@ -99,14 +266,6 @@
             </div>
         </div>
         <div class="card-body">
-            <div class="retention-request-summary">
-                <div class="retention-request-stat"><small>Pending</small><strong id="retentionPendingCount">0</strong></div>
-                <div class="retention-request-stat"><small>Approved</small><strong id="retentionApprovedCount">0</strong></div>
-                <div class="retention-request-stat"><small>Disapproved</small><strong id="retentionRejectedCount">0</strong></div>
-                <div class="retention-request-stat"><small>Cancelled</small><strong id="retentionCancelledCount">0</strong></div>
-                <div class="retention-request-stat"><small>Completed</small><strong id="retentionCompletedCount">0</strong></div>
-            </div>
-
             <div class="retention-request-filters mb-3">
                 <div class="retention-request-filter-grid">
                     <div class="retention-request-filter-field">
@@ -161,6 +320,125 @@
         </div>
     </div>
 </div>
+
+@can('transaction retention percentage policies manage')
+<div class="modal fade retention-policy-modal" id="retentionMinimumModal" tabindex="-1" aria-labelledby="retentionMinimumModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable retention-policy-modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="retention-policy-modal-heading">
+                    <span class="retention-policy-modal-icon"><i class="bi bi-percent"></i></span>
+                    <div>
+                        <h5 id="retentionMinimumModalLabel">Retention Minimum</h5>
+                        <p>Configure the minimum retention percentage used for payroll deductions.</p>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-lg-5">
+                        <section class="retention-policy-card">
+                            <div class="retention-policy-card-header">
+                                <h6>Default minimum percentage</h6>
+                                <small>Used when no Branch + Department override is configured.</small>
+                            </div>
+                            <div class="retention-policy-card-body">
+                                <form id="retentionMinimumFallbackForm">
+                                    @csrf
+                                    <label class="form-label" for="retentionMinimumFallbackInput">Fallback minimum</label>
+                                    <div class="input-group mb-3">
+                                        <input class="form-control" type="number" id="retentionMinimumFallbackInput" name="minimum_percentage" min="0.0001" max="100" step="0.0001" value="{{ $retentionMinimumFallback ? number_format((float) $retentionMinimumFallback->minimum_percentage, 4, '.', '') : '' }}" required>
+                                        <span class="input-group-text">%</span>
+                                    </div>
+                                    <button type="submit" class="btn btn-primary" id="retentionMinimumFallbackSave">
+                                        <i class="bi bi-save2 me-1"></i> Save Default
+                                    </button>
+                                </form>
+                                <div class="small text-muted mt-3">The configured value is applied to employees without an exact Branch + Department rule.</div>
+                            </div>
+                        </section>
+                    </div>
+                    <div class="col-lg-7">
+                        <section class="retention-policy-card">
+                            <div class="retention-policy-card-header">
+                                <h6>Branch + Department overrides</h6>
+                                <small>An override takes precedence over the default minimum percentage.</small>
+                            </div>
+                            <div class="retention-policy-card-body">
+                                <form id="retentionMinimumOverrideForm" class="row g-3 align-items-end">
+                                    @csrf
+                                    <div class="col-md-5">
+                                        <label class="form-label" for="retentionMinimumBranch">Branch</label>
+                                        <select class="form-select retention-minimum-select2" id="retentionMinimumBranch" name="branch_id" required>
+                                            <option value="">Select branch</option>
+                                            @foreach($retentionMinimumBranches as $branch)
+                                                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                    <div class="col-md-7">
+                                        <label class="form-label" for="retentionMinimumDepartment">Department</label>
+                                        <select class="form-select retention-minimum-select2" id="retentionMinimumDepartment" name="department_id" required>
+                                            <option value="">Select department</option>
+                                            @foreach($retentionMinimumDepartments as $department)
+                                                <option value="{{ $department->id }}" data-branch="{{ $department->combranch }}">{{ $department->name }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                    <div class="col-md-5">
+                                        <label class="form-label" for="retentionMinimumOverrideInput">Minimum percentage</label>
+                                        <div class="input-group">
+                                            <input class="form-control" type="number" id="retentionMinimumOverrideInput" name="minimum_percentage" min="0.0001" max="100" step="0.0001" required>
+                                            <span class="input-group-text">%</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-7 d-flex gap-2">
+                                        <button type="submit" class="btn btn-outline-primary" id="retentionMinimumOverrideSave">
+                                            <i class="bi bi-save2 me-1"></i> Save Override
+                                        </button>
+                                        <button type="button" class="btn btn-outline-secondary" id="retentionMinimumOverrideNew">Clear</button>
+                                    </div>
+                                </form>
+
+                                <div class="retention-policy-table-wrap mt-4">
+                                    <table class="table table-sm align-middle">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>Branch</th>
+                                                <th>Department</th>
+                                                <th>Minimum</th>
+                                                <th>Status</th>
+                                                <th class="text-end">Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @forelse($retentionMinimumOverrides as $override)
+                                                <tr>
+                                                    <td>{{ $retentionMinimumBranches->firstWhere('id', $override->branch_id)?->name ?? '-' }}</td>
+                                                    <td>{{ $retentionMinimumDepartments->firstWhere('id', $override->department_id)?->name ?? '-' }}</td>
+                                                    <td>{{ number_format((float) $override->minimum_percentage, 4) }}%</td>
+                                                    <td><span class="badge {{ $override->enabled ? 'bg-success' : 'bg-secondary' }}">{{ $override->enabled ? 'Active' : 'Disabled' }}</span></td>
+                                                    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-danger js-delete-retention-minimum" data-id="{{ $override->id }}"><i class="bi bi-trash3 me-1"></i> Remove</button></td>
+                                                </tr>
+                                            @empty
+                                                <tr><td colspan="5" class="text-muted text-center py-3">No Branch + Department overrides configured.</td></tr>
+                                            @endforelse
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="bi bi-x-lg me-1"></i> Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+@endcan
 
 <div class="modal fade" id="retentionRequestModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable">
@@ -323,6 +601,9 @@ window.pageConfig = {
         ,stopList: @json(route('transaction.retention_requests.stop_requests.list'))
         ,stopApprove: @json(route('transaction.retention_requests.stop_requests.approve',['id'=>'__ID__']))
         ,stopReject: @json(route('transaction.retention_requests.stop_requests.reject',['id'=>'__ID__']))
+        ,retentionMinimumFallback: @json(route('setup.retention-percentage-policies.fallback'))
+        ,retentionMinimumOverride: @json(route('setup.retention-percentage-policies.override'))
+        ,retentionMinimumDeleteOverride: @json(url('setup/retention-percentage-policies/overrides'))
     },
     permissions: {
         create: @json(auth()->user()?->can('transaction retention requests create') ?? false),

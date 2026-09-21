@@ -131,13 +131,6 @@ function loadRows() {
         url: ROUTES.list,
         data: filters(),
         successCallback: function (response) {
-            const summary = response.summary || {};
-            $('#retentionPendingCount').text(summary.pending || 0);
-            $('#retentionApprovedCount').text(summary.approved || 0);
-            $('#retentionRejectedCount').text(summary.rejected || 0);
-            $('#retentionCancelledCount').text(summary.cancelled || 0);
-            $('#retentionCompletedCount').text(summary.completed || 0);
-
             retentionRequestsTable.clear();
             (response.data || []).forEach(function (row) {
                 retentionRequestsTable.row.add([
@@ -362,6 +355,136 @@ function initSelects() {
 
 }
 
+function resetRetentionMinimumOverrideForm() {
+    const $form = $('#retentionMinimumOverrideForm');
+    if (!$form.length) {
+        return;
+    }
+
+    $form[0].reset();
+    $('#retentionMinimumBranch, #retentionMinimumDepartment').val(null).trigger('change');
+}
+
+function saveRetentionMinimumPolicy(form, url, button, errorMessage) {
+    const $button = $(button);
+    const originalText = $button.html();
+
+    $button.prop('disabled', true).text('Saving...');
+
+    $.ajax({
+        method: 'POST',
+        url: url,
+        data: new FormData(form),
+        processData: false,
+        contentType: false,
+        headers: { 'X-CSRF-TOKEN': CSRF, Accept: 'application/json' },
+        success: function (response) {
+            Swal.fire('Saved', response.message || 'Retention minimum saved.', 'success').then(() => window.location.reload());
+        },
+        error: function (xhr) {
+            validationError(xhr, errorMessage);
+        },
+        complete: function () {
+            $button.prop('disabled', false).html(originalText);
+        }
+    });
+}
+
+function initRetentionMinimumModal() {
+    const $modal = $('#retentionMinimumModal');
+    if (!$modal.length) {
+        return;
+    }
+
+    const $branch = $('#retentionMinimumBranch');
+    const $department = $('#retentionMinimumDepartment');
+    const filterDepartments = function () {
+        const selectedBranch = String($branch.val() || '');
+        const currentDepartment = String($department.val() || '');
+        let currentAllowed = !currentDepartment;
+
+        $department.find('option').each(function () {
+            if (!this.value) {
+                $(this).prop('disabled', false).show();
+                return;
+            }
+
+            const allowed = !selectedBranch || String($(this).data('branch')) === selectedBranch;
+            $(this).prop('disabled', !allowed).toggle(allowed);
+            if (this.value === currentDepartment) {
+                currentAllowed = allowed;
+            }
+        });
+
+        if (!currentAllowed) {
+            $department.val(null);
+        }
+        $department.trigger('change.select2');
+    };
+
+    if ($.fn.select2) {
+        $branch.select2({
+            width: '100%',
+            dropdownParent: $modal,
+            placeholder: 'Select branch',
+            allowClear: true
+        });
+        $department.select2({
+            width: '100%',
+            dropdownParent: $modal,
+            placeholder: 'Select department',
+            allowClear: true
+        });
+    }
+
+    $branch.on('change', filterDepartments);
+    filterDepartments();
+
+    $('#retentionMinimumFallbackForm').on('submit', function (event) {
+        event.preventDefault();
+        saveRetentionMinimumPolicy(this, ROUTES.retentionMinimumFallback, '#retentionMinimumFallbackSave', 'Unable to save the default retention minimum.');
+    });
+
+    $('#retentionMinimumOverrideForm').on('submit', function (event) {
+        event.preventDefault();
+        saveRetentionMinimumPolicy(this, ROUTES.retentionMinimumOverride, '#retentionMinimumOverrideSave', 'Unable to save the retention minimum override.');
+    });
+
+    $('#retentionMinimumOverrideNew').on('click', resetRetentionMinimumOverrideForm);
+
+    $(document).on('click', '.js-delete-retention-minimum', function () {
+        const button = this;
+        const id = $(button).data('id');
+
+        Swal.fire({
+            title: 'Remove this override?',
+            text: 'The default retention minimum will apply to this Branch and Department again.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Remove Override',
+            confirmButtonColor: '#dc3545'
+        }).then(function (result) {
+            if (!result.isConfirmed) {
+                return;
+            }
+
+            $(button).prop('disabled', true);
+            $.ajax({
+                method: 'DELETE',
+                url: `${ROUTES.retentionMinimumDeleteOverride}/${id}`,
+                headers: { 'X-CSRF-TOKEN': CSRF, Accept: 'application/json' },
+                success: function (response) {
+                    Swal.fire('Removed', response.message || 'Retention minimum override removed.', 'success').then(() => window.location.reload());
+                },
+                error: function (xhr) {
+                    validationError(xhr, 'Unable to remove the retention minimum override.');
+                    $(button).prop('disabled', false);
+                }
+            });
+        });
+    });
+}
+
 function resetForm() {
     $('#retentionRequestForm')[0].reset();
     $('#retentionEmployeeSelect').val(null).trigger('change');
@@ -541,6 +664,7 @@ $(function () {
     });
     window.LeaveCreditDataTableFooter?.bind(retentionStopTable);
     initSelects();
+    initRetentionMinimumModal();
     resetForm();
     loadRows();
     $('#retentionStopToggle').on('click',function(){const stop=$('#retentionStopView').hasClass('d-none');$('#retentionStopView').toggleClass('d-none',!stop);$('#retentionRequestsTableShell').toggleClass('d-none',stop);if(stop){loadStopRows();retentionStopTable.columns.adjust();}});

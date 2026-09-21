@@ -3061,7 +3061,6 @@ Route::prefix('setup')
 ->group(function () {
 
     Route::prefix('retention-percentage-policies')->name('retention-percentage-policies.')->group(function () {
-        Route::get('/', [RetentionPercentagePolicyController::class, 'index'])->name('index')->middleware(['auth', 'backoffice.context', 'permission:transaction retention percentage policies manage']);
         Route::post('/fallback', [RetentionPercentagePolicyController::class, 'saveFallback'])->name('fallback')->middleware(['auth', 'backoffice.context', 'permission:transaction retention percentage policies manage']);
         Route::post('/override', [RetentionPercentagePolicyController::class, 'saveOverride'])->name('override')->middleware(['auth', 'backoffice.context', 'permission:transaction retention percentage policies manage']);
         Route::delete('/overrides/{id}', [RetentionPercentagePolicyController::class, 'destroyOverride'])->whereNumber('id')->name('override.delete')->middleware(['auth', 'backoffice.context', 'permission:transaction retention percentage policies manage']);

@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Pages\Transactions;
 
 use App\Http\Controllers\Controller;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionRequestHistory;
+use App\Models\RetentionPercentagePolicy;
+use App\Services\RetentionPercentagePolicyService;
 use App\Services\RetentionRequestService;
 use App\Services\RetentionStopService;
 use App\Services\Approval\DepartmentApproverResolver;
@@ -34,6 +38,7 @@ class RetentionRequestController extends Controller
         ,private readonly PayrollDeductionScheduleService $cutoffSchedule
         ,private readonly RetentionScheduleCalculator $scheduleCalculator
         ,private readonly RetentionPercentagePreviewService $percentagePreview
+        ,private readonly RetentionPercentagePolicyService $percentagePolicies
     ) {
         $this->middleware('permission:transaction retention requests view')->only([
             'index',
@@ -56,7 +61,24 @@ class RetentionRequestController extends Controller
 
     public function index(): View
     {
-        return view('pages.transaction.retention_requests');
+        $canManageMinimum = Auth::user()?->can('transaction retention percentage policies manage') ?? false;
+
+        return view('pages.transaction.retention_requests', [
+            'retentionMinimumFallback' => $canManageMinimum ? $this->percentagePolicies->fallback() : null,
+            'retentionMinimumBranches' => $canManageMinimum
+                ? ComBranch::query()->orderBy('name')->get(['id', 'name'])
+                : collect(),
+            'retentionMinimumDepartments' => $canManageMinimum
+                ? DepartmentModel::query()->orderBy('name')->get(['id', 'combranch', 'name'])
+                : collect(),
+            'retentionMinimumOverrides' => $canManageMinimum
+                ? RetentionPercentagePolicy::query()
+                    ->where('scope_type', RetentionPercentagePolicy::SCOPE_BRANCH_DEPARTMENT)
+                    ->orderBy('branch_id')
+                    ->orderBy('department_id')
+                    ->get()
+                : collect(),
+        ]);
     }
 
     public function list(Request $request): JsonResponse
