@@ -32,11 +32,11 @@
             <input type="text" class="form-control" name="default_approved_by" id="fwDefaultApprovedBy">
           </div>
           <div class="col-md-6">
-            <label class="form-label fw-semibold">Operations Manager Name</label>
+            <label class="form-label fw-semibold">Approved By Role Label</label>
             <input type="text" class="form-control" name="operations_manager_name" id="fwOperationsManagerName">
           </div>
           <div class="col-md-6">
-            <label class="form-label fw-semibold">Operations Manager Signature Label</label>
+            <label class="form-label fw-semibold">Approved By Signature Caption</label>
             <input type="text" class="form-control" name="operations_manager_signature_label" id="fwOperationsManagerSignatureLabel" required>
           </div>
           <div class="col-md-6 d-flex align-items-end">

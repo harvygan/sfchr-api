@@ -34,7 +34,7 @@ $(function () {
         $('#fwCompanyContact').val(settings.company_contact || '');
         $('#fwCompanyEmail').val(settings.company_email || '');
         $('#fwDefaultApprovedBy').val(settings.default_approved_by || '');
-        $('#fwOperationsManagerName').val(settings.operations_manager_name || '');
+        $('#fwOperationsManagerName').val(settings.operations_manager_name || 'OPERATIONS MANAGER');
         $('#fwOperationsManagerSignatureLabel').val(settings.operations_manager_signature_label || 'Signature Over Printed Name');
         $('#fwFooterNotes').val(settings.footer_notes || '');
         setChecked('#fwShowLogo', settings.show_logo);
