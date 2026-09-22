@@ -1,12 +1,27 @@
 (function ($) {
     'use strict';
     const config = window.retentionManagerApprovalConfig;
-    const table = $('#retentionManagerTable').DataTable({ pageLength: 10 });
-    const stopTable = $('#retentionManagerStopTable').DataTable({ pageLength: 10 });
+    const dataTableOptions = {
+        pageLength: 10,
+        dom: "<'dt-scroll't><'dt-bottom'lip>",
+        language: { emptyTable: 'No retention requests found.' }
+    };
+    const table = $('#retentionManagerTable').DataTable(dataTableOptions);
+    const stopTable = $('#retentionManagerStopTable').DataTable({
+        ...dataTableOptions,
+        language: { emptyTable: 'No stop requests found.' }
+    });
     const route = (url, id) => url.replace('__ID__', id);
     const money = value => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const escapeHtml = value => $('<div>').text(value ?? '').html();
-    const badge = status => `<span class="badge bg-${{ pending: 'warning', approved: 'success', rejected: 'danger' }[status] || 'secondary'}">${escapeHtml(status === 'rejected' ? 'Disapproved' : status)}</span>`;
+    function badge(status) {
+        const value = String(status || 'pending').toLowerCase();
+        const color = value === 'approved' ? 'success' : value === 'rejected' ? 'danger' : 'warning text-dark';
+        const label = value === 'rejected'
+            ? 'Disapproved'
+            : value.charAt(0).toUpperCase() + value.slice(1);
+        return `<span class="badge rounded-pill bg-${color}">${escapeHtml(label)}</span>`;
+    }
     const frequencyLabel = frequency => ({
         weekly: 'Weekly',
         semi_monthly: '15th and 30th Cut-off',
@@ -22,12 +37,30 @@
     }
 
     function actions(row, inModal) {
-        const buttons = [`<button class="btn btn-sm btn-outline-primary btn-view-retention-manager" data-id="${row.id}"><i class="bi bi-eye me-1"></i>View</button>`];
-        if (!inModal) return buttons.join(' ');
-        buttons.length = 0;
-        if (row.can_approve && config.permissions.approve) buttons.push(`<button class="btn btn-success btn-approve-retention-manager" data-id="${row.id}"><i class="bi bi-check2-circle me-1"></i>Approve</button>`);
-        if (row.can_reject && config.permissions.reject) buttons.push(`<button class="btn btn-outline-danger btn-reject-retention-manager" data-id="${row.id}"><i class="bi bi-x-circle me-1"></i>Disapprove</button>`);
+        if (!inModal) {
+            return `<button class="btn btn-sm btn-outline-primary btn-view-retention-manager" data-id="${row.id}"><i class="bi bi-eye me-1"></i> View</button>`;
+        }
+
+        const buttons = [];
+        if (row.can_approve && config.permissions.approve) {
+            buttons.push(`<button class="btn btn-success btn-approve-retention-manager" data-id="${row.id}"><i class="bi bi-check-circle me-1"></i> Approve</button>`);
+        }
+        if (row.can_reject && config.permissions.reject) {
+            buttons.push(`<button class="btn btn-outline-danger btn-reject-retention-manager" data-id="${row.id}"><i class="bi bi-x-circle me-1"></i> Disapprove</button>`);
+        }
         return buttons.join(' ');
+    }
+
+    function detail(label, value, className = '') {
+        return `<div class="retention-detail-item ${className}"><div class="retention-detail-label">${escapeHtml(label)}</div><div class="retention-detail-value">${value}</div></div>`;
+    }
+
+    function cardHeader(icon, title, subtitle) {
+        return `<div class="retention-detail-card-header"><i class="bi ${icon}"></i><div><h6>${escapeHtml(title)}</h6><p>${escapeHtml(subtitle)}</p></div></div>`;
+    }
+
+    function approvalItem(label, value) {
+        return `<div class="retention-detail-approval-item"><div class="retention-detail-label">${escapeHtml(label)}</div><div class="retention-detail-value">${value}</div></div>`;
     }
 
     function loadRows() {
@@ -39,10 +72,28 @@
                 badge(row.status), actions(row, false)
             ]));
             table.draw();
+            // The list request is also a page-read request through the middleware.
+            // Refresh the shared ribbon marker after that read has been recorded.
+            window.refreshNotifications?.();
         });
     }
 
-    function loadStopRows() { $.get(config.routes.stopList).done(response => { stopTable.clear(); (response.data||[]).forEach(row => stopTable.row.add([escapeHtml(row.reference_no),escapeHtml(row.employee),escapeHtml(row.retention_reference),money(row.deduction_amount),escapeHtml(row.stop_reason),escapeHtml(row.requested_at),badge(row.status),`<button class="btn btn-sm btn-outline-success btn-approve-stop" data-id="${row.id}">Approve</button> <button class="btn btn-sm btn-outline-danger btn-reject-stop" data-id="${row.id}">Disapprove</button>`])); stopTable.draw(); $('#retentionManagerStopCount').text((response.data||[]).length); }); }
+    function loadStopRows() {
+        $.get(config.routes.stopList).done(response => {
+            stopTable.clear();
+            (response.data || []).forEach(row => stopTable.row.add([
+                escapeHtml(row.reference_no),
+                escapeHtml(row.employee),
+                escapeHtml(row.retention_reference),
+                money(row.deduction_amount),
+                escapeHtml(row.stop_reason),
+                escapeHtml(row.requested_at),
+                badge(row.status),
+                `<button class="btn btn-sm btn-outline-success btn-approve-stop" data-id="${row.id}"><i class="bi bi-check-circle me-1"></i> Approve</button> <button class="btn btn-sm btn-outline-danger btn-reject-stop" data-id="${row.id}"><i class="bi bi-x-circle me-1"></i> Disapprove</button>`
+            ]));
+            stopTable.draw();
+        });
+    }
 
     function approve(id) {
         Swal.fire({ title: 'Approve retention request?', text: 'This will activate the employee payroll retention deduction.', icon: 'warning', showCancelButton: true, confirmButtonText: 'Approve' })
@@ -58,19 +109,28 @@
     $(document).on('click', '.btn-view-retention-manager', function () {
         $.get(route(config.routes.show, $(this).data('id'))).done(function (response) {
             const row = response.data;
-            const employee = escapeHtml(row.employee_name || 'Unknown employee');
-            const department = escapeHtml(row.department || 'Not specified');
-            const position = escapeHtml(row.position || 'Not specified');
+            const employeeName = row.employee_name || row.snapshots?.employee_name || 'Unknown employee';
+            const employee = escapeHtml(employeeName);
+            const department = escapeHtml(row.department || row.snapshots?.department || 'Not specified');
+            const position = escapeHtml(row.position || row.snapshots?.position || 'Not specified');
             const start = escapeHtml(row.deduction_start_label || row.deduction_start_date || 'Not set');
             const end = escapeHtml(row.deduction_end_label || row.deduction_end_date || 'Not set');
             const purpose = escapeHtml(row.purpose || 'Employee retention savings request');
+            const deductionMethod = row.deduction_method === 'percentage' ? 'Percentage of Gross Income' : 'Fixed Amount';
+            const approver = escapeHtml(row.department_approver_name || row.department_approver || row.snapshots?.operations_manager || 'Not assigned');
+            const isAdminCreated = row.request_origin === 'admin_created';
+            const requestSource = isAdminCreated ? 'Admin Created' : 'Employee Filed';
+            const filedBy = escapeHtml(row.filed_by || (isAdminCreated ? 'HR / Admin' : employeeName));
+            const requestInformationSubtitle = isAdminCreated
+                ? 'Created by HR/Admin for this employee.'
+                : 'Details submitted by the employee.';
 
             $('#retentionManagerDetailsBody').html(`
                 <div class="retention-detail-overview">
                     <div class="retention-detail-person">
-                        <span class="retention-detail-person-icon"><i class="bi bi-person"></i></span>
+                        <div class="retention-detail-person-icon"><i class="bi bi-person"></i></div>
                         <div class="min-w-0">
-                            <span class="retention-detail-eyebrow">Employee request</span>
+                            <div class="retention-detail-eyebrow">Employee</div>
                             <div class="retention-detail-person-name">${employee}</div>
                             <div class="retention-detail-person-meta">${department} <span class="mx-1">•</span> ${position}</div>
                         </div>
@@ -80,63 +140,38 @@
                         <strong>${escapeHtml(row.deduction_display || '0.00')}</strong>
                         <div class="retention-detail-reference">${escapeHtml(row.reference_no || 'No reference')}</div>
                     </div>
-                </div>
+                    </div>
 
                 <div class="retention-detail-panels">
-                    <section class="retention-detail-card retention-detail-card--wide">
-                        <div class="retention-detail-card-header">
-                            <i class="bi bi-file-earmark-text"></i>
-                            <div><h6>Request summary</h6><p>Review the deduction request before taking action.</p></div>
-                        </div>
+                    <section class="retention-detail-card">
+                        ${cardHeader('bi-file-earmark-text', 'Request information', requestInformationSubtitle)}
                         <div class="retention-detail-card-body">
                             <div class="retention-detail-grid">
-                                <div class="retention-detail-item"><span>Reference number</span><strong>${escapeHtml(row.reference_no || 'Not set')}</strong></div>
-                                <div class="retention-detail-item"><span>Status</span><strong>${badge(row.status)}</strong></div>
-                                <div class="retention-detail-item"><span>Deduction method</span><strong>${escapeHtml(row.deduction_method === 'percentage' ? 'Percentage of Gross Income' : 'Fixed Amount')}</strong></div>
-                                <div class="retention-detail-item"><span>Retention type</span><strong>${escapeHtml(row.retention_type || 'Not specified')}</strong></div>
-                                <div class="retention-detail-item"><span>Coverage</span><strong>${escapeHtml(frequencyLabel(row.deduction_frequency))}</strong></div>
-                                <div class="retention-detail-item"><span>Filed at</span><strong>${escapeHtml(row.created_at || 'Not available')}</strong></div>
+                                ${detail('Purpose', purpose)}
+                                ${detail('Deduction method', escapeHtml(deductionMethod))}
+                                ${detail('Coverage', escapeHtml(frequencyLabel(row.deduction_frequency)))}
+                                ${detail('Deduction weeks', escapeHtml(row.deduction_weeks || row.deduction_period_label || 'Not specified'))}
+                                ${detail('Filed by', filedBy)}
+                                ${detail('Request source', requestSource)}
                             </div>
+                            <div class="retention-detail-note"><strong>Payroll period:</strong> ${start} - ${end}</div>
                         </div>
                     </section>
 
                     <section class="retention-detail-card">
-                        <div class="retention-detail-card-header">
-                            <i class="bi bi-person-badge"></i>
-                            <div><h6>Employee information</h6><p>Employee details attached to this request.</p></div>
-                        </div>
+                        ${cardHeader('bi-person-check', 'Approval routing', 'Confirm the request before forwarding it.')}
                         <div class="retention-detail-card-body">
-                            <div class="retention-detail-grid">
-                                <div class="retention-detail-item"><span>Employee</span><strong>${employee}</strong></div>
-                                <div class="retention-detail-item"><span>Department</span><strong>${department}</strong></div>
-                                <div class="retention-detail-item"><span>Position</span><strong>${position}</strong></div>
+                            <div class="retention-detail-approval-list">
+                                ${approvalItem('Request status', badge(row.status))}
+                                ${approvalItem('Retention type', escapeHtml(row.retention_type || 'Not specified'))}
+                                ${approvalItem('Department approver', approver)}
+                                ${approvalItem('Filed at', escapeHtml(row.created_at || 'Not available'))}
                             </div>
                         </div>
-                    </section>
-
-                    <section class="retention-detail-card">
-                        <div class="retention-detail-card-header">
-                            <i class="bi bi-calendar3"></i>
-                            <div><h6>Payroll schedule</h6><p>When the deduction is expected to run.</p></div>
-                        </div>
-                        <div class="retention-detail-card-body">
-                            <div class="retention-detail-grid">
-                                <div class="retention-detail-item"><span>Start period</span><strong>${start}</strong></div>
-                                <div class="retention-detail-item"><span>End period</span><strong>${end}</strong></div>
-                            </div>
-                        </div>
-                    </section>
-
-                    <section class="retention-detail-card retention-detail-card--wide">
-                        <div class="retention-detail-card-header">
-                            <i class="bi bi-chat-left-text"></i>
-                            <div><h6>Purpose and remarks</h6><p>Additional context provided by the employee.</p></div>
-                        </div>
-                        <div class="retention-detail-card-body"><p class="retention-detail-purpose">${purpose}</p></div>
                     </section>
                 </div>
             `);
-            $('#retentionManagerDetailsFooter').html(actions(row, true) + ' <button class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="bi bi-x-lg me-1"></i>Close</button>');
+            $('#retentionManagerDetailsFooter').html(`${actions(row, true)} <button class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="bi bi-x-lg me-1"></i> Close</button>`);
             $('#retentionManagerDetailsModal').modal('show');
         });
     });
@@ -149,8 +184,34 @@
             .fail(xhr => Swal.fire('Unable to disapprove', xhr.responseJSON?.message || 'Disapproval failed.', 'error'));
     });
     $('#retentionManagerStatus').on('change', loadRows);
-    $('#retentionManagerStopToggle').on('click', function(){const stop=$('#retentionManagerStopView').hasClass('d-none');$('#retentionManagerStopView').toggleClass('d-none',!stop);$('#retentionManagerTable').closest('.table-responsive').toggleClass('d-none',stop);$('#retentionManagerTitle').text(stop?'Stop Retention Requests':'Retention Authorization Requests');if(stop){loadStopRows();stopTable.columns.adjust();}else{table.columns.adjust();}});
+    $('#retentionManagerSearch').on('input', function () {
+        const activeTable = $('#retentionManagerStopView').hasClass('d-none') ? table : stopTable;
+        activeTable.search(this.value).draw();
+    });
+    function setActiveRetentionTable(showStopRequests) {
+        $('#retentionManagerStopView').toggleClass('d-none', !showStopRequests);
+        $('#retentionManagerMainTableView').toggleClass('d-none', showStopRequests);
+        $('#retentionManagerRequestsTab')
+            .toggleClass('active', !showStopRequests)
+            .attr('aria-selected', String(!showStopRequests));
+        $('#retentionManagerStopTab')
+            .toggleClass('active', showStopRequests)
+            .attr('aria-selected', String(showStopRequests));
+
+        if (showStopRequests) {
+            loadStopRows();
+            stopTable.columns.adjust();
+        } else {
+            table.columns.adjust();
+        }
+    }
+    $('#retentionManagerRequestsTab').on('click', function () { setActiveRetentionTable(false); });
+    $('#retentionManagerStopTab').on('click', function () { setActiveRetentionTable(true); });
     $(document).on('click','.btn-approve-stop',function(){ $.post(route(config.routes.stopApprove,$(this).data('id')),{_token:config.csrfToken}).done(()=>{Swal.fire('Approved','Stop request sent to HR.','success');loadStopRows();}).fail(xhr=>Swal.fire('Unable',xhr.responseJSON?.message||'Approval failed.','error')); });
     $(document).on('click','.btn-reject-stop',function(){const id=$(this).data('id');Swal.fire({title:'Disapprove stop request',input:'textarea',inputLabel:'Disapproval Reason',showCancelButton:true,confirmButtonText:'Disapprove'}).then(result=>{if(!result.isConfirmed||!result.value)return;$.post(route(config.routes.stopReject,id),{_token:config.csrfToken,rejection_reason:result.value}).done(()=>{Swal.fire('Disapproved','Stop request disapproved.','success');loadStopRows();});});});
+    // The shared notification poller owns the unread marker. Pending totals from
+    // the table endpoint must not recreate a dot after this page has been opened.
+    $('#retentionManagerRequestsDot, #retentionManagerStopDot').addClass('d-none');
+    loadStopRows();
     loadRows();
 })(jQuery);

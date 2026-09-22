@@ -11,6 +11,26 @@
         min-width: 280px;
     }
 
+    #employeeRetentionWithdrawalPage .select2-container { width: 100% !important; }
+    #employeeRetentionWithdrawalPage .select2-container--default .select2-selection--single {
+        min-height: 42px;
+        height: 42px;
+        border-color: #d7e0e9;
+        border-radius: 9px;
+    }
+    #employeeRetentionWithdrawalPage .select2-container--default .select2-selection--single .select2-selection__rendered {
+        padding-left: 12px;
+        line-height: 40px;
+        color: #344054;
+    }
+    #employeeRetentionWithdrawalPage .select2-container--default .select2-selection--single .select2-selection__arrow { height: 40px; }
+    #employeeRetentionWithdrawalPage .select2-container--default.select2-container--focus .select2-selection--single,
+    #employeeRetentionWithdrawalPage .select2-container--default.select2-container--open .select2-selection--single {
+        border-color: #9dc0ff;
+        box-shadow: 0 0 0 .18rem rgba(13, 110, 253, .10);
+    }
+    #employeeRetentionWithdrawalPage .select2-dropdown { border-color: #d7e0e9; border-radius: 10px; overflow: hidden; }
+
     .retention-withdrawal-panel {
         border: 1px solid rgba(15, 23, 42, .08);
         border-radius: 12px;
@@ -39,6 +59,144 @@
             width: 100%;
             min-width: 0;
         }
+    }
+
+    #retentionWithdrawalFilingModal .modal-dialog { max-width: 1180px; }
+    #retentionWithdrawalFilingModal .modal-content { overflow: hidden; border: 0; border-radius: 18px; }
+    #retentionWithdrawalFilingModal .modal-header {
+        padding: 22px 26px;
+        background: #fff;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    #retentionWithdrawalFilingModal .modal-body { padding: 18px 22px 24px; background: #f3f6fa; }
+    #retentionWithdrawalFilingModal .modal-footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: .5rem;
+        padding: 14px 26px;
+        background: #fff;
+        border-top: 1px solid #e2e8f0;
+    }
+    #retentionWithdrawalFilingModal .withdrawal-modal-title,
+    #retentionWithdrawalFilingModal .withdrawal-card-heading {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+    #retentionWithdrawalFilingModal .withdrawal-modal-icon,
+    #retentionWithdrawalFilingModal .withdrawal-card-icon {
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+        color: #1769ff;
+        background: #eaf2ff;
+        border-radius: 12px;
+    }
+    #retentionWithdrawalFilingModal .withdrawal-card-icon { width: 34px; height: 34px; border-radius: 9px; }
+    #retentionWithdrawalFilingModal .withdrawal-modal-title h4 {
+        margin: 0;
+        color: #172033;
+        font-size: 1.35rem;
+        font-weight: 700;
+    }
+    #retentionWithdrawalFilingModal .withdrawal-modal-title small,
+    #retentionWithdrawalFilingModal .withdrawal-card-subtitle {
+        display: block;
+        margin-top: 2px;
+        color: #64748b;
+        font-size: .82rem;
+    }
+    #retentionWithdrawalFilingModal .withdrawal-card {
+        overflow: hidden;
+        margin-bottom: 16px;
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+    }
+    #retentionWithdrawalFilingModal .withdrawal-card-header {
+        padding: 14px 18px;
+        background: #fbfdff;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    #retentionWithdrawalFilingModal .withdrawal-card-header h6 {
+        margin: 0;
+        color: #172033;
+        font-size: 1rem;
+        font-weight: 700;
+    }
+    #retentionWithdrawalFilingModal .withdrawal-card-body { padding: 18px; }
+    #retentionWithdrawalFilingModal .form-label {
+        margin-bottom: .45rem;
+        color: #334155;
+        font-size: .88rem;
+        font-weight: 600;
+    }
+    #retentionWithdrawalFilingModal .form-control {
+        min-height: 42px;
+        border-color: #dbe3ee;
+        border-radius: 9px;
+    }
+    #retentionWithdrawalFilingModal .form-control[readonly] { background: #f8fafc; }
+    #retentionWithdrawalFilingModal textarea { min-height: 112px; resize: vertical; }
+    #retentionWithdrawalFilingModal .withdrawal-type-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    #retentionWithdrawalFilingModal .withdrawal-type-option {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 42px;
+        padding: 9px 14px;
+        color: #334155;
+        background: #fff;
+        border: 1px solid #dbe3ee;
+        border-radius: 9px;
+        cursor: pointer;
+    }
+    #retentionWithdrawalFilingModal .withdrawal-type-option:has(.withdrawal-type:checked) {
+        color: #1769ff;
+        background: #f4f8ff;
+        border-color: #9ec5fe;
+    }
+    #retentionWithdrawalFilingModal .department-approver-preview [data-approver-mode] { margin-bottom: 4px; }
+    #retentionWithdrawalFilingModal .department-approver-preview [data-approver-display] {
+        display: flex;
+        align-items: center;
+        min-height: 42px;
+        background: #f8fafc !important;
+    }
+    #retentionWithdrawalFilingModal .withdrawal-note {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        margin-bottom: 0;
+        padding: 14px 16px;
+        color: #475569;
+        background: #fff;
+        border: 1px solid #dbe8f8;
+        border-radius: 12px;
+    }
+    #retentionWithdrawalFilingModal .withdrawal-note-icon {
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: center;
+        width: 30px;
+        height: 30px;
+        color: #1769ff;
+        background: #eaf2ff;
+        border-radius: 8px;
+    }
+    @media (max-width: 767.98px) {
+        #retentionWithdrawalFilingModal .modal-body { padding: 14px; }
+        #retentionWithdrawalFilingModal .modal-header,
+        #retentionWithdrawalFilingModal .modal-footer { padding: 16px; }
+        #retentionWithdrawalFilingModal .modal-footer .btn { flex: 1 1 auto; }
     }
 </style>
 @endpush
@@ -104,14 +262,14 @@
 </div>
 
 <div class="modal fade employee-filing-modal" id="retentionWithdrawalFilingModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <form class="modal-content" id="retentionWithdrawalFilingForm">
             @csrf
             <div class="modal-header">
-                <div class="filing-modal-title">
-                    <div class="filing-modal-title-icon"><i class="bi bi-wallet2"></i></div>
+                <div class="withdrawal-modal-title">
+                    <div class="withdrawal-modal-icon"><i class="fas fa-wallet" aria-hidden="true"></i></div>
                     <div>
-                        <h5 class="modal-title fw-semibold">Retention Withdrawal Request</h5>
+                        <h4 class="modal-title">Retention Withdrawal Request</h4>
                         <small>Complete the details that will appear on the printable form.</small>
                     </div>
                 </div>
@@ -119,23 +277,42 @@
             </div>
 
             <div class="modal-body">
-                <div class="retention-withdrawal-section mb-3">
-                    <div class="retention-withdrawal-section-title">Employee Information</div>
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label class="form-label">Employee Name</label>
-                            <input class="form-control" value="{{ $employee->full_name }}" readonly>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label">Date Requested</label>
-                            <input class="form-control" value="{{ now()->format('Y-m-d') }}" readonly>
+                <section class="withdrawal-card">
+                    <div class="withdrawal-card-header">
+                        <div class="withdrawal-card-heading">
+                            <div class="withdrawal-card-icon"><i class="fas fa-user" aria-hidden="true"></i></div>
+                            <div>
+                                <h6>Employee information</h6>
+                                <small class="withdrawal-card-subtitle">Information used for this withdrawal request.</small>
+                            </div>
                         </div>
                     </div>
-                </div>
+                    <div class="withdrawal-card-body">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label">Employee Name</label>
+                                <input class="form-control" value="{{ $employee->full_name }}" readonly>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Date Requested</label>
+                                <input class="form-control" value="{{ now()->format('Y-m-d') }}" readonly>
+                            </div>
+                        </div>
+                    </div>
+                </section>
 
-                <div class="retention-withdrawal-section mb-3">
-                    <div class="retention-withdrawal-section-title">Withdrawal Details</div>
-                    <div class="row g-3">
+                <section class="withdrawal-card">
+                    <div class="withdrawal-card-header">
+                        <div class="withdrawal-card-heading">
+                            <div class="withdrawal-card-icon"><i class="fas fa-money-check-alt" aria-hidden="true"></i></div>
+                            <div>
+                                <h6>Withdrawal details</h6>
+                                <small class="withdrawal-card-subtitle">Choose the amount, approver, and retention schedule.</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="withdrawal-card-body">
+                        <div class="row g-3">
                         <div class="col-md-6">
                             <label class="form-label" for="withdrawalRequestedAmount">Retention Amount to Withdraw</label>
                             <input class="form-control" id="withdrawalRequestedAmount" type="number" name="requested_amount" min="0.01" step="0.01" required>
@@ -150,13 +327,15 @@
                         </div>
                         <div class="col-12">
                             <label class="form-label d-block">Withdrawal Type</label>
-                            <div class="form-check form-check-inline">
-                                <input class="form-check-input withdrawal-type" type="radio" name="withdrawal_type" id="continueRetention" value="continue_retention" checked>
-                                <label class="form-check-label" for="continueRetention">Continue Retention</label>
-                            </div>
-                            <div class="form-check form-check-inline">
-                                <input class="form-check-input withdrawal-type" type="radio" name="withdrawal_type" id="endRetention" value="end_retention">
-                                <label class="form-check-label" for="endRetention">End Retention</label>
+                            <div class="withdrawal-type-group">
+                                <label class="withdrawal-type-option" for="continueRetention">
+                                    <input class="form-check-input withdrawal-type mt-0" type="radio" name="withdrawal_type" id="continueRetention" value="continue_retention" checked>
+                                    <span>Continue Retention</span>
+                                </label>
+                                <label class="withdrawal-type-option" for="endRetention">
+                                    <input class="form-check-input withdrawal-type mt-0" type="radio" name="withdrawal_type" id="endRetention" value="end_retention">
+                                    <span>End Retention</span>
+                                </label>
                             </div>
                         </div>
                         <div class="col-md-6 continue-date">
@@ -175,17 +354,19 @@
                             <label class="form-label" for="withdrawalRequestReason">Reason / Remarks</label>
                             <textarea class="form-control" id="withdrawalRequestReason" name="request_reason" rows="3" maxlength="2000" placeholder="Optional remarks"></textarea>
                         </div>
+                        </div>
                     </div>
-                </div>
+                </section>
 
-                <div class="alert alert-light border mb-0">
-                    Your savings balance is deducted only after HR/Payroll marks the approved withdrawal as released.
+                <div class="withdrawal-note">
+                    <div class="withdrawal-note-icon"><i class="fas fa-info-circle" aria-hidden="true"></i></div>
+                    <div>Your savings balance is deducted only after HR/Payroll marks the approved withdrawal as released.</div>
                 </div>
             </div>
 
             <div class="modal-footer">
-                <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal"><i class="bi bi-x-lg me-1"></i> Close</button>
-                <button class="btn btn-primary" type="submit" id="btnSubmitRetentionWithdrawal"><i class="bi bi-send me-1"></i> Submit</button>
+                <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal"><i class="fas fa-times me-1"></i> Close</button>
+                <button class="btn btn-primary" type="submit" id="btnSubmitRetentionWithdrawal"><i class="fas fa-paper-plane me-1"></i> Submit</button>
             </div>
         </form>
     </div>

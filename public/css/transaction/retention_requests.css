@@ -42,11 +42,85 @@
   background: #f8fafc;
 }
 
+.retention-request-page .retention-request-tabs {
+  border-bottom-color: #dee2e6;
+}
+
+.retention-request-page .retention-request-tabs .nav-link {
+  color: #0d6efd;
+}
+
+.retention-request-page .retention-request-tabs .nav-link.active {
+  color: #212529;
+}
+
+.retention-request-page .retention-request-notification-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: #dc3545;
+  vertical-align: middle;
+}
+
 .retention-request-filter-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 260px));
   gap: .85rem 1rem;
   justify-content: start;
+}
+
+#retentionRequestModal .retention-start-period-switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px !important;
+  padding: 9px 10px;
+  border: 1px solid #dbe7f5;
+  border-radius: 10px;
+  background: #f8fbff;
+}
+
+#retentionRequestModal .retention-start-period-switch .form-check-input {
+  flex: 0 0 auto;
+  width: 2em;
+  height: 1em;
+  margin: 3px 0 0;
+}
+
+#retentionRequestModal .retention-start-period-switch .form-check-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #334155;
+  font-size: .78rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+#retentionRequestModal .retention-start-period-switch .form-check-label small {
+  display: block;
+  margin-top: 2px;
+  color: #64748b;
+  font-size: .7rem;
+  font-weight: 500;
+}
+
+#retentionRequestModal .retention-manual-start-fields {
+  margin: 0;
+  padding: 10px;
+  border: 1px solid #e1e9f2;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+#retentionRequestModal .retention-manual-start-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  color: #64748b;
+  font-size: .72rem;
+  line-height: 1.35;
 }
 
 .retention-request-filter-field {

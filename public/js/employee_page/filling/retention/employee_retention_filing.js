@@ -26,7 +26,7 @@
     }
 
     function badge(status) {
-        const colors = { pending: 'warning', approved: 'success', rejected: 'danger', cancelled: 'secondary', completed: 'info' };
+        const colors = { pending: 'warning', approved: 'success', stopped: 'secondary', rejected: 'danger', cancelled: 'secondary', completed: 'info' };
         return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(status === 'rejected' ? 'Disapproved' : status || '')}</span>`;
     }
 

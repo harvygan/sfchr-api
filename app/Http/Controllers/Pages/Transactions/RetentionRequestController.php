@@ -10,6 +10,7 @@ use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionRequestHistory;
+use App\Models\EmployeeRetentionSetting;
 use App\Models\RetentionPercentagePolicy;
 use App\Services\RetentionPercentagePolicyService;
 use App\Services\RetentionRequestService;
@@ -103,6 +104,7 @@ class RetentionRequestController extends Controller
                 'employeeApprovalUser:id,fullname,username',
                 'operationsManager:id,fname,mname,lname',
                 'operationsManagerActionUser:id,fullname,username',
+                'approvedSetting:id,retention_request_id,status,deduction_amount,started_at,ended_at',
             ])
             ->when(!empty($validated['status']) && $validated['status'] !== 'all', function ($query) use ($validated) {
                 $query->where('status', $validated['status']);
@@ -447,12 +449,13 @@ class RetentionRequestController extends Controller
             'start_month' => $request->start_month,
             'start_year' => $request->start_year,
             'start_pay_period' => $request->start_pay_period,
+            'start_period_mode' => $request->start_period_mode ?: 'automatic',
             'end_month' => $request->end_month,
             'end_year' => $request->end_year,
             'end_pay_period' => $request->end_pay_period,
             'scheduled_installment_count' => (int) $request->scheduled_installment_count,
             'purpose' => $request->purpose,
-            'status' => $request->status,
+            'status' => $this->effectiveStatus($request),
             'created_at' => optional($request->created_at)->format('Y-m-d H:i:s'),
             'approval_date' => optional($request->employee_approved_at ?? $request->operations_manager_approved_at)->format('Y-m-d H:i:s'),
             'created_by' => $this->userName($request->requestedBy),
@@ -513,6 +516,16 @@ class RetentionRequestController extends Controller
             ->values();
 
         return $payload;
+    }
+
+    private function effectiveStatus(EmployeeRetentionRequest $request): string
+    {
+        if ($request->status === EmployeeRetentionRequest::STATUS_APPROVED
+            && $request->approvedSetting?->status === EmployeeRetentionSetting::STATUS_STOPPED) {
+            return EmployeeRetentionSetting::STATUS_STOPPED;
+        }
+
+        return (string) $request->status;
     }
 
     private function retentionTypeLabel(?string $type): string

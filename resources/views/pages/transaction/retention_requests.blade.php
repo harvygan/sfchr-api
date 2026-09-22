@@ -1007,7 +1007,6 @@
                     <i class="bi bi-percent me-1"></i> Retention Minimum
                 </button>
                 @endcan
-                <button type="button" class="btn btn-outline-warning btn-sm" id="retentionStopToggle">Stop Retention Requests <span class="badge bg-warning text-dark" id="retentionStopCount">0</span></button>
                 @can('transaction retention requests create')
                 <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#retentionRequestModal">
                     <i class="bi bi-plus-circle"></i> New Retention Request
@@ -1040,6 +1039,22 @@
                     </div>
                 </div>
             </div>
+
+            <ul class="nav nav-tabs retention-request-tabs mb-3" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button type="button" class="nav-link active" id="retentionRequestsTab" role="tab" aria-selected="true">
+                        Retention Requests
+                    </button>
+                </li>
+                @can('transaction retention stop requests view')
+                <li class="nav-item" role="presentation">
+                    <button type="button" class="nav-link" id="retentionStopTab" role="tab" aria-selected="false">
+                        Stop Requests
+                        <span class="retention-request-notification-dot d-none" id="retentionStopDot" aria-label="New stop requests"></span>
+                    </button>
+                </li>
+                @endcan
+            </ul>
 
             <div class="retention-request-table-shell" id="retentionRequestsTableShell">
                 <table class="table table-hover align-middle w-100" id="retentionRequestsTable">
@@ -1269,14 +1284,14 @@
                                 <div class="col-md-6">
                                     <label class="form-label fw-semibold" for="adminRetentionAutoStartPeriod">Start Period</label>
                                     <input type="hidden" name="auto_start_period" value="0">
-                                    <div class="form-check form-switch mb-2">
+                                    <div class="form-check form-switch mb-2 retention-start-period-switch">
                                         <input class="form-check-input" type="checkbox" name="auto_start_period" value="1" id="adminRetentionAutoStartPeriod" checked>
-                                        <label class="form-check-label small" for="adminRetentionAutoStartPeriod">Use automatic Start Period</label>
+                                        <label class="form-check-label" for="adminRetentionAutoStartPeriod">Use automatic Start Period <small>Recommended for current payroll processing.</small></label>
                                     </div>
-                                    <div class="row g-2 d-none" id="adminRetentionManualStartFields">
+                                    <div class="row g-2 d-none retention-manual-start-fields" id="adminRetentionManualStartFields">
                                         <div class="col-sm-6"><label class="form-label small" for="adminRetentionStartMonth">Start Month</label><input type="month" class="form-control" name="start_month" id="adminRetentionStartMonth"></div>
                                         <div class="col-sm-6"><label class="form-label small" id="adminRetentionStartPeriodLabel" for="adminRetentionStartPayPeriod">Start Cut-off</label><select class="form-select" name="start_pay_period" id="adminRetentionStartPayPeriod"></select></div>
-                                        <div class="col-12"><small class="text-warning">Manual mode is intended for historical/testing records and can include released payroll periods.</small></div>
+                                        <div class="col-12"><small class="retention-manual-start-note"><i class="bi bi-info-circle" aria-hidden="true"></i> Manual mode is intended for historical or testing records.</small></div>
                                     </div>
                                     <input class="form-control" id="adminRetentionStartCutoff" value="Calculated from employee payroll state" readonly>
                                 </div>

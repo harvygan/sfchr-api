@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Employee_Pages;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
+use App\Models\EmployeeRetentionSetting;
 use App\Services\EmployeeRetentionFilingPrintService;
 use App\Services\RetentionRequestService;
 use App\Services\Approval\DepartmentApproverResolver;
@@ -56,7 +57,10 @@ class EmployeeRetentionFilingController extends Controller
         $employee = $this->currentEmployee();
 
         $rows = EmployeeRetentionRequest::query()
-            ->with('operationsManager:id,fname,mname,lname')
+            ->with([
+                'operationsManager:id,fname,mname,lname',
+                'approvedSetting:id,retention_request_id,status',
+            ])
             ->where('employee_id', (int) $employee->id)
             ->where('request_origin', EmployeeRetentionRequest::ORIGIN_EMPLOYEE_FILED)
             ->orderByDesc('id')
@@ -327,7 +331,7 @@ class EmployeeRetentionFilingController extends Controller
             'total_amount' => $request->total_amount,
             'operations_manager' => $request->operations_manager_snapshot ?: $request->operationsManager?->full_name,
             'department_approver' => $request->operations_manager_snapshot ?: $request->operationsManager?->full_name,
-            'status' => $request->status,
+            'status' => $this->effectiveStatus($request),
             'created_at' => optional($request->created_at)->format('Y-m-d H:i:s'),
         ];
 
@@ -339,6 +343,16 @@ class EmployeeRetentionFilingController extends Controller
         }
 
         return $payload;
+    }
+
+    private function effectiveStatus(EmployeeRetentionRequest $request): string
+    {
+        if ($request->status === EmployeeRetentionRequest::STATUS_APPROVED
+            && $request->approvedSetting?->status === EmployeeRetentionSetting::STATUS_STOPPED) {
+            return EmployeeRetentionSetting::STATUS_STOPPED;
+        }
+
+        return (string) $request->status;
     }
 
     private function currentEmployee(): EmployeeModel

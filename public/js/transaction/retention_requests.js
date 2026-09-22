@@ -18,9 +18,10 @@ function escapeHtml(value) {
 function statusBadge(status) {
     const colors = {
         pending: 'warning',
-        approved: 'info',
+        approved: 'success',
         rejected: 'danger',
         cancelled: 'secondary',
+        stopped: 'secondary',
         completed: 'success'
     };
 
@@ -163,9 +164,11 @@ function loadRows() {
 
 function loadStopRows() {
     request({ method:'GET', url: ROUTES.stopList, successCallback: function(response) {
+        const rows = response.data || [];
         retentionStopTable.clear();
-        (response.data||[]).forEach(row => retentionStopTable.row.add([escapeHtml(row.reference_no),escapeHtml(row.employee),escapeHtml(row.retention_reference),money(row.authorized_amount),money(row.deduction_amount),escapeHtml(row.stop_reason),escapeHtml(row.requested_at),`<button type="button" class="btn btn-sm btn-outline-success btn-hr-stop-approve" data-id="${row.id}">Approve</button> <button type="button" class="btn btn-sm btn-outline-danger btn-hr-stop-reject" data-id="${row.id}">Disapprove</button>`]));
-        retentionStopTable.draw(); $('#retentionStopCount').text((response.data||[]).length);
+        rows.forEach(row => retentionStopTable.row.add([escapeHtml(row.reference_no),escapeHtml(row.employee),escapeHtml(row.retention_reference),money(row.authorized_amount),money(row.deduction_amount),escapeHtml(row.stop_reason),escapeHtml(row.requested_at),`<button type="button" class="btn btn-sm btn-outline-success btn-hr-stop-approve" data-id="${row.id}">Approve</button> <button type="button" class="btn btn-sm btn-outline-danger btn-hr-stop-reject" data-id="${row.id}">Disapprove</button>`]));
+        retentionStopTable.draw();
+        $('#retentionStopDot').toggleClass('d-none', rows.length === 0);
     }});
 }
 
@@ -759,6 +762,12 @@ function detailFrequency(row) {
     }[row.deduction_frequency] || 'Payroll deduction';
 }
 
+function detailStartMode(row) {
+    return row.start_period_mode === 'manual'
+        ? 'Manual selection'
+        : 'Automatic from payroll state';
+}
+
 function detailTimelineItem(title, date, meta, state) {
     return `
         <div class="retention-detail-timeline-item">
@@ -797,6 +806,37 @@ function showDetails(id) {
                     ? 'approved'
                     : row.operations_manager_status || 'pending';
             const finalStateDate = approval.completed_at || approval.cancelled_at || approval.approved_at || row.approval_date;
+            const isEmployeeFiled = row.request_origin === 'employee_filed';
+            const isHrDiscretionary = row.request_origin === 'admin_created' && row.retention_type === 'discretionary';
+            const needsDepartmentApproval = isEmployeeFiled || isHrDiscretionary;
+            const needsEmployeeAcknowledgement = isHrDiscretionary;
+            const approvalStatusFields = [];
+
+            if (needsDepartmentApproval) {
+                approvalStatusFields.push(
+                    detailField('Department approver', approval.operations_manager),
+                    detailField('Manager review', detailPill(managerState), { html: true })
+                );
+            } else {
+                approvalStatusFields.push(detailField('Approval route', 'Automatic activation'));
+            }
+
+            if (needsEmployeeAcknowledgement) {
+                approvalStatusFields.push(
+                    detailField('Employee acknowledgement', detailPill(row.employee_acknowledgment_status), { html: true })
+                );
+            }
+
+            approvalStatusFields.push(
+                detailField('Approved by', approval.approved_by || (!needsDepartmentApproval ? row.created_by : '')),
+                detailField('Decision date', finalStateDate),
+                detailField('Payroll setting', setting.id ? `#${setting.id} · ${detailHumanize(setting.status)}` : 'Not active yet')
+            );
+            // Payroll setting remains the final fixed field in the panel below.
+            approvalStatusFields.pop();
+            const departmentReviewTimeline = needsDepartmentApproval
+                ? detailTimelineItem('Department review', approval.operations_manager_approved_at || approval.operations_manager_rejected_at, approval.operations_manager || 'Assigned department approver', managerState)
+                : '';
 
             $('#retentionRequestDetailsBody').html(`
                 <div class="retention-detail-hero">
@@ -852,6 +892,7 @@ function showDetails(id) {
                             detailField('Coverage', row.payroll_coverage_type === 'weekly' ? 'Weekly' : 'Regular cut-off'),
                             detailField('Deduction frequency', detailFrequency(row)),
                             detailField('Start period', detailPeriod(row)),
+                            detailField('Start mode', detailStartMode(row)),
                             detailField('End period', detailPeriod(row, true)),
                             detailField('Planned payroll periods', row.scheduled_installment_count || '-'),
                             detailField('Mode of payment', detailHumanize(row.mode_of_payment, 'Payroll deduction')),
@@ -868,11 +909,7 @@ function showDetails(id) {
                             detailField('Date hired', snapshots.date_hired)
                         ])}
                         ${detailPanel('Approval status', 'Current ownership and decision history.', 'fa-user-check', [
-                            detailField('Department approver', approval.operations_manager),
-                            detailField('Manager review', detailPill(managerState), { html: true }),
-                            detailField('Employee acknowledgement', detailPill(row.employee_acknowledgment_status || 'pending'), { html: true }),
-                            detailField('Approved by', approval.approved_by),
-                            detailField('Decision date', finalStateDate),
+                            ...approvalStatusFields,
                             detailField('Payroll setting', setting.id ? `#${setting.id} · ${detailHumanize(setting.status)}` : 'Not active yet')
                         ])}
                         <section class="retention-detail-panel">
@@ -885,7 +922,7 @@ function showDetails(id) {
                             </div>
                             <div class="retention-detail-timeline">
                                 ${detailTimelineItem('Request created', row.created_at, row.created_by ? `Filed by ${row.created_by}` : '')}
-                                ${detailTimelineItem('Department review', approval.operations_manager_approved_at || approval.operations_manager_rejected_at, approval.operations_manager || 'Assigned department approver', managerState)}
+                                ${departmentReviewTimeline}
                                 ${detailTimelineItem('Final request status', finalStateDate, row.status ? `Request is ${detailHumanize(row.status)}` : '', row.status || 'pending')}
                             </div>
                             ${(approval.rejection_reason || approval.operations_manager_rejection_reason || approval.cancelled_reason || approval.approval_statement) ? `
@@ -969,7 +1006,29 @@ $(function () {
     initRetentionMinimumModal();
     resetForm();
     loadRows();
-    $('#retentionStopToggle').on('click',function(){const stop=$('#retentionStopView').hasClass('d-none');$('#retentionStopView').toggleClass('d-none',!stop);$('#retentionRequestsTableShell').toggleClass('d-none',stop);if(stop){loadStopRows();retentionStopTable.columns.adjust();}});
+    function setActiveRetentionTable(showStopRequests) {
+        $('#retentionRequestsTableShell').toggleClass('d-none', showStopRequests);
+        $('#retentionStopView').toggleClass('d-none', !showStopRequests);
+        $('#retentionRequestsTab')
+            .toggleClass('active', !showStopRequests)
+            .attr('aria-selected', String(!showStopRequests));
+        $('#retentionStopTab')
+            .toggleClass('active', showStopRequests)
+            .attr('aria-selected', String(showStopRequests));
+
+        if (showStopRequests) {
+            loadStopRows();
+            retentionStopTable.columns.adjust();
+        } else {
+            retentionRequestsTable.columns.adjust();
+        }
+    }
+
+    $('#retentionRequestsTab').on('click', function () { setActiveRetentionTable(false); });
+    $('#retentionStopTab').on('click', function () { setActiveRetentionTable(true); });
+    if ($('#retentionStopTab').length) {
+        loadStopRows();
+    }
     $(document).on('click','.btn-hr-stop-approve',function(){request({method:'POST',url:ROUTES.stopApprove.replace('__ID__',$(this).data('id')),successCallback:function(){Swal.fire('Approved','Retention stopped.','success');loadStopRows();},errorCallback:function(xhr){validationError(xhr,'Unable to approve stop request.');}});});
     $(document).on('click','.btn-hr-stop-reject',function(){const id=$(this).data('id');Swal.fire({title:'Disapprove stop request',input:'textarea',inputLabel:'Disapproval Reason',showCancelButton:true,confirmButtonText:'Disapprove'}).then(result=>{if(!result.isConfirmed||!result.value)return;request({method:'POST',url:ROUTES.stopReject.replace('__ID__',id),data:{rejection_reason:result.value},successCallback:function(){Swal.fire('Disapproved','Stop request disapproved.','success');loadStopRows();},errorCallback:function(xhr){validationError(xhr,'Unable to disapprove stop request.');}});});});
 

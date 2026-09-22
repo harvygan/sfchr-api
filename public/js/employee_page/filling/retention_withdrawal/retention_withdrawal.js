@@ -55,20 +55,19 @@ $(function () {
         $('#withdrawalEffectiveEnd').prop('required', ending);
     }
 
-    $('#retentionWithdrawalManager').select2({
-        dropdownParent: $('#retentionWithdrawalFilingModal'),
-        placeholder: 'Select Operations Manager',
-        ajax: {
-            url: config.routes.employees,
-            dataType: 'json',
-            delay: 250,
-            data: params => ({ search: params.term || '' }),
-            processResults: response => ({ results: (response.data || []).filter(row => String(row.id) !== String(config.employeeId || '')) })
-        }
-    });
+    if ($.fn.select2) {
+        $('#retentionWithdrawalStatus').select2({
+            width: '100%',
+            minimumResultsForSearch: Infinity
+        });
+    }
 
     $('.withdrawal-type').on('change', toggleType);
     $('#retentionWithdrawalFilingModal').on('show.bs.modal', loadDates);
+    $('#retentionWithdrawalFilingModal').on('shown.bs.modal', function () {
+        const body = this.querySelector('.modal-body');
+        if (body) body.scrollTop = 0;
+    });
     $('#retentionWithdrawalSearch').on('input', function () { table.search(this.value).draw(); });
     $('#retentionWithdrawalStatus').on('change', function () {
         table.column(6).search(this.value === 'all' ? '' : this.value).draw();
@@ -76,10 +75,6 @@ $(function () {
 
     $('#retentionWithdrawalFilingForm').on('submit', function (event) {
         event.preventDefault();
-        if (String($('#retentionWithdrawalManager').val() || '') === String(config.employeeId || '')) {
-            Swal.fire('Invalid Operations Manager', 'Please select a different employee as Operations Manager.', 'warning');
-            return;
-        }
         const form = this;
         if (!employeeSubmitGuardBegin(form)) return;
 

@@ -406,7 +406,24 @@ class ApprovalNotificationService
     {
         return EmployeeRetentionRequest::query()
             ->where('operations_manager_employee_id', $employee->id)
-            ->where('request_origin', EmployeeRetentionRequest::ORIGIN_EMPLOYEE_FILED)
+            ->where(function ($query) {
+                $query
+                    ->where(function ($employeeFiled) {
+                        $employeeFiled->where('request_origin', EmployeeRetentionRequest::ORIGIN_EMPLOYEE_FILED)
+                            // Older employee-filed rows may not have the stage
+                            // snapshot populated, but are still actionable.
+                            ->where(function ($stage) {
+                                $stage->where('operations_manager_status', 'pending')
+                                    ->orWhereNull('operations_manager_status');
+                            });
+                    })
+                    ->orWhere(function ($adminCreated) {
+                        $adminCreated
+                            ->where('request_origin', EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED)
+                            ->where('retention_type', EmployeeRetentionRequest::RETENTION_TYPE_DISCRETIONARY)
+                            ->where('operations_manager_status', 'pending');
+                    });
+            })
             ->where('status', EmployeeRetentionRequest::STATUS_PENDING)
             ->pluck('id')
             ->map(fn ($id): string => self::EMPLOYEE_RETENTION_REQUESTS_NOTIFICATION_KEY . ':' . (string) $id)

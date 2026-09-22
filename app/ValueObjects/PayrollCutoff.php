@@ -63,7 +63,7 @@ final readonly class PayrollCutoff
     {
         $month = \DateTimeImmutable::createFromFormat('!m', (string) $this->month)?->format('F') ?? (string) $this->month;
 
-        return sprintf('%s %d — %s Cutoff', $month, $this->year, $this->cutoff === 1 ? '15th' : '30th');
+        return sprintf('%s %d — %s Cut-off', $month, $this->year, $this->cutoff === 1 ? '15th' : '30th');
     }
 
     public function toArray(): array

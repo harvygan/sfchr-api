@@ -9,6 +9,7 @@ use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
 use App\Services\OperationsManagerRetentionApprovalService;
 use App\Services\RetentionStopService;
+use App\Services\RetentionScheduleCalculator;
 use App\Models\EmployeeRetentionStopRequest;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -18,8 +19,9 @@ use Illuminate\Support\Facades\Auth;
 class OperationsManagerRetentionApprovalController extends Controller
 {
     public function __construct(
-        private readonly OperationsManagerRetentionApprovalService $approvalService
-        ,private readonly RetentionStopService $stopService
+        private readonly OperationsManagerRetentionApprovalService $approvalService,
+        private readonly RetentionStopService $stopService,
+        private readonly RetentionScheduleCalculator $scheduleCalculator
     ) {
         $this->middleware('permission:operations manager retention approvals view')->only(['index', 'list', 'show']);
         $this->middleware('permission:operations manager retention approvals approve')->only(['approve']);
@@ -39,22 +41,32 @@ class OperationsManagerRetentionApprovalController extends Controller
         $manager = $this->currentEmployee();
         $validated = $request->validate(['status' => ['nullable', 'string', 'max:30']]);
 
-        $rows = EmployeeRetentionRequest::query()
-            ->where('operations_manager_employee_id', (int) $manager->id)
-            ->where('operations_manager_status', 'pending')
+        // Keep the manager's handled requests visible when “All Status” is
+        // selected. Approval changes operations_manager_status from pending
+        // to approved, so filtering that column here hides the request right
+        // after it has been approved.
+        $baseQuery = EmployeeRetentionRequest::query()
+            ->where('operations_manager_employee_id', (int) $manager->id);
+
+        $rows = (clone $baseQuery)
             ->when(filled($validated['status'] ?? null) && $validated['status'] !== 'all', fn ($query) => $query->where('status', $validated['status']))
             ->orderByDesc('id')
             ->get()
             ->map(fn (EmployeeRetentionRequest $request) => $this->payload($request));
 
-        return response()->json(['status' => true, 'data' => $rows]);
+        $pendingCount = (clone $baseQuery)
+            ->where('operations_manager_status', 'pending')
+            ->where('status', EmployeeRetentionRequest::STATUS_PENDING)
+            ->count();
+
+        return response()->json(['status' => true, 'data' => $rows, 'pending_count' => $pendingCount]);
     }
 
     public function show(int $id): JsonResponse
     {
         return response()->json([
             'status' => true,
-            'data' => $this->payload($this->assignedRequest($this->currentEmployee(), $id), true),
+            'data' => $this->payload($this->assignedRequest($this->currentEmployee(), $id, false), true),
         ]);
     }
 
@@ -92,7 +104,7 @@ class OperationsManagerRetentionApprovalController extends Controller
     {
         $manager = $this->currentEmployee();
         $rows = EmployeeRetentionStopRequest::query()->with(['setting.retentionRequest','employee'])->where('operations_manager_employee_id',$manager->id)->where('status',EmployeeRetentionStopRequest::STATUS_PENDING_MANAGER)->latest('id')->get();
-        return response()->json(['status'=>true,'data'=>$rows->map(fn($row)=>$this->stopPayload($row))->values()]);
+        return response()->json(['status'=>true,'data'=>$rows->map(fn($row)=>$this->stopPayload($row))->values(),'pending_count'=>$rows->count()]);
     }
 
     public function stopShow(int $id): JsonResponse
@@ -118,11 +130,12 @@ class OperationsManagerRetentionApprovalController extends Controller
         return ['id'=>(int)$row->id,'reference_no'=>$row->reference_no,'employee'=>$row->employee?->full_name,'retention_reference'=>$row->setting?->retentionRequest?->reference_no,'deduction_amount'=>(float)($row->setting?->deduction_amount ?? 0),'frequency'=>$row->setting?->deduction_frequency,'stop_reason'=>$row->stop_reason,'status'=>$row->status,'requested_at'=>optional($row->created_at)->format('Y-m-d H:i:s')];
     }
 
-    private function assignedRequest(EmployeeModel $manager, int $id): EmployeeRetentionRequest
+    private function assignedRequest(EmployeeModel $manager, int $id, bool $pendingOnly = true): EmployeeRetentionRequest
     {
         return EmployeeRetentionRequest::query()
+            ->with(['periodSelections', 'approvedSetting.periodSelections', 'departmentApprover', 'operationsManager', 'requestedBy'])
             ->where('operations_manager_employee_id', (int) $manager->id)
-            ->where('operations_manager_status', 'pending')
+            ->when($pendingOnly, fn ($query) => $query->where('operations_manager_status', 'pending'))
             ->whereKey($id)
             ->firstOrFail();
     }
@@ -147,6 +160,10 @@ class OperationsManagerRetentionApprovalController extends Controller
             'deduction_end_date' => optional($request->deduction_end_date)->format('Y-m-d'),
             'deduction_end_label' => $this->cutoffLabel($request->end_year, $request->end_month, $request->end_pay_period, $request->payroll_coverage_type ?: ($request->deduction_frequency === 'weekly' ? 'weekly' : 'cutoff')),
             'status' => $request->status,
+            'request_origin' => $request->request_origin,
+            'filed_by' => $request->request_origin === EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED
+                ? ($this->userName($request->requestedBy) ?: 'HR / Admin')
+                : ($request->employee_name_snapshot ?: 'Employee'),
             'created_at' => optional($request->created_at)->format('Y-m-d H:i:s'),
             'can_approve' => $request->status === EmployeeRetentionRequest::STATUS_PENDING && $request->operations_manager_status === 'pending',
             'can_reject' => $request->status === EmployeeRetentionRequest::STATUS_PENDING && $request->operations_manager_status === 'pending',
@@ -157,6 +174,30 @@ class OperationsManagerRetentionApprovalController extends Controller
             $payload['department'] = $request->department_snapshot;
             $payload['purpose'] = $request->purpose;
             $payload['rejection_reason'] = $request->operations_manager_rejection_reason;
+            $payload['department_approver_name'] = $request->departmentApprover?->full_name
+                ?? $request->operationsManager?->full_name
+                ?? '';
+
+            $coverageType = $request->payroll_coverage_type
+                ?: ($request->deduction_frequency === 'weekly' ? 'weekly' : 'cutoff');
+            $selections = $request->approvedSetting?->periodSelections?->isNotEmpty()
+                ? $request->approvedSetting->periodSelections
+                : ($request->relationLoaded('periodSelections') ? $request->periodSelections : collect());
+            $selectedLabels = $this->scheduleCalculator->selectedPeriodLabels(
+                $selections,
+                $coverageType,
+                $request->deduction_frequency
+            );
+            $selectedDisplay = $coverageType === 'weekly'
+                ? implode(', ', $selectedLabels)
+                : (count($selectedLabels) > 1 ? '15th & 30th of the Month' : ($selectedLabels[0] ?? ''));
+
+            $payload['coverage_type'] = $coverageType;
+            $payload['coverage_label'] = $this->scheduleCalculator->coverageLabel($coverageType);
+            $payload['deduction_frequency_label'] = $this->scheduleCalculator->label($request->deduction_frequency);
+            $payload['selected_period_labels'] = $selectedLabels;
+            $payload['deduction_weeks'] = $coverageType === 'weekly' ? $selectedDisplay : '';
+            $payload['deduction_period_label'] = $coverageType === 'weekly' ? '' : $selectedDisplay;
         }
 
         return $payload;
@@ -173,6 +214,11 @@ class OperationsManagerRetentionApprovalController extends Controller
             : (in_array((int) $period, [1, 2], true)
                 ? (new \App\ValueObjects\PayrollCutoff((int) $year, (int) $month, (int) $period))->label()
                 : '');
+    }
+
+    private function userName($user): string
+    {
+        return trim((string) ($user?->fullname ?? $user?->name ?? $user?->username ?? ''));
     }
 
     private function currentEmployee(): EmployeeModel

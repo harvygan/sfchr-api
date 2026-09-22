@@ -169,6 +169,10 @@ class EmployeeRetentionApprovalController extends Controller
             'employee_acknowledgment_status' => $request->employee_acknowledgment_status,
             'created_at' => optional($request->created_at)->format('Y-m-d H:i:s'),
             'requested_by' => $this->userName($request->requestedBy),
+            'request_origin' => $request->request_origin,
+            'request_source' => $request->request_origin === EmployeeRetentionRequest::ORIGIN_EMPLOYEE_FILED
+                ? 'Employee Filed'
+                : ($request->request_origin === EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED ? 'Admin Created' : 'Unspecified'),
             'can_approve' => $request->isEmployeeAcknowledgmentActionable(),
             'can_reject' => $request->isEmployeeAcknowledgmentActionable(),
         ];

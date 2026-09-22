@@ -188,6 +188,54 @@
         color: #334155;
     }
 
+    #retentionFilingModal .retention-start-period-switch {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        margin-bottom: 10px !important;
+        padding: 9px 10px;
+        border: 1px solid #dbe7f5;
+        border-radius: 10px;
+        background: #f8fbff;
+    }
+
+    #retentionFilingModal .retention-start-period-switch .form-check-input {
+        flex: 0 0 auto;
+        margin-top: 3px;
+    }
+
+    #retentionFilingModal .retention-start-period-switch .form-check-label {
+        color: #334155;
+        font-size: .78rem;
+        font-weight: 700;
+        line-height: 1.25;
+    }
+
+    #retentionFilingModal .retention-start-period-switch .form-check-label small {
+        display: block;
+        margin-top: 2px;
+        color: #64748b;
+        font-size: .7rem;
+        font-weight: 500;
+    }
+
+    #retentionFilingModal .retention-manual-start-fields {
+        margin: 0;
+        padding: 10px;
+        border: 1px solid #e1e9f2;
+        border-radius: 10px;
+        background: #f8fafc;
+    }
+
+    #retentionFilingModal .retention-manual-start-note {
+        display: flex;
+        align-items: flex-start;
+        gap: 5px;
+        color: #64748b;
+        font-size: .72rem;
+        line-height: 1.35;
+    }
+
     #retentionFilingModal .select2-container {
         width: 100% !important;
     }
@@ -752,14 +800,14 @@
                     <div class="col-md-6">
                         <label class="form-label" for="retentionAutoStartPeriod">Start Period</label>
                         <input type="hidden" name="auto_start_period" value="0">
-                        <div class="form-check form-switch mb-2">
+                        <div class="form-check form-switch mb-2 retention-start-period-switch">
                             <input class="form-check-input" type="checkbox" name="auto_start_period" value="1" id="retentionAutoStartPeriod" checked>
-                            <label class="form-check-label small" for="retentionAutoStartPeriod">Use automatic Start Period</label>
+                            <label class="form-check-label" for="retentionAutoStartPeriod">Use automatic Start Period <small>Recommended for current payroll processing.</small></label>
                         </div>
-                        <div class="row g-2 d-none" id="retentionManualStartFields">
+                        <div class="row g-2 d-none retention-manual-start-fields" id="retentionManualStartFields">
                             <div class="col-sm-6"><label class="form-label small" for="retentionStartMonth">Start Month</label><input type="month" class="form-control" name="start_month" id="retentionStartMonth"></div>
                             <div class="col-sm-6"><label class="form-label small" id="retentionStartPeriodLabel" for="retentionStartPayPeriod">Start Cut-off</label><select class="form-select" name="start_pay_period" id="retentionStartPayPeriod"></select></div>
-                            <div class="col-12"><small class="text-warning">Manual mode is intended for historical/testing records and can include released payroll periods.</small></div>
+                            <div class="col-12"><small class="retention-manual-start-note"><i class="bi bi-info-circle" aria-hidden="true"></i> Manual mode is intended for historical or testing records.</small></div>
                         </div>
                         <input class="form-control retention-filing-readonly" id="retentionStartCutoff" value="Calculated from payroll state" readonly>
                     </div>

@@ -83,7 +83,41 @@ class RetentionBreakdownService
 
     public function forRequest(EmployeeRetentionRequest $request): array
     {
-        return $request->approvedSetting ? $this->forSetting($request->approvedSetting) : ['authorization'=>$this->authorizationRow($request),'projected'=>[],'actual'=>[],'history'=>[]];
+        $request->loadMissing([
+            'periodSelections',
+            'approvedSetting.stopRequest',
+            'approvedSetting.periodSelections',
+            'histories.actorUser',
+        ]);
+
+        if ($request->approvedSetting) {
+            return $this->forSetting($request->approvedSetting);
+        }
+
+        $authorized = $request->deduction_method === EmployeeRetentionRequest::TYPE_PERCENTAGE
+            ? null
+            : round((float) ($request->total_amount ?? 0), 2);
+
+        return [
+            'authorization' => $this->authorizationRow($request),
+            'progress' => [
+                'authorized_amount' => $authorized,
+                'total_contributed' => 0.0,
+                'remaining_authorized' => $authorized,
+                'successful_deductions' => 0,
+                'last_successful_deduction' => null,
+                'employee_available_balance' => $this->retentionService->currentBalance((int) $request->employee_id),
+            ],
+            'projected' => [],
+            'actual' => [],
+            'withdrawals' => collect(),
+            'history' => $request->histories->map(fn ($history) => [
+                'date' => optional($history->created_at)->format('Y-m-d H:i:s'),
+                'stage' => $history->action,
+                'description' => $history->description,
+                'actor' => $history->actorUser?->fullname,
+            ])->values(),
+        ];
     }
 
     private function summary(int $employeeId, $settings): array
@@ -141,6 +175,7 @@ class RetentionBreakdownService
             'reference_no' => $request?->reference_no,
             'request_origin' => $request?->request_origin,
             'employee_id' => (int) ($request?->employee_id ?? 0),
+            'employee_name' => $request?->employee_name_snapshot ?: $request?->employee?->full_name,
             'authorized_amount' => $authorized,
             'deduction_amount' => (float) ($request?->deduction_amount ?? 0),
             'deduction_percentage' => $request?->deduction_percentage,
@@ -153,6 +188,7 @@ class RetentionBreakdownService
             'deduction_weeks' => $coverageType === 'weekly' ? $selectedDisplay : '',
             'deduction_period_label' => $coverageType === 'weekly' ? '' : $selectedDisplay,
             'deduction_start_date' => $start,
+            'start_period_mode' => $request?->start_period_mode ?: 'automatic',
             'total_contributed' => round($contributed, 2),
             'remaining_authorized' => $authorized === null ? null : max(0, round($authorized - $contributed, 2)),
             'status' => $setting?->status ?? $request?->status,

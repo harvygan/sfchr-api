@@ -560,6 +560,7 @@ Route::prefix('employee_page')
                 Route::get('/withdrawals', 'withdrawals')->name('withdrawals');
                 Route::get('/breakdown', 'breakdown')->name('breakdown');
                 Route::get('/authorizations', 'authorizations')->name('authorizations');
+                Route::get('/authorizations/request/{id}', 'requestAuthorizationDetails')->whereNumber('id')->name('request_authorization_details');
                 Route::get('/authorizations/{id}', 'authorizationDetails')->whereNumber('id')->name('authorization_details');
                 Route::post('/authorizations/{id}/stop', 'requestStop')->whereNumber('id')->middleware('permission:employee retention stop filing')->name('request_stop');
             });

@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Employee_Pages;
 
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
+use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionTransaction;
 use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Services\EmployeeRetentionService;
@@ -149,6 +150,17 @@ class EmployeeRetentionController extends Controller
         $employee = $this->currentEmployee();
         $setting = \App\Models\EmployeeRetentionSetting::query()->where('employee_id', $employee->id)->whereKey($id)->firstOrFail();
         return response()->json(['status' => true, 'data' => $this->breakdownService->forSetting($setting)]);
+    }
+
+    public function requestAuthorizationDetails(int $id): JsonResponse
+    {
+        $employee = $this->currentEmployee();
+        $request = EmployeeRetentionRequest::query()
+            ->where('employee_id', (int) $employee->id)
+            ->whereKey($id)
+            ->firstOrFail();
+
+        return response()->json(['status' => true, 'data' => $this->breakdownService->forRequest($request)]);
     }
 
     public function requestStop(Request $request, int $id): JsonResponse
