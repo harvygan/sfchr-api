@@ -9,6 +9,8 @@ use App\Models\EmployeeModel;
 use App\Models\UserManagement\UserModel;
 use App\Services\Authorization\AccountContextService;
 use App\Services\MobileAttendanceIngestionService;
+use App\Services\MobileAttendanceValidationException;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -105,7 +107,7 @@ final class MobileApiController
         if ($error = $this->input($request, ['emid'])) return $error;
         $b = $this->mobile->branchForEmployee((int) $request->emid);
         if (!$b?->id) return $this->fail('Assigned branch not found', 404);
-        return $this->ok(['row' => ['emid' => (int) $request->emid, 'headid' => $b->headid, 'branch_id' => $b->id, 'code' => trim((string) $b->code), 'name' => trim((string) $b->name), 'address' => $this->mobile->cleanLocation($b->address), 'lat' => $b->emplat !== null ? (float) $b->emplat : null, 'lng' => $b->emplng !== null ? (float) $b->emplng : null]]);
+        return $this->ok(['row' => ['emid' => (int) $request->emid, 'headid' => $b->headid, 'branch_id' => $b->id, 'code' => trim((string) $b->code), 'name' => trim((string) $b->name), 'address' => $this->mobile->cleanLocation($b->address), 'lat' => $b->emplat !== null ? (float) $b->emplat : null, 'lng' => $b->emplng !== null ? (float) $b->emplng : null, 'radius_meters' => (float) env('MOBILE_LOCATION_RADIUS_METERS', 100), 'radius_unit' => 'meters']]);
     }
 
     public function registerDevice(Request $request): JsonResponse
@@ -196,9 +198,14 @@ final class MobileApiController
 
         try {
             $result = $this->attendance->record($employee, $request);
+        } catch (MobileAttendanceValidationException $exception) {
+            return $this->fail($exception->getMessage(), 422);
+        } catch (QueryException $exception) {
+            report($exception);
+            return $this->fail('Unable to record attendance at this time.', 500);
         } catch (Throwable $exception) {
             report($exception);
-            return $this->fail($exception->getMessage(), 422);
+            return $this->fail('Unable to record attendance at this time.', 500);
         }
 
         return $this->ok($result);

@@ -10,7 +10,6 @@ use App\Services\DTR\DtrEvaluationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use RuntimeException;
 
 final class MobileAttendanceIngestionService
 {
@@ -34,16 +33,16 @@ final class MobileAttendanceIngestionService
         $key = $key !== '' ? $key : hash('sha256', implode('|', [$employee->id, $date, $field, $deviceId]));
 
         if (! in_array($field, ['amin', 'amout', 'pmin', 'pmout', 'otin', 'otout'], true)) {
-            throw new RuntimeException('Invalid attendance field.');
+            throw new MobileAttendanceValidationException('Invalid attendance field.');
         }
         if ($lat < -90 || $lat > 90 || $lng < -180 || $lng > 180) {
-            throw new RuntimeException('Latitude or longitude is outside the valid range.');
+            throw new MobileAttendanceValidationException('Latitude or longitude is outside the valid range.');
         }
         if ($accuracy !== null && ($accuracy < 0 || $accuracy > 10000)) {
-            throw new RuntimeException('Location accuracy is invalid.');
+            throw new MobileAttendanceValidationException('Location accuracy is invalid.');
         }
         if (! DB::table('empdev')->where('emid', (int) $employee->id)->where('device_id', $deviceId)->exists()) {
-            throw new RuntimeException('Device is not registered for this employee.');
+            throw new MobileAttendanceValidationException('Device is not registered for this employee.');
         }
 
         $branch = DB::table('employee as e')
@@ -51,12 +50,12 @@ final class MobileAttendanceIngestionService
             ->where('e.id', (int) $employee->id)
             ->first(['b.code', 'b.emplat', 'b.emplng']);
         if (! $branch || $branch->emplat === null || $branch->emplng === null) {
-            throw new RuntimeException('The employee has no authoritative branch location.');
+            throw new MobileAttendanceValidationException('The employee has no authoritative branch location.');
         }
         $distance = $this->distance($lat, $lng, (float) $branch->emplat, (float) $branch->emplng);
         $radius = (float) env('MOBILE_LOCATION_RADIUS_METERS', 100);
         if ($distance > $radius) {
-            throw new RuntimeException('The device is outside the employee branch location.');
+            throw new MobileAttendanceValidationException('The device is outside the employee branch location.');
         }
 
         return DB::transaction(function () use ($employee, $request, $field, $deviceId, $lat, $lng, $accuracy, $key, $date, $serverTime, $branch, $distance, $radius): array {
@@ -78,7 +77,7 @@ final class MobileAttendanceIngestionService
                 ->first();
             if ($existingRequest) {
                 if (! hash_equals((string) $existingRequest->payload_hash, $payloadHash)) {
-                    throw new RuntimeException('Idempotency key was already used for a different attendance request.');
+                    throw new MobileAttendanceValidationException('Idempotency key was already used for a different attendance request.');
                 }
                 return array_merge(
                     json_decode((string) $existingRequest->response_json, true, 512, JSON_THROW_ON_ERROR),
@@ -92,7 +91,7 @@ final class MobileAttendanceIngestionService
                 ->lockForUpdate()
                 ->first();
             if ($row && trim((string) ($row->{$field} ?? '')) !== '' && (string) $row->{$field} !== '00:00:00') {
-                throw new RuntimeException('This attendance field is already recorded for the server date.');
+                throw new MobileAttendanceValidationException('This attendance field is already recorded for the server date.');
             }
             $values = [$field => $serverTime, 'location' => (string) $branch->code, 'onsite' => 1];
             foreach ([

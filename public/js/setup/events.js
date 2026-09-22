@@ -23,7 +23,17 @@ let eventSelectedEmployeeIds = new Set();
 
 const EVENT_DEFAULT_MAP_CENTER = [12.8797, 121.7740];
 const EVENT_EXISTING_LOCATION_ZOOM = 12;
+const EVENT_MAPBOX_ACCESS_TOKEN = String(window.eventMapConfig?.mapboxAccessToken || '').trim();
+const EVENT_MAPBOX_IS_PUBLIC_TOKEN = EVENT_MAPBOX_ACCESS_TOKEN.startsWith('pk.');
+const EVENT_MAPBOX_STYLE = 'mapbox/streets-v12';
 const EVENT_MAP_TILE_LAYERS = [
+  ...(EVENT_MAPBOX_IS_PUBLIC_TOKEN ? [{
+    url: 'https://api.mapbox.com/styles/v1/' + EVENT_MAPBOX_STYLE + '/tiles/512/{z}/{x}/{y}?access_token=' + encodeURIComponent(EVENT_MAPBOX_ACCESS_TOKEN),
+    tileSize: 512,
+    zoomOffset: -1,
+    maxZoom: 22,
+    attribution: '&copy; <a href="https://www.mapbox.com/about/maps/">Mapbox</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  }] : []),
   {
     url: 'https://tile.openstreetmap.de/{z}/{x}/{y}.png',
     maxZoom: 19,
@@ -787,6 +797,8 @@ function addEventMapTileLayer() {
     maxZoom: layer.maxZoom,
     attribution: layer.attribution
   };
+  if (layer.tileSize) tileOptions.tileSize = layer.tileSize;
+  if (Number.isFinite(layer.zoomOffset)) tileOptions.zoomOffset = layer.zoomOffset;
   if (layer.subdomains) tileOptions.subdomains = layer.subdomains;
   eventMapTileLayer = L.tileLayer(layer.url, tileOptions).addTo(eventMap);
   eventMapTileLoaded = false;
@@ -804,7 +816,8 @@ function addEventMapTileLayer() {
 function handleEventMapTileError(error) {
   if (!eventMapTileLayer) return;
   const failedTileUrl = error?.tile?.src || 'unknown tile URL';
-  console.warn('[Events map] tile failed to load:', failedTileUrl);
+  const safeTileUrl = failedTileUrl.replace(/([?&]access_token=)[^&]+/i, '$1[redacted]');
+  console.warn('[Events map] tile failed to load:', safeTileUrl);
   if (eventMapTileLoaded) return;
 
   window.clearTimeout(eventMapTileLoadTimer);

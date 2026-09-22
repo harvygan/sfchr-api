@@ -188,6 +188,9 @@
 
 @section('scripts')
 <script>
+window.eventMapConfig = {
+    mapboxAccessToken: @json(config('services.mapbox.access_token')),
+};
 window.eventRoutes = {
     load: "{{ route('setup.events.load') }}",
     create: "{{ route('setup.events.store') }}",
