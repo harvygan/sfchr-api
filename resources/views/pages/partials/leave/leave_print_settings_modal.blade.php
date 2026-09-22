@@ -27,21 +27,30 @@
             <label class="form-label fw-semibold">Company Contact</label>
             <input type="text" class="form-control" name="company_contact" id="leaveCompanyContact">
           </div>
-          <div class="col-md-6">
-            <label class="form-label fw-semibold">Approved By Name</label>
-            <input type="text" class="form-control" name="approved_by_name" id="leaveApprovedByName">
+          <div class="col-12">
+            <hr class="my-1">
+            <h6 class="mb-0">Signatory Labels</h6>
+            <small class="text-muted">Each signatory uses a role label and a signature caption. Names from the leave workflow are filled automatically.</small>
           </div>
           <div class="col-md-6">
-            <label class="form-label fw-semibold">Approved By Position</label>
-            <input type="text" class="form-control" name="approved_by_position" id="leaveApprovedByPosition">
+            <label class="form-label fw-semibold">Approved By Role Label</label>
+            <input type="text" class="form-control" name="approved_by_label" id="leaveApprovedByLabel">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Approved By Signature Caption</label>
+            <input type="text" class="form-control" name="approved_by_signature_label" id="leaveApprovedBySignatureLabel">
           </div>
           <div class="col-md-6">
             <label class="form-label fw-semibold">President / Vice President Name</label>
             <input type="text" class="form-control" name="president_name" id="leavePresidentName">
           </div>
           <div class="col-md-6">
-            <label class="form-label fw-semibold">President / Vice President Position</label>
-            <input type="text" class="form-control" name="president_position" id="leavePresidentPosition">
+            <label class="form-label fw-semibold">President / Vice President Role Label</label>
+            <input type="text" class="form-control" name="president_label" id="leavePresidentLabel">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">President / Vice President Signature Caption</label>
+            <input type="text" class="form-control" name="president_signature_label" id="leavePresidentSignatureLabel">
           </div>
           <div class="col-md-6 d-flex align-items-end">
             <div class="d-flex flex-wrap gap-4 pb-2">

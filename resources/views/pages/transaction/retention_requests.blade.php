@@ -1266,7 +1266,20 @@
                         <div class="retention-section mb-3">
                             <div class="retention-section-title">3. Payment Schedule</div>
                             <div class="row g-3">
-                                <div class="col-md-6"><label class="form-label fw-semibold">Start Period</label><input class="form-control" id="adminRetentionStartCutoff" value="Calculated from employee payroll state" readonly></div>
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold" for="adminRetentionAutoStartPeriod">Start Period</label>
+                                    <input type="hidden" name="auto_start_period" value="0">
+                                    <div class="form-check form-switch mb-2">
+                                        <input class="form-check-input" type="checkbox" name="auto_start_period" value="1" id="adminRetentionAutoStartPeriod" checked>
+                                        <label class="form-check-label small" for="adminRetentionAutoStartPeriod">Use automatic Start Period</label>
+                                    </div>
+                                    <div class="row g-2 d-none" id="adminRetentionManualStartFields">
+                                        <div class="col-sm-6"><label class="form-label small" for="adminRetentionStartMonth">Start Month</label><input type="month" class="form-control" name="start_month" id="adminRetentionStartMonth"></div>
+                                        <div class="col-sm-6"><label class="form-label small" id="adminRetentionStartPeriodLabel" for="adminRetentionStartPayPeriod">Start Cut-off</label><select class="form-select" name="start_pay_period" id="adminRetentionStartPayPeriod"></select></div>
+                                        <div class="col-12"><small class="text-warning">Manual mode is intended for historical/testing records and can include released payroll periods.</small></div>
+                                    </div>
+                                    <input class="form-control" id="adminRetentionStartCutoff" value="Calculated from employee payroll state" readonly>
+                                </div>
                                 <div class="col-md-6">
                                     <label class="form-label fw-semibold" for="retentionCoverageType">Retention Coverage</label>
                                     <select class="form-select" id="retentionCoverageType" name="payroll_coverage_type" required>

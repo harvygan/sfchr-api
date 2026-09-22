@@ -1626,6 +1626,19 @@
                             <div><h6>Schedule preview</h6><small>Calculated from the selected payroll periods.</small></div>
                         </div>
                         <div class="approval-card-body">
+                            <div class="approval-field approval-field--full mb-3">
+                                <label class="approval-field-label" for="cashAdvanceAutoStartPeriod">Start period source</label>
+                                <input type="hidden" name="auto_start_period" value="0">
+                                <div class="form-check form-switch mb-2">
+                                    <input class="form-check-input" type="checkbox" name="auto_start_period" value="1" id="cashAdvanceAutoStartPeriod" checked>
+                                    <label class="form-check-label" for="cashAdvanceAutoStartPeriod">Use automatic Start Period</label>
+                                </div>
+                                <div class="row g-2 d-none" id="cashAdvanceManualStartFields">
+                                    <div class="col-md-6"><label class="approval-field-label" for="cashAdvanceStartMonth">Start Month</label><input class="form-control" type="month" name="start_month" id="cashAdvanceStartMonth"></div>
+                                    <div class="col-md-6"><label class="approval-field-label" id="cashAdvanceStartPeriodLabel" for="cashAdvanceStartPayPeriod">Start Cut-off</label><select class="form-select" name="start_pay_period" id="cashAdvanceStartPayPeriod"></select></div>
+                                    <div class="col-12"><small class="text-warning">Manual mode is intended for historical/testing records and can include released payroll periods.</small></div>
+                                </div>
+                            </div>
                             <div class="approval-schedule-grid">
                                 <div class="approval-field approval-schedule-field"><label class="approval-field-label">Start of deduction</label><input class="form-control" id="cashAdvanceStartCutoff" value="Calculated from current payroll state" readonly></div>
                                 <div class="approval-field approval-schedule-field"><label class="approval-field-label">End month</label><input class="form-control" id="cashAdvanceEndMonth" readonly></div>

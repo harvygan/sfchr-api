@@ -19,6 +19,7 @@ use App\Services\PayrollDeductionScheduleService;
 use App\Services\RetentionPercentagePreviewService;
 use App\Services\RetentionScheduleCalculator;
 use App\Services\EmployeeRetentionFilingPrintService;
+use App\Services\ManualPayrollStartPeriodResolver;
 use App\ValueObjects\PayrollCutoff;
 use App\ValueObjects\WeeklyPayrollPeriod;
 use App\Models\EmployeeRetentionStopRequest;
@@ -41,6 +42,7 @@ class RetentionRequestController extends Controller
         ,private readonly RetentionPercentagePreviewService $percentagePreview
         ,private readonly RetentionPercentagePolicyService $percentagePolicies
         ,private readonly EmployeeRetentionFilingPrintService $printService
+        ,private readonly ManualPayrollStartPeriodResolver $manualStartPeriodResolver
     ) {
         $this->middleware('permission:transaction retention requests view')->only([
             'index',
@@ -188,6 +190,7 @@ class RetentionRequestController extends Controller
                 EmployeeRetentionRequest::RETENTION_TYPE_MANDATORY,
                 EmployeeRetentionRequest::RETENTION_TYPE_DISCRETIONARY,
             ])],
+            ...$this->manualStartRules(),
         ]);
 
         $employee = EmployeeModel::query()->findOrFail((int) $validated['employee_id']);
@@ -254,6 +257,7 @@ class RetentionRequestController extends Controller
             'end_month' => ['required', 'integer', 'between:1,12'],
             'end_year' => ['required', 'integer', 'between:2000,2100'],
             'end_pay_period' => ['required', 'integer', 'between:1,4'],
+            ...$this->manualStartRules(),
         ]);
         $employeeId = (int) $validated['employee_id'];
         $coverageType = $validated['payroll_coverage_type'] ?? ($validated['deduction_frequency'] === 'weekly' ? 'weekly' : 'cutoff');
@@ -269,13 +273,28 @@ class RetentionRequestController extends Controller
             if (!in_array($endWeek, $weeklyPeriods, true)) {
                 $endWeek = max($weeklyPeriods);
             }
-            $start = $this->cutoffSchedule->resolveNextAvailableWeeklyForEmployee($employeeId, null, null, $weeklyPeriods);
+            $start = $this->usesManualStart($validated)
+                ? $this->manualStartPeriodResolver->resolve('weekly', $validated['start_month'] ?? null, $validated['start_pay_period'] ?? null)
+                : $this->cutoffSchedule->resolveNextAvailableWeeklyForEmployee($employeeId, null, null, $weeklyPeriods);
+            if ($this->usesManualStart($validated)) {
+                $this->manualStartPeriodResolver->assertSelected('weekly', $start, array_map(static fn (int $period): int => $period + 3, $weeklyPeriods));
+            }
             $end = new WeeklyPayrollPeriod((int) $validated['end_year'], (int) $validated['end_month'], $endWeek);
             $rows = $this->scheduleCalculator->scheduleWeekly($start, $end,
                 $validated['deduction_method'] === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? (float) $validated['deduction_amount'] : null,
                 $weeklyPeriods);
         } else {
-            $start = $this->cutoffSchedule->resolveNextAvailableForEmployee($employeeId, $validated['deduction_frequency']);
+            $start = $this->usesManualStart($validated)
+                ? $this->manualStartPeriodResolver->resolve('cutoff', $validated['start_month'] ?? null, $validated['start_pay_period'] ?? null)
+                : $this->cutoffSchedule->resolveNextAvailableForEmployee($employeeId, $validated['deduction_frequency']);
+            if ($this->usesManualStart($validated)) {
+                $selection = match ($validated['deduction_frequency']) {
+                    'monthly_first_cutoff' => [1],
+                    'monthly_month_end' => [2],
+                    default => ! empty($validated['regular_periods']) ? array_map('intval', $validated['regular_periods']) : [1, 2],
+                };
+                $this->manualStartPeriodResolver->assertSelected('cutoff', $start, $selection);
+            }
             $end = new PayrollCutoff((int) $validated['end_year'], (int) $validated['end_month'], (int) $validated['end_pay_period']);
             $rows = $this->scheduleCalculator->schedule($start, $end, $validated['deduction_frequency'],
                 $validated['deduction_method'] === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? (float) $validated['deduction_amount'] : null);
@@ -319,6 +338,21 @@ class RetentionRequestController extends Controller
         }
 
         return $normalized;
+    }
+
+    private function usesManualStart(array $data): bool
+    {
+        return array_key_exists('auto_start_period', $data)
+            && filter_var($data['auto_start_period'], FILTER_VALIDATE_BOOLEAN) === false;
+    }
+
+    private function manualStartRules(): array
+    {
+        return [
+            'auto_start_period' => ['sometimes', 'boolean'],
+            'start_month' => ['nullable', 'date_format:Y-m', 'required_if:auto_start_period,0'],
+            'start_pay_period' => ['nullable', 'integer', 'between:1,4', 'required_if:auto_start_period,0'],
+        ];
     }
 
     public function stopApprove(int $id): JsonResponse

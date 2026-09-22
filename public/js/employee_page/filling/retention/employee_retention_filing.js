@@ -150,6 +150,23 @@
         $period.trigger('change.select2');
     }
 
+    function syncManualStartFields() {
+        const manual = !$('#retentionAutoStartPeriod').prop('checked');
+        const weekly = $('#payroll_coverage_type').val() === 'weekly';
+        const $period = $('#retentionStartPayPeriod');
+        const current = String($period.val() || '');
+        const options = weekly
+            ? [[1, '1st Week'], [2, '2nd Week'], [3, '3rd Week'], [4, '4th Week']]
+            : [[1, '15th of the Month'], [2, '30th of the Month']];
+
+        $period.empty();
+        options.forEach(option => $period.append(new Option(option[1], option[0])));
+        $period.val(options.some(option => String(option[0]) === current) ? current : String(options[0][0]));
+        $('#retentionStartPeriodLabel').text(weekly ? 'Start Week' : 'Start Cut-off');
+        $('#retentionManualStartFields').toggleClass('d-none', !manual);
+        $('#retentionStartMonth, #retentionStartPayPeriod').prop('disabled', !manual).prop('required', manual);
+    }
+
     function syncCoverage(preferHighest = false) {
         const weekly = $('#payroll_coverage_type').val() === 'weekly';
         const $atomicInputs = $('.retention-regular-frequency');
@@ -162,9 +179,9 @@
             const selected = $('.retention-regular-frequency:checked').map(function () { return Number(this.value); }).get().sort((a, b) => a - b);
             $('#deduction_frequency').val(selected.length === 2 ? 'semi_monthly' : selected[0] === 1 ? 'monthly_first_cutoff' : selected[0] === 2 ? 'monthly_month_end' : 'semi_monthly');
         }
-        $('#deduction_method option[value="fixed_amount"]').text(weekly ? 'Amount per Selected Week' : 'Amount per Month');
+        $('#deduction_method option[value="fixed_amount"]').text(weekly ? 'Amount per Selected Week' : 'Amount per Cut-off');
         $('#deduction_method option[value="percentage"]').text(weekly ? 'Percentage of Gross Income per Selected Week' : 'Percentage of Gross Income per Cut-off');
-        $('#retentionFixedAmountLabel').text(weekly ? 'Amount per Selected Week' : 'Amount per Month');
+        $('#retentionFixedAmountLabel').text(weekly ? 'Amount per Selected Week' : 'Amount per Cut-off');
         $('#retentionPercentageLabel').text(weekly ? 'Percentage of Gross Income per Selected Week' : 'Percentage of Gross Income per Cut-off');
         $('#deduction_frequency').prop('disabled', weekly);
         $('#weekly_deduction_frequency').prop('disabled', !weekly);
@@ -182,6 +199,7 @@
             if (current === '1' || current === '2') $period.val(current);
             $period.trigger('change.select2');
         }
+        syncManualStartFields();
         $('#deduction_method').trigger('change.select2');
         updateConfirmationPreview();
     }
@@ -218,7 +236,9 @@
         const hasPeriods = coverageType === 'weekly'
             ? selectedWeeklyPeriods().length > 0
             : $('.retention-regular-frequency:checked').length > 0;
-        return hasEndMonth && hasPeriods;
+        const manualStartReady = $('#retentionAutoStartPeriod').prop('checked')
+            || (Boolean($('#retentionStartMonth').val()) && Boolean($('#retentionStartPayPeriod').val()));
+        return hasEndMonth && hasPeriods && manualStartReady;
     }
 
     function calculatePreview(showErrors = false) {
@@ -252,6 +272,7 @@
 
     $('#deduction_method').on('change', syncMethod);
     $('#payroll_coverage_type').on('change', function () { syncCoverage(true); queuePreview(); });
+    $('#retentionAutoStartPeriod').on('change', function () { syncManualStartFields(); queuePreview(true); });
     $('.retention-regular-frequency').on('change', function () {
         $('#payroll_coverage_type').val('cutoff');
         $('#payroll_coverage_type').trigger('change.select2');
@@ -279,7 +300,7 @@
             syncCoverage();
             queuePreview();
         });
-    $('#retentionFilingModal').on('shown.bs.modal', function () { queuePreview(); });
+    $('#retentionFilingModal').on('shown.bs.modal', function () { syncManualStartFields(); queuePreview(); });
     $('#btnCalculateRetention').on('click', function () { calculatePreview(true); });
 
     $(document).on('click', '.btn-print-retention', function () {

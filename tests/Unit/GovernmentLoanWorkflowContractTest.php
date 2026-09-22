@@ -42,8 +42,11 @@ final class GovernmentLoanWorkflowContractTest extends TestCase
         foreach (['agency_status','official_total_payable','official_monthly_amortization','calculator_mode','coverage_type','selected_periods'] as $field) {
             self::assertStringContainsString($field, $blade);
         }
-        foreach (['name="certification_reference"','name="certification_remarks"','name="official_loan_reference"','name="start_year"','name="start_month"','name="start_cutoff"'] as $removed) {
+        foreach (['name="certification_reference"','name="certification_remarks"','name="official_loan_reference"','name="start_year"','name="start_cutoff"'] as $removed) {
             self::assertStringNotContainsString($removed, $blade);
+        }
+        foreach (['name="auto_start_period"', 'name="start_month"', 'name="start_pay_period"'] as $manualStartField) {
+            self::assertStringContainsString($manualStartField, $blade);
         }
         self::assertStringContainsString('governmentLoanOfficialReference', $blade);
         self::assertStringContainsString('Generated upon activation', $blade);
@@ -149,9 +152,10 @@ final class GovernmentLoanWorkflowContractTest extends TestCase
         foreach (['coverage_type','selected_periods[]','governmentLoanStartPeriod','governmentLoanPlannedEnd'] as $field) {
             self::assertStringContainsString($field, $blade);
         }
-        foreach (['name="start_year"','name="start_month"','name="start_cutoff"','name="frequency"'] as $removed) {
+        foreach (['name="start_year"','name="start_cutoff"','name="frequency"'] as $removed) {
             self::assertStringNotContainsString($removed, $blade);
         }
+        self::assertStringContainsString('name="start_month"', $blade);
         self::assertStringContainsString('server-authoritative preview', $adminJs);
         self::assertStringContainsString('resolveNextAvailableWeeklyForEmployee', file_get_contents(app_path('Services/GovernmentLoanCoverageService.php')));
         self::assertStringContainsString("title: 'Activate Government Loan?'", $adminJs);

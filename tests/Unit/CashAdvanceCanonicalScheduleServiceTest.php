@@ -65,4 +65,25 @@ class CashAdvanceCanonicalScheduleServiceTest extends TestCase
         $this->assertSame('2026-01-14', $occurrences[0]->canonicalDate());
         $this->assertSame('2026-04-28', $occurrences[array_key_last($occurrences)]->canonicalDate());
     }
+
+    public function test_manual_regular_start_is_kept_and_subsequent_selected_cutoffs_continue(): void
+    {
+        $plan = $this->service()->calculate(
+            employeeId: 999,
+            approvedAmount: 1000,
+            coverageType: 'cutoff',
+            selectedPeriods: [1, 2],
+            termMonths: 4,
+            manualStart: new PayrollCutoff(2026, 1, 2),
+        );
+
+        $this->assertSame(['year' => 2026, 'month' => 1, 'payroll_period' => 2], array_intersect_key(
+            $plan['start'],
+            array_flip(['year', 'month', 'payroll_period'])
+        ));
+        $this->assertSame([2, 1, 2, 1, 2, 1, 2, 1], array_column($plan['occurrences'], 'payroll_period'));
+        $this->assertSame(8, $plan['installments']);
+        $this->assertSame(125.0, $plan['regular_amortization']);
+        $this->assertSame(125.0, $plan['final_amortization']);
+    }
 }

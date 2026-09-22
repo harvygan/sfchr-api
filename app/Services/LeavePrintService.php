@@ -34,10 +34,11 @@ class LeavePrintService
             'company_email' => filled($data['company_email'] ?? null) ? trim((string) $data['company_email']) : null,
             'show_logo' => (bool) ($data['show_logo'] ?? false),
             'auto_print' => (bool) ($data['auto_print'] ?? false),
-            'approved_by_name' => filled($data['approved_by_name'] ?? null) ? trim((string) $data['approved_by_name']) : null,
-            'approved_by_position' => filled($data['approved_by_position'] ?? null) ? trim((string) $data['approved_by_position']) : null,
+            'approved_by_label' => $this->labelValue($data['approved_by_label'] ?? null, 'OPERATIONS MANAGER'),
+            'approved_by_signature_label' => $this->labelValue($data['approved_by_signature_label'] ?? null, 'Signature Over Printed Name'),
             'president_name' => filled($data['president_name'] ?? null) ? trim((string) $data['president_name']) : null,
-            'president_position' => filled($data['president_position'] ?? null) ? trim((string) $data['president_position']) : null,
+            'president_label' => $this->labelValue($data['president_label'] ?? null, 'PRESIDENT / VICE PRESIDENT'),
+            'president_signature_label' => $this->labelValue($data['president_signature_label'] ?? null, 'Signature Over Printed Name'),
             'footer_notes' => filled($data['footer_notes'] ?? null) ? trim((string) $data['footer_notes']) : null,
             'updated_by' => $actorUserId,
         ]);
@@ -105,12 +106,26 @@ class LeavePrintService
             ],
             'signatories' => [
                 'employee' => $employee?->full_name ?? '',
-                'approved_by' => $settings->approved_by_name ?: $leave->hrApprover?->full_name,
-                'approved_by_position' => $settings->approved_by_position ?: 'Approved By Manager / GM',
+                // The approver's name comes from the leave workflow, not print settings.
+                'approved_by' => $leave->hrApprover?->full_name,
                 'operations_manager' => $leave->headApprover?->full_name,
-                'operations_manager_position' => 'Department Approver',
+                'operations_manager_label' => $this->labelValue(
+                    $settings->approved_by_label ?: $settings->approved_by_position,
+                    'OPERATIONS MANAGER'
+                ),
+                'operations_manager_signature_label' => $this->labelValue(
+                    $settings->approved_by_signature_label,
+                    'Signature Over Printed Name'
+                ),
                 'president' => $settings->president_name,
-                'president_position' => $settings->president_position ?: 'President / Vice President',
+                'president_label' => $this->labelValue(
+                    $settings->president_label ?: $settings->president_position,
+                    'PRESIDENT / VICE PRESIDENT'
+                ),
+                'president_signature_label' => $this->labelValue(
+                    $settings->president_signature_label,
+                    'Signature Over Printed Name'
+                ),
             ],
             'footer_notes' => $settings->footer_notes,
         ];
@@ -125,10 +140,11 @@ class LeavePrintService
             'company_email' => config('app.company_email', 'hrsupport@adgi.ph'),
             'show_logo' => true,
             'auto_print' => false,
-            'approved_by_name' => null,
-            'approved_by_position' => 'Approved By',
+            'approved_by_label' => 'OPERATIONS MANAGER',
+            'approved_by_signature_label' => 'Signature Over Printed Name',
             'president_name' => null,
-            'president_position' => 'President / Vice President',
+            'president_label' => 'PRESIDENT / VICE PRESIDENT',
+            'president_signature_label' => 'Signature Over Printed Name',
             'footer_notes' => null,
             'created_by' => Auth::id(),
             'updated_by' => Auth::id(),
@@ -155,5 +171,12 @@ class LeavePrintService
         } catch (\Throwable) {
             return (string) $value;
         }
+    }
+
+    private function labelValue(mixed $value, string $fallback): string
+    {
+        $value = trim((string) ($value ?? ''));
+
+        return $value !== '' ? $value : $fallback;
     }
 }

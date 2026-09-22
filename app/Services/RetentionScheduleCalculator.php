@@ -6,7 +6,6 @@ namespace App\Services;
 
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionSetting;
-use App\Support\MoneyCents;
 use App\ValueObjects\PayrollCutoff;
 use App\ValueObjects\WeeklyPayrollPeriod;
 use App\ValueObjects\WholeMonthPayrollPeriod;
@@ -135,29 +134,9 @@ final class RetentionScheduleCalculator
     public function schedule(PayrollCutoff $start, PayrollCutoff $end, string $frequency, ?float $fixedAmount = null): array
     {
         $cutoffs = collect($this->cutoffs->enumerate($start, $end, $frequency))->values();
-        $monthlyCounts = $cutoffs
-            ->groupBy(fn (PayrollCutoff $cutoff): string => sprintf('%04d-%02d', $cutoff->year, $cutoff->month))
-            ->map(fn ($rows): int => $rows->count());
-        $monthlyPositions = [];
-        $fixedCents = $fixedAmount === null
-            ? null
-            : MoneyCents::fromDecimal(number_format($fixedAmount, 2, '.', ''));
+        $amount = $fixedAmount === null ? null : round($fixedAmount, 2);
 
-        return $cutoffs->map(function (PayrollCutoff $cutoff, int $index) use ($frequency, $monthlyCounts, &$monthlyPositions, $fixedCents): array {
-            $amount = null;
-            if ($fixedCents !== null) {
-                $monthKey = sprintf('%04d-%02d', $cutoff->year, $cutoff->month);
-                $monthlyPositions[$monthKey] = ($monthlyPositions[$monthKey] ?? 0) + 1;
-                $count = (int) $monthlyCounts->get($monthKey, 1);
-                $baseCents = $frequency === self::FREQUENCY_SEMI_MONTHLY
-                    ? intdiv($fixedCents, $count)
-                    : $fixedCents;
-                $amountCents = $frequency === self::FREQUENCY_SEMI_MONTHLY && $monthlyPositions[$monthKey] === $count
-                    ? $fixedCents - ($baseCents * ($count - 1))
-                    : $baseCents;
-                $amount = (float) MoneyCents::toDecimal($amountCents);
-            }
-
+        return $cutoffs->map(function (PayrollCutoff $cutoff, int $index) use ($amount): array {
             return array_merge($cutoff->toArray(), [
                 'installment' => $index + 1,
                 'amount' => $amount,

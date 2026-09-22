@@ -34,6 +34,11 @@
   const useEstimateButton = document.querySelector('#governmentLoanUseEstimate');
   const preview = document.querySelector('#governmentLoanPreview');
   const startPeriod = document.querySelector('#governmentLoanStartPeriod');
+  const autoStartPeriod = document.querySelector('#governmentLoanAutoStartPeriod');
+  const startMonth = document.querySelector('#governmentLoanStartMonth');
+  const startPayPeriod = document.querySelector('#governmentLoanStartPayPeriod');
+  const manualStartFields = document.querySelector('#governmentLoanManualStartFields');
+  const startPeriodLabel = document.querySelector('#governmentLoanStartPeriodLabel');
   const plannedEnd = document.querySelector('#governmentLoanPlannedEnd');
   const plannedEndMode = form.elements.planned_end_mode;
   const fixedEndGroup = document.querySelector('#governmentLoanFixedEndGroup');
@@ -89,6 +94,28 @@
     target.classList.remove('d-none');
   }
 
+  function syncManualStartFields() {
+    const manual = !autoStartPeriod.checked;
+    const isWeekly = coverage.value === 'weekly';
+    const isWhole = coverage.value === 'whole_month';
+    const current = String(startPayPeriod.value || '');
+    const options = isWhole
+      ? [[3, '15th & 30th of the Month']]
+      : isWeekly
+        ? [[1, '1st Week'], [2, '2nd Week'], [3, '3rd Week'], [4, '4th Week']]
+        : [[1, '15th of the Month'], [2, '30th of the Month']];
+
+    startPayPeriod.innerHTML = '';
+    options.forEach(option => startPayPeriod.add(new Option(option[1], option[0])));
+    startPayPeriod.value = options.some(option => String(option[0]) === current) ? current : String(options[0][0]);
+    startPeriodLabel.textContent = isWhole ? 'Start Period' : isWeekly ? 'Start Week' : 'Start Cut-off';
+    manualStartFields.classList.toggle('d-none', !manual);
+    startMonth.disabled = !manual;
+    startPayPeriod.disabled = !manual;
+    startMonth.required = manual;
+    startPayPeriod.required = manual;
+  }
+
   function syncRegularFrequencyAvailability() {
     const atomicInputs = [...form.querySelectorAll('input[name="selected_periods[]"][value="1"], input[name="selected_periods[]"][value="2"]')];
     const unavailable = coverage.value === 'weekly' || coverage.value === 'whole_month';
@@ -108,6 +135,7 @@
     if (reset) form.querySelectorAll('input[name="selected_periods[]"]').forEach(input => { input.checked = false; });
     syncRegularFrequencyAvailability();
     syncPlannedEndPeriods();
+    syncManualStartFields();
   }
 
   function syncPlannedEndPeriods() {
@@ -256,7 +284,9 @@
   async function refreshPreview(showFull = false) {
     const values = formData();
     const fixed = values.planned_end_mode === 'fixed';
-    if (!values.government_loan_id || !values.approved_principal || !values.official_total_payable || (values.coverage_type !== 'whole_month' && !values.selected_periods.length) || (!fixed && (values.calculator_mode === 'term' ? !values.term_months : !values.official_monthly_amortization)) || (fixed && (!values.planned_end_year || !values.planned_end_month || (values.coverage_type !== 'whole_month' && !values.planned_end_payroll_period)))) {
+    const manualStartReady = values.auto_start_period !== '0'
+      || (values.start_month && values.start_pay_period);
+    if (!values.government_loan_id || !values.approved_principal || !values.official_total_payable || !manualStartReady || (values.coverage_type !== 'whole_month' && !values.selected_periods.length) || (!fixed && (values.calculator_mode === 'term' ? !values.term_months : !values.official_monthly_amortization)) || (fixed && (!values.planned_end_year || !values.planned_end_month || (values.coverage_type !== 'whole_month' && !values.planned_end_payroll_period)))) {
       preview.textContent = 'Complete the authoritative schedule inputs to calculate a preview.';
       return;
     }
@@ -309,6 +339,9 @@
     plannedEndYear.value = row.planned_end?.year ?? '';
     plannedEndMonth.value = row.planned_end?.month ?? '';
     plannedEndPeriod.value = row.planned_end?.payroll_period ?? row.planned_end?.cutoff ?? '';
+    autoStartPeriod.checked = true;
+    startMonth.value = '';
+    startPayPeriod.innerHTML = '';
     const legacyWholeMonthOption = coverage.querySelector('option[value="whole_month"]');
     if (row.coverage_type === 'whole_month' && !legacyWholeMonthOption) {
       coverage.add(new Option('15th & 30th of the Month (legacy)', 'whole_month'));
@@ -319,6 +352,16 @@
     setCoverageInputs(true);
     const selected = new Set(defaultPeriods(row));
     form.querySelectorAll('input[name="selected_periods[]"]').forEach(input => { input.checked = selected.has(Number(input.value)); });
+    const savedStart = row.start;
+    const hasSavedStart = row.status === 'pending_admin' && savedStart?.year && savedStart?.month;
+    autoStartPeriod.checked = !hasSavedStart;
+    startMonth.value = hasSavedStart
+      ? `${savedStart.year}-${String(savedStart.month).padStart(2, '0')}`
+      : '';
+    startPayPeriod.value = hasSavedStart
+      ? (coverage.value === 'weekly' ? Number(savedStart.week ?? (Number(savedStart.cutoff) - 3)) : Number(savedStart.cutoff))
+      : '';
+    syncManualStartFields();
     syncRegularFrequencyAvailability();
     syncPlannedEndPeriods();
     plannedEndYear.value = row.planned_end?.year ?? '';
@@ -343,6 +386,9 @@
   agencyStatus?.addEventListener('change', load);
   tableSearch?.addEventListener('input', () => table.search(tableSearch.value).draw());
   coverage.addEventListener('change', () => { setCoverageInputs(true); queuePreview(); });
+  autoStartPeriod.addEventListener('change', () => { syncManualStartFields(); queuePreview(); });
+  startMonth.addEventListener('input', queuePreview);
+  startPayPeriod.addEventListener('change', queuePreview);
   mode.addEventListener('change', () => { syncMode(); queuePreview(); });
   plannedEndMode.addEventListener('change', () => {
     syncPlannedEndPeriods();

@@ -531,6 +531,23 @@ function calculateLegacyCashAdvanceSchedule() {
     }, error: xhr => validationError(xhr, 'Unable to calculate the Cash Advance schedule.') });
 }
 
+function syncCashAdvanceManualStartFields() {
+    const manual = !$('#cashAdvanceAutoStartPeriod').prop('checked');
+    const weekly = $('#cashAdvanceCoverageType').val() === 'weekly';
+    const $period = $('#cashAdvanceStartPayPeriod');
+    const current = String($period.val() || '');
+    const options = weekly
+        ? [[1, '1st Week'], [2, '2nd Week'], [3, '3rd Week'], [4, '4th Week']]
+        : [[1, '15th of the Month'], [2, '30th of the Month']];
+
+    $period.empty();
+    options.forEach(option => $period.append(new Option(option[1], option[0])));
+    $period.val(options.some(option => String(option[0]) === current) ? current : String(options[0][0]));
+    $('#cashAdvanceStartPeriodLabel').text(weekly ? 'Start Week' : 'Start Cut-off');
+    $('#cashAdvanceManualStartFields').toggleClass('d-none', !manual);
+    $('#cashAdvanceStartMonth, #cashAdvanceStartPayPeriod').prop('disabled', !manual).prop('required', manual);
+}
+
 function syncCashAdvanceCoverageInputs() {
     const coverageType = $('#cashAdvanceCoverageType').val();
     const weekly = coverageType === 'weekly';
@@ -543,12 +560,17 @@ function syncCashAdvanceCoverageInputs() {
         $(this).prop('disabled', weekly || legacyWholeMonth);
     });
     $('#cashAdvanceEndPeriodLabel').text(weekly ? 'End Week' : legacyWholeMonth ? 'End Period' : 'End Cut-Off');
+    syncCashAdvanceManualStartFields();
     calculateCashAdvanceSchedule();
 }
 
 function calculateCashAdvanceSchedule() {
     const id = $('#approveCashAdvanceId').val();
     if (!id || !$('#cashAdvancePayableTerm').val()) {
+        return;
+    }
+    if (!$('#cashAdvanceAutoStartPeriod').prop('checked')
+        && (!$('#cashAdvanceStartMonth').val() || !$('#cashAdvanceStartPayPeriod').val())) {
         return;
     }
 
@@ -667,6 +689,9 @@ function openApprove(id) {
         $('#cashAdvancePayrollType').val(coverageType === 'weekly' ? 'weekly' : 'regular_cutoff');
         $('#deductionFrequency').val('semi_monthly').trigger('change');
         $('#approvalRemarks').val('');
+        $('#cashAdvanceAutoStartPeriod').prop('checked', true);
+        $('#cashAdvanceStartMonth').val('');
+        $('#cashAdvanceStartPayPeriod').empty();
         $('#approveCashAdvanceInfo').html(`
             <strong>${escapeHtml(selectedRequest.employee_name)}</strong><br>
             Requested: ${money(selectedRequest.requested_amount)}<br>
@@ -678,6 +703,7 @@ function openApprove(id) {
         `);
         $('#approveCashAdvanceInfo').html(renderCashAdvanceApprovalSummary(selectedRequest));
         syncCashAdvanceCoverageInputs();
+        syncCashAdvanceManualStartFields();
         calculateCashAdvanceSchedule();
         $('#approveCashAdvanceModal').modal('show');
     });
@@ -900,7 +926,8 @@ $(function () {
         $('#cashAdvanceCoverageType').val('cutoff');
         syncCashAdvanceCoverageInputs();
     });
-    $('#cashAdvancePayableTerm, #approvedAmount, input[name="regular_periods[]"], .cash-advance-week').on('change', calculateCashAdvanceSchedule);
+    $('#cashAdvancePayableTerm, #approvedAmount, input[name="regular_periods[]"], .cash-advance-week, #cashAdvanceStartMonth, #cashAdvanceStartPayPeriod').on('change input', calculateCashAdvanceSchedule);
+    $('#cashAdvanceAutoStartPeriod').on('change', function () { syncCashAdvanceManualStartFields(); calculateCashAdvanceSchedule(); });
     $('#cashAdvanceSelectAllWeeks').on('change', function () {
         $('.cash-advance-week').prop('checked', this.checked).trigger('change');
     });

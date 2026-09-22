@@ -20,7 +20,7 @@ final class RetentionScheduleCalculatorTest extends TestCase
 
         self::assertSame([2, 1, 2, 1, 2], array_column($rows, 'cutoff'));
         self::assertSame([8, 9, 9, 10, 10], array_column($rows, 'month'));
-        self::assertSame([200.0, 100.0, 100.0, 100.0, 100.0], array_column($rows, 'amount'));
+        self::assertSame([200.0, 200.0, 200.0, 200.0, 200.0], array_column($rows, 'amount'));
     }
 
     public function test_first_only_and_month_end_only_are_distinct_normalized_frequencies(): void
@@ -64,10 +64,10 @@ final class RetentionScheduleCalculatorTest extends TestCase
 
         self::assertSame([1, 2], array_column($rows, 'cutoff'));
         self::assertNotContains(3, array_column($rows, 'cutoff'));
-        self::assertSame([250.0, 250.0], array_column($rows, 'amount'));
+        self::assertSame([500.0, 500.0], array_column($rows, 'amount'));
     }
 
-    public function test_fixed_monthly_amount_splits_cents_across_both_cutoffs(): void
+    public function test_fixed_amount_is_applied_to_each_selected_cutoff(): void
     {
         $rows = app(RetentionScheduleCalculator::class)->schedule(
             new PayrollCutoff(2026, 9, 1),
@@ -76,8 +76,8 @@ final class RetentionScheduleCalculatorTest extends TestCase
             501.01
         );
 
-        self::assertSame([250.5, 250.51], array_column($rows, 'amount'));
-        self::assertSame(501.01, array_sum(array_column($rows, 'amount')));
+        self::assertSame([501.01, 501.01], array_column($rows, 'amount'));
+        self::assertSame(1002.02, array_sum(array_column($rows, 'amount')));
     }
 
     public function test_regular_single_cutoff_choices_keep_atomic_ownership(): void

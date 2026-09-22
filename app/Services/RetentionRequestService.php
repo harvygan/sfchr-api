@@ -40,7 +40,8 @@ class RetentionRequestService
         private readonly RetentionPayrollSyncService $payrollSyncService,
         private readonly PayrollDeductionScheduleService $cutoffSchedule,
         private readonly RetentionScheduleCalculator $scheduleCalculator,
-        private readonly RetentionPercentagePolicyService $percentagePolicy
+        private readonly RetentionPercentagePolicyService $percentagePolicy,
+        private readonly ManualPayrollStartPeriodResolver $manualStartPeriodResolver
     ) {
     }
 
@@ -348,13 +349,30 @@ class RetentionRequestService
             if (!in_array($endWeek, $selectedWeeks, true)) {
                 $endWeek = max($selectedWeeks);
             }
-            $start = $this->cutoffSchedule->resolveNextAvailableWeeklyForEmployee($employeeId, null, null, $selectedWeeks);
+            $start = $this->usesManualStart($data)
+                ? $this->manualStartPeriodResolver->resolve('weekly', $data['start_month'] ?? null, $data['start_pay_period'] ?? null)
+                : $this->cutoffSchedule->resolveNextAvailableWeeklyForEmployee($employeeId, null, null, $selectedWeeks);
+            if ($this->usesManualStart($data)) {
+                $this->manualStartPeriodResolver->assertSelected('weekly', $start, array_map(static fn (int $period): int => $period + 3, $selectedWeeks));
+            }
             $end = new \App\ValueObjects\WeeklyPayrollPeriod((int) ($data['end_year'] ?? 0), (int) ($data['end_month'] ?? 0), $endWeek);
             $schedule = $this->scheduleCalculator->scheduleWeekly($start, $end, $deductionMethod === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? $deductionAmount : null, $selectedWeeks);
             $startPeriod = $start->period + 3;
             $endPeriod = $end->period + 3;
         } else {
-            $start = $this->cutoffSchedule->resolveNextAvailableForEmployee($employeeId, $frequency);
+            $start = $this->usesManualStart($data)
+                ? $this->manualStartPeriodResolver->resolve('cutoff', $data['start_month'] ?? null, $data['start_pay_period'] ?? null)
+                : $this->cutoffSchedule->resolveNextAvailableForEmployee($employeeId, $frequency);
+            if ($this->usesManualStart($data)) {
+                $regularSelection = $regularPeriods !== []
+                    ? $regularPeriods
+                    : match ($frequency) {
+                        PayrollDeductionScheduleService::FREQUENCY_MONTHLY_FIRST_CUTOFF => [1],
+                        PayrollDeductionScheduleService::FREQUENCY_MONTHLY_MONTH_END => [2],
+                        default => [1, 2],
+                    };
+                $this->manualStartPeriodResolver->assertSelected('cutoff', $start, $regularSelection);
+            }
             $end = new PayrollCutoff((int) ($data['end_year'] ?? 0), (int) ($data['end_month'] ?? 0), (int) ($data['end_pay_period'] ?? 0));
             $schedule = $this->scheduleCalculator->schedule($start, $end, $frequency, $deductionMethod === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? $deductionAmount : null);
             $startPeriod = $start->cutoff;
@@ -425,6 +443,7 @@ class RetentionRequestService
             'start_month' => $start->month,
             'start_year' => $start->year,
             'start_pay_period' => $startPeriod,
+            'start_period_mode' => $this->usesManualStart($data) ? 'manual' : 'automatic',
             'end_month' => $end->month,
             'end_year' => $end->year,
             'end_pay_period' => $endPeriod,
@@ -454,6 +473,12 @@ class RetentionRequestService
             'noted_by_snapshot' => filled($data['noted_by_snapshot'] ?? null) ? trim((string) $data['noted_by_snapshot']) : null,
             'operations_manager_snapshot' => filled($data['operations_manager_snapshot'] ?? null) ? trim((string) $data['operations_manager_snapshot']) : null,
         ];
+    }
+
+    private function usesManualStart(array $data): bool
+    {
+        return array_key_exists('auto_start_period', $data)
+            && filter_var($data['auto_start_period'], FILTER_VALIDATE_BOOLEAN) === false;
     }
 
     private function signatorySnapshots(array $payload): array

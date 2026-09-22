@@ -749,7 +749,20 @@
                         <div class="retention-section mb-3">
                             <div class="retention-section-title">3. PAYMENT SCHEDULE</div>
                             <div class="row g-3">
-                    <div class="col-md-6"><label class="form-label">Start Period</label><input class="form-control retention-filing-readonly" id="retentionStartCutoff" value="Calculated from payroll state" readonly></div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="retentionAutoStartPeriod">Start Period</label>
+                        <input type="hidden" name="auto_start_period" value="0">
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" name="auto_start_period" value="1" id="retentionAutoStartPeriod" checked>
+                            <label class="form-check-label small" for="retentionAutoStartPeriod">Use automatic Start Period</label>
+                        </div>
+                        <div class="row g-2 d-none" id="retentionManualStartFields">
+                            <div class="col-sm-6"><label class="form-label small" for="retentionStartMonth">Start Month</label><input type="month" class="form-control" name="start_month" id="retentionStartMonth"></div>
+                            <div class="col-sm-6"><label class="form-label small" id="retentionStartPeriodLabel" for="retentionStartPayPeriod">Start Cut-off</label><select class="form-select" name="start_pay_period" id="retentionStartPayPeriod"></select></div>
+                            <div class="col-12"><small class="text-warning">Manual mode is intended for historical/testing records and can include released payroll periods.</small></div>
+                        </div>
+                        <input class="form-control retention-filing-readonly" id="retentionStartCutoff" value="Calculated from payroll state" readonly>
+                    </div>
                     <div class="col-md-6"><label class="form-label" for="retentionEndMonth">End Month</label><input type="month" class="form-control" id="retentionEndMonth" required></div>
                     <div class="col-md-8"><label class="form-label" id="retentionEndPeriodLabel" for="end_pay_period">End Cut-off</label><select class="form-select" id="end_pay_period" name="end_pay_period" required><option value="1">15th of the Month</option><option value="2">30th of the Month</option></select><input type="hidden" id="end_month" name="end_month"><input type="hidden" id="end_year" name="end_year"></div>
                     <div class="col-md-4"><button type="button" class="btn btn-outline-primary w-100 retention-filing-calc-button" id="btnCalculateRetention"><i class="bi bi-calculator me-1"></i> Calculate Schedule</button></div>

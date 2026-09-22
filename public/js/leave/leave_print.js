@@ -33,10 +33,11 @@ $(function () {
         $('#leaveCompanyAddress').val(settings.company_address || '');
         $('#leaveCompanyContact').val(settings.company_contact || '');
         $('#leaveCompanyEmail').val(settings.company_email || '');
-        $('#leaveApprovedByName').val(settings.approved_by_name || '');
-        $('#leaveApprovedByPosition').val(settings.approved_by_position || 'Approved By');
+        $('#leaveApprovedByLabel').val(settings.approved_by_label || 'OPERATIONS MANAGER');
+        $('#leaveApprovedBySignatureLabel').val(settings.approved_by_signature_label || 'Signature Over Printed Name');
         $('#leavePresidentName').val(settings.president_name || '');
-        $('#leavePresidentPosition').val(settings.president_position || 'President / Vice President');
+        $('#leavePresidentLabel').val(settings.president_label || 'PRESIDENT / VICE PRESIDENT');
+        $('#leavePresidentSignatureLabel').val(settings.president_signature_label || 'Signature Over Printed Name');
         $('#leaveFooterNotes').val(settings.footer_notes || '');
         setChecked('#leaveShowLogo', settings.show_logo);
         setChecked('#leaveAutoPrint', settings.auto_print);

@@ -912,7 +912,7 @@ class PayrollSalaryGenerationService
         // or a custom date range and must not replace the monthly SSS base.
         $scheduledSssRow = null;
 
-        foreach ($this->scheduledDeductions($employeeId, $cutoff, $coverageType, $obligatoryDeductionExempt, $contributionExemptions) as $row) {
+        foreach ($this->scheduledDeductions($employeeId, $month, $year, $cutoff, $coverageType, $obligatoryDeductionExempt, $contributionExemptions) as $row) {
             $payId = (int) ($row->payid ?? 0);
             if ($sssId && $payId === $sssId) {
                 $scheduledSssRow = $row;
@@ -2369,6 +2369,8 @@ class PayrollSalaryGenerationService
 
     private function scheduledDeductions(
         int $employeeId,
+        int $month,
+        int $year,
         int $cutoff,
         string $coverageType = 'cutoff',
         bool $obligatoryDeductionExempt = false,
@@ -2403,6 +2405,16 @@ class PayrollSalaryGenerationService
             ->where('ed.emid', $employeeId)
             ->where("ed.{$periodColumn}", $schedulePeriod)
             ->where('d.obliga', '1');
+
+        // Canonical Retention schedules are authoritative for the payroll
+        // period they own. Keep the legacy RTN row as a fallback for periods
+        // with no canonical schedule, but never add it on top of one.
+        if ($this->hasActiveCanonicalRetention($employeeId, $month, $year, $cutoff)) {
+            $query->where(function ($scope) {
+                $scope->whereNotIn(DB::raw('UPPER(COALESCE(d.code, ""))'), ['RTN', 'RETENTION_SAVINGS'])
+                    ->whereNotIn(DB::raw('UPPER(COALESCE(d.name, ""))'), ['RETENTION', 'RETENTION / EMPLOYEE SAVINGS']);
+            });
+        }
 
         if (Schema::hasTable('taxtableno')) {
             $query->leftJoin('taxtableno as tt', 'tt.deduction', '=', 'd.id')

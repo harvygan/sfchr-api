@@ -72,8 +72,11 @@ class RetentionPayrollSyncService
                         ? new WholeMonthPayrollPeriod((int) $lockedRequest->start_year, (int) $lockedRequest->start_month)
                     : new PayrollCutoff((int) $lockedRequest->start_year, (int) $lockedRequest->start_month, (int) $lockedRequest->start_pay_period));
             }
+            $manualStart = $lockedRequest->start_period_mode === 'manual' && $filingStart !== null;
             if ($coverageType === 'whole_month') {
-                $start = $this->cutoffSchedule->resolveNextAvailableWholeMonthForEmployee((int) $lockedRequest->employee_id);
+                $start = $manualStart
+                    ? $filingStart
+                    : $this->cutoffSchedule->resolveNextAvailableWholeMonthForEmployee((int) $lockedRequest->employee_id);
                 $end = new WholeMonthPayrollPeriod((int) $lockedRequest->end_year, (int) $lockedRequest->end_month);
                 $scheduleRows = $this->scheduleCalculator->scheduleWholeMonth(
                     $start,
@@ -83,7 +86,9 @@ class RetentionPayrollSyncService
                 $startPeriod = 3;
                 $endPeriod = 3;
             } elseif ($coverageType === 'weekly') {
-                $start = $this->cutoffSchedule->resolveNextAvailableWeeklyForEmployee((int) $lockedRequest->employee_id, null, $filingStart, $selectedWeeks);
+                $start = $manualStart
+                    ? $filingStart
+                    : $this->cutoffSchedule->resolveNextAvailableWeeklyForEmployee((int) $lockedRequest->employee_id, null, $filingStart, $selectedWeeks);
                 $end = new WeeklyPayrollPeriod((int) $lockedRequest->end_year, (int) $lockedRequest->end_month, max(1, (int) $lockedRequest->end_pay_period - 3));
                 $scheduleRows = $this->scheduleCalculator->scheduleWeekly(
                     $start,
@@ -94,12 +99,14 @@ class RetentionPayrollSyncService
                 $startPeriod = $start->period + 3;
                 $endPeriod = $end->period + 3;
             } else {
-                $start = $this->cutoffSchedule->resolveNextAvailableForEmployee(
-                    (int) $lockedRequest->employee_id,
-                    $frequency,
-                    null,
-                    $filingStart
-                );
+                $start = $manualStart
+                    ? $filingStart
+                    : $this->cutoffSchedule->resolveNextAvailableForEmployee(
+                        (int) $lockedRequest->employee_id,
+                        $frequency,
+                        null,
+                        $filingStart
+                    );
                 $end = new PayrollCutoff((int) $lockedRequest->end_year, (int) $lockedRequest->end_month, (int) $lockedRequest->end_pay_period);
                 $scheduleRows = $this->scheduleCalculator->schedule(
                     $start,

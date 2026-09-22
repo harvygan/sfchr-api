@@ -89,17 +89,15 @@
                 <div class="lrf-signature-block">
                     <strong>{{ $signatories['operations_manager'] }}</strong>
                     <div class="lrf-signature-line"></div>
-                    <span>OPERATIONS MANAGER</span>
-                    <span>Signature Over Printed Name</span>
-                    <span>Date &amp; Time</span>
+                    <span>{{ $signatories['operations_manager_label'] }}</span>
+                    <span>{{ $signatories['operations_manager_signature_label'] }}</span>
                 </div>
 
                 <div class="lrf-signature-block">
                     <strong>{{ $signatories['president'] }}</strong>
                     <div class="lrf-signature-line"></div>
-                    <span>{{ strtoupper($signatories['president_position']) }}</span>
-                    <span>Signature Over Printed Name</span>
-                    <span>Date &amp; Time</span>
+                    <span>{{ $signatories['president_label'] }}</span>
+                    <span>{{ $signatories['president_signature_label'] }}</span>
                 </div>
             </div>
 

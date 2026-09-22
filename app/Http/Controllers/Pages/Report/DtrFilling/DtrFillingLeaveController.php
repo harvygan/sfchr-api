@@ -125,10 +125,11 @@ class DtrFillingLeaveController extends Controller
             'company_email' => ['nullable', 'email', 'max:255'],
             'show_logo' => ['nullable', 'boolean'],
             'auto_print' => ['nullable', 'boolean'],
-            'approved_by_name' => ['nullable', 'string', 'max:255'],
-            'approved_by_position' => ['nullable', 'string', 'max:255'],
+            'approved_by_label' => ['nullable', 'string', 'max:255'],
+            'approved_by_signature_label' => ['nullable', 'string', 'max:255'],
             'president_name' => ['nullable', 'string', 'max:255'],
-            'president_position' => ['nullable', 'string', 'max:255'],
+            'president_label' => ['nullable', 'string', 'max:255'],
+            'president_signature_label' => ['nullable', 'string', 'max:255'],
             'footer_notes' => ['nullable', 'string', 'max:2000'],
         ]);
 

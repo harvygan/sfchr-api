@@ -17,6 +17,7 @@ final class CashAdvanceCanonicalScheduleService
 
     public function __construct(
         private readonly PayrollDeductionScheduleService $payrollScheduleService,
+        private readonly ?ManualPayrollStartPeriodResolver $manualStartPeriodResolver = null,
     ) {
     }
 
@@ -116,6 +117,7 @@ final class CashAdvanceCanonicalScheduleService
         array $selectedPeriods,
         int $termMonths,
         CarbonInterface|string|null $asOf = null,
+        PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod|null $manualStart = null,
     ): array {
         if ($approvedAmount <= 0) {
             throw ValidationException::withMessages([
@@ -129,17 +131,17 @@ final class CashAdvanceCanonicalScheduleService
         $frequency = $this->frequencyFor($coverageType, $selectedPeriods);
 
         if ($coverageType === 'whole_month') {
-            $start = $this->payrollScheduleService->resolveNextAvailableWholeMonthForEmployee($employeeId, $asOf);
+            $start = $manualStart ?? $this->payrollScheduleService->resolveNextAvailableWholeMonthForEmployee($employeeId, $asOf);
             $occurrences = [];
             $cursor = $start;
             for ($index = 0; $index < $termMonths; $index++, $cursor = $cursor->next()) {
                 $occurrences[] = $cursor;
             }
         } elseif ($coverageType === 'weekly') {
-            $start = $this->resolveWeeklyStart($employeeId, $selectedPeriods, $asOf);
+            $start = $manualStart ?? $this->resolveWeeklyStart($employeeId, $selectedPeriods, $asOf);
             $occurrences = $this->weeklyOccurrencesWithinTerm($start, $selectedPeriods, $termMonths);
         } else {
-            $start = $this->payrollScheduleService->resolveNextAvailableForEmployee(
+            $start = $manualStart ?? $this->payrollScheduleService->resolveNextAvailableForEmployee(
                 $employeeId,
                 $frequency,
                 $asOf,
@@ -169,6 +171,19 @@ final class CashAdvanceCanonicalScheduleService
             'final_amortization' => $finalAmortization,
             'occurrences' => array_map(fn (array|PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod $occurrence): array => $this->occurrenceArray($occurrence), $occurrences),
         ];
+    }
+
+    public function resolveManualStart(string $coverageType, array $data, array $selectedPeriods): PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod
+    {
+        $resolver = $this->manualStartPeriodResolver ?? new ManualPayrollStartPeriodResolver();
+        $start = $resolver->resolve(
+            $coverageType,
+            $data['start_month'] ?? null,
+            $data['start_pay_period'] ?? null,
+        );
+        $resolver->assertSelected($coverageType, $start, $selectedPeriods);
+
+        return $start;
     }
 
     /** @return array{0: float, 1: float} */

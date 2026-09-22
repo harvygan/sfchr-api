@@ -15,6 +15,7 @@ final class GovernmentLoanCoverageService
     public function __construct(
         private readonly GovernmentLoanScheduleCalculator $calculator,
         private readonly PayrollDeductionScheduleService $payrollSchedule,
+        private readonly ?ManualPayrollStartPeriodResolver $manualStartPeriodResolver = null,
     ) {}
 
     public function build(int $employeeId, array $terms, ?CarbonInterface $asOf = null): array
@@ -24,7 +25,17 @@ final class GovernmentLoanCoverageService
             throw ValidationException::withMessages(['coverage_type' => 'Coverage Type is required.']);
         }
         $periods = $this->calculator->normalizePeriods($coverageType, (array) ($terms['selected_periods'] ?? []));
-        $start = $this->resolveStart($employeeId, $coverageType, $periods, $asOf);
+        $manualStartResolver = $this->manualStartPeriodResolver ?? new ManualPayrollStartPeriodResolver();
+        $start = $this->usesManualStart($terms)
+            ? $manualStartResolver->resolve(
+                $coverageType,
+                $terms['start_month'] ?? null,
+                $terms['start_pay_period'] ?? null,
+            )
+            : $this->resolveStart($employeeId, $coverageType, $periods, $asOf);
+        if ($this->usesManualStart($terms)) {
+            $manualStartResolver->assertSelected($coverageType, $start, $periods);
+        }
         $mode = (string) ($terms['calculator_mode'] ?? 'monthly_amount');
         $plannedEndMode = (string) ($terms['planned_end_mode'] ?? 'auto');
 
@@ -82,6 +93,12 @@ final class GovernmentLoanCoverageService
             return $this->payrollSchedule->resolveNextAvailableWeeklyForEmployee($employeeId, $asOf, null, $rawWeeks);
         }
         return $this->payrollSchedule->resolveNextAvailableForEmployee($employeeId, $this->legacyFrequency($coverageType, $selectedPeriods), $asOf);
+    }
+
+    private function usesManualStart(array $terms): bool
+    {
+        return array_key_exists('auto_start_period', $terms)
+            && filter_var($terms['auto_start_period'], FILTER_VALIDATE_BOOLEAN) === false;
     }
 
     public function legacyFrequency(string $coverageType, array $selectedPeriods): string

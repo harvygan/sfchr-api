@@ -74,17 +74,29 @@ class EmployeeAccountChargeService
         $frequency = $isWeekly
             ? PayrollDeductionScheduleService::FREQUENCY_WEEKLY
             : $this->cutoffSchedule->normalizeFrequency((string) ($data['deduction_frequency'] ?? ''));
+        $manualStart = $this->usesManualStart($data)
+            ? $this->canonicalCashAdvanceSchedule->resolveManualStart(
+                $isWeekly ? 'weekly' : 'cutoff',
+                $data,
+                $this->legacySelectedPeriods($isWeekly, $frequency),
+            )
+            : null;
         if ($isWeekly) {
-            $start = $this->cutoffSchedule->resolveNextAvailableWeeklyForEmployee((int) $cashAdvance->employee_id);
+            $start = $manualStart ?? $this->cutoffSchedule->resolveNextAvailableWeeklyForEmployee((int) $cashAdvance->employee_id);
             $end = new WeeklyPayrollPeriod((int) ($data['end_year'] ?? 0), (int) ($data['end_month'] ?? 0), (int) ($data['end_pay_period'] ?? 0));
             $cutoffs = $this->cutoffSchedule->enumerateWeekly($start, $end);
         } else {
-            $start = $this->cutoffSchedule->resolveNextAvailableForEmployee((int) $cashAdvance->employee_id, $frequency);
+            $start = $manualStart ?? $this->cutoffSchedule->resolveNextAvailableForEmployee((int) $cashAdvance->employee_id, $frequency);
             $end = new PayrollCutoff((int) ($data['end_year'] ?? 0), (int) ($data['end_month'] ?? 0), (int) ($data['end_pay_period'] ?? 0));
             $cutoffs = $this->cutoffSchedule->enumerate($start, $end, $frequency);
         }
         $basis = 'end_cutoff';
         $numberOfPayments = count($cutoffs);
+        if ($approvedAmount <= 0 || $numberOfPayments <= 0) {
+            throw ValidationException::withMessages([
+                'amortization' => 'The selected Start Period and End Period must produce at least one payroll deduction.',
+            ]);
+        }
         $deductionPerPayroll = round($approvedAmount / $numberOfPayments, 2);
         $payrollAmortizedAmount = $approvedAmount;
 
@@ -293,6 +305,9 @@ class EmployeeAccountChargeService
             canonicalPeriods: isset($data['selected_periods']) ? (array) $data['selected_periods'] : null,
         );
         $termMonths = $this->canonicalCashAdvanceSchedule->validateTerm($data['payable_term_months'] ?? null);
+        $manualStart = $this->usesManualStart($data)
+            ? $this->canonicalCashAdvanceSchedule->resolveManualStart($coverageType, $data, $selectedPeriods)
+            : null;
         $deductionId = (int) ($data['deduction_id'] ?? $this->cashAdvanceDeductionId());
         $remarks = $data['remarks'] ?? null;
 
@@ -305,6 +320,7 @@ class EmployeeAccountChargeService
             $deductionId,
             $remarks,
             $actorUserId,
+            $manualStart,
         ): EmployeeAccountCharge {
             $cashAdvance = CashAdvance::query()
                 ->whereKey($cashAdvance->id)
@@ -334,6 +350,7 @@ class EmployeeAccountChargeService
                 $selectedPeriods,
                 $termMonths,
                 now(),
+                $manualStart,
             );
 
             $existingBalance = EmployeeAccountCharge::query()
@@ -440,6 +457,26 @@ class EmployeeAccountChargeService
 
             return $charge->fresh(['schedules', 'cashAdvancePeriodSelections']);
         });
+    }
+
+    /** @return list<int> */
+    private function legacySelectedPeriods(bool $isWeekly, string $frequency): array
+    {
+        if ($isWeekly) {
+            return [4, 5, 6, 7];
+        }
+
+        return match ($frequency) {
+            PayrollDeductionScheduleService::FREQUENCY_MONTHLY_FIRST_CUTOFF => [1],
+            PayrollDeductionScheduleService::FREQUENCY_MONTHLY_MONTH_END => [2],
+            default => [1, 2],
+        };
+    }
+
+    private function usesManualStart(array $data): bool
+    {
+        return array_key_exists('auto_start_period', $data)
+            && filter_var($data['auto_start_period'], FILTER_VALIDATE_BOOLEAN) === false;
     }
 
     public function rejectCashAdvance(CashAdvance $cashAdvance, string $reason, ?int $actorUserId = null): void

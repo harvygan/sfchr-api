@@ -224,6 +224,7 @@ class CashAdvanceController extends Controller
                 'payable_term_months' => ['required', 'integer', 'between:4,24'],
                 'deduction_id' => ['nullable', 'integer', 'exists:deduction,id'],
                 'remarks' => ['nullable', 'string', 'max:4000'],
+                ...$this->manualStartRules(),
             ]);
 
             $charge = $this->accountChargeService->approveCashAdvance($cashAdvance, $validated, Auth::id());
@@ -251,6 +252,7 @@ class CashAdvanceController extends Controller
             'end_pay_period' => ['required', 'integer', 'between:1,5'],
             'deduction_id' => ['nullable', 'integer', 'exists:deduction,id'],
             'remarks' => ['nullable', 'string', 'max:4000'],
+            ...$this->manualStartRules(),
         ]);
 
         $this->assertPayrollTypeMatchesFrequency($validated['payroll_type'], $validated['deduction_frequency'], $validated['end_pay_period']);
@@ -280,6 +282,7 @@ class CashAdvanceController extends Controller
                 'weekly_periods' => ['nullable', 'array'],
                 'weekly_periods.*' => ['integer', 'between:1,4'],
                 'payable_term_months' => ['required', 'integer', 'between:4,24'],
+                ...$this->manualStartRules(),
             ]);
 
             if ((float) $validated['approved_amount'] > (float) $cashAdvance->requested_amount) {
@@ -291,6 +294,9 @@ class CashAdvanceController extends Controller
                 regularPeriods: $validated['regular_periods'] ?? null,
                 weeklyPeriods: $validated['weekly_periods'] ?? null,
             );
+            $manualStart = $this->usesManualStart($validated)
+                ? $this->canonicalSchedule->resolveManualStart($validated['coverage_type'], $validated, $selectedPeriods)
+                : null;
             $plan = $this->canonicalSchedule->calculate(
                 (int) $cashAdvance->employee_id,
                 round((float) $validated['approved_amount'], 2),
@@ -298,6 +304,7 @@ class CashAdvanceController extends Controller
                 $selectedPeriods,
                 (int) $validated['payable_term_months'],
                 now(),
+                $manualStart,
             );
 
             return response()->json(['status' => true, 'data' => [
@@ -323,19 +330,36 @@ class CashAdvanceController extends Controller
             'end_month' => ['required', 'integer', 'between:1,12'],
             'end_year' => ['required', 'integer', 'between:2000,2100'],
             'end_pay_period' => ['required', 'integer', 'between:1,5'],
+            ...$this->manualStartRules(),
         ]);
         $this->assertPayrollTypeMatchesFrequency($validated['payroll_type'], $validated['deduction_frequency'], $validated['end_pay_period']);
         if ((float) $validated['approved_amount'] > (float) $cashAdvance->requested_amount) {
             return response()->json(['message' => 'Approved amount cannot exceed the requested amount.'], 422);
         }
+        $legacySelectedPeriods = $validated['payroll_type'] === 'weekly'
+            ? [4, 5, 6, 7]
+            : match ($validated['deduction_frequency']) {
+                'monthly_first_cutoff' => [1],
+                'monthly_month_end' => [2],
+                default => [1, 2],
+            };
         if ($validated['payroll_type'] === 'weekly') {
-            $start = $this->cutoffSchedule->resolveNextAvailableWeeklyForEmployee((int) $cashAdvance->employee_id);
+            $start = $this->usesManualStart($validated)
+                ? $this->canonicalSchedule->resolveManualStart('weekly', $validated, $legacySelectedPeriods)
+                : $this->cutoffSchedule->resolveNextAvailableWeeklyForEmployee((int) $cashAdvance->employee_id);
             $end = new \App\ValueObjects\WeeklyPayrollPeriod((int) $validated['end_year'], (int) $validated['end_month'], (int) $validated['end_pay_period']);
             $rows = $this->cutoffSchedule->enumerateWeekly($start, $end);
         } else {
-            $start = $this->cutoffSchedule->resolveNextAvailableForEmployee((int) $cashAdvance->employee_id, $validated['deduction_frequency']);
+            $start = $this->usesManualStart($validated)
+                ? $this->canonicalSchedule->resolveManualStart('cutoff', $validated, $legacySelectedPeriods)
+                : $this->cutoffSchedule->resolveNextAvailableForEmployee((int) $cashAdvance->employee_id, $validated['deduction_frequency']);
             $end = new PayrollCutoff((int) $validated['end_year'], (int) $validated['end_month'], (int) $validated['end_pay_period']);
             $rows = $this->cutoffSchedule->enumerate($start, $end, $validated['deduction_frequency']);
+        }
+        if (count($rows) === 0) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'end_pay_period' => 'The selected Start Period and End Period must produce at least one payroll deduction.',
+            ]);
         }
         $principal = round((float) $validated['approved_amount'], 2);
         $regular = round($principal / count($rows), 2);
@@ -345,6 +369,21 @@ class CashAdvanceController extends Controller
             'start' => $start->toArray(), 'end' => $end->toArray(), 'installment_count' => count($rows),
             'regular_amortization' => $regular, 'final_amortization' => $final,
         ]]);
+    }
+
+    private function usesManualStart(array $data): bool
+    {
+        return array_key_exists('auto_start_period', $data)
+            && filter_var($data['auto_start_period'], FILTER_VALIDATE_BOOLEAN) === false;
+    }
+
+    private function manualStartRules(): array
+    {
+        return [
+            'auto_start_period' => ['sometimes', 'boolean'],
+            'start_month' => ['nullable', 'date_format:Y-m', 'required_if:auto_start_period,0'],
+            'start_pay_period' => ['nullable', 'integer', 'between:1,4', 'required_if:auto_start_period,0'],
+        ];
     }
 
     private function assertPayrollTypeMatchesFrequency(string $payrollType, string $frequency, int $endPeriod): void
