@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Pages\Setup;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\SendEventCreatedPushNotification;
+use App\Jobs\SendEventUpdatedPushNotification;
 use App\Models\Event;
 use App\Models\EmployeeModel;
 use App\Services\System\ActivityLogger;
@@ -100,6 +101,15 @@ class EventController extends Controller
             $event->load('assignments.employee');
             $this->logActivity('update', sprintf('Updated event: id=%d, title=%s.', $event->id, $event->title));
 
+            try {
+                SendEventUpdatedPushNotification::dispatch((int) $event->id)->afterCommit();
+            } catch (\Throwable $e) {
+                Log::error('Event updated but push notification could not be queued.', [
+                    'event_id' => $event->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+
             return response()->json(['success' => true, 'message' => 'Event updated successfully!', 'data' => $event->refresh()]);
         } catch (ValidationException $e) {
             return response()->json(['success' => false, 'message' => 'Validation failed', 'errors' => $e->errors()], 422);
@@ -190,6 +200,9 @@ class EventController extends Controller
                 if (! $this->isValidPolygon($validated['geofence_polygon'] ?? [])) {
                     throw ValidationException::withMessages(['geofence_polygon' => 'A geofence boundary must have at least three distinct points that form a boundary.']);
                 }
+                if (in_array($validated['geofence_shape'], ['square', 'rectangle'], true) && count($validated['geofence_polygon'] ?? []) !== 4) {
+                    throw ValidationException::withMessages(['geofence_polygon' => 'Square and rectangle geofences must contain four boundary corners.']);
+                }
             } else {
                 $validated['geofence_polygon'] = null;
             }
@@ -227,7 +240,11 @@ class EventController extends Controller
     {
         $ids = array_values(array_unique(array_map('intval', $employeeIds)));
         $employees = EmployeeModel::query()->whereIn('id', $ids)->get();
-        $event->assignments()->whereNotIn('employee_id', $employees->pluck('id'))->delete();
+
+        // Keep the assignment relationship as the source of truth. Existing
+        // assignment rows retain their attendance fields; deselected rows are
+        // removed and newly selected employees are attached once.
+        $event->employees()->sync($employees->modelKeys());
 
         foreach ($employees as $employee) {
             $event->assignments()->updateOrCreate(

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Mobile\Controllers;
 
 use App\Http\Mobile\Services\MobileApiService;
+use App\Models\EmployeeModel;
 use App\Models\UserManagement\UserModel;
 use App\Services\Authorization\AccountContextService;
 use App\Services\MobileAttendanceIngestionService;
@@ -216,17 +217,22 @@ final class MobileApiController
 
     public function events(Request $request): JsonResponse
     {
-        $r = $this->mobile->resolve($request->all());
-        if (!$r['emid'] && !$r['ecode']) return $this->fail('emid or ecode required');
+        $employee = $request->attributes->get('mobile_employee');
+        if (! $employee instanceof EmployeeModel) {
+            return $this->fail('An employee-linked mobile account is required.', 403);
+        }
+
+        $employeeId = (int) $employee->getKey();
+        $employeeCode = trim((string) $employee->ecode);
 
         // Only explicitly assigned events are visible to the authenticated employee.
         $rows = DB::table('events as e')
             ->join('event_assignments as a', 'a.event_id', '=', 'e.id')
-            ->where('a.employee_id', (int) $r['emid'])
+            ->where('a.employee_id', $employeeId)
             ->orderBy('e.event_date')->orderBy('e.event_time')
             ->get($this->mobileEventColumns());
 
-        return $this->ok(['rows' => $rows, 'resolved_identity' => ['emid' => $r['emid'], 'ecode' => $r['ecode']]]);
+        return $this->ok(['rows' => $rows, 'resolved_identity' => ['emid' => $employeeId, 'ecode' => $employeeCode]]);
     }
 
     public function eventDetails(Request $request): JsonResponse

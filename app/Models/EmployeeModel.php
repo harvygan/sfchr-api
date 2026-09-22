@@ -452,6 +452,27 @@ class EmployeeModel extends Model
         return $this->hasMany(UserModel::class, 'employee_id', 'id');
     }
 
+    public function events()
+    {
+        return $this->belongsToMany(
+            Event::class,
+            'event_assignments',
+            'employee_id',
+            'event_id',
+        )->withPivot([
+            'employee_code',
+            'employee_name',
+            'time_in',
+            'time_out',
+            'time_in_latitude',
+            'time_in_longitude',
+            'time_out_latitude',
+            'time_out_longitude',
+            'distance_at_time_in',
+            'distance_at_time_out',
+        ])->withTimestamps();
+    }
+
     public function employeeAccount()
     {
         return $this->hasOne(UserModel::class, 'employee_id', 'id')

@@ -22,6 +22,16 @@ final class FirebaseNotificationService
 
     public function sendEventCreated(Event $event): array
     {
+        return $this->sendEventNotification($event, 'event_created', 'New Event');
+    }
+
+    public function sendEventUpdated(Event $event): array
+    {
+        return $this->sendEventNotification($event, 'event_updated', 'Event Updated');
+    }
+
+    private function sendEventNotification(Event $event, string $type, string $notificationTitle): array
+    {
         if (! Schema::hasTable('empdev')) {
             Log::warning('FCM event notification skipped: empdev table is missing.', ['event_id' => $event->id]);
             return ['status' => 'skipped', 'recipient_count' => 0, 'device_token_count' => 0, 'sent_count' => 0];
@@ -30,11 +40,16 @@ final class FirebaseNotificationService
         $event->loadMissing('assignments');
         $assignedIds = $event->assignments->pluck('employee_id')->filter()->map(static fn ($id): int => (int) $id)->unique()->values();
 
-        $employees = DB::table('employee')->whereNull('inactive_date');
-        if ($assignedIds->isNotEmpty()) {
-            $employees->whereIn('id', $assignedIds->all());
+        if ($assignedIds->isEmpty()) {
+            Log::info('FCM event notification skipped: event has no assigned employees.', [
+                'event_id' => $event->id,
+            ]);
+            return ['status' => 'skipped', 'recipient_count' => 0, 'device_token_count' => 0, 'sent_count' => 0];
         }
 
+        $employees = DB::table('employee')
+            ->whereNull('inactive_date')
+            ->whereIn('id', $assignedIds->all());
         $employeeIds = $employees->pluck('id')->map(static fn ($id): int => (int) $id)->all();
         if ($employeeIds === []) {
             Log::info('FCM event notification skipped: no eligible employees.', ['event_id' => $event->id]);
@@ -53,7 +68,7 @@ final class FirebaseNotificationService
             'device_token_count' => $devices->count(),
         ]);
 
-        [$title, $body] = $this->eventCopy($event);
+        [$title, $body] = $this->eventCopy($event, $notificationTitle);
         $notificationIds = [];
         if (Schema::hasTable('emp_notification')) {
             foreach ($employeeIds as $employeeId) {
@@ -83,6 +98,7 @@ final class FirebaseNotificationService
                 $title,
                 $body,
                 $event,
+                $type,
                 $notificationIds[(int) $device->emid] ?? null,
             );
             $sentCount += (int) $sent;
@@ -144,7 +160,7 @@ final class FirebaseNotificationService
         ];
     }
 
-    private function eventCopy(Event $event): array
+    private function eventCopy(Event $event, string $notificationTitle): array
     {
         $date = Carbon::parse($event->event_date->format('Y-m-d'), config('app.timezone'));
         $time = Carbon::parse($event->event_time, config('app.timezone'));
@@ -156,9 +172,13 @@ final class FirebaseNotificationService
         };
         $when = $day . ' at ' . $time->format('g:i A');
         $address = trim((string) ($event->address ?? ''));
-        $body = $address === '' ? $when : $when . ' - ' . $address;
+        $eventName = trim((string) $event->title);
+        $body = $eventName . ' • ' . $when;
+        if ($address !== '') {
+            $body .= ' • ' . $address;
+        }
 
-        return ['New Event: ' . trim((string) $event->title), $body];
+        return [$notificationTitle, $body];
     }
 
     private function ensureInAppNotification(Event $event, int $employeeId, string $title, string $body): int
@@ -189,10 +209,11 @@ final class FirebaseNotificationService
         string $title,
         string $body,
         Event $event,
+        string $type,
         ?int $notificationId,
     ): bool {
         $data = [
-            'type' => 'event',
+            'type' => $type,
             'event_id' => (string) $event->id,
             'screen' => 'events',
             'openTab' => '2',

@@ -36,4 +36,29 @@ class Event extends Model
     {
         return $this->hasMany(EventAssignment::class);
     }
+
+    /**
+     * Employee membership is stored in event_assignments. The assignment
+     * model remains available because it also owns attendance fields.
+     */
+    public function employees()
+    {
+        return $this->belongsToMany(
+            EmployeeModel::class,
+            'event_assignments',
+            'event_id',
+            'employee_id',
+        )->withPivot([
+            'employee_code',
+            'employee_name',
+            'time_in',
+            'time_out',
+            'time_in_latitude',
+            'time_in_longitude',
+            'time_out_latitude',
+            'time_out_longitude',
+            'distance_at_time_in',
+            'distance_at_time_out',
+        ])->withTimestamps();
+    }
 }
