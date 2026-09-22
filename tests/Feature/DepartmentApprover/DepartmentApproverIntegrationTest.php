@@ -2507,7 +2507,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
         ];
     }
 
-    public function test_government_loan_employee_filing_snapshots_department_approver_and_red_dot(): void
+    public function test_government_loan_employee_filing_routes_directly_to_hr_admin(): void
     {
         Auth::login($this->filerAccount);
         $agency = \App\Models\GovernmentLoanAgency::query()->where('code', 'SSS')->firstOrFail();
@@ -2523,13 +2523,14 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $response = app(\App\Http\Controllers\Employee_Pages\EmployeeGovernmentLoanController::class)->store($request);
         $loan = \App\Models\GovernmentLoan::query()->firstOrFail();
         self::assertSame(200, $response->getStatusCode());
-        self::assertSame(\App\Models\GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL, $loan->status);
-        self::assertSame($this->head->id, $loan->department_approver_employee_id);
-        self::assertSame(DepartmentApproverResolver::SOURCE_ASSIGNMENT, $loan->department_approver_source);
+        self::assertSame(\App\Models\GovernmentLoan::STATUS_PENDING_ADMIN, $loan->status);
+        self::assertNull($loan->department_approver_employee_id);
+        self::assertNull($loan->department_approver_source);
+        self::assertNull($loan->department_approved_at);
         self::assertSame(0, $loan->transactions()->count());
 
         $headAccount = UserModel::query()->where('employee_id', $this->head->id)->firstOrFail();
-        self::assertSame(1, app(\App\Services\Employee\ApprovalNotificationService::class)->pendingApprovalCounts($headAccount)['government_loan_requests']);
+        self::assertSame(0, app(\App\Services\Employee\ApprovalNotificationService::class)->pendingApprovalCounts($headAccount)['government_loan_requests']);
     }
 
     public function test_government_loan_department_approval_and_admin_activation_create_exact_schedule_without_employee_acknowledgment(): void

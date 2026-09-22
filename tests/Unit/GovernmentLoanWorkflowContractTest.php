@@ -97,13 +97,24 @@ final class GovernmentLoanWorkflowContractTest extends TestCase
 
         self::assertStringContainsString("'application_date' => ['required', 'date_format:Y-m-d']", $controller);
         self::assertStringContainsString("'application_date' => \$applicationDate", $filing);
-        self::assertStringContainsString("\$routingDate = CarbonImmutable::now", $filing);
-        self::assertStringContainsString("resolve(\$employee, 'government_loan', \$routingDate)", $filing);
+        self::assertStringContainsString("'status' => GovernmentLoan::STATUS_PENDING_ADMIN", $filing);
+        self::assertStringContainsString("'department_approver_employee_id' => null", $filing);
+        self::assertStringContainsString('Legacy department-approval filing flow intentionally disabled.', $filing);
+        self::assertStringContainsString('// private readonly DepartmentApproverResolver $resolver,', $filing);
         self::assertStringContainsString("'filed_at' => now()", $filing);
 
         $preview = file_get_contents(app_path('Http/Controllers/Approval/DepartmentApproverPreviewController.php'));
         self::assertStringContainsString("if (\$validated['filing_type'] === 'government_loan')", $preview);
         self::assertStringContainsString("now(config('app.timezone', 'Asia/Manila'))->toDateString()", $preview);
+    }
+
+    public function test_government_loan_employee_approval_tile_is_commented_for_future_use(): void
+    {
+        $ribbon = file_get_contents(resource_path('views/shared/ribbon-sub.blade.php'));
+
+        self::assertStringContainsString('Government Loan Requests approval tile retained for future workflow restoration.', $ribbon);
+        self::assertStringContainsString("route('employee_page.approval.government_loans.index')", $ribbon);
+        self::assertStringContainsString("Government Loan request submitted to HR/Admin for approval.", file_get_contents(app_path('Http/Controllers/Employee_Pages/EmployeeGovernmentLoanController.php')));
     }
 
     public function test_admin_pending_filter_accepts_all_agency_statuses_and_dynamic_process_actions(): void

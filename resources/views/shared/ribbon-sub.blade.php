@@ -751,6 +751,7 @@
             @endif
           </a>
           @endcan
+          {{-- Government Loan Requests approval tile retained for future workflow restoration.
           @can('employee government loan approvals view')
           <a class="rb-tile" data-live-notification-category="government_loan_requests" href="{{ route('employee_page.approval.government_loans.index') }}">
             <i class="fi-rr-landmark" data-rb-icon="/images/transaction-icons/loan.png"></i><span>Government Loan Requests</span>
@@ -759,6 +760,7 @@
             @endif
           </a>
           @endcan
+          --}}
           @can('employee service charge approval view')
           <a class="rb-tile" data-live-notification-category="service_charge" href="{{ route('employee_page.approval.service_charge.index') }}">
             <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/service charge.png"></i><span>Service Charge</span>

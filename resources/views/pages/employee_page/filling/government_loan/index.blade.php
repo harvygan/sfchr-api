@@ -115,21 +115,25 @@
           <div class="form-text"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Accepted formats: PDF, JPG, JPEG, or PNG.</div>
         </section>
 
-        <section class="government-loan-form-section filing-form-section mb-0">
-          <div class="government-loan-card-heading">
-            <div class="government-loan-card-icon"><i class="bi bi-person-check" aria-hidden="true"></i></div>
-            <div>
-              <h6>Approval routing</h6>
-              <div class="government-loan-section-description">The request will be sent to the department approver assigned to your employee record.</div>
+        {{--
+          Legacy department approval routing UI intentionally disabled.
+          Retained here for future restoration:
+          <section class="government-loan-form-section filing-form-section mb-0">
+            <div class="government-loan-card-heading">
+              <div class="government-loan-card-icon"><i class="bi bi-person-check" aria-hidden="true"></i></div>
+              <div>
+                <h6>Approval routing</h6>
+                <div class="government-loan-section-description">The request will be sent to the department approver assigned to your employee record.</div>
+              </div>
             </div>
-          </div>
-          <div class="department-approver-preview government-loan-approver" data-department-approver data-department-approver-type="government_loan" data-employee-selector="#governmentLoanEmployee" data-from-selector="#governmentLoanApplicationDate" data-to-selector="#governmentLoanApplicationDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
-            <input type="hidden" id="governmentLoanEmployee" value="{{ auth()->user()?->employee_id }}">
-            <input type="hidden" name="department_approver_employee_id">
-            <div class="government-loan-approver-label" data-approver-mode></div>
-            <div class="government-loan-approver-display" data-approver-display>Department approver will be resolved when filed.</div>
-          </div>
-        </section>
+            <div class="department-approver-preview government-loan-approver" data-department-approver data-department-approver-type="government_loan" data-employee-selector="#governmentLoanEmployee" data-from-selector="#governmentLoanApplicationDate" data-to-selector="#governmentLoanApplicationDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
+              <input type="hidden" id="governmentLoanEmployee" value="{{ auth()->user()?->employee_id }}">
+              <input type="hidden" name="department_approver_employee_id">
+              <div class="government-loan-approver-label" data-approver-mode></div>
+              <div class="government-loan-approver-display" data-approver-display>Department approver will be resolved when filed.</div>
+            </div>
+          </section>
+        --}}
       </div>
 
       <div class="modal-footer government-loan-modal-footer">

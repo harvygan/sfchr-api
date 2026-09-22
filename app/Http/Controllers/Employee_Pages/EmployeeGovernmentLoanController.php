@@ -50,11 +50,15 @@ final class EmployeeGovernmentLoanController extends Controller
             'government_loan_type_id' => ['required', 'integer', 'exists:government_loan_types,id'],
             'application_date' => ['required', 'date_format:Y-m-d'],
             'requested_principal' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
-            'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
+            // Legacy department-routing input intentionally disabled. Keep this
+            // commented for future restoration if the workflow is reintroduced:
+            // 'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'attachment' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
         ]);
         $loan = $this->filing->file($this->currentEmployee(), $validated, $request->file('attachment'), Auth::id());
-        return response()->json(['status' => true, 'message' => 'Government Loan request submitted for Department approval.', 'data' => $this->query->payload($loan, true)]);
+        // Legacy response retained for future restoration:
+        // 'message' => 'Government Loan request submitted for Department approval.',
+        return response()->json(['status' => true, 'message' => 'Government Loan request submitted to HR/Admin for approval.', 'data' => $this->query->payload($loan, true)]);
     }
 
     public function show(int $id): JsonResponse
