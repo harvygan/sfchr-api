@@ -35,7 +35,7 @@ class ObTimeController extends Controller
             'show',
         ]);
 
-        $this->middleware('permission:employee official business print')->only([
+        $this->middleware('permission:transaction official business')->only([
             'print',
         ]);
 
@@ -185,7 +185,7 @@ class ObTimeController extends Controller
 
     public function print(int $id): View
     {
-        abort_unless(auth()->user()?->can('employee official business print'), 403);
+        abort_unless(auth()->user()?->can('transaction official business'), 403);
 
         $row = OBTime::query()
             ->officialBusiness()

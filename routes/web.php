@@ -2050,7 +2050,7 @@ Route::prefix('transaction')
 
                         Route::get('/{id}/field-work-print', 'print')
                             ->whereNumber('id')
-                            ->middleware('permission:employee official business print')
+                            ->middleware('permission:transaction official business')
                             ->name('field_work_print');
 
                         Route::get('/field-work-print-settings', 'printSettings')

@@ -49,10 +49,36 @@
                         <input type="date" id="obTo" class="form-control" value="{{ now()->format('Y-m-d') }}">
                     </div>
 
+                    <div class="filter-item">
+                        <label class="form-label mb-1" for="obStatus">Status</label>
+                        <select id="obStatus" class="form-select">
+                            <option value="">All Status</option>
+                            <option value="Approved">Approved</option>
+                            <option value="For approval of immediate superior">For approval of immediate superior</option>
+                            <option value="For approval of head superior">For approval of head superior</option>
+                            <option value="Disapproved of immediate superior">Disapproved of immediate superior</option>
+                            <option value="Disapproved of head superior">Disapproved of head superior</option>
+                        </select>
+                    </div>
+
+                    <div class="filter-item">
+                        <label class="form-label mb-1" for="obBranch">Branch</label>
+                        <select id="obBranch" class="form-select">
+                            <option value="">All Branches</option>
+                        </select>
+                    </div>
+
+                    <div class="filter-item">
+                        <label class="form-label mb-1" for="obDepartment">Department</label>
+                        <select id="obDepartment" class="form-select">
+                            <option value="">All Departments</option>
+                        </select>
+                    </div>
+
                     <div class="filter-item filter-tip">
                         <label class="form-label mb-1 d-none d-lg-block">&nbsp;</label>
                         <div class="text-muted small">
-                            Tip: Changing the date range automatically reloads the records.
+                            Date range reloads records; other filters update the list immediately.
                         </div>
                     </div>
                 </div>
@@ -328,7 +354,7 @@ window.pageConfig = {
         create: @json(auth()->user()?->can('store transaction official business') ?? false),
         edit: @json(auth()->user()?->can('store transaction official business') ?? false),
         delete: @json(auth()->user()?->can('deleteBatch transaction official business') ?? false),
-        print: @json(auth()->user()?->can('employee official business print') ?? false),
+        print: @json(auth()->user()?->can('transaction official business') ?? false),
         managePrintSettings: @json(auth()->user()?->can('employee official business print settings manage') ?? false)
     }
 };

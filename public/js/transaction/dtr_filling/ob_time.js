@@ -9,6 +9,7 @@ let obModalInstance = null;
 let employeeModalInstance = null;
 let pickerTarget = null;
 let employeeRows = [];
+let obRows = [];
 
 const TABLE_IDS = ['obTable'];
 const stickySyncFrames = {};
@@ -131,6 +132,10 @@ function bindEvents() {
 
     $('#obFrom, #obTo').on('change', function () {
         loadObTime();
+    });
+
+    $('#obStatus, #obBranch, #obDepartment').on('change', function () {
+        renderObRows(applyObFilters(obRows));
     });
 
 
@@ -453,8 +458,57 @@ function loadObTime() {
             to: $('#obTo').val()
         },
         successCallback: function (res) {
-            const list = res.data?.list || [];
-            const rows = list.map(function (row, index) {
+            obRows = res.data?.list || [];
+            hydrateObFilters(obRows);
+            renderObRows(applyObFilters(obRows));
+        },
+        errorCallback: function (xhr) {
+            obRows = [];
+            hydrateObFilters([]);
+            obTable.clear().draw(false);
+            renderFooter('#obTable');
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load official business list.', 'error');
+        }
+    });
+}
+
+function hydrateObFilters(rows) {
+    hydrateObSelect('#obBranch', 'All Branches', rows.map(row => row.branch));
+    hydrateObSelect('#obDepartment', 'All Departments', rows.map(row => row.department));
+}
+
+function hydrateObSelect(selector, placeholder, values) {
+    const $select = $(selector);
+    const current = String($select.val() || '');
+    const uniqueValues = [...new Set(values.map(value => String(value || '').trim()).filter(Boolean))]
+        .sort((left, right) => left.localeCompare(right));
+
+    $select.empty().append(new Option(placeholder, ''));
+    uniqueValues.forEach(function (value) {
+        $select.append(new Option(value, value));
+    });
+
+    if (current && uniqueValues.includes(current)) {
+        $select.val(current);
+    } else {
+        $select.val('');
+    }
+}
+
+function applyObFilters(rows) {
+    const status = String($('#obStatus').val() || '');
+    const branch = String($('#obBranch').val() || '');
+    const department = String($('#obDepartment').val() || '');
+
+    return rows.filter(function (row) {
+        return (!status || String(row.status || '') === status)
+            && (!branch || String(row.branch || '') === branch)
+            && (!department || String(row.department || '') === department);
+    });
+}
+
+function renderObRows(list) {
+    const rows = list.map(function (row, index) {
                 let actionHtml = '<div class="d-flex justify-content-end gap-1">';
 
                 if (PERMISSIONS.edit && row.can_edit) {
@@ -500,21 +554,14 @@ function loadObTime() {
                     renderStatus(row.status),
                     actionHtml
                 ];
-            });
-
-            obTable.clear().rows.add(rows).draw(false);
-            obTable.columns.adjust().draw(false);
-            if ($('#obSearch').val()) {
-                obTable.search($('#obSearch').val()).draw();
-            }
-            queueTableSync('obTable');
-        },
-        errorCallback: function (xhr) {
-            obTable.clear().draw(false);
-            renderFooter('#obTable');
-            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load official business list.', 'error');
-        }
     });
+
+    obTable.clear().rows.add(rows).draw(false);
+    obTable.columns.adjust().draw(false);
+    if ($('#obSearch').val()) {
+        obTable.search($('#obSearch').val()).draw();
+    }
+    queueTableSync('obTable');
 }
 
 function editOb(id) {
