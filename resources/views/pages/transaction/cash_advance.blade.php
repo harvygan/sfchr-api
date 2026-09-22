@@ -1277,6 +1277,286 @@
             grid-column:auto;
         }
     }
+
+    #cashAdvanceAdminPage {
+        display:flex;
+        flex-direction:column;
+        min-width:0;
+        min-height:0;
+    }
+
+    #cashAdvancePageShell {
+        flex:1 1 auto;
+        min-width:0;
+        min-height:0;
+        overflow:hidden;
+    }
+
+    #cashAdvancePageShell > .card-body {
+        display:flex;
+        flex:1 1 auto;
+        flex-direction:column;
+        min-width:0;
+        min-height:0;
+        overflow:hidden;
+    }
+
+    #cashAdvancePageShell .cash-advance-view-panel {
+        display:flex;
+        flex:1 1 auto;
+        flex-direction:column;
+        min-width:0;
+        min-height:0;
+    }
+
+    #cashAdvancePageShell .cash-advance-tabs {
+        flex:0 0 auto;
+        margin-bottom:14px;
+        border-bottom-color:#dee2e6;
+    }
+
+    #cashAdvancePageShell .cash-advance-tabs .nav-link {
+        color:#0d6efd;
+    }
+
+    #cashAdvancePageShell .cash-advance-tabs .nav-link.active {
+        color:#212529;
+    }
+
+    #cashAdvancePageShell .cash-advance-tabs .badge {
+        vertical-align:middle;
+    }
+
+    #cashAdvancePageShell .cash-advance-table-shell {
+        display:flex;
+        flex:1 1 auto;
+        flex-direction:column;
+        width:100%;
+        max-width:100%;
+        min-width:0;
+        min-height:0;
+        overflow:hidden;
+        border:1px solid var(--bs-border-color);
+        border-radius:.65rem;
+        background:#fff;
+    }
+
+    #cashAdvancePageShell .cash-advance-table-responsive {
+        display:flex;
+        flex:1 1 auto;
+        flex-direction:column;
+        width:100%;
+        max-width:100%;
+        min-width:0;
+        min-height:0;
+        overflow:hidden;
+    }
+
+    #cashAdvancePageShell .cash-advance-table-scroll {
+        position:relative;
+        display:block;
+        flex:1 1 0;
+        width:100%;
+        height:0;
+        min-width:0;
+        min-height:0;
+        overflow-x:auto;
+        overflow-y:auto;
+        scrollbar-gutter:stable;
+        -webkit-overflow-scrolling:touch;
+    }
+
+    #cashAdvancePageShell .cash-advance-table-shell .dataTables_wrapper,
+    #cashAdvancePageShell .cash-advance-table-shell .dt-scroll {
+        display:block;
+        width:max-content;
+        min-width:100%;
+        overflow:visible;
+    }
+
+    #cashAdvancePageShell .cash-advance-table-shell .dataTables_wrapper {
+        display:flex;
+        flex-direction:column;
+    }
+
+    #cashAdvancePageShell .cash-advance-table-shell table {
+        table-layout:auto;
+        border-collapse:separate;
+        border-spacing:0;
+        width:100% !important;
+        min-width:1250px !important;
+        margin:0 !important;
+    }
+
+    #cashAdvancePageShell #additionalDeductionRequestTable {
+        min-width:1900px !important;
+    }
+
+    #cashAdvancePageShell .cash-advance-table-shell th,
+    #cashAdvancePageShell .cash-advance-table-shell td {
+        padding:.65rem .75rem;
+        vertical-align:middle;
+        white-space:nowrap;
+    }
+
+    #cashAdvancePageShell .cash-advance-table-shell th {
+        position:sticky;
+        top:0;
+        z-index:30;
+        background:#f8fafc;
+        background-clip:padding-box;
+        box-shadow:inset 0 -1px 0 rgba(15,23,42,.08);
+        color:#111827;
+        font-size:.8rem;
+        font-weight:700;
+        letter-spacing:.02em;
+        line-height:1.2;
+    }
+
+    #cashAdvancePageShell .cash-advance-table-shell td {
+        background:#fff;
+        color:#27364d;
+        font-size:.9rem;
+        line-height:1.3;
+    }
+
+    #cashAdvancePageShell .cash-advance-table-shell tbody tr:hover td {
+        background:#f8fafc;
+    }
+
+    #cashAdvancePageShell .cash-advance-table-shell tbody tr:nth-child(even) td {
+        background:#fcfcfd;
+    }
+
+    #cashAdvancePageShell .cash-advance-table-shell td:last-child,
+    #cashAdvancePageShell .cash-advance-table-shell th:last-child {
+        text-align:right;
+    }
+
+    #cashAdvancePageShell .cash-advance-table-shell .btn {
+        min-height:34px;
+        padding:.25rem .65rem;
+        white-space:nowrap;
+    }
+
+    #cashAdvancePageShell .dt-bottom-host {
+        flex:0 0 auto;
+        width:100%;
+        max-width:100%;
+        min-width:0;
+        overflow:hidden;
+        border-top:1px solid rgba(15,23,42,.08);
+        background:#fff;
+    }
+
+    #cashAdvancePageShell .dt-bottom-host:empty {
+        display:none;
+    }
+
+    #cashAdvancePageShell .dt-bottom {
+        display:grid;
+        grid-template-columns:max-content 1fr max-content;
+        align-items:center;
+        width:100%;
+        box-sizing:border-box;
+        column-gap:16px;
+        row-gap:8px;
+        padding:8px 10px;
+    }
+
+    #cashAdvancePageShell .dt-footer__label {
+        display:inline-flex;
+        align-items:center;
+        gap:8px;
+        margin:0;
+        color:#374151;
+        font-size:13px;
+        font-weight:500;
+        white-space:nowrap;
+    }
+
+    #cashAdvancePageShell .dt-footer__select {
+        width:70px;
+        min-width:70px;
+        height:38px;
+        padding:0 30px 0 12px;
+        border:1px solid rgba(15,23,42,.14);
+        border-radius:8px;
+        background-color:#fff;
+        box-shadow:none !important;
+        font-size:14px;
+        font-weight:500;
+    }
+
+    #cashAdvancePageShell .dt-footer__info {
+        min-width:0;
+        color:#374151;
+        font-size:14px;
+        font-weight:500;
+        text-align:center;
+        white-space:nowrap;
+    }
+
+    #cashAdvancePageShell .dt-footer__paginate {
+        display:flex;
+        align-items:center;
+        justify-self:end;
+        gap:4px;
+        white-space:nowrap;
+    }
+
+    #cashAdvancePageShell .dt-page-btn {
+        display:inline-flex;
+        align-items:center;
+        justify-content:center;
+        min-width:34px;
+        height:38px;
+        padding:0 10px;
+        border:1px solid transparent;
+        border-radius:8px;
+        background:#fff;
+        color:#475569;
+        font-size:14px;
+        font-weight:500;
+        line-height:1;
+        cursor:pointer;
+    }
+
+    #cashAdvancePageShell .dt-page-btn:hover:not(.is-disabled):not(.is-active),
+    #cashAdvancePageShell .dt-page-btn.is-active {
+        border-color:rgba(15,23,42,.14);
+        background:#f8fafc;
+        color:#111827;
+    }
+
+    #cashAdvancePageShell .dt-page-btn.is-disabled {
+        cursor:not-allowed;
+        opacity:.45;
+    }
+
+    @media (max-width:767.98px) {
+        #cashAdvancePageShell .card-body {
+            padding:.75rem !important;
+        }
+
+        #cashAdvancePageShell .cash-advance-tabs {
+            overflow-x:auto;
+            flex-wrap:nowrap;
+        }
+
+        #cashAdvancePageShell .cash-advance-tabs .nav-link {
+            white-space:nowrap;
+        }
+
+        #cashAdvancePageShell .dt-bottom {
+            grid-template-columns:1fr;
+            justify-items:center;
+        }
+
+        #cashAdvancePageShell .dt-footer__paginate {
+            justify-self:center;
+        }
+    }
 </style>
 @endpush
 
@@ -1289,13 +1569,6 @@
                 <small class="text-muted" id="cashAdvancePageSubtitle">Review employee requests and configure amortization before approval.</small>
             </div>
             <div class="cash-advance-page-toolbar" id="cashAdvanceMainToolbar">
-                <button type="button" class="btn btn-outline-secondary btn-sm position-relative" id="cashAdvanceViewToggle" aria-controls="cashAdvanceManagementView additionalDeductionRequestsView" aria-expanded="false" aria-pressed="false" aria-label="Show additional deduction requests" data-live-notification-category="cash_advance_additional">
-                    <i class="fas fa-list me-1" aria-hidden="true"></i><span id="cashAdvanceViewToggleLabel">Additional Deduction Requests</span>
-                    <span class="badge bg-warning text-dark ms-1" id="cashAdvancePendingBadge">0</span>
-                    @if($additionalDeductionHasUnread ?? false)
-                        <span class="rb-tile-dot" data-notification-dot-category="cash_advance_additional" aria-label="New additional deduction requests"></span>
-                    @endif
-                </button>
                 <span id="cashAdvanceMainOnlyControls" class="cash-advance-page-toolbar gap-2">
                     @can('transaction cash advance setup manage')<button type="button" class="btn btn-outline-primary btn-sm" id="btnCashAdvanceSetup"><i class="fas fa-sliders-h me-1" aria-hidden="true"></i>Cash Advance Setup</button>@endcan
                     @can('cash advance print settings manage')<button type="button" class="btn btn-outline-primary btn-sm" id="btnValePrintSettings">Print Settings</button>@endcan
@@ -1307,87 +1580,116 @@
             </div>
         </div>
 
-        <div class="card-body" id="cashAdvanceManagementView">
-            <div class="admin-cash-advance-filters" id="cashAdvanceMainFilters">
-            <div class="row g-3 align-items-end">
-                <div class="col-md-3">
-                    <label class="form-label fw-semibold mb-1">Status</label>
-                    <select class="form-select" id="adminCashAdvanceStatus">
-                        <option value="">All</option>
-                        <option value="pending">Pending</option>
-                        <option value="approved">Approved</option>
-                        <option value="ongoing">Ongoing</option>
-                        <option value="fully_paid">Fully Paid</option>
-                        <option value="rejected">Disapproved</option>
-                    </select>
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label fw-semibold mb-1">Requested From</label>
-                    <input type="date" class="form-control" id="adminCashAdvanceDateFrom">
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label fw-semibold mb-1">To</label>
-                    <input type="date" class="form-control" id="adminCashAdvanceDateTo">
-                </div>
-            </div>
-            </div>
+        <div class="card-body" id="cashAdvancePageBody">
+            <ul class="nav nav-tabs cash-advance-tabs" id="cashAdvanceViewTabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button type="button" class="nav-link active" id="cashAdvanceManagementTab" role="tab" aria-controls="cashAdvanceManagementView" aria-selected="true">
+                        Cash Advance Requests
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button type="button" class="nav-link position-relative" id="additionalDeductionTab" role="tab" aria-controls="additionalDeductionRequestsView" aria-selected="false" data-live-notification-category="cash_advance_additional">
+                        Additional Deduction Requests
+                        @if($additionalDeductionHasUnread ?? false)
+                            <span class="rb-tile-dot" data-notification-dot-category="cash_advance_additional" aria-label="New additional deduction requests"></span>
+                        @endif
+                    </button>
+                </li>
+            </ul>
 
-            <div class="table-responsive">
-                <table class="table table-hover align-middle w-100" id="adminCashAdvanceTable">
-                    <thead class="table-light text-uppercase small">
-                        <tr>
-                            <th>No.</th>
-                            <th>Employee</th>
-                            <th>Requested</th>
-                            <th>Approved</th>
-                            <th>Balance</th>
-                            <th>Authorized</th>
-                            <th>Requested At</th>
-                            <th>Status</th>
-                            <th class="text-end">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
-            </div>
-        </div>
-        <div class="card-body p-3 d-none" id="additionalDeductionRequestsView" aria-hidden="true">
-            <div class="admin-cash-advance-filters" id="additionalDeductionFilters">
-                <div class="row g-3 align-items-end">
-                    <div class="col-lg-3 col-md-6">
-                        <label class="form-label fw-semibold mb-1" for="additionalRequestStatus">Status</label>
-                        <select class="form-select" id="additionalRequestStatus">
-                            <option value="pending">Pending</option>
-                            <option value="approved">Approved</option>
-                            <option value="rejected">Disapproved</option>
-                            <option value="all">All</option>
-                        </select>
+            <div class="cash-advance-view-panel" id="cashAdvanceManagementView" role="tabpanel" aria-hidden="false">
+                <div class="admin-cash-advance-filters" id="cashAdvanceMainFilters">
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-3">
+                            <label class="form-label fw-semibold mb-1">Status</label>
+                            <select class="form-select" id="adminCashAdvanceStatus">
+                                <option value="">All</option>
+                                <option value="pending">Pending</option>
+                                <option value="approved">Approved</option>
+                                <option value="ongoing">Ongoing</option>
+                                <option value="fully_paid">Fully Paid</option>
+                                <option value="rejected">Disapproved</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-semibold mb-1">Requested From</label>
+                            <input type="date" class="form-control" id="adminCashAdvanceDateFrom">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-semibold mb-1">To</label>
+                            <input type="date" class="form-control" id="adminCashAdvanceDateTo">
+                        </div>
                     </div>
                 </div>
+
+                <div class="cash-advance-table-shell">
+                    <div class="cash-advance-table-responsive">
+                        <div class="cash-advance-table-scroll">
+                            <table class="table table-hover align-middle w-100" id="adminCashAdvanceTable">
+                                <thead class="table-light text-uppercase small">
+                                    <tr>
+                                        <th>No.</th>
+                                        <th>Employee</th>
+                                        <th>Requested</th>
+                                        <th>Approved</th>
+                                        <th>Balance</th>
+                                        <th>Authorized</th>
+                                        <th>Requested At</th>
+                                        <th>Status</th>
+                                        <th class="text-end">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="dt-bottom-host" data-table-host="adminCashAdvanceTable"></div>
+                </div>
             </div>
 
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0 w-100" id="additionalDeductionRequestTable">
-                    <thead class="table-light text-uppercase small">
-                        <tr>
-                            <th>No.</th>
-                            <th>Request</th>
-                            <th>Employee</th>
-                            <th>Cash Advance</th>
-                            <th>Charge</th>
-                            <th>Approved CA</th>
-                            <th>Balance</th>
-                            <th>Base</th>
-                            <th>Current Additional</th>
-                            <th>Requested</th>
-                            <th>Effective Cut-off</th>
-                            <th>Status</th>
-                            <th>Request Date</th>
-                            <th class="text-end">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
+            <div class="cash-advance-view-panel d-none" id="additionalDeductionRequestsView" role="tabpanel" aria-hidden="true">
+                <div class="admin-cash-advance-filters" id="additionalDeductionFilters">
+                    <div class="row g-3 align-items-end">
+                        <div class="col-lg-3 col-md-6">
+                            <label class="form-label fw-semibold mb-1" for="additionalRequestStatus">Status</label>
+                            <select class="form-select" id="additionalRequestStatus">
+                                <option value="pending">Pending</option>
+                                <option value="approved">Approved</option>
+                                <option value="rejected">Disapproved</option>
+                                <option value="all">All</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="cash-advance-table-shell">
+                    <div class="cash-advance-table-responsive">
+                        <div class="cash-advance-table-scroll">
+                            <table class="table table-hover align-middle mb-0 w-100" id="additionalDeductionRequestTable">
+                                <thead class="table-light text-uppercase small">
+                                    <tr>
+                                        <th>No.</th>
+                                        <th>Request</th>
+                                        <th>Employee</th>
+                                        <th>Cash Advance</th>
+                                        <th>Charge</th>
+                                        <th>Approved CA</th>
+                                        <th>Balance</th>
+                                        <th>Base</th>
+                                        <th>Current Additional</th>
+                                        <th>Requested</th>
+                                        <th>Effective Cut-off</th>
+                                        <th>Status</th>
+                                        <th>Request Date</th>
+                                        <th class="text-end">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="dt-bottom-host" data-table-host="additionalDeductionRequestTable"></div>
+                </div>
             </div>
         </div>
     </div>
@@ -1856,6 +2158,7 @@ window.pageConfig = {
     }
 };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
 <script src="{{ asset('js/transaction/cash_advance.js') }}?v={{ filemtime(public_path('js/transaction/cash_advance.js')) }}"></script>
 <script>window.cashAdvancePrintConfig=window.pageConfig;</script>
 <script src="{{ asset('js/cash_advance/cash_advance_print.js') }}"></script>

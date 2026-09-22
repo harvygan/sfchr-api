@@ -217,7 +217,6 @@ function initTables() {
         searching: true,
         ordering: false,
         autoWidth: false,
-        scrollX: true,
         pageLength: 10,
         lengthMenu: [10, 25, 50, 100],
         dom: "<'dt-scroll'tr>",

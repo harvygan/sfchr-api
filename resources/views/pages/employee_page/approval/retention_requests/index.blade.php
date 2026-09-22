@@ -630,6 +630,257 @@
         }
 
     }
+
+    /* Keep each approval table independently scrollable while its footer stays visible. */
+    #retentionManagerApproval {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+    }
+
+    #retentionManagerApproval > .card {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    #retentionManagerApproval > .card > .card-body {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    #retentionManagerApproval .retention-manager-filters,
+    #retentionManagerApproval .retention-manager-tabs {
+        flex: 0 0 auto;
+    }
+
+    #retentionManagerApproval .retention-manager-tabs {
+        margin-bottom: 14px !important;
+        overflow-x: auto;
+        flex-wrap: nowrap;
+        white-space: nowrap;
+    }
+
+    #retentionManagerApproval .retention-manager-table-panel {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+    }
+
+    #retentionManagerApproval .retention-manager-table-shell {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+        border: 1px solid #e5ebf2;
+        border-radius: 15px;
+        background: #fff;
+    }
+
+    #retentionManagerApproval .retention-manager-table-responsive {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    #retentionManagerApproval .retention-manager-table-scroll {
+        position: relative;
+        display: block;
+        flex: 1 1 0;
+        width: 100%;
+        height: 0;
+        min-width: 0;
+        min-height: 0;
+        overflow-x: auto;
+        overflow-y: auto;
+        scrollbar-gutter: stable;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    #retentionManagerApproval .retention-manager-table-shell .dataTables_wrapper,
+    #retentionManagerApproval .retention-manager-table-shell .dt-scroll {
+        display: flex;
+        flex-direction: column;
+        width: max-content;
+        min-width: 100%;
+        overflow: visible;
+    }
+
+    #retentionManagerApproval .retention-manager-table-shell table {
+        table-layout: auto;
+        width: max-content !important;
+        min-width: 1100px !important;
+        margin: 0 !important;
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+
+    #retentionManagerApproval #retentionManagerStopTable {
+        min-width: 1250px !important;
+    }
+
+    #retentionManagerApproval .retention-manager-table-shell th,
+    #retentionManagerApproval .retention-manager-table-shell td {
+        padding: .65rem .75rem;
+        vertical-align: middle;
+        white-space: nowrap;
+    }
+
+    #retentionManagerApproval .retention-manager-table-shell th {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        background: #f8fafc;
+        background-clip: padding-box;
+        box-shadow: inset 0 -1px 0 rgba(15, 23, 42, .08);
+    }
+
+    #retentionManagerApproval .retention-manager-table-shell td {
+        background: #fff;
+    }
+
+    #retentionManagerApproval .retention-manager-table-shell tbody tr:hover td {
+        background: #f8fafc;
+    }
+
+    #retentionManagerApproval .retention-manager-table-shell .btn {
+        min-height: 34px;
+        white-space: nowrap;
+    }
+
+    #retentionManagerApproval .dt-bottom-host {
+        flex: 0 0 auto;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        overflow: hidden;
+        border-top: 1px solid rgba(15, 23, 42, .08);
+        background: #fff;
+    }
+
+    #retentionManagerApproval .dt-bottom-host:empty {
+        display: none;
+    }
+
+    #retentionManagerApproval .dt-bottom {
+        display: grid;
+        grid-template-columns: max-content 1fr max-content;
+        align-items: center;
+        width: 100%;
+        box-sizing: border-box;
+        column-gap: 16px;
+        row-gap: 8px;
+        margin: 0 !important;
+        padding: 8px 10px;
+        border: 0;
+    }
+
+    #retentionManagerApproval .dt-footer__label {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        color: #374151;
+        font-size: 13px;
+        font-weight: 500;
+        white-space: nowrap;
+    }
+
+    #retentionManagerApproval .dt-footer__select {
+        width: 70px;
+        min-width: 70px;
+        height: 38px;
+        padding: 0 30px 0 12px;
+        border: 1px solid rgba(15, 23, 42, .14);
+        border-radius: 8px;
+        background-color: #fff;
+        box-shadow: none !important;
+        font-size: 14px;
+        font-weight: 500;
+    }
+
+    #retentionManagerApproval .dt-footer__info {
+        min-width: 0;
+        color: #374151;
+        font-size: 14px;
+        font-weight: 500;
+        text-align: center;
+        white-space: nowrap;
+    }
+
+    #retentionManagerApproval .dt-footer__paginate {
+        display: flex;
+        align-items: center;
+        justify-self: end;
+        gap: 4px;
+        white-space: nowrap;
+    }
+
+    #retentionManagerApproval .dt-page-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 34px;
+        height: 38px;
+        padding: 0 10px;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        background: #fff;
+        color: #475569;
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 1;
+        cursor: pointer;
+    }
+
+    #retentionManagerApproval .dt-page-btn:hover:not(.is-disabled):not(.is-active),
+    #retentionManagerApproval .dt-page-btn.is-active {
+        border-color: rgba(15, 23, 42, .14);
+        background: #f8fafc;
+        color: #111827;
+    }
+
+    #retentionManagerApproval .dt-page-btn.is-disabled {
+        cursor: not-allowed;
+        opacity: .45;
+    }
+
+    @media (max-width: 767.98px) {
+        #retentionManagerApproval > .card > .card-body {
+            padding: .75rem !important;
+        }
+
+        #retentionManagerApproval .dt-bottom {
+            grid-template-columns: 1fr;
+        }
+
+        #retentionManagerApproval .dt-footer__info {
+            text-align: left;
+        }
+
+        #retentionManagerApproval .dt-footer__paginate {
+            justify-self: start;
+        }
+    }
 </style>
 @endpush
 
@@ -680,40 +931,52 @@
                 </li>
             </ul>
 
-            <div class="table-responsive" id="retentionManagerMainTableView">
-                <table class="table table-hover align-middle mb-0 w-100" id="retentionManagerTable">
-                    <thead class="table-light text-uppercase small">
-                        <tr>
-                            <th width="220">Reference</th>
-                            <th width="220">Employee</th>
-                            <th width="160">Amount</th>
-                            <th width="160">Type</th>
-                            <th>Duration</th>
-                            <th width="140">Status</th>
-                            <th width="130" class="text-end">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
+            <div class="retention-manager-table-panel" id="retentionManagerMainTableView">
+                <div class="retention-manager-table-shell">
+                    <div class="retention-manager-table-responsive">
+                        <div class="retention-manager-table-scroll">
+                            <table class="table table-hover align-middle mb-0 w-100" id="retentionManagerTable">
+                                <thead class="table-light text-uppercase small">
+                                    <tr>
+                                        <th width="220">Reference</th>
+                                        <th width="220">Employee</th>
+                                        <th width="160">Amount</th>
+                                        <th width="160">Type</th>
+                                        <th>Duration</th>
+                                        <th width="140">Status</th>
+                                        <th width="130" class="text-end">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="dt-bottom-host" data-table-host="retentionManagerTable"></div>
+                </div>
             </div>
 
-            <div class="d-none" id="retentionManagerStopView">
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 w-100" id="retentionManagerStopTable">
-                        <thead class="table-light text-uppercase small">
-                            <tr>
-                                <th width="180">Reference</th>
-                                <th width="220">Employee</th>
-                                <th width="180">Retention</th>
-                                <th width="140">Amount</th>
-                                <th>Reason</th>
-                                <th width="180">Requested</th>
-                                <th width="140">Status</th>
-                                <th width="180" class="text-end">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
-                    </table>
+            <div class="d-none retention-manager-table-panel" id="retentionManagerStopView">
+                <div class="retention-manager-table-shell">
+                    <div class="retention-manager-table-responsive">
+                        <div class="retention-manager-table-scroll">
+                            <table class="table table-hover align-middle mb-0 w-100" id="retentionManagerStopTable">
+                                <thead class="table-light text-uppercase small">
+                                    <tr>
+                                        <th width="180">Reference</th>
+                                        <th width="220">Employee</th>
+                                        <th width="180">Retention</th>
+                                        <th width="140">Amount</th>
+                                        <th>Reason</th>
+                                        <th width="180">Requested</th>
+                                        <th width="140">Status</th>
+                                        <th width="180" class="text-end">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="dt-bottom-host" data-table-host="retentionManagerStopTable"></div>
                 </div>
             </div>
         </div>
@@ -773,5 +1036,6 @@ window.retentionManagerApprovalConfig = {
     csrfToken: @json(csrf_token())
 };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/employee_page/approval/retention_requests/retention_requests.js') }}?v={{ filemtime(public_path('js/employee_page/approval/retention_requests/retention_requests.js')) }}"></script>
 @endpush

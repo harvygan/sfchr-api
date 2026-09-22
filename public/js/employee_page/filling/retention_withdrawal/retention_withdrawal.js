@@ -3,6 +3,7 @@ $(function () {
     const route = (url, id) => String(url || '').replace('__ID__', id);
     const escapeHtml = value => $('<div>').text(value ?? '').html();
     const money = value => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    let availableBalance = 0;
     const badge = status => {
         const value = String(status || '-');
         const color = value === 'approved' || value === 'released' ? 'success' : value === 'rejected' ? 'danger' : 'warning';
@@ -21,7 +22,7 @@ $(function () {
         dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
         pageLength: 10,
         language: { emptyTable: 'No retention withdrawal requests found.' },
-        columnDefs: [{ targets: [7], orderable: false, searchable: false, className: 'text-end' }]
+        columnDefs: [{ targets: [6], orderable: false, searchable: false, className: 'text-end' }]
     });
 
     function load() {
@@ -31,7 +32,6 @@ $(function () {
                 index + 1,
                 escapeHtml(row.created_at),
                 money(row.requested_amount),
-                escapeHtml((row.withdrawal_type || 'legacy').replaceAll('_', ' ')),
                 escapeHtml(row.operations_manager),
                 badge(row.operations_manager_status),
                 badge(row.status),
@@ -41,18 +41,20 @@ $(function () {
         }).fail(() => Swal.fire('Error', 'Unable to load retention withdrawal requests.', 'error'));
     }
 
-    function loadDates() {
+    function loadBalance() {
         $.get(config.routes.activeSetting).done(response => {
-            $('#withdrawalDeductionStart').val(response.data?.deduction_start_cutoff || response.data?.deduction_start_date || '');
-            $('#withdrawalDeductionEnd').val(response.data?.deduction_end_cutoff || response.data?.deduction_end_date || '');
+            availableBalance = Math.max(0, Number(response.data?.available_balance || 0));
+            $('#withdrawalAvailableBalance, #withdrawalPreviewBalance').text(money(availableBalance));
+            $('#withdrawalRequestedAmount').attr('max', availableBalance.toFixed(2));
+            syncWithdrawalPreview();
         });
     }
 
-    function toggleType() {
-        const ending = $('input[name="withdrawal_type"]:checked').val() === 'end_retention';
-        $('.continue-date').toggleClass('d-none', ending);
-        $('.end-date').toggleClass('d-none', !ending);
-        $('#withdrawalEffectiveEnd').prop('required', ending);
+    function syncWithdrawalPreview() {
+        const approver = $('#retentionWithdrawalFilingModal [data-approver-display]').text().trim();
+        $('#withdrawalAvailableBalance, #withdrawalPreviewBalance').text(money(availableBalance));
+        $('#withdrawalPreviewAmount').text(money($('#withdrawalRequestedAmount').val()));
+        $('#withdrawalPreviewApprover').text(approver || 'Resolving...');
     }
 
     if ($.fn.select2) {
@@ -62,16 +64,21 @@ $(function () {
         });
     }
 
-    $('.withdrawal-type').on('change', toggleType);
-    $('#retentionWithdrawalFilingModal').on('show.bs.modal', loadDates);
+    $('#retentionWithdrawalFilingModal').on('input change', '#withdrawalRequestedAmount', syncWithdrawalPreview);
+    $('#retentionWithdrawalFilingModal').on('show.bs.modal', loadBalance);
     $('#retentionWithdrawalFilingModal').on('shown.bs.modal', function () {
         const body = this.querySelector('.modal-body');
         if (body) body.scrollTop = 0;
     });
     $('#retentionWithdrawalSearch').on('input', function () { table.search(this.value).draw(); });
     $('#retentionWithdrawalStatus').on('change', function () {
-        table.column(6).search(this.value === 'all' ? '' : this.value).draw();
+        table.column(5).search(this.value === 'all' ? '' : this.value).draw();
     });
+
+    const approverDisplay = document.querySelector('#retentionWithdrawalFilingModal [data-approver-display]');
+    if (approverDisplay && window.MutationObserver) {
+        new MutationObserver(syncWithdrawalPreview).observe(approverDisplay, { childList: true, characterData: true, subtree: true });
+    }
 
     $('#retentionWithdrawalFilingForm').on('submit', function (event) {
         event.preventDefault();
@@ -84,12 +91,12 @@ $(function () {
                 Swal.fire('Submitted', response.message || 'Retention withdrawal request submitted.', 'success');
                 $('#retentionWithdrawalFilingModal').modal('hide');
                 this.reset();
-                toggleType();
+                syncWithdrawalPreview();
                 load();
             })
             .fail(xhr => { employeeSubmitGuardEnd(form); Swal.fire('Error', xhr.responseJSON?.message || Object.values(xhr.responseJSON?.errors || {}).flat().join('<br>') || 'Unable to submit request.', 'error'); });
     });
 
-    toggleType();
+    syncWithdrawalPreview();
     load();
 });

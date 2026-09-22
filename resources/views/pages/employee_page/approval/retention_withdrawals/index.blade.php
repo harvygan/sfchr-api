@@ -69,6 +69,273 @@
             width: 100%;
         }
     }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-details-dialog {
+        max-width: 1080px;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .modal-content,
+    #retentionWithdrawalManagerRejectModal .modal-content {
+        overflow: hidden;
+        border: 0;
+        border-radius: 20px;
+        box-shadow: 0 24px 70px rgba(15, 23, 42, .22);
+    }
+
+    #retentionWithdrawalManagerDetailsModal .modal-header,
+    #retentionWithdrawalManagerRejectModal .modal-header {
+        padding: 22px 26px;
+        border-bottom: 1px solid #e6ebf2;
+        background: #fff;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-modal-title {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        min-width: 0;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-modal-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 auto;
+        width: 44px;
+        height: 44px;
+        border-radius: 13px;
+        color: #1769ff;
+        background: #eaf2ff;
+        font-size: 1.2rem;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .modal-title {
+        margin: 0;
+        color: #172033;
+        font-size: 1.3rem;
+        font-weight: 700;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-modal-subtitle {
+        display: block;
+        margin-top: 3px;
+        color: #64748b;
+        font-size: .88rem;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .modal-body {
+        padding: 22px 26px 26px;
+        background: #f3f6fa;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-hero {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        margin-bottom: 16px;
+        padding: 18px 20px;
+        border: 1px solid #dbe8f8;
+        border-radius: 16px;
+        background: linear-gradient(135deg, #edf5ff 0%, #fff 72%);
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-person {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-avatar {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 auto;
+        width: 52px;
+        height: 52px;
+        border-radius: 14px;
+        color: #fff;
+        background: #1769ff;
+        font-size: 1.15rem;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-eyebrow,
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-label {
+        color: #55708f;
+        font-size: .72rem;
+        font-weight: 800;
+        letter-spacing: .05em;
+        text-transform: uppercase;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-person-name {
+        margin-top: 3px;
+        overflow: hidden;
+        color: #172033;
+        font-size: 1.15rem;
+        font-weight: 750;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-person-meta,
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-status small {
+        display: block;
+        margin-top: 3px;
+        color: #64748b;
+        font-size: .84rem;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-status {
+        flex: 0 0 auto;
+        text-align: right;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-status .badge {
+        padding: .45em .8em;
+        border-radius: 999px;
+        font-weight: 700;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-panels {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-card {
+        overflow: hidden;
+        border: 1px solid #e1e8f0;
+        border-radius: 16px;
+        background: #fff;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-card--wide {
+        grid-column: 1 / -1;
+        margin-top: 16px;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-card-header {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 16px 18px;
+        border-bottom: 1px solid #edf1f5;
+        background: #fbfdff;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-card-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 auto;
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        color: #1769ff;
+        background: #eaf2ff;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-card-title {
+        margin: 0;
+        color: #172033;
+        font-size: 1rem;
+        font-weight: 700;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-card-subtitle {
+        display: block;
+        margin-top: 3px;
+        color: #64748b;
+        font-size: .8rem;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-card-body {
+        padding: 20px;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-info-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px 24px;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-info-item--wide {
+        grid-column: 1 / -1;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-info-label {
+        margin-bottom: 5px;
+        color: #64748b;
+        font-size: .78rem;
+        font-weight: 600;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-info-value {
+        min-height: 22px;
+        color: #172033;
+        font-size: .96rem;
+        font-weight: 600;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-note {
+        margin: 0;
+        color: #475467;
+        font-size: .92rem;
+        line-height: 1.6;
+        white-space: pre-wrap;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .modal-footer,
+    #retentionWithdrawalManagerRejectModal .modal-footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        padding: 16px 26px;
+        border-top: 1px solid #e6ebf2;
+        background: #fff;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .modal-footer .btn,
+    #retentionWithdrawalManagerRejectModal .modal-footer .btn {
+        border-radius: .5rem;
+        font-weight: 600;
+    }
+
+    @media (max-width: 768px) {
+        #retentionWithdrawalManagerDetailsModal .modal-header,
+        #retentionWithdrawalManagerDetailsModal .modal-body,
+        #retentionWithdrawalManagerDetailsModal .modal-footer {
+            padding-right: 16px;
+            padding-left: 16px;
+        }
+
+        #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-hero {
+            align-items: flex-start;
+            flex-direction: column;
+        }
+
+        #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-status {
+            text-align: left;
+        }
+
+        #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-panels,
+        #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-info-grid {
+            grid-template-columns: 1fr;
+        }
+
+        #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-info-item--wide,
+        #retentionWithdrawalManagerDetailsModal .retention-withdrawal-detail-card--wide {
+            grid-column: auto;
+        }
+
+        #retentionWithdrawalManagerDetailsModal .modal-footer {
+            flex-wrap: wrap;
+        }
+    }
 </style>
 @endpush
 
@@ -124,10 +391,16 @@
 </div>
 
 <div class="modal fade" id="retentionWithdrawalManagerDetailsModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable retention-withdrawal-details-dialog">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">Retention Withdrawal Details</h5>
+                <div class="retention-withdrawal-modal-title">
+                    <span class="retention-withdrawal-modal-icon"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i></span>
+                    <div>
+                        <h5 class="modal-title">Retention Withdrawal Review</h5>
+                        <small class="retention-withdrawal-modal-subtitle">Review the withdrawal request before taking action.</small>
+                    </div>
+                </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body" id="retentionWithdrawalManagerDetailsBody"></div>

@@ -10,12 +10,10 @@ use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Services\EmployeeRetentionService;
 use App\Services\RetentionWithdrawalPrintService;
 use App\Services\Approval\DepartmentApproverResolver;
-use App\ValueObjects\PayrollCutoff;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class EmployeeRetentionWithdrawalFilingController extends Controller
@@ -76,16 +74,12 @@ class EmployeeRetentionWithdrawalFilingController extends Controller
 
     public function activeSetting(): JsonResponse
     {
-        $setting = $this->retentionService->activeSetting((int) $this->currentEmployee()->id);
-        $setting?->loadMissing('retentionRequest');
+        $employee = $this->currentEmployee();
 
         return response()->json([
             'status' => true,
             'data' => [
-                'deduction_start_date' => optional($setting?->retentionRequest?->deduction_start_date ?? $setting?->started_at)->format('Y-m-d'),
-                'deduction_end_date' => optional($setting?->retentionRequest?->deduction_end_date ?? $setting?->ended_at)->format('Y-m-d'),
-                'deduction_start_cutoff' => $this->cutoffLabel($setting?->start_year, $setting?->start_month, $setting?->start_pay_period),
-                'deduction_end_cutoff' => $this->cutoffLabel($setting?->end_year, $setting?->end_month, $setting?->end_pay_period),
+                'available_balance' => $this->retentionService->currentBalance((int) $employee->id),
             ],
         ]);
     }
@@ -95,15 +89,6 @@ class EmployeeRetentionWithdrawalFilingController extends Controller
         $employee = $this->currentEmployee();
         $validated = $request->validate([
             'requested_amount' => ['required', 'numeric', 'gt:0'],
-            'withdrawal_type' => ['required', Rule::in([
-                EmployeeRetentionWithdrawalRequest::TYPE_CONTINUE_RETENTION,
-                EmployeeRetentionWithdrawalRequest::TYPE_END_RETENTION,
-            ])],
-            'effective_retention_end_date' => [
-                Rule::requiredIf(($request->input('withdrawal_type') === EmployeeRetentionWithdrawalRequest::TYPE_END_RETENTION)),
-                'nullable',
-                'date',
-            ],
             'operations_manager_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'request_reason' => ['nullable', 'string', 'max:2000'],
@@ -124,9 +109,9 @@ class EmployeeRetentionWithdrawalFilingController extends Controller
             amount: (float) $validated['requested_amount'],
             reason: $validated['request_reason'] ?? null,
             actorUserId: Auth::id(),
-            withdrawalType: $validated['withdrawal_type'],
+            withdrawalType: EmployeeRetentionWithdrawalRequest::TYPE_CONTINUE_RETENTION,
             operationsManagerEmployeeId: (int) $manager->id,
-            effectiveRetentionEndDate: $validated['effective_retention_end_date'] ?? null,
+            effectiveRetentionEndDate: null,
             snapshotDeductionStartDate: optional($setting->retentionRequest?->deduction_start_date ?? $setting->started_at)->format('Y-m-d'),
             snapshotDeductionEndDate: optional($setting->retentionRequest?->deduction_end_date ?? $setting->ended_at)->format('Y-m-d'),
             snapshotStartYear: $setting->start_year,
@@ -199,12 +184,4 @@ class EmployeeRetentionWithdrawalFilingController extends Controller
         abort(403, 'Authenticated user is not linked to an employee record.');
     }
 
-    private function cutoffLabel(mixed $year, mixed $month, mixed $period): string
-    {
-        if (!$year || !$month || !in_array((int) $period, [1, 2], true)) {
-            return '';
-        }
-
-        return (new PayrollCutoff((int) $year, (int) $month, (int) $period))->label();
-    }
 }

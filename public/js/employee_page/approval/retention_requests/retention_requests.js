@@ -3,7 +3,9 @@
     const config = window.retentionManagerApprovalConfig;
     const dataTableOptions = {
         pageLength: 10,
-        dom: "<'dt-scroll't><'dt-bottom'lip>",
+        dom: "<'dt-scroll't>",
+        responsive: false,
+        autoWidth: false,
         language: { emptyTable: 'No retention requests found.' }
     };
     const table = $('#retentionManagerTable').DataTable(dataTableOptions);
@@ -11,6 +13,8 @@
         ...dataTableOptions,
         language: { emptyTable: 'No stop requests found.' }
     });
+    window.LeaveCreditDataTableFooter?.bind(table);
+    window.LeaveCreditDataTableFooter?.bind(stopTable);
     const route = (url, id) => url.replace('__ID__', id);
     const money = value => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const escapeHtml = value => $('<div>').text(value ?? '').html();
@@ -200,9 +204,9 @@
 
         if (showStopRequests) {
             loadStopRows();
-            stopTable.columns.adjust();
+            stopTable.columns.adjust().draw(false);
         } else {
-            table.columns.adjust();
+            table.columns.adjust().draw(false);
         }
     }
     $('#retentionManagerRequestsTab').on('click', function () { setActiveRetentionTable(false); });

@@ -1057,29 +1057,37 @@
             </ul>
 
             <div class="retention-request-table-shell" id="retentionRequestsTableShell">
-                <table class="table table-hover align-middle w-100" id="retentionRequestsTable">
-                    <thead class="table-light text-uppercase small">
-                        <tr>
-                            <th>Ref. No.</th>
-                            <th>Employee</th>
-                            <th>Deduction Amount</th>
-                            <th>Status</th>
-                            <th>Created Date</th>
-                            <th>Approval Date</th>
-                            <th>Created By</th>
-                            <th class="text-end">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
+                <div class="retention-request-table-responsive">
+                    <div class="retention-request-table-scroll">
+                        <table class="table table-hover align-middle mb-0 w-100" id="retentionRequestsTable">
+                            <thead class="table-light text-uppercase small">
+                                <tr>
+                                    <th>Ref. No.</th>
+                                    <th>Employee</th>
+                                    <th>Deduction Amount</th>
+                                    <th>Status</th>
+                                    <th>Created Date</th>
+                                    <th>Approval Date</th>
+                                    <th>Created By</th>
+                                    <th class="text-end">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
                 <div class="dt-bottom-host" data-table-host="retentionRequestsTable"></div>
             </div>
             <div class="d-none" id="retentionStopView">
                 <div class="retention-request-table-shell">
-                    <table class="table table-hover align-middle mb-0 w-100" id="retentionStopTable">
-                        <thead class="table-light text-uppercase small"><tr><th>Reference</th><th>Employee</th><th>Retention</th><th>Authorized</th><th>Deduction</th><th>Reason</th><th>Requested</th><th>Actions</th></tr></thead>
-                        <tbody></tbody>
-                    </table>
+                    <div class="retention-request-table-responsive">
+                        <div class="retention-request-table-scroll">
+                            <table class="table table-hover align-middle mb-0 w-100" id="retentionStopTable">
+                                <thead class="table-light text-uppercase small"><tr><th>Reference</th><th>Employee</th><th>Retention</th><th>Authorized</th><th>Deduction</th><th>Reason</th><th>Requested</th><th>Actions</th></tr></thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
                     <div class="dt-bottom-host" data-table-host="retentionStopTable"></div>
                 </div>
             </div>

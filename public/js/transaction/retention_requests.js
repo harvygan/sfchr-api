@@ -78,9 +78,6 @@ function initTable() {
         ordering: false,
         autoWidth: false,
         responsive: false,
-        scrollX: true,
-        scrollY: '430px',
-        scrollCollapse: true,
         layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
         pageLength: 10,
         lengthMenu: [10, 25, 50, 100],
@@ -986,9 +983,6 @@ $(function () {
         ordering: false,
         autoWidth: false,
         responsive: false,
-        scrollX: true,
-        scrollY: '430px',
-        scrollCollapse: true,
         layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
         pageLength: 10,
         lengthMenu: [10, 25, 50, 100],
@@ -1018,9 +1012,9 @@ $(function () {
 
         if (showStopRequests) {
             loadStopRows();
-            retentionStopTable.columns.adjust();
+            retentionStopTable.columns.adjust().draw(false);
         } else {
-            retentionRequestsTable.columns.adjust();
+            retentionRequestsTable.columns.adjust().draw(false);
         }
     }
 
