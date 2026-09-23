@@ -487,6 +487,7 @@ Route::prefix('employee_page')
                         Route::get('/list', 'list')->name('list');
                         Route::get('/employees', 'employees')->middleware('permission:employee cash advance filing')->name('employees');
                         Route::post('/store', 'store')->middleware('permission:employee cash advance filing')->name('store');
+                        Route::get('/{id}/letter', 'letter')->whereNumber('id')->name('letter');
                         Route::get('/{id}/additional-deduction-cutoffs', 'additionalDeductionCutoffs')->whereNumber('id')->middleware('permission:employee cash advance additional deduction request')->name('additional_deduction_cutoffs');
                         Route::post('/{id}/additional-deduction', 'requestAdditionalDeduction')->whereNumber('id')->middleware('permission:employee cash advance additional deduction request')->name('additional_deduction');
                         Route::get('/{id}/print', 'print')
@@ -637,6 +638,7 @@ Route::prefix('employee_page')
                         Route::get('/', 'index')->name('index');
                         Route::get('/list', 'list')->name('list');
                         Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+                        Route::get('/{id}/letter', 'letter')->whereNumber('id')->name('letter');
                         Route::post('/{id}/approve', 'approve')->whereNumber('id')->name('approve');
                         Route::post('/{id}/reject', 'reject')->whereNumber('id')->name('reject');
                     });
@@ -2483,6 +2485,11 @@ Route::prefix('transaction')
             Route::get('/{id}', 'show')
                 ->whereNumber('id')
                 ->name('show')
+                ->middleware('permission:transaction cash advance');
+
+            Route::get('/{id}/letter', 'letter')
+                ->whereNumber('id')
+                ->name('letter')
                 ->middleware('permission:transaction cash advance');
 
             Route::post('/{id}/approve', 'approve')

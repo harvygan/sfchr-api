@@ -222,6 +222,11 @@
                     <label class="form-label" for="purposeSpecify">Purpose details <span class="text-muted">(required when configured)</span></label>
                     <textarea class="form-control" name="purpose_specify" id="purposeSpecify" rows="3" maxlength="4000" placeholder="Add the details for this purpose" disabled></textarea>
                 </div>
+                <div class="mb-3 cash-advance-field-letter">
+                    <label class="form-label" for="cashAdvanceLetter">Cash Advance Letter <span class="text-danger">*</span></label>
+                    <input type="file" class="form-control" name="cash_advance_letter" id="cashAdvanceLetter" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required>
+                    <div class="cash-advance-file-note">Required. Accepted formats: PDF, JPG, JPEG, PNG. Maximum file size: 10 MB.</div>
+                </div>
                  <div class="mb-3 cash-advance-field-term">
                      <label class="form-label" for="payableTermMonths">Payable term</label>
                      <select class="form-select js-cash-advance-select2" name="payable_term_months" id="payableTermMonths" required>

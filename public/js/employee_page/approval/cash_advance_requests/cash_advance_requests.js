@@ -86,6 +86,7 @@ $(function () {
                             ${detail('Payable term', payableTerm)}
                             ${detail('Requested at', escapeHtml(row.requested_at || '-'))}
                             ${detail('Filing status', statusBadge(row.filing_gate_status || 'actionable'))}
+                            ${detail('Cash Advance Letter', row.has_cash_advance_letter && row.cash_advance_letter_url ? `<a href="${escapeHtml(row.cash_advance_letter_url)}" target="_blank" rel="noopener">View / Download</a>` : '-')}
                         </div>
                         ${purposeNote}
                     </div>

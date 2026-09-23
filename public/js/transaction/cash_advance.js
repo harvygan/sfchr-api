@@ -631,6 +631,13 @@ function renderCashAdvanceApprovalSummary(request) {
     const purposeDetails = request.purpose_specify
         ? `<div class="approval-summary-value approval-summary-value--muted">${escapeHtml(request.purpose_specify)}</div>`
         : '';
+    const cashAdvanceLetterViewUrl = request.cash_advance_letter_view_url || request.cash_advance_letter_url;
+    const cashAdvanceLetter = request.has_cash_advance_letter && cashAdvanceLetterViewUrl
+        ? `<a class="btn btn-sm btn-outline-primary mt-2" href="${escapeHtml(cashAdvanceLetterViewUrl)}" target="_blank" rel="noopener noreferrer"><i class="fas fa-external-link-alt me-1" aria-hidden="true"></i>View / Download Letter</a>`
+        : '<div class="approval-summary-value approval-summary-value--muted">No attachment</div>';
+    const cashAdvanceLetterName = request.has_cash_advance_letter && request.cash_advance_letter_original_name
+        ? `<div class="approval-summary-value approval-summary-value--muted">${escapeHtml(request.cash_advance_letter_original_name)}</div>`
+        : '';
 
     return `
         <div class="approval-summary-top">
@@ -653,6 +660,7 @@ function renderCashAdvanceApprovalSummary(request) {
             <div><div class="approval-summary-label">Purpose type</div><div class="approval-summary-value">${priority}</div></div>
             <div><div class="approval-summary-label">Salary authorization</div><div class="approval-summary-value">${authorization}</div></div>
             <div><div class="approval-summary-label">Existing unpaid balance</div><div class="approval-summary-value">PHP ${money(request.existing_balance_amount)}</div></div>
+            <div><div class="approval-summary-label">Cash Advance Letter</div>${cashAdvanceLetterName}${cashAdvanceLetter}</div>
         </div>
     `;
 }
@@ -820,6 +828,7 @@ function showDetails(id) {
                             ${detailInfo('Filing status', escapeHtml(row.filing_gate_label || '-'))}
                             ${detailInfo('Authorization', row.authorized_for_deduction ? '<span class="badge bg-success">Authorized</span>' : '<span class="badge bg-secondary">Not authorized</span>')}
                             ${detailInfo('Authorized at', escapeHtml(row.authorized_at || '-'))}
+                            ${detailInfo('Cash Advance Letter', row.has_cash_advance_letter && row.cash_advance_letter_url ? `<a href="${escapeHtml(row.cash_advance_letter_url)}" target="_blank" rel="noopener">View / Download</a>` : '-', 'details-info-item--wide')}
                             ${detailInfo('Purpose details', escapeHtml(row.purpose_specify || '-'), 'details-info-item--wide')}
                         </div>
                     `)}

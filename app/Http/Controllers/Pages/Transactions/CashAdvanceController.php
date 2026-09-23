@@ -14,6 +14,7 @@ use App\Services\CashAdvancePrintService;
 use App\Services\BackOfficeNotificationService;
 use App\Models\CashAdvanceAdditionalDeductionRequest;
 use App\Services\CashAdvanceAdditionalDeductionService;
+use App\Services\CashAdvanceAttachmentService;
 use App\Services\CashAdvanceCanonicalScheduleService;
 use App\Services\CashAdvanceFilingService;
 use App\Services\CashAdvancePurposeService;
@@ -33,12 +34,13 @@ class CashAdvanceController extends Controller
         private readonly EmployeeAccountChargeService $accountChargeService,
         private readonly CashAdvancePrintService $printService
         ,private readonly CashAdvanceAdditionalDeductionService $additionalDeductionService
+        ,private readonly CashAdvanceAttachmentService $attachmentService
         ,private readonly PayrollDeductionScheduleService $cutoffSchedule
         ,private readonly CashAdvanceCanonicalScheduleService $canonicalSchedule
         ,private readonly CashAdvancePurposeService $purposeService
         ,private readonly CashAdvanceFilingService $filingService
     ) {
-        $this->middleware('permission:transaction cash advance')->only(['index', 'list', 'show', 'schedule', 'history', 'employees', 'deductions']);
+        $this->middleware('permission:transaction cash advance')->only(['index', 'list', 'show', 'letter', 'schedule', 'history', 'employees', 'deductions']);
         $this->middleware('permission:transaction cash advance approve')->only(['approve']);
         $this->middleware('permission:transaction cash advance reject')->only(['reject']);
         $this->middleware('permission:cash advance print')->only(['print']);
@@ -207,6 +209,14 @@ class CashAdvanceController extends Controller
             'status' => true,
             'data' => $this->cashAdvancePayload($cashAdvance, true),
         ]);
+    }
+
+    public function letter(Request $request, int $id)
+    {
+        return $this->attachmentService->download(
+            CashAdvance::query()->whereKey($id)->firstOrFail(),
+            $request->boolean('inline'),
+        );
     }
 
     public function approve(Request $request, int $id): JsonResponse
@@ -633,6 +643,16 @@ class CashAdvanceController extends Controller
             'authorized_for_deduction' => (bool) $cashAdvance->authorized_for_deduction,
             'authorized_at' => optional($cashAdvance->authorized_at)->format('Y-m-d H:i:s'),
             'requested_at' => optional($cashAdvance->requested_at)->format('Y-m-d H:i:s'),
+            'has_cash_advance_letter' => filled($cashAdvance->cash_advance_letter_path),
+            'cash_advance_letter_original_name' => filled($cashAdvance->cash_advance_letter_path)
+                ? $cashAdvance->cash_advance_letter_original_name
+                : null,
+            'cash_advance_letter_url' => filled($cashAdvance->cash_advance_letter_path)
+                ? route('transaction.cash_advance.letter', ['id' => $cashAdvance->id])
+                : null,
+            'cash_advance_letter_view_url' => filled($cashAdvance->cash_advance_letter_path)
+                ? route('transaction.cash_advance.letter', ['id' => $cashAdvance->id, 'inline' => 1])
+                : null,
             'status' => $cashAdvance->status,
             'remaining_balance' => (float) ($charge?->remaining_balance ?? 0),
             'paid_amount' => (float) ($charge?->paid_amount ?? 0),

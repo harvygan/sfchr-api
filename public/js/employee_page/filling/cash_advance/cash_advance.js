@@ -231,6 +231,7 @@ function showDetails(id) {
                         <div><div class="cash-advance-detail-label">Authorization</div><div class="cash-advance-detail-value">${row.authorized_for_deduction ? 'Confirmed' : 'Not confirmed'}</div></div>
                         <div><div class="cash-advance-detail-label">Authorized at</div><div class="cash-advance-detail-value">${escapeHtml(row.authorized_at || '-')}</div></div>
                         <div><div class="cash-advance-detail-label">Filing gate</div><div class="cash-advance-detail-value">${filingGateBadge(row)}</div></div>
+                        <div><div class="cash-advance-detail-label">Cash Advance Letter</div><div class="cash-advance-detail-value">${row.has_cash_advance_letter && row.cash_advance_letter_url ? `<a href="${escapeHtml(row.cash_advance_letter_url)}" target="_blank" rel="noopener">View / Download</a>` : '-'}</div></div>
                         ${row.purpose_specify ? `<div class="cash-advance-detail-item--wide"><div class="cash-advance-detail-label">Purpose details</div><div class="cash-advance-detail-value">${escapeHtml(row.purpose_specify)}</div></div>` : ''}
                     </div>
                 </div>
@@ -376,6 +377,12 @@ $(function () {
 
         if (!$('#cashAdvanceAuthorization').is(':checked')) {
             Swal.fire('Authorization Required', 'Please authorize the salary deduction before submitting the request.', 'warning');
+            return;
+        }
+
+        const letterInput = document.getElementById('cashAdvanceLetter');
+        if (!letterInput?.files?.length) {
+            Swal.fire('Attachment Required', 'Please attach the Cash Advance Letter before submitting the request.', 'warning');
             return;
         }
 

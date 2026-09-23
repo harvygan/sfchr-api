@@ -9,6 +9,7 @@ use App\Models\CashAdvance;
 use App\Models\EmployeeModel;
 use App\Models\EmployeeAccountCharge;
 use App\Services\CashAdvanceAdditionalDeductionService;
+use App\Services\CashAdvanceAttachmentService;
 use App\Services\CashAdvanceFilingService;
 use App\Services\CashAdvancePurposeService;
 use App\Services\EmployeeAccountChargeService;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class EmployeeCashAdvanceController extends Controller
 {
@@ -28,6 +30,7 @@ class EmployeeCashAdvanceController extends Controller
         private readonly EmployeeAccountChargeService $accountChargeService,
         private readonly CashAdvancePrintService $printService,
         private readonly CashAdvanceAdditionalDeductionService $additionalDeductionService,
+        private readonly CashAdvanceAttachmentService $attachmentService,
         private readonly DepartmentApproverResolver $departmentApproverResolver,
         private readonly CashAdvancePurposeService $purposeService,
         private readonly CashAdvanceFilingService $filingService,
@@ -103,6 +106,7 @@ class EmployeeCashAdvanceController extends Controller
             'purpose_id' => ['required', 'integer'],
             'purpose_specify' => ['nullable', 'string', 'max:4000'],
             'payable_term_months' => ['required', 'integer', 'between:4,24'],
+            'cash_advance_letter' => $this->attachmentService->validationRules(),
             'authorization_confirmed' => ['accepted'],
             'operations_manager_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
@@ -131,80 +135,110 @@ class EmployeeCashAdvanceController extends Controller
             throw ValidationException::withMessages(['department_approver_employee_id' => 'No eligible configured Department Approver can approve this filing. Please contact an administrator.']);
         }
 
-        $cashAdvance = CashAdvance::create([
-            'employee_id' => (int) $employee->id,
-            'requested_amount' => round((float) $validated['requested_amount'], 2),
-            'purpose' => $purposeText,
-            'preferred_terms' => $validated['payable_term_months'] . ' months',
-            'cash_advance_purpose_id' => $purpose->id,
-            'purpose_name_snapshot' => $purpose->name,
-            'purpose_is_priority_snapshot' => (bool) $purpose->is_priority,
-            'purpose_specify' => $purpose->requires_specify ? trim((string) ($validated['purpose_specify'] ?? '')) : null,
-            'payable_term_months' => (int) $validated['payable_term_months'],
-            'filing_gate_status' => $filingGateStatus,
-            'held_at' => $filingGateStatus === CashAdvance::FILING_GATE_HELD ? now() : null,
-            'hold_reason' => $filingGateStatus === CashAdvance::FILING_GATE_HELD
-                ? 'Cash Advance filing is closed for non-priority purposes.'
-                : null,
-            'requested_at' => now(),
-            'authorized_for_deduction' => true,
-            'authorized_at' => now(),
-            'authorized_by_user_id' => Auth::id(),
-            'requires_manager_approval' => true,
-            'operations_manager_employee_id' => null,
-            'department_approver_employee_id' => $approver->id,
-            'department_approver_source' => $source,
-            'workflow_version' => CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2,
-            'approved_by_employee_id' => null,
-            'operations_manager_status' => CashAdvance::MANAGER_STATUS_PENDING,
-            'status' => CashAdvance::STATUS_PENDING,
-        ]);
+        $storedPath = null;
 
-        $this->accountChargeService->writeHistory(
-            charge: null,
-            cashAdvance: $cashAdvance,
-            action: 'cash_advance_submitted',
-            description: sprintf(
-                'Submitted cash advance request: cash_advance_id=%d, employee_id=%d, requested_amount=%s, filing_gate=%s.',
-                (int) $cashAdvance->id,
-                (int) $employee->id,
-                number_format((float) $cashAdvance->requested_amount, 2, '.', ''),
+        try {
+            $cashAdvance = DB::transaction(function () use (
+                $employee,
+                $purpose,
+                $purposeText,
                 $filingGateStatus,
-            ),
-            oldValues: null,
-            newValues: $cashAdvance->toArray(),
-            actorUserId: Auth::id()
-        );
+                $approver,
+                $source,
+                $validated,
+                &$storedPath,
+            ): CashAdvance {
+                $cashAdvance = CashAdvance::create([
+                    'employee_id' => (int) $employee->id,
+                    'requested_amount' => round((float) $validated['requested_amount'], 2),
+                    'purpose' => $purposeText,
+                    'preferred_terms' => $validated['payable_term_months'] . ' months',
+                    'cash_advance_purpose_id' => $purpose->id,
+                    'purpose_name_snapshot' => $purpose->name,
+                    'purpose_is_priority_snapshot' => (bool) $purpose->is_priority,
+                    'purpose_specify' => $purpose->requires_specify ? trim((string) ($validated['purpose_specify'] ?? '')) : null,
+                    'payable_term_months' => (int) $validated['payable_term_months'],
+                    'filing_gate_status' => $filingGateStatus,
+                    'held_at' => $filingGateStatus === CashAdvance::FILING_GATE_HELD ? now() : null,
+                    'hold_reason' => $filingGateStatus === CashAdvance::FILING_GATE_HELD
+                        ? 'Cash Advance filing is closed for non-priority purposes.'
+                        : null,
+                    'requested_at' => now(),
+                    'authorized_for_deduction' => true,
+                    'authorized_at' => now(),
+                    'authorized_by_user_id' => Auth::id(),
+                    'requires_manager_approval' => true,
+                    'operations_manager_employee_id' => null,
+                    'department_approver_employee_id' => $approver->id,
+                    'department_approver_source' => $source,
+                    'workflow_version' => CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2,
+                    'approved_by_employee_id' => null,
+                    'operations_manager_status' => CashAdvance::MANAGER_STATUS_PENDING,
+                    'status' => CashAdvance::STATUS_PENDING,
+                ]);
 
-        if ($filingGateStatus === CashAdvance::FILING_GATE_HELD) {
-            $this->accountChargeService->writeHistory(
-                charge: null,
-                cashAdvance: $cashAdvance,
-                action: 'filing_gate_held',
-                description: 'Cash Advance request is held until Cash Advance filing reopens.',
-                oldValues: null,
-                newValues: ['filing_gate_status' => CashAdvance::FILING_GATE_HELD],
-                actorUserId: Auth::id(),
-            );
+                $attachment = $this->attachmentService->store($cashAdvance, $validated['cash_advance_letter']);
+                $storedPath = $attachment['path'];
+                $cashAdvance->forceFill([
+                    'cash_advance_letter_path' => $attachment['path'],
+                    'cash_advance_letter_original_name' => $attachment['original_name'],
+                    'cash_advance_letter_mime_type' => $attachment['mime_type'],
+                    'cash_advance_letter_size_bytes' => $attachment['size_bytes'],
+                    'cash_advance_letter_checksum_sha256' => $attachment['checksum_sha256'],
+                ])->save();
+
+                $this->accountChargeService->writeHistory(
+                    charge: null,
+                    cashAdvance: $cashAdvance,
+                    action: 'cash_advance_submitted',
+                    description: sprintf(
+                        'Submitted cash advance request: cash_advance_id=%d, employee_id=%d, requested_amount=%s, filing_gate=%s.',
+                        (int) $cashAdvance->id,
+                        (int) $employee->id,
+                        number_format((float) $cashAdvance->requested_amount, 2, '.', ''),
+                        $filingGateStatus,
+                    ),
+                    oldValues: null,
+                    newValues: $cashAdvance->toArray(),
+                    actorUserId: Auth::id()
+                );
+
+                if ($filingGateStatus === CashAdvance::FILING_GATE_HELD) {
+                    $this->accountChargeService->writeHistory(
+                        charge: null,
+                        cashAdvance: $cashAdvance,
+                        action: 'filing_gate_held',
+                        description: 'Cash Advance request is held until Cash Advance filing reopens.',
+                        oldValues: null,
+                        newValues: ['filing_gate_status' => CashAdvance::FILING_GATE_HELD],
+                        actorUserId: Auth::id(),
+                    );
+                }
+
+                $this->accountChargeService->writeHistory(
+                    charge: null,
+                    cashAdvance: $cashAdvance,
+                    action: 'deduction_authorized',
+                    description: sprintf(
+                        'Authorized salary deduction for cash advance request: cash_advance_id=%d, employee_id=%d.',
+                        (int) $cashAdvance->id,
+                        (int) $employee->id
+                    ),
+                    oldValues: null,
+                    newValues: [
+                        'authorized_for_deduction' => true,
+                        'authorized_at' => $cashAdvance->authorized_at,
+                        'authorized_by_user_id' => $cashAdvance->authorized_by_user_id,
+                    ],
+                    actorUserId: Auth::id()
+                );
+
+                return $cashAdvance;
+            });
+        } catch (Throwable $exception) {
+            $this->attachmentService->delete($storedPath);
+            throw $exception;
         }
-
-        $this->accountChargeService->writeHistory(
-            charge: null,
-            cashAdvance: $cashAdvance,
-            action: 'deduction_authorized',
-            description: sprintf(
-                'Authorized salary deduction for cash advance request: cash_advance_id=%d, employee_id=%d.',
-                (int) $cashAdvance->id,
-                (int) $employee->id
-            ),
-            oldValues: null,
-            newValues: [
-                'authorized_for_deduction' => true,
-                'authorized_at' => $cashAdvance->authorized_at,
-                'authorized_by_user_id' => $cashAdvance->authorized_by_user_id,
-            ],
-            actorUserId: Auth::id()
-        );
 
         return response()->json([
             'status' => true,
@@ -335,6 +369,16 @@ class EmployeeCashAdvanceController extends Controller
         ]);
     }
 
+    public function letter(int $id)
+    {
+        $cashAdvance = CashAdvance::query()
+            ->where('employee_id', $this->currentEmployee()->id)
+            ->whereKey($id)
+            ->firstOrFail();
+
+        return $this->attachmentService->download($cashAdvance);
+    }
+
     private function cashAdvancePayload(CashAdvance $cashAdvance, bool $withDetails = false): array
     {
         $charge = $cashAdvance->employeeAccountCharge;
@@ -356,6 +400,13 @@ class EmployeeCashAdvanceController extends Controller
             'released_at' => optional($cashAdvance->released_at)->format('Y-m-d H:i:s'),
             'preferred_terms' => $cashAdvance->preferred_terms,
             'requested_at' => optional($cashAdvance->requested_at)->format('Y-m-d H:i:s'),
+            'has_cash_advance_letter' => filled($cashAdvance->cash_advance_letter_path),
+            'cash_advance_letter_original_name' => filled($cashAdvance->cash_advance_letter_path)
+                ? $cashAdvance->cash_advance_letter_original_name
+                : null,
+            'cash_advance_letter_url' => filled($cashAdvance->cash_advance_letter_path)
+                ? route('employee_page.filling.cash_advance.letter', ['id' => $cashAdvance->id])
+                : null,
             'authorized_for_deduction' => (bool) $cashAdvance->authorized_for_deduction,
             'authorized_at' => optional($cashAdvance->authorized_at)->format('Y-m-d H:i:s'),
             'status' => $cashAdvance->status,
