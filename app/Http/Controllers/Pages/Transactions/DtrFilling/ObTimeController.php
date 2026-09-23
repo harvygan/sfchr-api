@@ -16,6 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ObTimeController extends Controller
@@ -258,13 +259,15 @@ class ObTimeController extends Controller
             'destination'  => ['required', 'string', 'max:1000'],
             'travel_from'  => ['required', 'date'],
             'travel_to'    => ['required', 'date', 'after_or_equal:travel_from'],
-            'am_in'        => ['required', 'date_format:H:i'],
-            'am_out'       => ['required', 'date_format:H:i'],
-            'pm_in'        => ['required', 'date_format:H:i'],
-            'pm_out'       => ['required', 'date_format:H:i'],
+            'am_in'        => ['nullable', 'date_format:H:i'],
+            'am_out'       => ['nullable', 'date_format:H:i'],
+            'pm_in'        => ['nullable', 'date_format:H:i'],
+            'pm_out'       => ['nullable', 'date_format:H:i'],
             'noted_by_id'  => ['nullable', 'integer', 'exists:employee,id'],
             'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
         ]);
+
+        $this->validateHourSchedule($validated);
 
         // Per diem is assigned by the approver, never by the employee/HR filer.
         $allowancePayload = $this->computedAllowancePayload(['is_payrollable' => false]);
@@ -355,10 +358,10 @@ class ObTimeController extends Controller
             $ob->lpurpos = trim($validated['purpose']);
             $ob->destination_from = trim($validated['destination_from']);
             $ob->placevisit = trim($validated['destination']);
-            $ob->tinam = $validated['am_in'] . ':00';
-            $ob->toutam = $validated['am_out'] . ':00';
-            $ob->tinpm = $validated['pm_in'] . ':00';
-            $ob->toutpm = $validated['pm_out'] . ':00';
+            $ob->tinam = $this->dbTime($validated['am_in'] ?? null);
+            $ob->toutam = $this->dbTime($validated['am_out'] ?? null);
+            $ob->tinpm = $this->dbTime($validated['pm_in'] ?? null);
+            $ob->toutpm = $this->dbTime($validated['pm_out'] ?? null);
             $ob->noday = $this->computeNumberOfDays($validated['travel_from'], $validated['travel_to']);
             if (! $preserveApproval) {
                 $ob->noteid = $notedBy->id;
@@ -389,10 +392,10 @@ class ObTimeController extends Controller
                     'emdtrid'  => $employee->dtrid,
                     'typerec'  => self::TYPE_OFFICIAL_BUSINESS,
                     'ddate'    => $date->format('Y-m-d'),
-                    'tinam'    => $validated['am_in'] . ':00',
-                    'toutam'   => $validated['am_out'] . ':00',
-                    'tinpm'    => $validated['pm_in'] . ':00',
-                    'toutpm'   => $validated['pm_out'] . ':00',
+                    'tinam'    => $this->dbTime($validated['am_in'] ?? null),
+                    'toutam'   => $this->dbTime($validated['am_out'] ?? null),
+                    'tinpm'    => $this->dbTime($validated['pm_in'] ?? null),
+                    'toutpm'   => $this->dbTime($validated['pm_out'] ?? null),
                     // Keep the approved classification when an approved OB
                     // record is edited; otherwise DTR print/evaluation will
                     // treat the recreated daily rows as pending.
@@ -531,6 +534,68 @@ class ObTimeController extends Controller
         $end = Carbon::parse($to)->startOfDay();
 
         return (float) ($start->diffInDays($end) + 1);
+    }
+
+    private function validateHourSchedule(array $validated): void
+    {
+        $amIn = $validated['am_in'] ?? null;
+        $amOut = $validated['am_out'] ?? null;
+        $pmIn = $validated['pm_in'] ?? null;
+        $pmOut = $validated['pm_out'] ?? null;
+
+        $amHasIn = filled($amIn);
+        $amHasOut = filled($amOut);
+        $pmHasIn = filled($pmIn);
+        $pmHasOut = filled($pmOut);
+        $amComplete = $amHasIn && $amHasOut;
+        $pmComplete = $pmHasIn && $pmHasOut;
+        $isSingleDay = Carbon::parse($validated['travel_from'])->toDateString()
+            === Carbon::parse($validated['travel_to'])->toDateString();
+
+        if ($amHasIn !== $amHasOut || $pmHasIn !== $pmHasOut) {
+            throw ValidationException::withMessages([
+                'am_in' => 'AM IN and AM OUT must be entered together, and PM IN and PM OUT must be entered together.',
+            ]);
+        }
+
+        if ($isSingleDay && !$amComplete && !$pmComplete) {
+            throw ValidationException::withMessages([
+                'am_in' => 'For a single-day official business filing, complete either the AM pair or the PM pair.',
+            ]);
+        }
+
+        if (!$isSingleDay && (!$amComplete || !$pmComplete)) {
+            throw ValidationException::withMessages([
+                'am_in' => 'A multi-day official business filing requires AM IN, AM OUT, PM IN, and PM OUT.',
+            ]);
+        }
+
+        foreach ([
+            ['in' => $amIn, 'out' => $amOut, 'field' => 'am_in', 'label' => 'AM'],
+            ['in' => $pmIn, 'out' => $pmOut, 'field' => 'pm_in', 'label' => 'PM'],
+        ] as $pair) {
+            if (!filled($pair['in']) || !filled($pair['out'])) {
+                continue;
+            }
+
+            if ($this->timeToMinutes($pair['out']) <= $this->timeToMinutes($pair['in'])) {
+                throw ValidationException::withMessages([
+                    $pair['field'] => $pair['label'] . ' OUT must be later than ' . $pair['label'] . ' IN.',
+                ]);
+            }
+        }
+    }
+
+    private function dbTime(?string $value): ?string
+    {
+        return filled($value) ? $value . ':00' : null;
+    }
+
+    private function timeToMinutes(?string $value): int
+    {
+        [$hours, $minutes] = array_map('intval', explode(':', (string) $value));
+
+        return ($hours * 60) + $minutes;
     }
 
     private function computedAllowancePayload(array $validated): array

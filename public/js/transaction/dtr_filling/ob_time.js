@@ -98,20 +98,44 @@ function initSelect2() {
         return;
     }
 
-    const s2 = {
+    const pageS2 = {
+        width: '100%',
+        dropdownAutoWidth: false,
+        dropdownParent: $('#obtime')
+    };
+
+    $('#obStatus').select2({
+        ...pageS2,
+        placeholder: 'All Status',
+        allowClear: true
+    });
+
+    $('#obBranch').select2({
+        ...pageS2,
+        placeholder: 'All Branches',
+        allowClear: true
+    });
+
+    $('#obDepartment').select2({
+        ...pageS2,
+        placeholder: 'All Departments',
+        allowClear: true
+    });
+
+    const modalS2 = {
         width: '100%',
         dropdownAutoWidth: false,
         dropdownParent: $('#employeeModal')
     };
 
     $('#employeeFilterBranch').select2({
-        ...s2,
+        ...modalS2,
         placeholder: 'All Branch',
         allowClear: true
     });
 
     $('#employeeFilterDepartment').select2({
-        ...s2,
+        ...modalS2,
         placeholder: 'All Department',
         allowClear: true
     });
@@ -493,6 +517,10 @@ function hydrateObSelect(selector, placeholder, values) {
     } else {
         $select.val('');
     }
+
+    if ($select.hasClass('select2-hidden-accessible')) {
+        $select.trigger('change.select2');
+    }
 }
 
 function applyObFilters(rows) {
@@ -603,6 +631,10 @@ function editOb(id) {
 }
 
 function saveObTime() {
+    if (!validateHourSchedule()) {
+        return;
+    }
+
     requestAjax({
         method: 'POST',
         url: ROUTES.store,
@@ -635,6 +667,53 @@ function saveObTime() {
             Swal.fire('Error', xhr.responseJSON?.message || 'Save failed.', 'error');
         }
     });
+}
+
+function validateHourSchedule() {
+    const amIn = String($('#ob_am_in').val() || '');
+    const amOut = String($('#ob_am_out').val() || '');
+    const pmIn = String($('#ob_pm_in').val() || '');
+    const pmOut = String($('#ob_pm_out').val() || '');
+    const singleDay = String($('#ob_date_from').val() || '') === String($('#ob_date_to').val() || '');
+    const amHasIn = amIn !== '';
+    const amHasOut = amOut !== '';
+    const pmHasIn = pmIn !== '';
+    const pmHasOut = pmOut !== '';
+    const amComplete = amHasIn && amHasOut;
+    const pmComplete = pmHasIn && pmHasOut;
+
+    if (amHasIn !== amHasOut || pmHasIn !== pmHasOut) {
+        Swal.fire('Invalid hour schedule', 'AM IN and AM OUT must be entered together, and PM IN and PM OUT must be entered together.', 'warning');
+        return false;
+    }
+
+    if (singleDay && !amComplete && !pmComplete) {
+        Swal.fire('Half-day OB required', 'For a single-day filing, complete either the AM pair or the PM pair.', 'warning');
+        return false;
+    }
+
+    if (!singleDay && (!amComplete || !pmComplete)) {
+        Swal.fire('Invalid hour schedule', 'Multi-day filings require AM IN, AM OUT, PM IN, and PM OUT.', 'warning');
+        return false;
+    }
+
+    const pairs = [
+        [amIn, amOut, 'AM'],
+        [pmIn, pmOut, 'PM']
+    ];
+
+    for (const [timeIn, timeOut, label] of pairs) {
+        if (!timeIn || !timeOut) {
+            continue;
+        }
+
+        if (timeOut <= timeIn) {
+            Swal.fire('Invalid hour schedule', `${label} OUT must be later than ${label} IN.`, 'warning');
+            return false;
+        }
+    }
+
+    return true;
 }
 
 function deleteOb(id) {

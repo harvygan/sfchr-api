@@ -1378,6 +1378,7 @@ class PayrollSalaryGenerationService
             : 0.0;
         $unpaidHalfDays = $usesFixedSalary
             ? $this->approvedUnpaidHalfDays($employee, $dateFrom, $dateTo)
+                + $this->officialBusinessUnpaidHalfDays($employee, $dateFrom, $dateTo)
             : 0.0;
 
         $basicSalary = $this->basicSalaryCalculator->calculate(
@@ -1729,6 +1730,95 @@ class PayrollSalaryGenerationService
         return round($total, 3);
     }
 
+    /** @return array<string, 'am'|'pm'> */
+    private function approvedPartialOfficialBusinessMap(int $dtrId, string $dateFrom, string $dateTo): array
+    {
+        if (!Schema::hasTable('obtime') || !Schema::hasTable('obtimerec')) {
+            return [];
+        }
+
+        $rows = DB::table('obtimerec as obr')
+            ->join('obtime as ob', 'ob.id', '=', 'obr.obtimeid')
+            ->where('obr.emdtrid', (string) $dtrId)
+            ->where('obr.typerec', 1)
+            ->where(function ($query): void {
+                $query->where('obr.obtype', 1)->orWhere('ob.obtype', 1);
+            })
+            ->whereBetween('obr.ddate', [$dateFrom, $dateTo])
+            ->orderBy('obr.ddate')
+            ->orderBy('obr.id')
+            ->get([
+                'obr.ddate',
+                'obr.tinam',
+                'obr.toutam',
+                'obr.tinpm',
+                'obr.toutpm',
+            ]);
+
+        $map = [];
+        $fullDates = [];
+        foreach ($rows as $row) {
+            $date = Carbon::parse($row->ddate)->toDateString();
+            $hasAm = $this->isActualPunchPair($row->tinam ?? null, $row->toutam ?? null);
+            $hasPm = $this->isActualPunchPair($row->tinpm ?? null, $row->toutpm ?? null);
+            if (!$hasAm && !$hasPm) {
+                $fullDates[$date] = true;
+                continue;
+            }
+
+            if ($hasAm && $hasPm) {
+                $fullDates[$date] = true;
+                continue;
+            }
+
+            if (!isset($fullDates[$date])) {
+                $half = $hasAm ? 'am' : 'pm';
+                if (isset($map[$date]) && $map[$date] !== $half) {
+                    $fullDates[$date] = true;
+                    unset($map[$date]);
+                } else {
+                    $map[$date] = $half;
+                }
+            }
+        }
+
+        foreach (array_keys($fullDates) as $date) {
+            unset($map[$date]);
+        }
+
+        return $map;
+    }
+
+    private function officialBusinessUnpaidHalfDays(object $employee, string $dateFrom, string $dateTo): float
+    {
+        if (!Schema::hasTable('obtime') || !Schema::hasTable('obtimerec') || !Schema::hasTable('dtrrec')) {
+            return 0.0;
+        }
+
+        $unpaidHalfDays = 0.0;
+        foreach ($this->approvedPartialOfficialBusinessMap(
+            (int) ($employee->dtrid ?? 0),
+            $dateFrom,
+            $dateTo
+        ) as $date => $obHalf) {
+
+            $dtr = DB::table('dtrrec')
+                ->where('emid', (string) ($employee->dtrid ?? ''))
+                ->whereDate('dtrdate', $date)
+                ->first(['amin', 'amout', 'pmin', 'pmout']);
+
+            $hasOppositeBiometric = $obHalf === 'am'
+                ? $this->isActualPunchPair($dtr?->pmin ?? null, $dtr?->pmout ?? null)
+                : $this->isActualPunchPair($dtr?->amin ?? null, $dtr?->amout ?? null);
+
+            if (!$hasOppositeBiometric) {
+                $unpaidHalfDays += 0.5;
+            }
+        }
+
+        return round($unpaidHalfDays, 3);
+    }
+
     private function isActualPunchPair(mixed $in, mixed $out): bool
     {
         return $this->isActualPunch($in) && $this->isActualPunch($out);
@@ -1873,6 +1963,31 @@ class PayrollSalaryGenerationService
                         ->get(['dtrdate', 'amin', 'amout', 'pmin', 'pmout'])
                         ->keyBy(fn ($dtrRow): string => Carbon::parse($dtrRow->dtrdate)->toDateString())
                     : collect();
+                $partialOfficialBusinessMap = $this->approvedPartialOfficialBusinessMap($dtrId, $dateFrom, $dateTo);
+
+                // A partial OB with no biometric on the opposite half may
+                // not have an EvalTime row yet. Include those approved OB
+                // dates so the authorized half is still paid as 0.5 day.
+                $evaluationDates = $rows->mapWithKeys(function ($evaluation) use ($dateColumn): array {
+                    return [Carbon::parse($evaluation->{$dateColumn})->toDateString() => true];
+                });
+                foreach (array_keys($partialOfficialBusinessMap) as $date) {
+                    if ($evaluationDates->has($date)) {
+                        continue;
+                    }
+
+                    $rows->push((object) [
+                        $dateColumn => $date,
+                        'nlateam' => 0,
+                        'nlateoutam' => 0,
+                        'nlatepm' => 0,
+                        'nlateoutpm' => 0,
+                    ]);
+                    $evaluationDates->put($date, true);
+                }
+                $rows = $rows
+                    ->sortBy(fn ($evaluation) => Carbon::parse($evaluation->{$dateColumn})->toDateString())
+                    ->values();
 
                 // Attendance on a scheduled rest day belongs in rest-day
                 // overtime, not in basic salary. Keep the legacy fallback
@@ -1905,6 +2020,17 @@ class PayrollSalaryGenerationService
                                 $workedHalves += $this->attendanceHalfWasWorked($row->nlatepm ?? 0, $row->nlateoutpm ?? 0, $dtrRow, 'pmin', 'pmout') ? 1 : 0;
                             } else {
                                 $workedHalves += $this->attendanceHalfWasWorked($row->nlateam ?? 0, $row->nlateoutam ?? 0, $dtrRow, 'amin', 'amout') ? 1 : 0;
+                            }
+                        } elseif (isset($partialOfficialBusinessMap[$date])) {
+                            // A partial OB authorizes one half. A complete
+                            // biometric pair in the opposite half makes the
+                            // whole day payable; its late/undertime remains
+                            // available separately for deduction/posting.
+                            $workedHalves = 1;
+                            if ($partialOfficialBusinessMap[$date] === 'am') {
+                                $workedHalves += $this->isActualPunchPair($dtrRow?->pmin ?? null, $dtrRow?->pmout ?? null) ? 1 : 0;
+                            } else {
+                                $workedHalves += $this->isActualPunchPair($dtrRow?->amin ?? null, $dtrRow?->amout ?? null) ? 1 : 0;
                             }
                         } else {
                             $workedHalves = 0;

@@ -75,12 +75,6 @@
                         </select>
                     </div>
 
-                    <div class="filter-item filter-tip">
-                        <label class="form-label mb-1 d-none d-lg-block">&nbsp;</label>
-                        <div class="text-muted small">
-                            Date range reloads records; other filters update the list immediately.
-                        </div>
-                    </div>
                 </div>
             </div>
 
@@ -185,28 +179,28 @@
                             <div class="ob-card-body">
                                 <div class="ob-inline-note">
                                     <span class="ob-pill">24-hour format</span>
-                                    <span class="ob-note">Entered time will reflect to official DTR records.</span>
+                                    <span class="ob-note">For a single-day filing, complete either the AM pair or the PM pair for half-day OB. Multi-day filings require all four time entries.</span>
                                 </div>
 
                                 <div class="ob-hour-grid">
                                     <div class="ob-time-box">
                                         <label class="form-label" for="ob_am_in">AM IN</label>
-                                        <input type="time" class="form-control" name="am_in" id="ob_am_in" required>
+                                        <input type="time" class="form-control" name="am_in" id="ob_am_in">
                                     </div>
 
                                     <div class="ob-time-box">
                                         <label class="form-label" for="ob_am_out">AM OUT</label>
-                                        <input type="time" class="form-control" name="am_out" id="ob_am_out" required>
+                                        <input type="time" class="form-control" name="am_out" id="ob_am_out">
                                     </div>
 
                                     <div class="ob-time-box">
                                         <label class="form-label" for="ob_pm_in">PM IN</label>
-                                        <input type="time" class="form-control" name="pm_in" id="ob_pm_in" required>
+                                        <input type="time" class="form-control" name="pm_in" id="ob_pm_in">
                                     </div>
 
                                     <div class="ob-time-box">
                                         <label class="form-label" for="ob_pm_out">PM OUT</label>
-                                        <input type="time" class="form-control" name="pm_out" id="ob_pm_out" required>
+                                        <input type="time" class="form-control" name="pm_out" id="ob_pm_out">
                                     </div>
                                 </div>
                             </div>
