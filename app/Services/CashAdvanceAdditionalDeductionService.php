@@ -13,6 +13,7 @@ use App\ValueObjects\PayrollCutoff;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 class CashAdvanceAdditionalDeductionService
@@ -43,7 +44,7 @@ class CashAdvanceAdditionalDeductionService
             ->get()
             ->map(function (EmployeeAccountChargeSchedule $schedule) use ($charge): ?array {
                 $cutoff = $this->resolver->cutoffForSchedule($schedule);
-                if (! $cutoff || $this->scheduleHasFinancialActivity($schedule)) {
+                if (! $cutoff || $this->payrollHasBeenGenerated($charge, $schedule) || $this->scheduleHasFinancialActivity($schedule)) {
                     return null;
                 }
                 if ($this->payrollCutoffs->isReleasedForEmployee((int) $charge->employee_id, $cutoff)) {
@@ -142,14 +143,68 @@ class CashAdvanceAdditionalDeductionService
             $base = round(max(0, (float) $row->scheduled_amount - (float) $row->deducted_amount), 2);
             $additional = $cutoff ? $this->resolver->effectiveAmount($charge, $cutoff) : 0.0;
             $total = round(min($remaining, $base + $additional), 2);
-            $remaining = round($remaining - $total, 2);
+            $remaining = round(max(0, $remaining - $total), 2);
             $row->update([
                 'normal_amount' => $base,
                 'projected_additional_amount' => $additional,
                 'projected_total_amount' => $total,
                 'remaining_after' => $remaining,
             ]);
+
+            if ($remaining <= 0) {
+                break;
+            }
         }
+    }
+
+    /**
+     * Return the canonical schedule rows that belong in the projected view.
+     * Historical/generated rows remain visible, but projected rows after the
+     * first zero-balance payoff row are not emitted.
+     */
+    public function projectedScheduleRows(EmployeeAccountCharge $charge): Collection
+    {
+        $schedules = $charge->relationLoaded('schedules')
+            ? $charge->schedules
+            : $charge->schedules()->get();
+
+        $result = collect();
+        foreach ($schedules->sortBy(fn (EmployeeAccountChargeSchedule $schedule): string => sprintf(
+            '%010d-%010d',
+            (int) ($schedule->installment_sequence ?? PHP_INT_MAX),
+            (int) $schedule->id
+        ))->values() as $schedule) {
+            $result->push($schedule);
+
+            if ($this->isFinalProjectedPayoffRow($schedule)) {
+                break;
+            }
+        }
+
+        return $result->values();
+    }
+
+    public function projectedCompletionLabel(EmployeeAccountCharge $charge): string
+    {
+        $terminal = $this->projectedScheduleRows($charge)
+            ->filter(fn (EmployeeAccountChargeSchedule $schedule): bool => $this->isFinalProjectedPayoffRow($schedule))
+            ->last();
+
+        if ($terminal) {
+            $cutoff = $this->resolver->cutoffForSchedule($terminal);
+            if ($cutoff) {
+                return str_replace('Cutoff', 'Cut-off', $cutoff->label());
+            }
+
+            return optional($terminal->scheduled_deduction_date)->format('Y-m-d') ?? '';
+        }
+
+        return $charge->endCutoffLabel()
+            ?: optional($charge->schedules
+                ->whereNull('payroll_run_key')
+                ->whereIn('status', [EmployeeAccountChargeSchedule::STATUS_PENDING, EmployeeAccountChargeSchedule::STATUS_PARTIAL])
+                ->sortByDesc('scheduled_deduction_date')
+                ->first()?->scheduled_deduction_date)->format('Y-m-d');
     }
 
     private function assertEligibleCutoff(EmployeeAccountCharge $charge, string $key, string $field): PayrollCutoff
@@ -158,7 +213,7 @@ class CashAdvanceAdditionalDeductionService
         $eligible = collect($this->eligibleCutoffs($charge))->firstWhere('key', $cutoff->key());
         if (! $eligible) {
             throw ValidationException::withMessages([
-                $field => 'The selected Cash Advance Cut-off is no longer available. Select an unposted, unreleased scheduled Cut-off.',
+                $field => 'The selected cutoff is no longer available because payroll has already been generated. Select another eligible scheduled Cut-off.',
             ]);
         }
 
@@ -170,6 +225,31 @@ class CashAdvanceAdditionalDeductionService
         return $charge->source_type === EmployeeAccountCharge::SOURCE_CASH_ADVANCE
             && (float) $charge->remaining_balance > 0
             && in_array($charge->status, [EmployeeAccountCharge::STATUS_APPROVED, EmployeeAccountCharge::STATUS_ACTIVE, EmployeeAccountCharge::STATUS_ONGOING], true);
+    }
+
+    private function payrollHasBeenGenerated(EmployeeAccountCharge $charge, EmployeeAccountChargeSchedule $schedule): bool
+    {
+        if (! Schema::hasTable('payrelease') || ! Schema::hasColumn('payrelease', 'employee_account_charge_schedule_id')) {
+            return false;
+        }
+
+        $query = DB::table('payrelease')
+            ->where('emid', (int) $charge->employee_id)
+            ->where('employee_account_charge_schedule_id', (int) $schedule->id);
+
+        if (Schema::hasColumn('payrelease', 'employee_account_charge_id')) {
+            $query->where('employee_account_charge_id', (int) $charge->id);
+        }
+
+        return $query->exists();
+    }
+
+    private function isFinalProjectedPayoffRow(EmployeeAccountChargeSchedule $schedule): bool
+    {
+        return $schedule->payroll_run_key === null
+            && in_array($schedule->status, [EmployeeAccountChargeSchedule::STATUS_PENDING, EmployeeAccountChargeSchedule::STATUS_PARTIAL], true)
+            && $schedule->remaining_after !== null
+            && (float) $schedule->remaining_after <= 0;
     }
 
     private function scheduleHasFinancialActivity(EmployeeAccountChargeSchedule $schedule): bool

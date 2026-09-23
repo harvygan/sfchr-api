@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Pages\Report;
 
 use App\Http\Controllers\Controller;
 use App\Models\CashAdvance;
+use App\Services\CashAdvanceAdditionalDeductionService;
 use App\Services\CashAdvancePrintService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -16,7 +17,8 @@ use Illuminate\Support\Facades\Schema;
 class CashAdvanceReportController extends Controller
 {
     public function __construct(
-        private readonly CashAdvancePrintService $printService
+        private readonly CashAdvancePrintService $printService,
+        private readonly CashAdvanceAdditionalDeductionService $additionalDeductionService
     ) {
         $this->middleware('permission:report cash advance view')->only(['index', 'list']);
         $this->middleware('permission:cash advance print')->only(['print']);
@@ -48,7 +50,13 @@ class CashAdvanceReportController extends Controller
             ->when(filled($validated['date_to'] ?? null), fn ($query) => $query->whereDate('requested_at', '<=', $validated['date_to']))
             ->orderByDesc('id')
             ->get()
-            ->map(fn (CashAdvance $cashAdvance) => [
+            ->map(function (CashAdvance $cashAdvance): array {
+                $charge = $cashAdvance->employeeAccountCharge;
+                $projectedSchedules = $charge
+                    ? $this->additionalDeductionService->projectedScheduleRows($charge)
+                    : collect();
+
+                return [
                 'id' => (int) $cashAdvance->id,
                 'employee' => trim(($cashAdvance->employee?->ecode ? $cashAdvance->employee->ecode . ' ' : '') . ($cashAdvance->employee?->full_name ?? '')),
                 'requested_amount' => (float) $cashAdvance->requested_amount,
@@ -73,13 +81,14 @@ class CashAdvanceReportController extends Controller
                 'deduction_interval_days' => (int) ($cashAdvance->employeeAccountCharge?->deduction_interval_days ?? 0),
                 'deduction_frequency' => $cashAdvance->employeeAccountCharge?->resolvedDeductionFrequency(),
                 'deduction_frequency_label' => $cashAdvance->employeeAccountCharge?->deductionFrequencyLabel() ?? 'Legacy',
-                'projected_remaining_payment_count' => $cashAdvance->employeeAccountCharge?->schedules?->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->count() ?? 0,
-                'projected_completion_date' => $cashAdvance->employeeAccountCharge?->endCutoffLabel() ?? '',
+                'projected_remaining_payment_count' => $projectedSchedules->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->count(),
+                'projected_completion_date' => $charge ? $this->additionalDeductionService->projectedCompletionLabel($charge) : '',
                 'operations_manager' => $cashAdvance->operationsManager?->full_name ?? '',
                 'operations_manager_status' => $cashAdvance->operations_manager_status,
                 'status' => $cashAdvance->status,
                 'requested_at' => optional($cashAdvance->requested_at)->format('Y-m-d H:i:s'),
-            ]);
+                ];
+            });
 
         return response()->json(['status' => true, 'data' => $rows]);
     }

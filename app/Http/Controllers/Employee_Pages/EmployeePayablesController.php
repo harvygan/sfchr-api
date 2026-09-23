@@ -142,7 +142,10 @@ class EmployeePayablesController extends Controller
 
     private function chargePayload(EmployeeAccountCharge $charge, bool $withDetails = false): array
     {
-        $nextSchedule = $charge->schedules
+        $projectedSchedules = $charge->source_type === EmployeeAccountCharge::SOURCE_CASH_ADVANCE
+            ? $this->additionalDeductionService->projectedScheduleRows($charge)
+            : $charge->schedules;
+        $nextSchedule = $projectedSchedules
             ->whereIn('status', ['pending', 'partial'])
             ->sortBy(fn ($schedule) => $schedule->scheduled_deduction_date?->timestamp ?? PHP_INT_MAX)
             ->first();
@@ -167,10 +170,12 @@ class EmployeePayablesController extends Controller
             'effective_recurring_deduction' => round((float) $charge->deduction_per_payroll + (float) ($charge->additional_recurring_deduction ?? 0), 2),
             'additional_deduction_effective_date' => optional($charge->additional_deduction_effective_date)->format('Y-m-d'),
             'additional_deduction_effective_cutoff_label' => $this->additionalDeductionService->cutoffLabelForDate($charge->additional_deduction_effective_date),
-            'projected_remaining_payment_count' => $charge->schedules->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->count(),
-            'projected_completion_date' => $charge->schedule_mode === 'canonical_cutoff'
-                ? $charge->endCutoffLabel()
-                : optional($charge->schedules->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->sortByDesc('scheduled_deduction_date')->first()?->scheduled_deduction_date)->format('Y-m-d'),
+            'projected_remaining_payment_count' => $projectedSchedules->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->count(),
+            'projected_completion_date' => $charge->source_type === EmployeeAccountCharge::SOURCE_CASH_ADVANCE
+                ? $this->additionalDeductionService->projectedCompletionLabel($charge)
+                : ($charge->schedule_mode === 'canonical_cutoff'
+                    ? $charge->endCutoffLabel()
+                    : optional($charge->schedules->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->sortByDesc('scheduled_deduction_date')->first()?->scheduled_deduction_date)->format('Y-m-d')),
             'status' => $charge->status,
             'next_deduction_period' => $nextSchedule
                 ? ($charge->schedule_mode === 'canonical_cutoff'
@@ -183,7 +188,7 @@ class EmployeePayablesController extends Controller
             return $payload;
         }
 
-        $payload['schedules'] = $charge->schedules->map(fn ($schedule) => [
+        $payload['schedules'] = $projectedSchedules->map(fn ($schedule) => [
             'period' => $schedule->payrollCutoffLabel(),
             'installment_sequence' => $schedule->displayInstallmentSequence(),
             'scheduled_date' => optional($schedule->scheduled_deduction_date)->format('Y-m-d'),

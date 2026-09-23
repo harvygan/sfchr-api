@@ -601,6 +601,9 @@ class CashAdvanceController extends Controller
     {
         $employee = $cashAdvance->employee;
         $charge = $cashAdvance->employeeAccountCharge;
+        $projectedSchedules = $charge
+            ? $this->additionalDeductionService->projectedScheduleRows($charge)
+            : collect();
         $usesDepartmentApproverWorkflow = $cashAdvance->usesDepartmentApproverWorkflow()
             || filled($cashAdvance->department_approver_employee_id);
         $approvalOwner = $usesDepartmentApproverWorkflow
@@ -676,8 +679,8 @@ class CashAdvanceController extends Controller
             'effective_recurring_deduction' => round((float) ($charge?->deduction_per_payroll ?? 0) + (float) ($charge?->additional_recurring_deduction ?? 0), 2),
             'additional_deduction_effective_date' => optional($charge?->additional_deduction_effective_date)->format('Y-m-d'),
             'additional_deduction_effective_cutoff_label' => $this->additionalDeductionService->cutoffLabelForDate($charge?->additional_deduction_effective_date),
-            'projected_remaining_payment_count' => $charge?->schedules?->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->count() ?? 0,
-            'projected_completion_date' => $charge?->endCutoffLabel() ?? '',
+            'projected_remaining_payment_count' => $projectedSchedules->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->count(),
+            'projected_completion_date' => $charge ? $this->additionalDeductionService->projectedCompletionLabel($charge) : '',
             'rejected_reason' => $cashAdvance->rejected_reason,
             'existing_balance_amount' => (float) ($cashAdvance->existing_balance_amount ?? $this->activePriorValeBalance($cashAdvance)),
             'operations_manager_status' => $cashAdvance->operations_manager_status,
@@ -716,7 +719,8 @@ class CashAdvanceController extends Controller
         $payload['deduction_frequency_label'] = $charge?->deductionFrequencyLabel() ?? 'Legacy';
         $payload['number_of_payments'] = (int) ($charge?->number_of_payments ?? 0);
         $payload['remarks'] = $cashAdvance->remarks;
-        $payload['schedules'] = $charge?->schedules?->map(fn ($schedule) => [
+        $payload['schedules'] = $charge
+            ? $projectedSchedules->map(fn ($schedule) => [
             'period' => $schedule->payrollCutoffLabel(),
             'scheduled_date' => optional($schedule->scheduled_deduction_date)->format('Y-m-d'),
             'payroll_cutoff_label' => $schedule->payrollCutoffLabel(),
@@ -729,7 +733,8 @@ class CashAdvanceController extends Controller
             'remaining_after' => (float) $schedule->remaining_after,
             'status' => $schedule->status,
             'due_date' => optional($schedule->due_date)->format('Y-m-d'),
-        ])->values() ?? [];
+        ])->values()
+            : [];
         $payload['deductions'] = $charge?->deductions?->map(fn ($deduction) => [
             'period' => $deduction->payroll_period ? sprintf('%04d-%02d / %d', (int) $deduction->payroll_year, (int) $deduction->payroll_month, (int) $deduction->payroll_period) : '',
             'amount' => (float) $deduction->amount,

@@ -382,6 +382,9 @@ class EmployeeCashAdvanceController extends Controller
     private function cashAdvancePayload(CashAdvance $cashAdvance, bool $withDetails = false): array
     {
         $charge = $cashAdvance->employeeAccountCharge;
+        $projectedSchedules = $charge
+            ? $this->additionalDeductionService->projectedScheduleRows($charge)
+            : collect();
 
         $payload = [
             'id' => (int) $cashAdvance->id,
@@ -437,8 +440,8 @@ class EmployeeCashAdvanceController extends Controller
             'effective_recurring_deduction' => round((float) ($charge?->deduction_per_payroll ?? 0) + (float) ($charge?->additional_recurring_deduction ?? 0), 2),
             'additional_deduction_effective_date' => optional($charge?->additional_deduction_effective_date)->format('Y-m-d'),
             'additional_deduction_effective_cutoff_label' => $this->additionalDeductionService->cutoffLabelForDate($charge?->additional_deduction_effective_date),
-            'projected_remaining_payment_count' => $charge?->schedules?->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->count() ?? 0,
-            'projected_completion_date' => $charge?->endCutoffLabel() ?? '',
+            'projected_remaining_payment_count' => $projectedSchedules->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->count(),
+            'projected_completion_date' => $charge ? $this->additionalDeductionService->projectedCompletionLabel($charge) : '',
             'pending_additional_deduction_request' => (bool) $charge?->additionalDeductionRequests?->contains('status', 'pending'),
         ];
 
@@ -446,8 +449,8 @@ class EmployeeCashAdvanceController extends Controller
             return $payload;
         }
 
-        $payload['schedule'] = $charge?->schedules
-            ? $charge->schedules->map(fn ($schedule) => [
+        $payload['schedule'] = $charge
+            ? $projectedSchedules->map(fn ($schedule) => [
                 'id' => (int) $schedule->id,
                 'period' => $schedule->payrollCutoffLabel(),
                 'scheduled_date' => optional($schedule->scheduled_deduction_date)->format('Y-m-d'),

@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Pages\Transactions;
 use App\Http\Controllers\Controller;
 use App\Models\EmLoanModel;
 use App\Models\EmployeeAccountCharge;
+use App\Services\CashAdvanceAdditionalDeductionService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,7 +16,9 @@ use Illuminate\Support\Facades\DB;
 
 class EmployeeAccountChargeController extends Controller
 {
-    public function __construct()
+    public function __construct(
+        private readonly CashAdvanceAdditionalDeductionService $additionalDeductionService
+    )
     {
         $this->middleware('permission:transaction employee account charges view');
     }
@@ -167,6 +170,14 @@ class EmployeeAccountChargeController extends Controller
     private function payload(EmployeeAccountCharge $charge, bool $withDetails = false): array
     {
         $employee = $charge->employee;
+        $projectedSchedules = $charge->source_type === EmployeeAccountCharge::SOURCE_CASH_ADVANCE
+            ? $this->additionalDeductionService->projectedScheduleRows($charge)
+            : $charge->schedules;
+        $projectedCompletion = $charge->source_type === EmployeeAccountCharge::SOURCE_CASH_ADVANCE
+            ? $this->additionalDeductionService->projectedCompletionLabel($charge)
+            : ($charge->schedule_mode === 'canonical_cutoff'
+                ? $charge->endCutoffLabel()
+                : optional($charge->schedules->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->sortByDesc('scheduled_deduction_date')->first()?->scheduled_deduction_date)->format('Y-m-d'));
 
         $payload = [
             'id' => (int) $charge->id,
@@ -187,10 +198,8 @@ class EmployeeAccountChargeController extends Controller
             'skipped_payroll_count' => (int) ($charge->skipped_payroll_count ?? 0),
             'effective_recurring_deduction' => round((float) $charge->deduction_per_payroll + (float) ($charge->additional_recurring_deduction ?? 0), 2),
             'additional_deduction_effective_date' => optional($charge->additional_deduction_effective_date)->format('Y-m-d'),
-            'projected_remaining_payment_count' => $charge->schedules->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->count(),
-            'projected_completion_date' => $charge->schedule_mode === 'canonical_cutoff'
-                ? $charge->endCutoffLabel()
-                : optional($charge->schedules->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->sortByDesc('scheduled_deduction_date')->first()?->scheduled_deduction_date)->format('Y-m-d'),
+            'projected_remaining_payment_count' => $projectedSchedules->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->count(),
+            'projected_completion_date' => $projectedCompletion,
             'start_deduction_date' => optional($charge->start_deduction_date)->format('Y-m-d'),
             'status' => $charge->status,
             'start_period' => $charge->schedule_mode === 'canonical_cutoff'
@@ -213,7 +222,7 @@ class EmployeeAccountChargeController extends Controller
             return $payload;
         }
 
-        $payload['schedules'] = $charge->schedules->map(fn ($schedule) => [
+        $payload['schedules'] = $projectedSchedules->map(fn ($schedule) => [
             'period' => $schedule->payrollCutoffLabel(),
             'scheduled_date' => optional($schedule->scheduled_deduction_date)->format('Y-m-d'),
             'payroll_cutoff_label' => $schedule->payrollCutoffLabel(),

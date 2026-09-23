@@ -366,6 +366,17 @@ class EmployeeAccountChargeDeductionService
             if ($existing?->status === EmployeeAccountChargeDeduction::STATUS_POSTED) {
                 return;
             }
+
+            $charge = EmployeeAccountCharge::query()->whereKey($chargeId)->lockForUpdate()->first();
+            if (! $charge) {
+                return;
+            }
+
+            $amount = round(min(max(0, $amount), max(0, (float) $charge->remaining_balance)), 2);
+            if ($amount <= 0) {
+                return;
+            }
+
             $breakdown = $this->dueBreakdown($chargeId, $scheduleId, $amount);
             $ledger = EmployeeAccountChargeDeduction::query()->updateOrCreate($match,
                 [
@@ -396,33 +407,30 @@ class EmployeeAccountChargeDeductionService
                 $this->refreshScheduleFromPostedDeductions($schedule);
             }
 
-            $charge = EmployeeAccountCharge::find($chargeId);
-            if ($charge) {
-                $charge->update([
-                    'carryover_amount' => max(0, round((float) $charge->carryover_amount - (float) $amount, 2)),
-                    'last_successful_deduction_date' => now()->toDateString(),
-                ]);
-                $this->refreshSuccessfulDeductionCount($charge);
-                $this->accountChargeService->recomputeChargeTotals($charge, $actorUserId);
+            $charge->update([
+                'carryover_amount' => max(0, round((float) $charge->carryover_amount - (float) $amount, 2)),
+                'last_successful_deduction_date' => now()->toDateString(),
+            ]);
+            $this->refreshSuccessfulDeductionCount($charge);
+            $this->accountChargeService->recomputeChargeTotals($charge, $actorUserId);
 
-                $this->accountChargeService->writeHistory(
-                    charge: $charge->fresh(),
-                    cashAdvance: $this->cashAdvanceForCharge($charge),
-                    action: 'payroll_deduction_posted',
-                    description: sprintf(
-                        'Posted payroll deduction: charge_id=%d, employee_id=%d, month=%02d, year=%04d, period=%d, amount=%s.',
-                        $chargeId,
-                        $employeeId,
-                        $month,
-                        $year,
-                        $period,
-                        number_format($amount, 2, '.', '')
-                    ),
-                    oldValues: null,
-                    newValues: $ledger->fresh()->toArray(),
-                    actorUserId: $actorUserId
-                );
-            }
+            $this->accountChargeService->writeHistory(
+                charge: $charge->fresh(),
+                cashAdvance: $this->cashAdvanceForCharge($charge),
+                action: 'payroll_deduction_posted',
+                description: sprintf(
+                    'Posted payroll deduction: charge_id=%d, employee_id=%d, month=%02d, year=%04d, period=%d, amount=%s.',
+                    $chargeId,
+                    $employeeId,
+                    $month,
+                    $year,
+                    $period,
+                    number_format($amount, 2, '.', '')
+                ),
+                oldValues: null,
+                newValues: $ledger->fresh()->toArray(),
+                actorUserId: $actorUserId
+            );
         });
     }
 

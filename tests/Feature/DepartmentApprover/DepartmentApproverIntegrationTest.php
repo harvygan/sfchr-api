@@ -7,6 +7,7 @@ namespace Tests\Feature\DepartmentApprover;
 use App\Http\Controllers\Approval\DepartmentApproverPreviewController;
 use App\Http\Controllers\Employee_Pages\EmployeeCashAdvanceController;
 use App\Models\CashAdvance;
+use App\Models\CashAdvanceAdditionalDeductionRequest;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\Permission;
@@ -1565,7 +1566,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $service->review($pending, true, 50, null, '2026-08-2');
     }
 
-    public function test_unreleased_cash_advance_draft_can_be_approved_then_regenerated_without_duplicate_posting(): void
+    public function test_generated_cash_advance_draft_locks_cutoff_before_additional_approval(): void
     {
         DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
         DB::table('salarygrade')->update(['sgamount' => 4000, 'sghalf' => 2000, 'dayamt' => 200]);
@@ -1587,13 +1588,47 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $payroll->generate($filters);
 
         self::assertSame(500.0, (float) DB::table('payrelease')->where('employee_account_charge_id', $charge->id)->sum('eeamt'));
-        self::assertSame(['2026-08-2'], collect($additional->eligibleCutoffs($charge->fresh()))->pluck('key')->all());
-        $additional->review($pending, true, 200, null, '2026-08-2');
+        self::assertSame([], collect($additional->eligibleCutoffs($charge->fresh()))->pluck('key')->all());
 
-        $payroll->generate($filters);
-        self::assertSame(700.0, (float) DB::table('payrelease')->where('employee_account_charge_id', $charge->id)->sum('eeamt'));
-        self::assertSame(1, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $charge->id)->where('status', 'posted')->count());
-        self::assertSame(200.0, (float) DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $charge->id)->where('status', 'posted')->value('additional_due_amount'));
+        try {
+            $additional->review($pending, true, 200, null, '2026-08-2');
+            self::fail('A generated payroll cutoff must remain locked even when unreleased.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            self::assertSame(
+                'The selected cutoff is no longer available because payroll has already been generated. Select another eligible scheduled Cut-off.',
+                $exception->errors()['approved_effective_cutoff'][0] ?? null
+            );
+        }
+    }
+
+    public function test_generated_cutoff_is_rejected_when_a_stale_additional_request_is_submitted(): void
+    {
+        $ids = $this->seedProtectedDeductionScenario(0, 500, 'PHASE-A-STALE-GENERATED');
+        $charge = \App\Models\EmployeeAccountCharge::query()->findOrFail($ids['charge_id']);
+        $scheduleId = (int) DB::table('employee_account_charge_schedules')
+            ->where('employee_account_charge_id', $charge->id)
+            ->value('id');
+
+        DB::table('payrelease')->insert([
+            'emid' => $this->filer->id, 'payid' => $ids['cash_deduction_id'], 'paytype' => 5,
+            'lmnth' => 8, 'lyr' => 2026, 'payprd' => 2, 'payrel' => 0, 'eeamt' => 500,
+            'employee_account_charge_id' => $charge->id,
+            'employee_account_charge_schedule_id' => $scheduleId,
+            'payroll_run_key' => 'phase-a-stale-generated',
+        ]);
+
+        try {
+            app(\App\Services\CashAdvanceAdditionalDeductionService::class)->request($charge, $this->filer->id, [
+                'requested_amount' => 50, 'requested_effective_cutoff' => '2026-08-2',
+                'authorization_confirmed' => true, 'employee_reason' => 'Stale generated cutoff',
+            ]);
+            self::fail('A stale generated cutoff must be rejected during submission.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            self::assertSame(
+                'The selected cutoff is no longer available because payroll has already been generated. Select another eligible scheduled Cut-off.',
+                $exception->errors()['requested_effective_cutoff'][0] ?? null
+            );
+        }
     }
 
     public function test_cash_advance_additional_amount_starts_only_at_its_selected_later_cutoff(): void
@@ -1628,6 +1663,63 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertSame(1000.0, (float) $payroll->dueRowsForEmployee($this->filer->id, 9, 2026, 1)->sole()->amount);
         self::assertSame(1200.0, (float) $payroll->dueRowsForEmployee($this->filer->id, 9, 2026, 2)->sole()->amount);
         self::assertSame(1200.0, (float) $payroll->dueRowsForEmployee($this->filer->id, 10, 2026, 1)->sole()->amount);
+    }
+
+    public function test_cash_advance_projection_stops_at_zero_and_completion_uses_final_payoff_cutoff(): void
+    {
+        $cashAdvance = CashAdvance::create([
+            'employee_id' => $this->filer->id, 'requested_amount' => 500, 'approved_amount' => 500,
+            'authorized_for_deduction' => true, 'operations_manager_status' => 'approved', 'status' => 'approved',
+        ]);
+        $deductionId = (int) DB::table('deduction')->where('code', 'CASH_ADVANCE')->value('id');
+        $charge = \App\Models\EmployeeAccountCharge::query()->create([
+            'employee_id' => $this->filer->id, 'source_type' => 'cash_advance', 'source_id' => $cashAdvance->id,
+            'deduction_id' => $deductionId, 'original_amount' => 500, 'approved_amount' => 500,
+            'remaining_balance' => 500, 'deduction_per_payroll' => 62.50, 'number_of_payments' => 8,
+            'deduction_frequency' => 'semi_monthly', 'schedule_mode' => 'canonical_term',
+            'status' => 'approved', 'authorized_for_deduction' => true, 'approved_at' => now(),
+            'start_year' => 2026, 'start_month' => 9, 'start_pay_period' => 2,
+            'end_year' => 2027, 'end_month' => 1, 'end_pay_period' => 1,
+        ]);
+        foreach ([[2026, 9, 2], [2026, 10, 1], [2026, 10, 2], [2026, 11, 1], [2026, 11, 2], [2026, 12, 1], [2026, 12, 2], [2027, 1, 1]] as $index => [$year, $month, $period]) {
+            $charge->schedules()->create([
+                'installment_sequence' => $index + 1, 'payroll_year' => $year, 'payroll_month' => $month,
+                'payroll_period' => $period, 'scheduled_amount' => 62.50, 'normal_amount' => 62.50,
+                'remaining_after' => max(0, 500 - (($index + 1) * 62.50)), 'status' => 'pending',
+            ]);
+        }
+        CashAdvanceAdditionalDeductionRequest::query()->create([
+            'employee_account_charge_id' => $charge->id, 'employee_id' => $this->filer->id,
+            'requested_amount' => 100, 'approved_amount' => 100,
+            'requested_effective_date' => '2026-10-15', 'approved_effective_date' => '2026-10-15',
+            'authorization_confirmed' => true, 'status' => 'approved',
+        ]);
+
+        $service = app(\App\Services\CashAdvanceAdditionalDeductionService::class);
+        $service->recalculateProjectedSchedule($charge->fresh(['additionalDeductionRequests']));
+        $freshCharge = $charge->fresh(['schedules', 'additionalDeductionRequests']);
+        $projected = $service->projectedScheduleRows($freshCharge);
+
+        self::assertCount(8, $freshCharge->schedules);
+        self::assertCount(4, $projected);
+        self::assertSame(0.0, (float) $projected->last()->remaining_after);
+        self::assertSame('November 2026 â€” 15th Cut-off', $service->projectedCompletionLabel($freshCharge));
+        self::assertSame([62.5, 162.5, 162.5, 112.5], $projected->pluck('projected_total_amount')->map(fn ($amount) => (float) $amount)->all());
+    }
+
+    public function test_low_level_cash_advance_posting_caps_amount_at_current_remaining_balance(): void
+    {
+        $ids = $this->seedProtectedDeductionScenario(0, 500, 'PHASE-A-CAP');
+        $deductions = app(\App\Services\Payroll\EmployeeAccountChargeDeductionService::class);
+
+        $deductions->postDeduction(
+            $this->filer->id, 8, 2026, 2, $ids['cash_deduction_id'], 800,
+            $ids['charge_id'], (int) DB::table('employee_account_charge_schedules')->where('employee_account_charge_id', $ids['charge_id'])->value('id'),
+            'phase-a-cap', 'cutoff', '1900-01-01', '2099-01-01', $this->backOfficeAccount->id
+        );
+
+        self::assertSame(500.0, (float) DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $ids['charge_id'])->value('amount'));
+        self::assertSame(0.0, (float) DB::table('employee_account_charges')->where('id', $ids['charge_id'])->value('remaining_balance'));
     }
 
     public function test_released_cutoff_cannot_be_activated_by_later_approval(): void
