@@ -87,6 +87,7 @@
                   <th class="col-purpose">Purpose</th>
                   <th class="col-date-from">Date From</th>
                   <th class="col-date-to">Date To</th>
+                  <th class="col-duration">Duration</th>
                   <th class="col-days">No of Day(s)</th>
                   <th class="col-action text-end">Action</th>
                 </tr>

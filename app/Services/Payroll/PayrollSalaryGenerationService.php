@@ -1376,6 +1376,9 @@ class PayrollSalaryGenerationService
         $scheduledDays = $usesFixedSalary && $coverageType !== 'cutoff'
             ? $this->scheduledPaidDays((int) $employee->id, $dateFrom, $dateTo)
             : 0.0;
+        $unpaidHalfDays = $usesFixedSalary
+            ? $this->approvedUnpaidHalfDays($employee, $dateFrom, $dateTo)
+            : 0.0;
 
         $basicSalary = $this->basicSalaryCalculator->calculate(
             salaryBasis: $salaryBasis,
@@ -1385,7 +1388,8 @@ class PayrollSalaryGenerationService
             attendanceDays: $attendanceDays,
             scheduledDays: $scheduledDays,
             cutoff: $cutoff,
-            coverageType: $coverageType
+            coverageType: $coverageType,
+            unpaidHalfDays: $unpaidHalfDays,
         );
 
         return round($basicSalary, 2);
@@ -1660,6 +1664,71 @@ class PayrollSalaryGenerationService
             ->exists();
     }
 
+    private function approvedLeaveForDate(object $employee, string $date): ?LeaveFile
+    {
+        if (! Schema::hasTable('leavefile')) {
+            return null;
+        }
+
+        return LeaveFile::query()
+            ->where(function ($query) use ($employee): void {
+                $query->where('emid', (int) ($employee->id ?? 0))
+                    ->orWhere('emdtrid', (string) ($employee->dtrid ?? ''));
+            })
+            ->whereDate('dincfdate', '<=', $date)
+            ->whereDate('dinctdate', '>=', $date)
+            ->where('hrrev', 1)
+            ->where(function ($query): void {
+                $query->where('appday', '>', 0)
+                    ->orWhere('appwpay', '>', 0)
+                    ->orWhere('appother', '>', 0);
+            })
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    private function paidLeaveFraction(LeaveFile $leave): float
+    {
+        if (Schema::hasTable('leaveconsume')) {
+            $row = DB::table('leaveconsume')
+                ->where('leavefile', $leave->id)
+                ->first(['sl', 'vl', ... (Schema::hasColumn('leaveconsume', 'sil') ? ['sil'] : [])]);
+            if ($row) {
+                return min(1.0, max(0.0, (float) ($row->sl ?? 0) + (float) ($row->vl ?? 0) + (float) ($row->sil ?? 0)));
+            }
+        }
+
+        return min(1.0, max(0.0, (float) ($leave->appday ?? 0)));
+    }
+
+    private function approvedUnpaidHalfDays(object $employee, string $dateFrom, string $dateTo): float
+    {
+        if (! Schema::hasColumn('leavefile', 'duration_type')) {
+            return 0.0;
+        }
+
+        $total = 0.0;
+        LeaveFile::query()
+            ->where(function ($query) use ($employee): void {
+                $query->where('emid', (int) ($employee->id ?? 0))
+                    ->orWhere('emdtrid', (string) ($employee->dtrid ?? ''));
+            })
+            ->whereBetween('dincfdate', [$dateFrom, $dateTo])
+            ->where('hrrev', 1)
+            ->whereIn('duration_type', ['first_half', 'second_half'])
+            ->where(function ($query): void {
+                $query->where('appwpay', '>', 0)->orWhere('appother', '>', 0);
+            })
+            ->get()
+            ->each(function (LeaveFile $leave) use (&$total): void {
+                if ($this->paidLeaveFraction($leave) < 0.5) {
+                    $total += 0.5;
+                }
+            });
+
+        return round($total, 3);
+    }
+
     private function isActualPunchPair(mixed $in, mixed $out): bool
     {
         return $this->isActualPunch($in) && $this->isActualPunch($out);
@@ -1828,10 +1897,22 @@ class PayrollSalaryGenerationService
 
                         $dtrRow = $dtrRows->get($date);
 
-                        $workedHalves = 0;
-                        $workedHalves += $this->attendanceHalfWasWorked($row->nlateam ?? 0, $row->nlateoutam ?? 0, $dtrRow, 'amin', 'amout') ? 1 : 0;
-                        $workedHalves += $this->attendanceHalfWasWorked($row->nlatepm ?? 0, $row->nlateoutpm ?? 0, $dtrRow, 'pmin', 'pmout') ? 1 : 0;
-                        if ($this->isOvernightPunchPair($dtrRow?->pmin ?? null, $dtrRow?->pmout ?? null)) {
+                        $approvedLeave = $scheduleEmployee ? $this->approvedLeaveForDate($scheduleEmployee, $date) : null;
+                        $durationType = $approvedLeave?->duration_type;
+                        if (in_array($durationType, ['first_half', 'second_half'], true)) {
+                            $workedHalves = $this->paidLeaveFraction($approvedLeave) >= 0.5 ? 1 : 0;
+                            if ($durationType === 'first_half') {
+                                $workedHalves += $this->attendanceHalfWasWorked($row->nlatepm ?? 0, $row->nlateoutpm ?? 0, $dtrRow, 'pmin', 'pmout') ? 1 : 0;
+                            } else {
+                                $workedHalves += $this->attendanceHalfWasWorked($row->nlateam ?? 0, $row->nlateoutam ?? 0, $dtrRow, 'amin', 'amout') ? 1 : 0;
+                            }
+                        } else {
+                            $workedHalves = 0;
+                            $workedHalves += $this->attendanceHalfWasWorked($row->nlateam ?? 0, $row->nlateoutam ?? 0, $dtrRow, 'amin', 'amout') ? 1 : 0;
+                            $workedHalves += $this->attendanceHalfWasWorked($row->nlatepm ?? 0, $row->nlateoutpm ?? 0, $dtrRow, 'pmin', 'pmout') ? 1 : 0;
+                        }
+                        if (! in_array($durationType, ['first_half', 'second_half'], true)
+                            && $this->isOvernightPunchPair($dtrRow?->pmin ?? null, $dtrRow?->pmout ?? null)) {
                             $workedHalves = 2;
                         }
                     }

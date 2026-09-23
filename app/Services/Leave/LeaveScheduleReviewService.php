@@ -43,7 +43,10 @@ final class LeaveScheduleReviewService
 
         $from = CarbonImmutable::parse($leave->dincfdate)->toDateString();
         $to = CarbonImmutable::parse($leave->dinctdate)->toDateString();
-        $workdayReview = $this->workdayCalculator->calculate($employee, $from, $to);
+        $durationService = app(LeaveDurationService::class);
+        $durationType = $durationService->normalize($leave->duration_type ?? LeaveDurationService::WHOLE_DAY);
+        $durationLabel = $durationService->label($durationType);
+        $workdayReview = $this->workdayCalculator->calculate($employee, $from, $to, $durationType);
         $actual = $this->actualDtrRows($employee, $from, $to);
         $evaluated = $this->evaluationRows($employee, $from, $to);
         $finalApproved = (int) ($leave->hrrev ?? 0) === 1;
@@ -72,6 +75,10 @@ final class LeaveScheduleReviewService
                 $proposedEffect = 'Will be marked Leave after final HR approval';
             }
 
+            if (! empty($durationType) && $durationType !== LeaveDurationService::WHOLE_DAY && $dayType === 'Working Day') {
+                $proposedEffect .= ' (' . $durationLabel . ')';
+            }
+
             if ($hasAttendance && $dayType === 'Working Day') {
                 $proposedEffect .= ' · Actual attendance exists; review before approval';
             }
@@ -97,6 +104,8 @@ final class LeaveScheduleReviewService
             'number_of_working_days' => (float) $workdayReview['number_of_working_days'],
             'from' => $workdayReview['from'],
             'to' => $workdayReview['to'],
+            'duration_type' => $durationType,
+            'duration_label' => $durationLabel,
             'rows' => $rows,
             'dtr_effect' => $this->effectPayload($leave),
         ];

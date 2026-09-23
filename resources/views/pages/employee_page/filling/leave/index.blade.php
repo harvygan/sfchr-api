@@ -61,6 +61,7 @@
                             <th width="70">No.</th>
                             <th width="140">Filing Date</th>
                             <th width="180">Inclusive Date</th>
+                            <th width="180">Duration</th>
                             <th width="160" class="text-center">Number of Working Days</th>
                             <th width="110" class="text-center">Leave Day</th>
                             <th width="120">Status</th>
@@ -290,6 +291,15 @@
                                 <div class="leave-divider"></div>
 
                                 <div class="leave-grid-3">
+                                    <div>
+                                        <label class="form-label" for="duration_type">Leave Duration</label>
+                                        <select class="form-select" name="duration_type" id="duration_type">
+                                            <option value="whole_day">Whole Day</option>
+                                            <option value="first_half">Half Day - First Half (AM)</option>
+                                            <option value="second_half">Half Day - Second Half (PM)</option>
+                                        </select>
+                                        <div class="form-text" id="duration_help">Multi-day requests remain whole-day only.</div>
+                                    </div>
                                     <div>
                                         <label class="form-label" for="nwd">Number of Working Days</label>
                                         <input type="number" step="0.001" min="0" class="form-control" name="nwd" id="nwd" placeholder="0.000" readonly>

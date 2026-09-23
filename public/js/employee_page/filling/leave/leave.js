@@ -120,7 +120,7 @@ $(function () {
                 emptyTable: 'No data available in table'
             },
             columnDefs: [
-                { targets: [6], orderable: false, searchable: false, className: 'text-end' }
+                { targets: [7], orderable: false, searchable: false, className: 'text-end' }
             ]
         });
 
@@ -499,6 +499,7 @@ $(function () {
                 leave_type: type,
                 inclusive_from: from,
                 inclusive_to: to,
+                duration_type: $('#duration_type').val() || 'whole_day',
                 leave_id: $('#leave_id').val()
             }
         }).done(function (res) {
@@ -515,6 +516,26 @@ $(function () {
             updateBalanceView(data.balance || {});
             computeApplyTotal();
         });
+    }
+
+    function syncDurationDateFields() {
+        const duration = $('#duration_type').val() || 'whole_day';
+        const half = duration !== 'whole_day';
+        const type = $('input[name="leave_type"]:checked').val() || '';
+        const supported = ['Vacation Leave', 'Sick Leave', 'Service Incentive Leave'].includes(type);
+
+        $('#inclusive_to').prop('disabled', half).toggleClass('bg-light', half);
+        if (half && $('#inclusive_from').val()) {
+            $('#inclusive_to').val($('#inclusive_from').val());
+        }
+        $('#duration_type option[value="first_half"], #duration_type option[value="second_half"]')
+            .prop('disabled', !supported);
+        if (!supported && half) {
+            $('#duration_type').val('whole_day');
+        }
+        $('#duration_help').text(half
+            ? 'Half-day uses the selected date\'s first or second scheduled work segment.'
+            : 'Multi-day requests remain whole-day only.');
     }
 
     function loadLeave() {
@@ -536,6 +557,7 @@ $(function () {
                         index + 1,
                         escapeHtml(row.filing_date ?? ''),
                         escapeHtml(row.inclusive_date ?? ''),
+                        escapeHtml(row.duration_label ?? 'Whole Day'),
                         escapeHtml(row.nwd ?? ''),
                         escapeHtml(row.leave_day ?? ''),
                         renderStatus(row.status),
@@ -579,6 +601,7 @@ $(function () {
         $('#filing_date').val(DEFAULTS.today || '');
         $('#inclusive_from').val(DEFAULTS.today || '');
         $('#inclusive_to').val(DEFAULTS.today || '');
+        $('#duration_type').val('whole_day');
         $('#employee_name').val(DEFAULTS.employeeName || '');
         $('#recommended_by_id').val(DEFAULTS.supervisorId || '');
         $('#recommended_by').val(DEFAULTS.supervisorName || '');
@@ -621,6 +644,7 @@ $(function () {
 
         resetEmployeePickerFilters();
         renderLeaveSpendPanel('');
+        syncDurationDateFields();
     }
 
     function openCreateModal() {
@@ -647,6 +671,7 @@ $(function () {
                 $('#nwd').val(Number(row.nwd || 0).toFixed(3));
                 $('#inclusive_from').val(row.inclusive_from || '');
                 $('#inclusive_to').val(row.inclusive_to || '');
+                $('#duration_type').val(row.duration_type || 'whole_day');
                 $('#purpose').val(row.purpose || '');
                 $('#recommended_by_id').val(row.recommended_by_id || '');
                 $('#recommended_by').val(row.recommended_by || '');
@@ -669,6 +694,7 @@ $(function () {
                 }
 
                 renderLeaveSpendPanel(row.leave_type || '');
+                syncDurationDateFields();
                 fillSpentLeave(row);
                 computeApplyTotal();
                 updateBalanceView({
@@ -721,6 +747,12 @@ $(function () {
         const method = $('#form_method').val();
         let url = ROUTES.store;
         let payload = $leaveForm.serialize();
+        // A disabled end-date control is intentionally used for half-day UX,
+        // but disabled controls are omitted by jQuery serialize(). Keep the
+        // server-side inclusive date contract explicit.
+        if ($('#duration_type').val() !== 'whole_day') {
+            payload += '&inclusive_to=' + encodeURIComponent($('#inclusive_to').val() || '');
+        }
 
         if (method === 'PUT' && leaveId) {
             url = apiUrl(ROUTES.update, leaveId);
@@ -881,7 +913,7 @@ $(function () {
                         <div class="row g-2 mb-3">
                             <div class="col-md-4"><b>Leave Type:</b> ${escapeHtml(data.leave_type || '')}</div>
                             <div class="col-md-4"><b>Dates:</b> ${escapeHtml(data.inclusive_from || '')} – ${escapeHtml(data.inclusive_to || '')}</div>
-                            <div class="col-md-4"><b>Number of Working Days:</b> ${escapeHtml(data.number_of_working_days)}</div>
+                            <div class="col-md-4"><b>Duration:</b> ${escapeHtml(data.duration_label || 'Whole Day')}<br><b>Number of Working Days:</b> ${escapeHtml(data.number_of_working_days)}</div>
                         </div>
                         <b>Status:</b> ${escapeHtml(data.status || '')}<br>
                         <b>DTR Effect:</b> ${escapeHtml(effect.status || 'Pending HR Approval')}
@@ -932,6 +964,7 @@ $(function () {
 
         $(document).on('change', '.leave-type', function () {
             renderLeaveSpendPanel($(this).val());
+            syncDurationDateFields();
             autoFillApplyByLeaveType();
             fetchProposal();
         });
@@ -940,7 +973,14 @@ $(function () {
             computeApplyTotal();
         });
 
-        $('#inclusive_from, #inclusive_to, #filing_date').on('change', fetchProposal);
+        $('#inclusive_from').on('change', function () {
+            syncDurationDateFields();
+            fetchProposal();
+        });
+        $('#inclusive_to, #filing_date, #duration_type').on('change', function () {
+            syncDurationDateFields();
+            fetchProposal();
+        });
 
         $('#leaveTable tbody').on('click', '.btn-view-leave', function () {
             viewLeaveDetails($(this).data('id'));

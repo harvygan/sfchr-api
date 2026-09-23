@@ -152,6 +152,7 @@ let isDisapproving = false;
         $('#view_filing_date').text('');
         $('#view_inclusive_from').text('');
         $('#view_inclusive_to').text('');
+        $('#view_duration').text('');
         $('#view_leave_type').text('');
         $('#view_nwd').text('');
         $('#view_apply_sl').text('');
@@ -184,6 +185,7 @@ let isDisapproving = false;
         $('#view_filing_date').text(row.filing_date || '');
         $('#view_inclusive_from').text(row.inclusive_from || '');
         $('#view_inclusive_to').text(row.inclusive_to || '');
+        $('#view_duration').text(row.duration_label || 'Whole Day');
         $('#view_leave_type').text(row.leave_type || '');
         $('#view_nwd').text(row.nwd || '');
         $('#view_apply_sl').text(row.apply_sl || '');
@@ -233,6 +235,7 @@ let isDisapproving = false;
                 escapeHtml(row.employee_name || ''),
                 escapeHtml(row.filing_date || ''),
                 escapeHtml(row.inclusive_date || ''),
+                escapeHtml(row.duration_label || 'Whole Day'),
                 escapeHtml(row.nwd || ''),
                 escapeHtml(row.leave_day || ''),
                 renderStatus(row.status),

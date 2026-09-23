@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Mobile\Services;
 
+use App\Services\Leave\LeaveDurationService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 final class MobileApiService
 {
@@ -94,6 +96,27 @@ final class MobileApiService
     /** Same approval rule used by LeaveFile::isApproved(). */
     public function approvedLeaveDates(int $employeeId, string $from, string $to): array
     {
+        return collect($this->approvedLeaveDetails($employeeId, $from, $to))
+            ->pluck('date')
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Returns approved leave coverage with the Phase 1 duration metadata.
+     * Legacy installations without duration_type remain whole-day compatible.
+     *
+     * @return array<int, array{date: string, duration_type: string, duration_label: string}>
+     */
+    public function approvedLeaveDetails(int $employeeId, string $from, string $to): array
+    {
+        $hasDuration = Schema::hasColumn('leavefile', 'duration_type');
+        $columns = ['dincfdate', 'dinctdate'];
+        if ($hasDuration) {
+            $columns[] = 'duration_type';
+        }
+
         return DB::table('leavefile')
             ->where('emid', $employeeId)
             ->whereDate('dincfdate', '<=', $to)
@@ -102,17 +125,25 @@ final class MobileApiService
                 $query->where('apprec', 1)
                     ->orWhereRaw('(COALESCE(appday, 0) + COALESCE(appwpay, 0) + COALESCE(appother, 0)) > 0');
             })
-            ->get(['dincfdate', 'dinctdate'])
+            ->get($columns)
             ->flatMap(function (object $leave): array {
                 $start = \Carbon\Carbon::parse($leave->dincfdate);
                 $end = \Carbon\Carbon::parse($leave->dinctdate);
                 $dates = [];
+                $durationType = app(LeaveDurationService::class)->normalize(
+                    $leave->duration_type ?? LeaveDurationService::WHOLE_DAY
+                );
+                $durationLabel = app(LeaveDurationService::class)->label($durationType);
                 for ($date = $start->copy(); $date->lte($end); $date->addDay()) {
-                    $dates[] = $date->toDateString();
+                    $dates[] = [
+                        'date' => $date->toDateString(),
+                        'duration_type' => $durationType,
+                        'duration_label' => $durationLabel,
+                    ];
                 }
                 return $dates;
             })
-            ->unique()
+            ->unique(fn (array $leave): string => $leave['date'] . '|' . $leave['duration_type'])
             ->values()
             ->all();
     }

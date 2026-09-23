@@ -68,7 +68,14 @@ class DtrEvaluationService
             if ($special !== null) {
                 $this->persistSpecialRow($dtrid, $date, $special);
                 $dtrRow = $this->resolveCurrentDtrRow($dtrid, $date);
-                $eval = $this->buildEvalPayload($employee, $date, $dtrRow, $schedule, (int) $special['typerec']);
+                $eval = $this->buildEvalPayload(
+                    $employee,
+                    $date,
+                    $dtrRow,
+                    $schedule,
+                    (int) $special['typerec'],
+                    $special['duration_type'] ?? null,
+                );
                 $this->persistEvalRow($dtrid, $date, $eval);
                 continue;
             }
@@ -77,7 +84,7 @@ class DtrEvaluationService
             if ($logs->isEmpty()) {
                 $existingRow = $this->resolveCurrentDtrRow($dtrid, $date);
 
-                if ($existingRow && $this->rowHasAnyTime($existingRow)) {
+                if ($existingRow && $this->rowHasAnyTime($existingRow) && (int) ($existingRow->olev ?? 0) !== 1) {
                     $eval = $this->buildEvalPayload($employee, $date, $existingRow, $schedule, null);
                     $this->persistEvalRow($dtrid, $date, $eval);
                 } else {
@@ -137,7 +144,7 @@ class DtrEvaluationService
         $schedule = $this->scheduleResolver->resolve($employee, $date);
         $special = $this->resolveApprovedSpecialRecord($dtrid, $date);
         $specialType = $special !== null ? (int) ($special['typerec'] ?? 0) : null;
-        $payload = $this->buildEvalPayload($employee, $date, $row, $schedule, $specialType);
+        $payload = $this->buildEvalPayload($employee, $date, $row, $schedule, $specialType, $special['duration_type'] ?? null);
 
         $this->persistEvalRow($dtrid, $date, $payload);
     }
@@ -154,8 +161,12 @@ class DtrEvaluationService
 
         $hasObtimeLink = Schema::hasTable('obtime');
         $hasTravelPassLink = $hasObtimeLink && Schema::hasColumn('obtime', 'travel_pass_id');
+        $hasLeaveDuration = $hasObtimeLink && Schema::hasTable('leavefile') && Schema::hasColumn('leavefile', 'duration_type');
         if ($hasObtimeLink) {
             $query->leftJoin('obtime as ob', 'ob.id', '=', 'obr.obtimeid');
+            if ($hasLeaveDuration) {
+                $query->leftJoin('leavefile as lf', 'lf.id', '=', 'ob.leavefile');
+            }
             $query->where(function ($subQuery) {
                 $subQuery->where('obr.obtype', 1)->orWhere('ob.obtype', 1);
             });
@@ -173,6 +184,9 @@ class DtrEvaluationService
         if ($hasTravelPassLink) {
             $selects[] = 'ob.travel_pass_id';
         }
+        if ($hasLeaveDuration) {
+            $selects[] = 'lf.duration_type';
+        }
 
         $row = $query
             ->orderBy('obr.id')
@@ -189,6 +203,7 @@ class DtrEvaluationService
             'toutam' => $this->normalizeNullableTime($row->toutam ?? null),
             'tinpm' => $this->normalizeNullableTime($row->tinpm ?? null),
             'toutpm' => $this->normalizeNullableTime($row->toutpm ?? null),
+            'duration_type' => $row->duration_type ?? null,
         ];
     }
 
@@ -196,14 +211,30 @@ class DtrEvaluationService
     {
         $cntProb = (int) ($special['typerec'] === 2 ? 0 : 1);
 
-        $dtr = DtrRec::query()->firstOrNew([
+        $dtr = DtrRec::query()->where([
             'emid' => $dtrid,
             'dtrdate' => $date,
-        ]);
-        $dtr->amin = $special['tinam'];
-        $dtr->amout = $special['toutam'];
-        $dtr->pmin = $special['tinpm'];
-        $dtr->pmout = $special['toutpm'];
+        ])->first() ?? new DtrRec(['emid' => $dtrid, 'dtrdate' => $date]);
+        $existing = (int) ($dtr->olev ?? 0) === 1 ? null : $dtr;
+        $durationType = $special['duration_type'] ?? null;
+        if ((int) $special['typerec'] === 2 && in_array($durationType, ['first_half', 'second_half'], true)) {
+            if ($durationType === 'first_half') {
+                $dtr->amin = $special['tinam'];
+                $dtr->amout = $special['toutam'];
+                $dtr->pmin = $existing?->pmin;
+                $dtr->pmout = $existing?->pmout;
+            } else {
+                $dtr->amin = $existing?->amin;
+                $dtr->amout = $existing?->amout;
+                $dtr->pmin = $special['tinpm'];
+                $dtr->pmout = $special['toutpm'];
+            }
+        } else {
+            $dtr->amin = $special['tinam'];
+            $dtr->amout = $special['toutam'];
+            $dtr->pmin = $special['tinpm'];
+            $dtr->pmout = $special['toutpm'];
+        }
         $dtr->otin = null;
         $dtr->otout = null;
         $dtr->olev = $special['typerec'] === 2 ? 1 : 0;
@@ -221,6 +252,12 @@ class DtrEvaluationService
             $print->amout = $special['toutam'] ?: '0';
             $print->pmin = $special['tinpm'] ?: '0';
             $print->pmout = $special['toutpm'] ?: '0';
+        } elseif ((int) $special['typerec'] === 2 && in_array($durationType, ['first_half', 'second_half'], true)) {
+            $opposite = $existing;
+            $print->amin = $durationType === 'second_half' ? ($opposite?->amin ?: '0') : 'Leave';
+            $print->amout = $durationType === 'second_half' ? ($opposite?->amout ?: '0') : 'Leave';
+            $print->pmin = $durationType === 'first_half' ? ($opposite?->pmin ?: '0') : 'Leave';
+            $print->pmout = $durationType === 'first_half' ? ($opposite?->pmout ?: '0') : 'Leave';
         } else {
             $label = $special['label'] ?? match ((int) $special['typerec']) {
                 1 => 'OB',
@@ -770,11 +807,15 @@ class DtrEvaluationService
             ->first();
     }
 
-    private function buildEvalPayload(EmployeeModel $employee, string $date, ?DtrRec $row, array $schedule, ?int $specialType): array
+    private function buildEvalPayload(EmployeeModel $employee, string $date, ?DtrRec $row, array $schedule, ?int $specialType, ?string $specialDurationType = null): array
     {
         $dayCode = date('D', strtotime($date));
 
         if ($specialType === 2) {
+            if (in_array($specialDurationType, ['first_half', 'second_half'], true)) {
+                return $this->buildHalfLeaveEvalPayload($employee, $date, $row, $schedule, $specialDurationType);
+            }
+
             return [
                 'nlateam' => 0,
                 'nlateoutam' => 0,
@@ -878,6 +919,29 @@ class DtrEvaluationService
             'nlateoutpm' => $pmOut,
             'otime' => $this->computeApprovedOtMinutes($employee, $date, $row, $holiday),
             'nday' => $dayCode,
+        ];
+    }
+
+    private function buildHalfLeaveEvalPayload(EmployeeModel $employee, string $date, ?DtrRec $row, array $schedule, string $durationType): array
+    {
+        if (($schedule['is_rest_day'] ?? false) || ! $row) {
+            return ['nlateam' => 0, 'nlateoutam' => 0, 'nlatepm' => 0, 'nlateoutpm' => 0, 'otime' => 0, 'nday' => date('D', strtotime($date))];
+        }
+
+        $amIn = $this->normalizeNullableTime($row->amin ?? null);
+        $amOut = $this->normalizeNullableTime($row->amout ?? null);
+        $pmIn = $this->normalizeNullableTime($row->pmin ?? null);
+        $pmOut = $this->normalizeNullableTime($row->pmout ?? null);
+        $amComplete = $amIn !== null && $amOut !== null;
+        $pmComplete = $pmIn !== null && $pmOut !== null;
+
+        return [
+            'nlateam' => $durationType === 'second_half' && $amComplete ? $this->lateFromIn($amIn, $schedule['am_in']) : 0,
+            'nlateoutam' => $durationType === 'second_half' && $amComplete ? $this->lateFromOut($amOut, $schedule['am_out']) : 0,
+            'nlatepm' => $durationType === 'first_half' && $pmComplete ? $this->lateFromIn($pmIn, $schedule['pm_in']) : 0,
+            'nlateoutpm' => $durationType === 'first_half' && $pmComplete ? $this->lateFromOut($pmOut, $schedule['pm_out']) : 0,
+            'otime' => 0,
+            'nday' => date('D', strtotime($date)),
         ];
     }
 
