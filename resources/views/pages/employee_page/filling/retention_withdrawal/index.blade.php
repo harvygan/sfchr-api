@@ -170,6 +170,77 @@
     #retentionWithdrawalFilingModal .form-control[readonly],
     #retentionWithdrawalFilingModal .withdrawal-readonly { background: #f8fafc; }
     #retentionWithdrawalFilingModal textarea { min-height: 112px; resize: vertical; }
+    #retentionWithdrawalFilingModal .retention-source-help,
+    #retentionWithdrawalFilingModal .retention-schedule-help {
+        color: #64748b;
+        font-size: .78rem;
+        line-height: 1.4;
+    }
+    #retentionWithdrawalFilingModal .retention-source-summary {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+        margin-top: 10px;
+        padding: 10px 12px;
+        border: 1px solid #dbe7f5;
+        border-radius: 10px;
+        background: #f8fbff;
+    }
+    #retentionWithdrawalFilingModal .retention-source-summary-item span {
+        display: block;
+        color: #64748b;
+        font-size: .7rem;
+        font-weight: 700;
+        letter-spacing: .04em;
+        text-transform: uppercase;
+    }
+    #retentionWithdrawalFilingModal .retention-source-summary-item strong {
+        display: block;
+        margin-top: 2px;
+        color: #172033;
+        font-size: .85rem;
+        line-height: 1.35;
+    }
+    #retentionWithdrawalFilingModal .withdrawal-type-options {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+    #retentionWithdrawalFilingModal .withdrawal-type-option {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        min-height: 66px;
+        padding: 12px 14px;
+        border: 1px solid #dbe3ee;
+        border-radius: 10px;
+        background: #fff;
+        cursor: pointer;
+    }
+    #retentionWithdrawalFilingModal .withdrawal-type-option:has(input:checked) {
+        border-color: #1769ff;
+        background: #eff6ff;
+        box-shadow: 0 0 0 .15rem rgba(13, 110, 253, .08);
+    }
+    #retentionWithdrawalFilingModal .withdrawal-type-option input {
+        margin-top: 3px;
+        accent-color: #1769ff;
+    }
+    #retentionWithdrawalFilingModal .withdrawal-type-option strong {
+        display: block;
+        color: #172033;
+        font-size: .9rem;
+    }
+    #retentionWithdrawalFilingModal .withdrawal-type-option small {
+        display: block;
+        margin-top: 2px;
+        color: #64748b;
+        font-size: .76rem;
+        line-height: 1.35;
+    }
+    #retentionWithdrawalFilingModal .retention-end-date-field {
+        margin-top: 12px;
+    }
     #retentionWithdrawalFilingModal .department-approver-preview [data-approver-mode] { margin-bottom: 4px; }
     #retentionWithdrawalFilingModal .department-approver-preview [data-approver-display] {
         display: flex;
@@ -295,6 +366,8 @@
         #retentionWithdrawalFilingModal .modal-header,
         #retentionWithdrawalFilingModal .modal-footer { padding: 16px; }
         #retentionWithdrawalFilingModal .modal-footer .btn { flex: 1 1 auto; }
+        #retentionWithdrawalFilingModal .retention-source-summary,
+        #retentionWithdrawalFilingModal .withdrawal-type-options { grid-template-columns: 1fr; }
     }
 </style>
 @endpush
@@ -305,7 +378,7 @@
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
                 <h5 class="mb-0 fw-semibold">Retention Withdrawal Filing</h5>
-                <small class="text-muted">File a savings withdrawal request for Operations Manager review.</small>
+                <small class="text-muted">File a savings withdrawal request for Department approval.</small>
             </div>
             <div class="d-flex gap-2 flex-wrap">
                 <input class="form-control form-control-sm table-search retention-withdrawal-search" id="retentionWithdrawalSearch" placeholder="Search withdrawal requests...">
@@ -338,8 +411,8 @@
                             <th width="70">No.</th>
                             <th>Date Requested</th>
                             <th>Amount</th>
-                            <th>Operations Manager</th>
-                            <th>Manager Status</th>
+                            <th>Department Approver</th>
+                            <th>Department Status</th>
                             <th>Status</th>
                             <th class="text-end">Actions</th>
                         </tr>
@@ -389,6 +462,19 @@
                     <div class="withdrawal-section-title">2. WITHDRAWAL DETAILS</div>
                     <div class="withdrawal-section-body">
                         <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label" for="withdrawalRetentionSetting">Retention to Withdraw From</label>
+                            <select class="form-select" id="withdrawalRetentionSetting" name="retention_setting_id" required>
+                                <option value="">Loading active retentions...</option>
+                            </select>
+                            <div class="retention-source-help mt-1">Select the retention authorization whose balance and deduction schedule should be used for this request.</div>
+                            <div class="retention-source-summary" id="withdrawalRetentionSourceSummary" hidden>
+                                <div class="retention-source-summary-item"><span>Available balance</span><strong id="withdrawalSelectedBalance">0.00</strong></div>
+                                <div class="retention-source-summary-item"><span>Coverage</span><strong id="withdrawalSelectedCoverage">-</strong></div>
+                                <div class="retention-source-summary-item"><span>Deduction periods</span><strong id="withdrawalSelectedPeriods">-</strong></div>
+                            </div>
+                            <div class="retention-schedule-help mt-2" id="withdrawalSelectedSchedule">Select a retention to view its cutoff schedule.</div>
+                        </div>
                         <div class="col-md-6">
                             <div class="withdrawal-amount-label">
                                 <label class="form-label mb-0" for="withdrawalRequestedAmount">Retention Amount to Withdraw</label>
@@ -397,11 +483,31 @@
                             <input class="form-control mt-2" id="withdrawalRequestedAmount" type="number" name="requested_amount" min="0.01" step="0.01" required>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label" for="retentionWithdrawalManager">Operations Manager</label>
+                            <label class="form-label" for="departmentApproverEmployee">Department Approver</label>
                             <input type="hidden" name="department_approver_employee_id" id="departmentApproverEmployeeId">
                             <input type="hidden" id="withdrawalRequestDate" value="{{ now()->toDateString() }}">
                             <div class="department-approver-preview" data-department-approver data-department-approver-type="retention_withdrawal" data-employee-selector="#departmentApproverEmployee" data-from-selector="#withdrawalRequestDate" data-to-selector="#withdrawalRequestDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
-                                <input type="hidden" id="departmentApproverEmployee" value="{{ $employee->id }}"><div class="small text-muted" data-approver-mode></div><div class="form-control bg-light" data-approver-display>Resolving Department approver…</div>
+                                <input type="hidden" id="departmentApproverEmployee" value="{{ $employee->id }}"><div class="form-control bg-light" data-approver-display>Resolving Department approver…</div>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label d-block">Withdrawal outcome</label>
+                            <div class="withdrawal-type-options">
+                                <label class="withdrawal-type-option">
+                                    <input type="radio" name="withdrawal_type" value="continue_retention" checked>
+                                    <span><strong>Continue Retention</strong><small>Keep the selected retention deduction active after the withdrawal.</small></span>
+                                </label>
+                                <label class="withdrawal-type-option">
+                                    <input type="radio" name="withdrawal_type" value="end_retention">
+                                    <span><strong>End Retention</strong><small>Stop the selected retention after the effective end date below.</small></span>
+                                </label>
+                            </div>
+                            <div class="retention-end-date-field" id="retentionEndDateField" hidden>
+                                <label class="form-label" id="retentionEffectiveEndDateLabel" for="retentionEffectiveEndDate">Effective Retention End Cut-off</label>
+                                <select class="form-select" id="retentionEffectiveEndDate" name="effective_retention_end_date">
+                                    <option value="">Select an end cut-off</option>
+                                </select>
+                                <div class="retention-source-help mt-1" id="retentionEffectiveEndDateHelp">Choose the payroll cut-off when deductions should stop.</div>
                             </div>
                         </div>
                         <div class="col-12">
@@ -432,9 +538,12 @@
                                 </div>
                                 <div class="withdrawal-summary-group">
                                     <div class="withdrawal-summary-group-title">Request details</div>
+                                    <div class="withdrawal-summary-line"><span>Retention selected</span><strong id="withdrawalPreviewRetention">Select a retention</strong></div>
                                     <div class="withdrawal-summary-line"><span>Available balance</span><strong id="withdrawalPreviewBalance">0.00</strong></div>
                                     <div class="withdrawal-summary-line"><span>Amount</span><strong id="withdrawalPreviewAmount">0.00</strong></div>
-                                    <div class="withdrawal-summary-line"><span>Operations manager</span><strong id="withdrawalPreviewApprover">Resolving...</strong></div>
+                                    <div class="withdrawal-summary-line"><span>Withdrawal outcome</span><strong id="withdrawalPreviewType">Continue Retention</strong></div>
+                                    <div class="withdrawal-summary-line"><span>Deduction cutoff</span><strong id="withdrawalPreviewCutoff">Select a retention</strong></div>
+                                    <div class="withdrawal-summary-line"><span>Department approver</span><strong id="withdrawalPreviewApprover">Resolving...</strong></div>
                                 </div>
                                 <div class="withdrawal-summary-note">Your savings balance is deducted only after HR/Payroll marks the approved withdrawal as released.</div>
                             </div>

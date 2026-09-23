@@ -333,7 +333,6 @@ function loadWithdrawals() {
 function loadBreakdown() {
     request({ method: 'GET', url: ROUTES.breakdown, successCallback: function (response) {
         const data = response.data || {};
-        $('#retentionProjectionSummary').text((data.projected || []).length ? 'Scheduled and completed payroll deductions across Retention authorizations.' : 'No Retention deduction schedule is available.');
         retentionProjectedTable.clear();
         (data.projected || []).forEach((row, index) => retentionProjectedTable.row.add({
             installment: index + 1,

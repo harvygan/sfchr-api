@@ -4,6 +4,7 @@ $(function () {
     const escapeHtml = value => $('<div>').text(value ?? '').html();
     const money = value => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     let availableBalance = 0;
+    let retentionSettings = [];
     const badge = status => {
         const value = String(status || '-');
         const color = value === 'approved' || value === 'released' ? 'success' : value === 'rejected' ? 'danger' : 'warning';
@@ -32,8 +33,8 @@ $(function () {
                 index + 1,
                 escapeHtml(row.created_at),
                 money(row.requested_amount),
-                escapeHtml(row.operations_manager),
-                badge(row.operations_manager_status),
+                escapeHtml(row.department_approver),
+                badge(row.department_approver_status),
                 badge(row.status),
                 `<div class="text-end"><a class="btn btn-sm btn-outline-primary" target="_blank" href="${route(config.routes.print, row.id)}"><i class="bi bi-printer me-1"></i> Print</a></div>`
             ]));
@@ -43,16 +44,112 @@ $(function () {
 
     function loadBalance() {
         $.get(config.routes.activeSetting).done(response => {
-            availableBalance = Math.max(0, Number(response.data?.available_balance || 0));
-            $('#withdrawalAvailableBalance, #withdrawalPreviewBalance').text(money(availableBalance));
-            $('#withdrawalRequestedAmount').attr('max', availableBalance.toFixed(2));
+            const data = response.data || {};
+            availableBalance = Math.max(0, Number(data.available_balance || 0));
+            retentionSettings = Array.isArray(data.settings) ? data.settings : [];
+
+            const $select = $('#withdrawalRetentionSetting');
+            $select.empty();
+            if (!retentionSettings.length) {
+                $select.append(new Option('No active retention balance is available', ''));
+                $select.prop('disabled', true);
+            } else {
+                retentionSettings.forEach(setting => {
+                    const text = `${setting.label} | Balance: ${money(setting.balance)} | ${setting.coverage_label}`;
+                    $select.append(new Option(text, setting.id));
+                });
+                $select.prop('disabled', false);
+                const defaultId = data.default_setting_id || retentionSettings[0].id;
+                $select.val(String(defaultId));
+            }
+
+            syncRetentionSelection();
+            syncWithdrawalPreview();
+        }).fail(() => {
+            retentionSettings = [];
+            $('#withdrawalRetentionSetting').empty().append(new Option('Unable to load active retentions', '')).prop('disabled', true);
+            syncRetentionSelection();
             syncWithdrawalPreview();
         });
     }
 
+    function selectedRetention() {
+        const id = Number($('#withdrawalRetentionSetting').val() || 0);
+        return retentionSettings.find(setting => Number(setting.id) === id) || null;
+    }
+
+    function syncEndPeriodOptions(setting) {
+        const $select = $('#retentionEffectiveEndDate');
+        const currentValue = $select.val();
+        const coverageType = String(setting?.coverage_type || 'cutoff').toLowerCase();
+        const options = Array.isArray(setting?.end_period_options) ? setting.end_period_options : [];
+        const isWeekly = coverageType === 'weekly';
+        const isWholeMonth = coverageType === 'whole_month';
+
+        $('#retentionEffectiveEndDateLabel').text(
+            isWeekly ? 'Effective Retention End Week' : isWholeMonth ? 'Effective Retention End Period' : 'Effective Retention End Cut-off'
+        );
+        $('#retentionEffectiveEndDateHelp').text(
+            isWeekly
+                ? 'Choose the payroll week when deductions should stop.'
+                : isWholeMonth
+                    ? 'Choose the payroll month when deductions should stop.'
+                    : 'Choose the 15th or 30th payroll cut-off when deductions should stop.'
+        );
+
+        $select.empty();
+        $select.append(new Option(
+            isWeekly ? 'Select an end week' : isWholeMonth ? 'Select an end period' : 'Select an end cut-off',
+            ''
+        ));
+
+        options.forEach(option => {
+            $select.append(new Option(option.label, option.value));
+        });
+
+        $select.prop('disabled', !setting || !options.length);
+        if (currentValue && options.some(option => String(option.value) === String(currentValue))) {
+            $select.val(currentValue);
+        }
+    }
+
+    function syncRetentionSelection() {
+        const setting = selectedRetention();
+        const selectedBalance = setting ? Math.max(0, Number(setting.balance || 0)) : availableBalance;
+        const periods = setting?.deduction_period_label || setting?.selected_periods?.join(', ') || '-';
+        const schedule = setting
+            ? `${setting.coverage_label || 'Payroll coverage'}: ${setting.deduction_start_label || '-'}${setting.deduction_end_label ? ` to ${setting.deduction_end_label}` : ''}`
+            : 'Select a retention to view its cutoff schedule.';
+
+        syncEndPeriodOptions(setting);
+        $('#withdrawalRetentionSourceSummary').prop('hidden', !setting);
+        $('#withdrawalAvailableBalance, #withdrawalPreviewBalance').text(money(selectedBalance));
+        $('#withdrawalSelectedBalance').text(money(selectedBalance));
+        $('#withdrawalSelectedCoverage').text(setting?.coverage_label || '-');
+        $('#withdrawalSelectedPeriods').text(periods);
+        $('#withdrawalSelectedSchedule').text(schedule);
+        $('#withdrawalRequestedAmount').attr('max', selectedBalance.toFixed(2));
+        $('#withdrawalPreviewRetention').text(setting?.label || 'Select a retention');
+        $('#withdrawalPreviewCutoff').text(schedule);
+    }
+
+    function syncWithdrawalType() {
+        const type = $('#retentionWithdrawalFilingModal input[name="withdrawal_type"]:checked').val() || 'continue_retention';
+        const ending = type === 'end_retention';
+        const selectedEndLabel = $('#retentionEffectiveEndDate option:selected').text();
+        const hasSelectedEndPeriod = Boolean($('#retentionEffectiveEndDate').val());
+        $('#retentionEndDateField').prop('hidden', !ending);
+        $('#retentionEffectiveEndDate').prop('required', ending);
+        $('#withdrawalPreviewType').text(ending ? 'End Retention' : 'Continue Retention');
+        if (ending && hasSelectedEndPeriod) {
+            $('#withdrawalPreviewCutoff').text(selectedEndLabel);
+        }
+    }
+
     function syncWithdrawalPreview() {
         const approver = $('#retentionWithdrawalFilingModal [data-approver-display]').text().trim();
-        $('#withdrawalAvailableBalance, #withdrawalPreviewBalance').text(money(availableBalance));
+        syncRetentionSelection();
+        syncWithdrawalType();
         $('#withdrawalPreviewAmount').text(money($('#withdrawalRequestedAmount').val()));
         $('#withdrawalPreviewApprover').text(approver || 'Resolving...');
     }
@@ -64,7 +161,7 @@ $(function () {
         });
     }
 
-    $('#retentionWithdrawalFilingModal').on('input change', '#withdrawalRequestedAmount', syncWithdrawalPreview);
+    $('#retentionWithdrawalFilingModal').on('input change', '#withdrawalRequestedAmount, #withdrawalRetentionSetting, input[name="withdrawal_type"], #retentionEffectiveEndDate', syncWithdrawalPreview);
     $('#retentionWithdrawalFilingModal').on('show.bs.modal', loadBalance);
     $('#retentionWithdrawalFilingModal').on('shown.bs.modal', function () {
         const body = this.querySelector('.modal-body');
