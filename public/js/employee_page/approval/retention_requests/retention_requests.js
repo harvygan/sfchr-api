@@ -76,6 +76,7 @@
                 badge(row.status), actions(row, false)
             ]));
             table.draw();
+            table.columns.adjust();
             // The list request is also a page-read request through the middleware.
             // Refresh the shared ribbon marker after that read has been recorded.
             window.refreshNotifications?.();
@@ -96,6 +97,7 @@
                 `<button class="btn btn-sm btn-outline-success btn-approve-stop" data-id="${row.id}"><i class="bi bi-check-circle me-1"></i> Approve</button> <button class="btn btn-sm btn-outline-danger btn-reject-stop" data-id="${row.id}"><i class="bi bi-x-circle me-1"></i> Disapprove</button>`
             ]));
             stopTable.draw();
+            stopTable.columns.adjust();
         });
     }
 
@@ -202,12 +204,9 @@
             .toggleClass('active', showStopRequests)
             .attr('aria-selected', String(showStopRequests));
 
-        if (showStopRequests) {
-            loadStopRows();
-            stopTable.columns.adjust().draw(false);
-        } else {
-            table.columns.adjust().draw(false);
-        }
+        const activeTable = showStopRequests ? stopTable : table;
+        if (showStopRequests) loadStopRows();
+        window.requestAnimationFrame(() => activeTable.columns.adjust().draw(false));
     }
     $('#retentionManagerRequestsTab').on('click', function () { setActiveRetentionTable(false); });
     $('#retentionManagerStopTab').on('click', function () { setActiveRetentionTable(true); });
@@ -216,6 +215,10 @@
     // The shared notification poller owns the unread marker. Pending totals from
     // the table endpoint must not recreate a dot after this page has been opened.
     $('#retentionManagerRequestsDot, #retentionManagerStopDot').addClass('d-none');
+    $(window).on('resize.retentionManagerApproval', function () {
+        const activeTable = $('#retentionManagerStopView').hasClass('d-none') ? table : stopTable;
+        window.requestAnimationFrame(() => activeTable.columns.adjust());
+    });
     loadStopRows();
     loadRows();
 })(jQuery);

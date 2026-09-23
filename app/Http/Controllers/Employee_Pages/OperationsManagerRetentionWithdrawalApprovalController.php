@@ -6,8 +6,10 @@ namespace App\Http\Controllers\Employee_Pages;
 
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
+use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Services\OperationsManagerRetentionWithdrawalApprovalService;
+use App\Services\RetentionScheduleCalculator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,7 +18,8 @@ use Illuminate\Support\Facades\Auth;
 class OperationsManagerRetentionWithdrawalApprovalController extends Controller
 {
     public function __construct(
-        private readonly OperationsManagerRetentionWithdrawalApprovalService $approvalService
+        private readonly OperationsManagerRetentionWithdrawalApprovalService $approvalService,
+        private readonly RetentionScheduleCalculator $scheduleCalculator
     ) {
         $this->middleware('permission:operations manager retention withdrawal approvals view')->only(['index', 'list', 'show']);
         $this->middleware('permission:operations manager retention withdrawal approvals approve')->only(['approve']);
@@ -32,7 +35,7 @@ class OperationsManagerRetentionWithdrawalApprovalController extends Controller
     {
         $validated = $request->validate(['status' => ['nullable', 'string', 'max:30']]);
         $rows = EmployeeRetentionWithdrawalRequest::query()
-            ->with('employee')
+            ->with(['employee.department', 'departmentApprover'])
             ->where('operations_manager_employee_id', (int) $this->currentEmployee()->id)
             ->when(filled($validated['status'] ?? null) && $validated['status'] !== 'all', fn ($query) => $query->where('operations_manager_status', $validated['status']))
             ->orderByDesc('id')
@@ -78,7 +81,13 @@ class OperationsManagerRetentionWithdrawalApprovalController extends Controller
     private function assignedRequest(int $id): EmployeeRetentionWithdrawalRequest
     {
         return EmployeeRetentionWithdrawalRequest::query()
-            ->with('employee')
+            ->with([
+                'employee.department',
+                'departmentApprover',
+                'retentionSetting.retentionRequest.periodSelections',
+                'retentionSetting.periodSelections',
+                'retentionSetting.schedules',
+            ])
             ->where('operations_manager_employee_id', (int) $this->currentEmployee()->id)
             ->whereKey($id)
             ->firstOrFail();
@@ -89,7 +98,15 @@ class OperationsManagerRetentionWithdrawalApprovalController extends Controller
         $payload = [
             'id' => (int) $withdrawal->id,
             'employee_name' => $withdrawal->employee?->full_name ?? '',
+            'department' => $withdrawal->employee?->department?->name ?? '',
+            'department_approver_name' => $withdrawal->departmentApprover?->full_name ?? '',
             'requested_amount' => (float) $withdrawal->requested_amount,
+            'current_balance_at_request' => (float) $withdrawal->current_balance_at_request,
+            'selected_retention_balance' => (float) $withdrawal->current_balance_at_request,
+            'balance_after_approval' => max(0, round(
+                (float) $withdrawal->current_balance_at_request - (float) $withdrawal->requested_amount,
+                2
+            )),
             'withdrawal_type' => $withdrawal->withdrawal_type,
             'created_at' => optional($withdrawal->created_at)->format('Y-m-d H:i:s'),
             'operations_manager_status' => $withdrawal->operations_manager_status,
@@ -100,6 +117,7 @@ class OperationsManagerRetentionWithdrawalApprovalController extends Controller
         ];
 
         if ($withDetails) {
+            $payload['retention'] = $this->retentionDetails($withdrawal);
             $payload['request_reason'] = $withdrawal->request_reason;
             $payload['deduction_start_date'] = optional($withdrawal->snapshot_deduction_start_date)->format('Y-m-d');
             $payload['deduction_end_date'] = optional($withdrawal->snapshot_deduction_end_date)->format('Y-m-d');
@@ -109,6 +127,92 @@ class OperationsManagerRetentionWithdrawalApprovalController extends Controller
         }
 
         return $payload;
+    }
+
+    private function retentionDetails(EmployeeRetentionWithdrawalRequest $withdrawal): array
+    {
+        $setting = $withdrawal->retentionSetting;
+        $request = $setting?->retentionRequest;
+        $coverageType = (string) ($request?->payroll_coverage_type
+            ?: ($setting?->payroll_coverage_type
+                ?: ($setting?->deduction_frequency === 'weekly' ? 'weekly' : 'cutoff')));
+        $periodSelections = $setting?->periodSelections?->isNotEmpty()
+            ? $setting->periodSelections
+            : ($request?->periodSelections ?? collect());
+        $selectedPeriods = $this->scheduleCalculator->selectedPeriodLabels(
+            $periodSelections,
+            $coverageType,
+            $setting?->deduction_frequency
+        );
+        $schedules = $setting?->schedules?->sortBy('installment_sequence')->values() ?? collect();
+        $firstSchedule = $schedules->first();
+        $lastSchedule = $schedules->last();
+        $deductionStart = $firstSchedule
+            ? $this->schedulePeriodLabel($firstSchedule, $coverageType)
+            : $this->cutoffLabel($withdrawal->snapshot_start_year, $withdrawal->snapshot_start_month, $withdrawal->snapshot_start_pay_period);
+        $deductionEnd = $lastSchedule
+            ? $this->schedulePeriodLabel($lastSchedule, $coverageType)
+            : $this->cutoffLabel($withdrawal->snapshot_end_year, $withdrawal->snapshot_end_month, $withdrawal->snapshot_end_pay_period);
+        $deductionMethod = $setting?->deduction_method ?: $setting?->deduction_type;
+
+        return [
+            'reference' => $request?->reference_no ?? ($setting ? 'Retention #' . $setting->id : 'Legacy retention record'),
+            'deduction' => $deductionMethod === EmployeeRetentionRequest::TYPE_PERCENTAGE
+                ? number_format((float) $setting?->deduction_percentage, 2) . '% of Gross Income'
+                : ($setting ? 'PHP ' . number_format((float) $setting->deduction_amount, 2) : '-'),
+            'coverage' => $this->scheduleCalculator->coverageLabel($coverageType),
+            'periods' => $coverageType === 'whole_month'
+                ? '15th & 30th of the Month'
+                : implode(', ', $selectedPeriods),
+            'deduction_start' => $deductionStart ?: '-',
+            'deduction_end' => $deductionEnd ?: '-',
+            'effective_end' => $this->effectiveEndLabel($withdrawal->effective_retention_end_date, $coverageType),
+        ];
+    }
+
+    private function schedulePeriodLabel(object $schedule, string $fallbackCoverage): string
+    {
+        $coverageType = (string) ($schedule->payroll_coverage_type ?: $fallbackCoverage);
+
+        return $this->scheduleCalculator->periodLabel(
+            (int) $schedule->payroll_year,
+            (int) $schedule->payroll_month,
+            (int) $schedule->payroll_period,
+            $coverageType
+        );
+    }
+
+    private function effectiveEndLabel(mixed $value, string $coverageType): string
+    {
+        if (blank($value)) {
+            return '';
+        }
+
+        try {
+            $date = \Carbon\Carbon::parse((string) $value);
+            $monthYear = $date->format('F Y');
+
+            if ($coverageType === 'weekly') {
+                $day = (int) $date->day;
+                $week = $day === $date->daysInMonth && $day >= 28 ? 5 : min(4, (int) ceil($day / 7));
+                $ordinal = match ($week) {
+                    1 => '1st',
+                    2 => '2nd',
+                    3 => '3rd',
+                    default => '4th',
+                };
+
+                return $monthYear . ' — ' . $ordinal . ' Week';
+            }
+
+            if ($coverageType === 'whole_month') {
+                return $monthYear . ' — 15th & 30th of the Month';
+            }
+
+            return $monthYear . ' — ' . ((int) $date->day <= 15 ? '15th' : '30th') . ' Cut-off';
+        } catch (\Throwable) {
+            return (string) $value;
+        }
     }
 
     private function cutoffLabel(mixed $year, mixed $month, mixed $period): string

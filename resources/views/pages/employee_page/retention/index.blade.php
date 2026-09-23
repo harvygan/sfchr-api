@@ -113,30 +113,109 @@
         background: linear-gradient(135deg, #db2777 0%, #fb7185 100%);
         box-shadow: 0 12px 24px rgba(190, 24, 93, .2);
     }
-    #employeeRetentionPage .retention-table-shell {
-        max-height: 380px;
-        overflow-x: auto !important;
-        overflow-y: auto;
-        -webkit-overflow-scrolling: touch;
+    #employeeRetentionPage {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
     }
-    #employeeRetentionPage .retention-table-shell table { min-width: 760px; }
+
+    #employeeRetentionPage > .card {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    #employeeRetentionPage > .card > .card-body {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    #employeeRetentionPage #retentionSummary,
+    #employeeRetentionPage #retentionTabs {
+        flex: 0 0 auto;
+    }
+
     #employeeRetentionPage #retentionTransactionsTable { min-width: 980px; }
     #employeeRetentionPage #retentionWithdrawalsTable { min-width: 980px; }
     #employeeRetentionPage #retentionProjectedTable { min-width: 1200px; }
     #employeeRetentionPage #retentionAuthorizationsTable { min-width: 1450px !important; }
-    #employeeRetentionPage .retention-table-shell table.dataTable th,
-    #employeeRetentionPage .retention-table-shell table.dataTable td {
+    #employeeRetentionPage .retention-table-scroll table.dataTable th,
+    #employeeRetentionPage .retention-table-scroll table.dataTable td {
         white-space: nowrap;
         vertical-align: middle;
     }
-    #employeeRetentionPage .retention-table-shell thead th { position: sticky; top: 0; z-index: 2; background: #f8f9fa; }
+    #employeeRetentionPage .retention-table-scroll thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: #f8f9fa;
+    }
     #employeeRetentionPage .retention-table-card {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        min-height: 0;
         overflow: hidden;
         border: 1px solid #e9ecef;
         border-radius: .75rem;
         background: #fff;
     }
+    #employeeRetentionPage .retention-table-responsive {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+    }
+    #employeeRetentionPage .retention-table-scroll {
+        position: relative;
+        display: block;
+        flex: 1 1 0;
+        width: 100%;
+        height: 0;
+        min-width: 0;
+        min-height: 0;
+        overflow-x: auto;
+        overflow-y: auto;
+        scrollbar-gutter: stable;
+        -webkit-overflow-scrolling: touch;
+    }
+    #employeeRetentionPage .retention-table-card .dataTables_wrapper,
+    #employeeRetentionPage .retention-table-card .dt-container,
+    #employeeRetentionPage .retention-table-card .dt-scroll {
+        display: block;
+        width: max-content;
+        min-width: 100%;
+        overflow: visible;
+    }
+    #employeeRetentionPage .retention-table-card .dataTables_wrapper,
+    #employeeRetentionPage .retention-table-card .dt-container {
+        display: flex;
+        flex-direction: column;
+    }
+    #employeeRetentionPage .retention-table-card table {
+        table-layout: auto;
+        border-collapse: separate;
+        border-spacing: 0;
+        width: 100% !important;
+        margin: 0 !important;
+    }
     #employeeRetentionPage .retention-table-footer {
+        flex: 0 0 auto;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -234,7 +313,8 @@
         width: 100%;
         min-height: 48px;
         height: auto;
-        margin-bottom: 0;
+        margin-bottom: 14px;
+        border-bottom: 0 !important;
         overflow-x: auto;
         overflow-y: hidden;
         flex-wrap: nowrap;
@@ -244,12 +324,18 @@
     }
 
     #employeeRetentionPage #retentionTabs .nav-item {
+        position: relative;
+        z-index: 1;
         display: flex;
         flex: 0 0 auto;
     }
 
     #employeeRetentionPage #retentionTabs .nav-link {
+        border: 1px solid transparent;
+        border-radius: .375rem .375rem 0 0;
         display: block;
+        color: #0d6efd;
+        background: transparent;
     }
 
     #employeeRetentionPage #retentionTabs::-webkit-scrollbar {
@@ -260,16 +346,57 @@
     #employeeRetentionPage #retentionTabs {
         border-bottom-color: #dee2e6;
     }
-    #employeeRetentionPage #retentionTabs .nav-link {
-        color: #0d6efd;
-    }
     #employeeRetentionPage #retentionTabs .nav-link.active {
+        position: relative;
+        z-index: 2;
+        border-color: #dee2e6 #dee2e6 #fff !important;
         color: #212529;
+        background: #fff;
+        margin-bottom: -1px;
+    }
+
+    /* Draw one controlled baseline behind the tabs. */
+    #employeeRetentionPage #retentionTabs::after {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 0;
+        height: 1px;
+        content: '';
+        pointer-events: none;
+        background: #dee2e6;
+    }
+
+    /* Hide that baseline underneath the selected tab. */
+    #employeeRetentionPage #retentionTabs .nav-link.active::after {
+        position: absolute;
+        right: -1px;
+        bottom: -2px;
+        left: -1px;
+        height: 2px;
+        content: '';
+        pointer-events: none;
+        background: #fff;
     }
 
     #employeeRetentionPage .tab-content {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
         position: relative;
         z-index: 1;
+        overflow: hidden;
+    }
+
+    #employeeRetentionPage .tab-content > .tab-pane.show.active {
+        display: flex !important;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
     }
 
     #retentionAuthorizationDetailsModal .modal-dialog { max-width: 1320px; }
@@ -853,20 +980,22 @@
             <div class="tab-content pt-3">
                 <div class="tab-pane fade show active" id="retentionTransactionsPane">
                     <div class="retention-table-card">
-                        <div class="table-responsive retention-table-shell">
-                            <table class="table table-hover align-middle mb-0 w-100" id="retentionTransactionsTable">
-                                <thead class="table-light text-uppercase small">
-                                    <tr>
-                                        <th style="width: 180px;">Date</th>
-                                        <th style="width: 170px;">Type</th>
-                                        <th style="width: 260px;">Payroll Month / Cut-off</th>
-                                        <th style="width: 150px;">Amount</th>
-                                        <th style="width: 170px;">Running Balance</th>
-                                        <th style="min-width: 420px;">Remarks</th>
-                                    </tr>
-                                </thead>
-                                <tbody></tbody>
-                            </table>
+                        <div class="retention-table-responsive">
+                            <div class="retention-table-scroll">
+                                <table class="table table-hover align-middle mb-0 w-100" id="retentionTransactionsTable">
+                                    <thead class="table-light text-uppercase small">
+                                        <tr>
+                                            <th style="width: 180px;">Date</th>
+                                            <th style="width: 170px;">Type</th>
+                                            <th style="width: 260px;">Payroll Month / Cut-off</th>
+                                            <th style="width: 150px;">Amount</th>
+                                            <th style="width: 170px;">Running Balance</th>
+                                            <th style="min-width: 420px;">Remarks</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
                         </div>
                         <div class="retention-table-footer">
                             <div class="retention-table-footer-length" data-retention-table-length="retentionTransactionsTable"></div>
@@ -877,20 +1006,22 @@
                 </div>
                 <div class="tab-pane fade" id="retentionWithdrawalsPane">
                     <div class="retention-table-card">
-                        <div class="table-responsive retention-table-shell">
-                            <table class="table table-hover align-middle mb-0 w-100" id="retentionWithdrawalsTable">
-                                <thead class="table-light text-uppercase small">
-                                    <tr>
-                                        <th style="width: 180px;">Request Date</th>
-                                        <th style="width: 180px;">Requested Amount</th>
-                                        <th style="width: 180px;">Balance At Request</th>
-                                        <th style="width: 140px;">Status</th>
-                                        <th style="min-width: 320px;">Reason</th>
-                                        <th style="min-width: 320px;">Disapproval Reason</th>
-                                    </tr>
-                                </thead>
-                                <tbody></tbody>
-                            </table>
+                        <div class="retention-table-responsive">
+                            <div class="retention-table-scroll">
+                                <table class="table table-hover align-middle mb-0 w-100" id="retentionWithdrawalsTable">
+                                    <thead class="table-light text-uppercase small">
+                                        <tr>
+                                            <th style="width: 180px;">Request Date</th>
+                                            <th style="width: 180px;">Requested Amount</th>
+                                            <th style="width: 180px;">Balance At Request</th>
+                                            <th style="width: 140px;">Status</th>
+                                            <th style="min-width: 320px;">Reason</th>
+                                            <th style="min-width: 320px;">Disapproval Reason</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
                         </div>
                         <div class="retention-table-footer">
                             <div class="retention-table-footer-length" data-retention-table-length="retentionWithdrawalsTable"></div>
@@ -900,13 +1031,14 @@
                     </div>
                 </div>
                 <div class="tab-pane fade" id="retentionProjectedPane">
-                    <div class="small text-muted mb-2" id="retentionProjectionSummary">No active retention setting.</div>
                     <div class="retention-table-card">
-                        <div class="table-responsive retention-table-shell">
-                            <table class="table table-hover align-middle mb-0 w-100" id="retentionProjectedTable">
-                                <thead class="table-light text-uppercase small"><tr><th style="width: 80px;">No.</th><th style="width: 180px;">Payroll Date</th><th style="width: 220px;">Cut-off</th><th style="width: 180px;">Semi-Monthly</th><th style="width: 180px;">Monthly</th><th style="width: 250px;">Total Projected Deduction</th><th style="width: 200px;">Active Authorizations</th><th style="width: 140px;">Status</th></tr></thead>
-                                <tbody></tbody>
-                            </table>
+                        <div class="retention-table-responsive">
+                            <div class="retention-table-scroll">
+                                <table class="table table-hover align-middle mb-0 w-100" id="retentionProjectedTable">
+                                    <thead class="table-light text-uppercase small"><tr><th style="width: 80px;">No.</th><th style="width: 180px;">Payroll Date</th><th style="width: 220px;">Cut-off</th><th style="width: 180px;">Semi-Monthly</th><th style="width: 180px;">Monthly</th><th style="width: 250px;">Total Projected Deduction</th><th style="width: 200px;">Active Authorizations</th><th style="width: 140px;">Status</th></tr></thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
                         </div>
                         <div class="retention-table-footer">
                             <div class="retention-table-footer-length" data-retention-table-length="retentionProjectedTable"></div>
@@ -917,11 +1049,13 @@
                 </div>
                 <div class="tab-pane fade" id="retentionAuthorizationsPane">
                     <div class="retention-table-card">
-                        <div class="table-responsive retention-table-shell">
-                            <table class="table table-hover align-middle mb-0 w-100" id="retentionAuthorizationsTable">
-                                <thead class="table-light text-uppercase small"><tr><th style="width: 190px;">Reference</th><th style="width: 170px;">Source</th><th style="width: 180px;">Authorized</th><th style="width: 220px;">Deduction</th><th style="width: 180px;">Coverage</th><th style="min-width: 320px;">Deduction Weeks</th><th style="width: 150px;">Contributed</th><th style="width: 150px;">Remaining</th><th style="width: 130px;">Status</th><th style="width: 120px;">Action</th></tr></thead>
-                                <tbody></tbody>
-                            </table>
+                        <div class="retention-table-responsive">
+                            <div class="retention-table-scroll">
+                                <table class="table table-hover align-middle mb-0 w-100" id="retentionAuthorizationsTable">
+                                    <thead class="table-light text-uppercase small"><tr><th style="width: 190px;">Reference</th><th style="width: 170px;">Source</th><th style="width: 180px;">Authorized</th><th style="width: 220px;">Deduction</th><th style="width: 180px;">Coverage</th><th style="min-width: 320px;">Deduction Weeks</th><th style="width: 150px;">Contributed</th><th style="width: 150px;">Remaining</th><th style="width: 130px;">Status</th><th style="width: 120px;">Action</th></tr></thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
                         </div>
                         <div class="retention-table-footer">
                             <div class="retention-table-footer-length" data-retention-table-length="retentionAuthorizationsTable"></div>

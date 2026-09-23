@@ -864,6 +864,107 @@
         opacity: .45;
     }
 
+    /* Keep the tabs on one horizontal line without creating a vertical scrollbar. */
+    #retentionManagerApproval .retention-manager-tabs {
+        position: relative;
+        display: flex;
+        align-items: stretch;
+        min-width: 0;
+        padding: 0;
+        margin-bottom: 14px !important;
+        border-bottom: 0 !important;
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+        flex-wrap: nowrap;
+        white-space: nowrap;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+    }
+
+    #retentionManagerApproval .retention-manager-tabs::-webkit-scrollbar {
+        display: none;
+    }
+
+    #retentionManagerApproval .retention-manager-tabs .nav-item {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        flex: 0 0 auto;
+    }
+
+    #retentionManagerApproval .retention-manager-tabs .nav-link {
+        display: block;
+        border: 1px solid transparent;
+        border-radius: .375rem .375rem 0 0;
+        color: #0d6efd;
+        background: transparent;
+        box-shadow: none !important;
+    }
+
+    #retentionManagerApproval .retention-manager-tabs .nav-link:focus {
+        outline: none !important;
+        box-shadow: none !important;
+    }
+
+    #retentionManagerApproval .retention-manager-tabs .nav-link.active {
+        position: relative;
+        z-index: 2;
+        margin-bottom: -1px;
+        border-color: #dee2e6 #dee2e6 #fff !important;
+        color: #212529;
+        background: #fff;
+    }
+
+    #retentionManagerApproval .retention-manager-tabs::after {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 0;
+        height: 1px;
+        content: '';
+        pointer-events: none;
+        background: #dee2e6;
+    }
+
+    #retentionManagerApproval .retention-manager-tabs .nav-link.active::after {
+        position: absolute;
+        right: -1px;
+        bottom: -2px;
+        left: -1px;
+        height: 2px;
+        content: '';
+        pointer-events: none;
+        background: #fff;
+    }
+
+    /* The table owns its scrollbars; the page and tab strip do not. */
+    #retentionManagerApproval .retention-manager-table-scroll {
+        overflow-x: auto;
+        overflow-y: auto;
+    }
+
+    #retentionManagerApproval .retention-manager-table-shell .dataTables_wrapper,
+    #retentionManagerApproval .retention-manager-table-shell .dt-container,
+    #retentionManagerApproval .retention-manager-table-shell .dt-scroll {
+        width: max-content;
+        min-width: 100%;
+        max-width: none;
+        overflow: visible;
+    }
+
+    /* Fill the available panel width, then overflow horizontally only when
+       the viewport is narrower than the table's readable minimum width. */
+    #retentionManagerApproval .retention-manager-table-shell table {
+        width: 100% !important;
+        min-width: 1100px !important;
+        table-layout: auto;
+    }
+
+    #retentionManagerApproval #retentionManagerStopTable {
+        min-width: 1250px !important;
+    }
+
     @media (max-width: 767.98px) {
         #retentionManagerApproval > .card > .card-body {
             padding: .75rem !important;

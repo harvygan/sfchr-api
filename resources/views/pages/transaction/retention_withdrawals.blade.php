@@ -25,13 +25,6 @@
             </div>
         </div>
         <div class="card-body">
-            <div class="retention-withdrawal-summary">
-                <div class="retention-withdrawal-stat"><small>Pending Requests</small><strong id="retentionPendingCount">0</strong></div>
-                <div class="retention-withdrawal-stat"><small>Approved Requests</small><strong id="retentionApprovedCount">0</strong></div>
-                <div class="retention-withdrawal-stat"><small>Released Claims</small><strong id="retentionReleasedCount">0</strong></div>
-                <div class="retention-withdrawal-stat"><small>Total Withdrawn</small><strong id="retentionWithdrawnTotal">0.00</strong></div>
-            </div>
-
             <div class="retention-withdrawal-filter-panel" aria-label="Retention withdrawal filters">
                 <div class="retention-withdrawal-filter-field">
                     <label class="form-label fw-semibold mb-1">Date From</label>
@@ -74,10 +67,16 @@
 </div>
 
 <div class="modal fade" id="retentionDetailsModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable retention-details-dialog">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title fw-semibold">Retention Withdrawal Details</h5>
+                <div class="retention-details-modal-title">
+                    <div class="retention-details-modal-icon"><i class="bi bi-wallet2"></i></div>
+                    <div>
+                        <h5 class="modal-title fw-semibold mb-0">Retention Withdrawal Details</h5>
+                        <small>Review the request information before taking action.</small>
+                    </div>
+                </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body" id="retentionDetailsBody"></div>

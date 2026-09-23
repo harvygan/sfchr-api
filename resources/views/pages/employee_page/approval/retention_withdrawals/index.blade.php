@@ -336,6 +336,254 @@
             flex-wrap: wrap;
         }
     }
+
+    /* Keep the withdrawal review modal aligned with the Cash Advance details modal. */
+    #retentionWithdrawalManagerDetailsModal .retention-withdrawal-details-dialog {
+        max-width: 1040px;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .modal-header {
+        padding: 22px 26px;
+        border-bottom: 1px solid #e7edf4;
+        background: #fff;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-manager-modal-title {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-manager-modal-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+        flex: 0 0 auto;
+        border-radius: 13px;
+        color: #0d6efd;
+        background: #eef4ff;
+        font-size: 1.2rem;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .modal-title {
+        color: #172338;
+        font-size: 1.3rem;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .modal-header small {
+        display: block;
+        margin-top: 3px;
+        color: #667085;
+        font-size: .88rem;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .modal-body {
+        padding: 22px 26px 26px;
+        background: #f5f8fc;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-overview {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        margin-bottom: 16px;
+        padding: 18px 20px;
+        border: 1px solid #dce7f5;
+        border-radius: 16px;
+        background: #eef5ff;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-person {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-person-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 42px;
+        height: 42px;
+        flex: 0 0 auto;
+        border-radius: 12px;
+        color: #0d6efd;
+        background: #fff;
+        font-size: 1.05rem;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-eyebrow,
+    #retentionWithdrawalManagerDetailsModal .vale-detail-label {
+        color: #667085;
+        font-size: .72rem;
+        font-weight: 800;
+        letter-spacing: .05em;
+        text-transform: uppercase;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-person-name {
+        margin-top: 2px;
+        overflow: hidden;
+        color: #172338;
+        font-size: 1.08rem;
+        font-weight: 700;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-person-meta {
+        margin-top: 2px;
+        color: #667085;
+        font-size: .82rem;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-overview-amount {
+        text-align: right;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-overview-amount strong {
+        display: block;
+        margin-top: 2px;
+        color: #172338;
+        font-size: 1.35rem;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-panels {
+        display: grid;
+        grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr);
+        gap: 16px;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-card {
+        overflow: hidden;
+        border: 1px solid #e1e8f0;
+        border-radius: 16px;
+        background: #fff;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-card-header {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 16px 18px;
+        border-bottom: 1px solid #edf1f5;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-card-header i {
+        color: #0d6efd;
+        font-size: 1.1rem;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-card-header h6 {
+        margin: 0;
+        color: #172338;
+        font-size: 1rem;
+        font-weight: 700;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-card-header p {
+        margin: 3px 0 0;
+        color: #667085;
+        font-size: .8rem;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-card-body {
+        padding: 18px;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-detail-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px 24px;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-detail-value {
+        margin-top: 5px;
+        color: #27364d;
+        font-size: .96rem;
+        font-weight: 600;
+        line-height: 1.4;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-note {
+        margin-top: 16px;
+        padding: 12px 14px;
+        border: 1px solid #e1e8f0;
+        border-radius: 12px;
+        color: #475467;
+        background: #f8fafc;
+        font-size: .88rem;
+        line-height: 1.45;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-note strong {
+        color: #27364d;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-approval-list {
+        display: grid;
+        gap: 16px;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-approval-item {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 14px;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .vale-request-approval-item .vale-detail-value {
+        text-align: right;
+    }
+
+    #retentionWithdrawalManagerDetailsModal .modal-footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        padding: 16px 26px;
+        border-top: 1px solid #e7edf4;
+        background: #fff;
+    }
+
+    @media (max-width: 767.98px) {
+        #retentionWithdrawalManagerDetailsModal .modal-body,
+        #retentionWithdrawalManagerDetailsModal .modal-header,
+        #retentionWithdrawalManagerDetailsModal .modal-footer {
+            padding-right: 16px;
+            padding-left: 16px;
+        }
+
+        #retentionWithdrawalManagerDetailsModal .vale-request-overview {
+            align-items: flex-start;
+            flex-direction: column;
+        }
+
+        #retentionWithdrawalManagerDetailsModal .vale-request-overview-amount {
+            text-align: left;
+        }
+
+        #retentionWithdrawalManagerDetailsModal .vale-request-panels,
+        #retentionWithdrawalManagerDetailsModal .vale-request-detail-grid {
+            grid-template-columns: 1fr;
+        }
+
+        #retentionWithdrawalManagerDetailsModal .vale-request-approval-item {
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        #retentionWithdrawalManagerDetailsModal .vale-request-approval-item .vale-detail-value {
+            text-align: left;
+        }
+
+        #retentionWithdrawalManagerDetailsModal .modal-footer {
+            flex-wrap: wrap;
+        }
+    }
 </style>
 @endpush
 
@@ -394,11 +642,11 @@
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable retention-withdrawal-details-dialog">
         <div class="modal-content">
             <div class="modal-header">
-                <div class="retention-withdrawal-modal-title">
-                    <span class="retention-withdrawal-modal-icon"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i></span>
+                <div class="vale-manager-modal-title">
+                    <div class="vale-manager-modal-icon"><i class="bi bi-wallet2"></i></div>
                     <div>
-                        <h5 class="modal-title">Retention Withdrawal Review</h5>
-                        <small class="retention-withdrawal-modal-subtitle">Review the withdrawal request before taking action.</small>
+                        <h5 class="modal-title fw-semibold mb-0">Retention Withdrawal Request Details</h5>
+                        <small>Review the request information before taking action.</small>
                     </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>

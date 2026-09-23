@@ -50,7 +50,8 @@ class EmployeeRetentionService
         ?int $snapshotStartPayPeriod = null,
         ?int $snapshotEndYear = null,
         ?int $snapshotEndMonth = null,
-        ?int $snapshotEndPayPeriod = null
+        ?int $snapshotEndPayPeriod = null,
+        ?int $retentionSettingId = null
     ): EmployeeRetentionWithdrawalRequest
     {
         $actorUserId ??= Auth::id();
@@ -62,7 +63,7 @@ class EmployeeRetentionService
             ]);
         }
 
-        return DB::transaction(function () use ($employeeId, $amount, $reason, $withdrawalType, $operationsManagerEmployeeId, $effectiveRetentionEndDate, $snapshotDeductionStartDate, $snapshotDeductionEndDate, $snapshotStartYear, $snapshotStartMonth, $snapshotStartPayPeriod, $snapshotEndYear, $snapshotEndMonth, $snapshotEndPayPeriod) {
+        return DB::transaction(function () use ($employeeId, $amount, $reason, $withdrawalType, $operationsManagerEmployeeId, $effectiveRetentionEndDate, $snapshotDeductionStartDate, $snapshotDeductionEndDate, $snapshotStartYear, $snapshotStartMonth, $snapshotStartPayPeriod, $snapshotEndYear, $snapshotEndMonth, $snapshotEndPayPeriod, $retentionSettingId) {
             $pendingExists = EmployeeRetentionWithdrawalRequest::query()
                 ->where('employee_id', $employeeId)
                 ->where('status', EmployeeRetentionWithdrawalRequest::STATUS_PENDING)
@@ -82,10 +83,50 @@ class EmployeeRetentionService
                 ]);
             }
 
+            $selectedBalance = $balance;
+            if ($retentionSettingId) {
+                $setting = EmployeeRetentionSetting::query()
+                    ->whereKey($retentionSettingId)
+                    ->where('employee_id', $employeeId)
+                    ->where('status', EmployeeRetentionSetting::STATUS_ACTIVE)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$setting) {
+                    throw ValidationException::withMessages([
+                        'retention_setting_id' => 'The selected retention is no longer active.',
+                    ]);
+                }
+
+                $selectedBalance = round((float) EmployeeRetentionTransaction::query()
+                    ->where('employee_id', $employeeId)
+                    ->where('retention_setting_id', $retentionSettingId)
+                    ->sum('amount'), 2);
+
+                $activeSettingCount = EmployeeRetentionSetting::query()
+                    ->where('employee_id', $employeeId)
+                    ->where('status', EmployeeRetentionSetting::STATUS_ACTIVE)
+                    ->count();
+
+                // Legacy transactions may not have a setting link. If this is
+                // the employee's only active retention, the global balance is
+                // the safest available source balance for that legacy record.
+                if ($selectedBalance <= 0 && $activeSettingCount === 1) {
+                    $selectedBalance = $balance;
+                }
+
+                if ($amount > $selectedBalance) {
+                    throw ValidationException::withMessages([
+                        'requested_amount' => 'Requested amount cannot exceed the selected retention balance.',
+                    ]);
+                }
+            }
+
             return EmployeeRetentionWithdrawalRequest::create([
                 'employee_id' => $employeeId,
+                'retention_setting_id' => $retentionSettingId,
                 'requested_amount' => $amount,
-                'current_balance_at_request' => $balance,
+                'current_balance_at_request' => $selectedBalance,
                 'withdrawal_type' => $withdrawalType,
                 'effective_retention_end_date' => $effectiveRetentionEndDate,
                 'operations_manager_employee_id' => $operationsManagerEmployeeId,
@@ -132,9 +173,10 @@ class EmployeeRetentionService
             }
 
             $balance = $this->currentBalanceForUpdate((int) $locked->employee_id);
-            if ((float) $locked->requested_amount > $balance) {
+            $selectedBalance = $this->selectedBalanceForUpdate($locked, $balance);
+            if ((float) $locked->requested_amount > $selectedBalance) {
                 throw ValidationException::withMessages([
-                    'request' => 'The employee no longer has enough retention balance for this request.',
+                    'request' => 'The selected retention no longer has enough balance for this request.',
                 ]);
             }
 
@@ -192,9 +234,10 @@ class EmployeeRetentionService
             }
 
             $balance = $this->currentBalanceForUpdate((int) $locked->employee_id);
-            if ((float) $locked->requested_amount > $balance) {
+            $selectedBalance = $this->selectedBalanceForUpdate($locked, $balance);
+            if ((float) $locked->requested_amount > $selectedBalance) {
                 throw ValidationException::withMessages([
-                    'request' => 'The employee no longer has enough retention balance for release.',
+                    'request' => 'The selected retention no longer has enough balance for release.',
                 ]);
             }
 
@@ -206,7 +249,8 @@ class EmployeeRetentionService
                 sourceType: 'retention_withdrawal',
                 referenceNo: (string) $locked->id,
                 withdrawalRequestId: (int) $locked->id,
-                actorUserId: $actorUserId
+                actorUserId: $actorUserId,
+                retentionSettingId: $locked->retention_setting_id
             );
 
             $locked->update([
@@ -222,7 +266,8 @@ class EmployeeRetentionService
                 $this->scheduleRetentionEnd(
                     employeeId: (int) $locked->employee_id,
                     effectiveEndDate: $locked->effective_retention_end_date->toDateString(),
-                    actorUserId: $actorUserId
+                    actorUserId: $actorUserId,
+                    retentionSettingId: $locked->retention_setting_id
                 );
             }
 
@@ -283,11 +328,48 @@ class EmployeeRetentionService
             ->sum('amount'), 2);
     }
 
-    private function scheduleRetentionEnd(int $employeeId, string $effectiveEndDate, ?int $actorUserId): void
+    private function selectedBalanceForUpdate(EmployeeRetentionWithdrawalRequest $withdrawal, float $globalBalance): float
+    {
+        if (!$withdrawal->retention_setting_id) {
+            return $globalBalance;
+        }
+
+        $settingExists = EmployeeRetentionSetting::query()
+            ->whereKey((int) $withdrawal->retention_setting_id)
+            ->where('employee_id', (int) $withdrawal->employee_id)
+            ->lockForUpdate()
+            ->exists();
+
+        if (!$settingExists) {
+            return 0.0;
+        }
+
+        $selectedBalance = round((float) EmployeeRetentionTransaction::query()
+            ->where('employee_id', (int) $withdrawal->employee_id)
+            ->where('retention_setting_id', (int) $withdrawal->retention_setting_id)
+            ->sum('amount'), 2);
+
+        $activeSettingCount = EmployeeRetentionSetting::query()
+            ->where('employee_id', (int) $withdrawal->employee_id)
+            ->where('status', EmployeeRetentionSetting::STATUS_ACTIVE)
+            ->count();
+
+        return $selectedBalance <= 0 && $activeSettingCount === 1
+            ? $globalBalance
+            : $selectedBalance;
+    }
+
+    private function scheduleRetentionEnd(
+        int $employeeId,
+        string $effectiveEndDate,
+        ?int $actorUserId,
+        ?int $retentionSettingId = null
+    ): void
     {
         $settings = EmployeeRetentionSetting::query()
             ->where('employee_id', $employeeId)
             ->where('status', EmployeeRetentionSetting::STATUS_ACTIVE)
+            ->when($retentionSettingId, fn ($query) => $query->whereKey($retentionSettingId))
             ->lockForUpdate()
             ->get();
 

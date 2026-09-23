@@ -25,38 +25,18 @@ $(function () {
             ? 'success'
             : normalized === 'rejected'
                 ? 'danger'
-                : 'warning';
+                : 'warning text-dark';
         const label = normalized === 'rejected' ? 'Disapproved' : readable(status || '-');
 
-        return `<span class="badge bg-${color}">${escapeHtml(label)}</span>`;
+        return `<span class="badge rounded-pill bg-${color}">${escapeHtml(label)}</span>`;
     }
 
-    function detailInfo(label, value, html = false, wide = false) {
-        const renderedValue = html
-            ? value
-            : escapeHtml(displayValue(value));
-
-        return `
-            <div class="retention-withdrawal-detail-info-item${wide ? ' retention-withdrawal-detail-info-item--wide' : ''}">
-                <div class="retention-withdrawal-detail-info-label">${escapeHtml(label)}</div>
-                <div class="retention-withdrawal-detail-info-value">${renderedValue}</div>
-            </div>
-        `;
+    function detail(label, value) {
+        return `<div class="vale-detail-item"><div class="vale-detail-label">${escapeHtml(label)}</div><div class="vale-detail-value">${value}</div></div>`;
     }
 
-    function detailCard(title, subtitle, icon, body, wide = false) {
-        return `
-            <section class="retention-withdrawal-detail-card${wide ? ' retention-withdrawal-detail-card--wide' : ''}">
-                <div class="retention-withdrawal-detail-card-header">
-                    <span class="retention-withdrawal-detail-card-icon"><i class="fas ${escapeHtml(icon)}" aria-hidden="true"></i></span>
-                    <div>
-                        <h6 class="retention-withdrawal-detail-card-title">${escapeHtml(title)}</h6>
-                        <small class="retention-withdrawal-detail-card-subtitle">${escapeHtml(subtitle)}</small>
-                    </div>
-                </div>
-                <div class="retention-withdrawal-detail-card-body">${body}</div>
-            </section>
-        `;
+    function cardHeader(icon, title, subtitle) {
+        return `<div class="vale-request-card-header"><i class="bi ${icon}"></i><div><h6>${escapeHtml(title)}</h6><p>${escapeHtml(subtitle)}</p></div></div>`;
     }
 
     function actionButtons(row, inModal = false) {
@@ -66,10 +46,10 @@ $(function () {
 
         const buttons = [];
         if (row.can_approve && config.permissions.approve) {
-            buttons.push(`<button type="button" class="btn btn-success withdrawal-approve" data-id="${escapeHtml(row.id)}"><i class="fas fa-check-circle me-1" aria-hidden="true"></i>Approve</button>`);
+            buttons.push(`<button type="button" class="btn btn-success approve-withdrawal" data-id="${escapeHtml(row.id)}"><i class="bi bi-check-circle me-1" aria-hidden="true"></i> Approve</button>`);
         }
         if (row.can_reject && config.permissions.reject) {
-            buttons.push(`<button type="button" class="btn btn-outline-danger withdrawal-reject" data-id="${escapeHtml(row.id)}"><i class="fas fa-times-circle me-1" aria-hidden="true"></i>Disapprove</button>`);
+            buttons.push(`<button type="button" class="btn btn-outline-danger reject-withdrawal" data-id="${escapeHtml(row.id)}"><i class="bi bi-x-circle me-1" aria-hidden="true"></i> Disapprove</button>`);
         }
 
         return buttons.join(' ');
@@ -111,56 +91,88 @@ $(function () {
 
     function renderDetails(row) {
         const employeeName = displayValue(row.employee_name);
-        const withdrawalType = readable(row.withdrawal_type);
+        const department = displayValue(row.department);
         const managerStatus = row.operations_manager_status || row.status;
+        const requestReason = String(row.request_reason || '').trim();
+        const departmentApprover = displayValue(row.department_approver_name);
+        const retention = row.retention || {};
+        const withdrawalOutcome = readable(row.withdrawal_type || 'continue_retention');
+        const schedule = [retention.deduction_start, retention.deduction_end]
+            .filter(value => value && value !== '-')
+            .join(' to ') || '-';
 
         $('#retentionWithdrawalManagerDetailsBody').html(`
-            <div class="retention-withdrawal-detail-hero">
-                <div class="retention-withdrawal-detail-person">
-                    <div class="retention-withdrawal-detail-avatar">
-                        <i class="fas fa-user" aria-hidden="true"></i>
-                    </div>
+            <div class="vale-request-overview">
+                <div class="vale-request-person">
+                    <div class="vale-request-person-icon"><i class="bi bi-person"></i></div>
                     <div>
-                        <div class="retention-withdrawal-detail-eyebrow">Retention Withdrawal Request</div>
-                        <div class="retention-withdrawal-detail-person-name">${escapeHtml(employeeName)}</div>
-                        <div class="retention-withdrawal-detail-person-meta">Review the requested withdrawal and retention schedule.</div>
+                        <div class="vale-request-eyebrow">Employee</div>
+                        <div class="vale-request-person-name">${escapeHtml(employeeName)}</div>
+                        <div class="vale-request-person-meta">Retention withdrawal request #${escapeHtml(row.id)}</div>
                     </div>
                 </div>
-                <div class="retention-withdrawal-detail-status">
-                    ${statusBadge(managerStatus)}
-                    <small>Operations manager review</small>
+                <div class="vale-request-overview-amount">
+                    <div class="vale-request-eyebrow">Requested amount</div>
+                    <strong>PHP ${money(row.requested_amount)}</strong>
                 </div>
             </div>
 
-            <div class="retention-withdrawal-detail-panels">
-                ${detailCard('Withdrawal details', 'Amount and approval information.', 'fa-hand-holding-usd', `
-                    <div class="retention-withdrawal-detail-info-grid">
-                        ${detailInfo('Employee', row.employee_name)}
-                        ${detailInfo('Withdrawal amount', money(row.requested_amount))}
-                        ${detailInfo('Withdrawal type', withdrawalType)}
-                        ${detailInfo('Requested at', row.created_at)}
-                        ${detailInfo('Request status', statusBadge(managerStatus), true)}
+            <div class="vale-request-panels">
+                <section class="vale-request-card">
+                    ${cardHeader('bi-file-earmark-text', 'Request information', 'Details submitted by the employee.')}
+                        <div class="vale-request-card-body">
+                            <div class="vale-request-detail-grid">
+                                ${detail('Department', escapeHtml(department))}
+                                ${detail('Selected retention', escapeHtml(displayValue(retention.reference)))}
+                                ${detail('Selected retention balance', `PHP ${money(row.selected_retention_balance ?? row.current_balance_at_request)}`)}
+                                ${detail('Balance after approval', `PHP ${money(row.balance_after_approval)}`)}
+                                ${detail('Requested at', escapeHtml(row.created_at || '-'))}
+                                ${detail('Withdrawal outcome', escapeHtml(withdrawalOutcome))}
+                        </div>
+                        ${requestReason ? `<div class="vale-request-note"><strong>Reason / remarks:</strong> ${escapeHtml(requestReason)}</div>` : ''}
                     </div>
-                `)}
+                </section>
 
-                ${detailCard('Retention schedule', 'Schedule captured when the withdrawal was filed.', 'fa-calendar-alt', `
-                    <div class="retention-withdrawal-detail-info-grid">
-                        ${detailInfo('Deduction start', row.deduction_start_label || row.deduction_start_date)}
-                        ${detailInfo('Deduction end', row.deduction_end_label || row.deduction_end_date)}
-                        ${detailInfo('Effective retention end', row.effective_retention_end_date)}
+                <section class="vale-request-card">
+                    ${cardHeader('bi-person-check', 'Approval routing', 'Confirm the request before forwarding it.')}
+                    <div class="vale-request-card-body">
+                        <div class="vale-request-approval-list">
+                            <div class="vale-request-approval-item">
+                                <div class="vale-detail-label">Request status</div>
+                                <div class="vale-detail-value">${statusBadge(managerStatus)}</div>
+                            </div>
+                            <div class="vale-request-approval-item">
+                                <div class="vale-detail-label">Department approver</div>
+                                <div class="vale-detail-value">${escapeHtml(departmentApprover)}</div>
+                            </div>
+                            <div class="vale-request-approval-item">
+                                <div class="vale-detail-label">Coverage</div>
+                                <div class="vale-detail-value">${escapeHtml(displayValue(retention.coverage))}</div>
+                            </div>
+                            <div class="vale-request-approval-item">
+                                <div class="vale-detail-label">Deduction periods</div>
+                                <div class="vale-detail-value">${escapeHtml(displayValue(retention.periods))}</div>
+                            </div>
+                            <div class="vale-request-approval-item">
+                                <div class="vale-detail-label">Deduction schedule</div>
+                                <div class="vale-detail-value">${escapeHtml(schedule)}</div>
+                            </div>
+                            ${row.withdrawal_type === 'end_retention' ? `
+                                <div class="vale-request-approval-item">
+                                    <div class="vale-detail-label">Effective retention end</div>
+                                    <div class="vale-detail-value">${escapeHtml(displayValue(retention.effective_end || row.effective_retention_end_date))}</div>
+                                </div>
+                            ` : ''}
+                        </div>
                     </div>
-                `)}
+                </section>
             </div>
-
-            ${detailCard('Reason / remarks', 'Information supplied with the withdrawal request.', 'fa-comment-alt', `
-                <p class="retention-withdrawal-detail-note">${escapeHtml(displayValue(row.request_reason))}</p>
-            `, true)}
         `);
 
         $('#retentionWithdrawalManagerDetailsFooter').html(`
             ${actionButtons(row, true)}
             <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
-                <i class="fas fa-times me-1" aria-hidden="true"></i>Close
+                <i class="bi bi-x-lg me-1" aria-hidden="true"></i> Close
             </button>
         `);
     }
@@ -173,7 +185,7 @@ $(function () {
             });
     });
 
-    $(document).on('click', '.withdrawal-approve', function () {
+    $(document).on('click', '.approve-withdrawal', function () {
         const id = $(this).data('id');
         Swal.fire({
             title: 'Approve withdrawal request?',
@@ -192,7 +204,7 @@ $(function () {
         });
     });
 
-    $(document).on('click', '.withdrawal-reject', function () {
+    $(document).on('click', '.reject-withdrawal', function () {
         $('#retentionWithdrawalManagerRejectId').val($(this).data('id'));
         $('#retentionWithdrawalManagerRejectReason').val('');
         $('#retentionWithdrawalManagerRejectModal').modal('show');
