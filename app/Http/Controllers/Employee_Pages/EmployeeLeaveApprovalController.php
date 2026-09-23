@@ -12,6 +12,7 @@ use App\Services\Leave\LeaveFundingProposalService;
 use App\Services\Leave\LeaveWorkdayCalculator;
 use App\Services\Leave\LeaveScheduleReviewService;
 use App\Services\Leave\LeaveCreditBalanceService;
+use App\Services\Leave\LeaveDurationService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -100,6 +101,7 @@ class EmployeeLeaveApprovalController extends Controller
                 'leave_type'     => $leave->modname ?? '',
                 'nwd'            => (float) $leave->noworkday,
                 'leave_day'      => (float) $leave->leavenoday,
+                ...$this->durationPayload($leave),
                 'requested_funding' => $this->leaveFundingProposalService->summary((int) $leave->id),
                 'status'         => $status,
                 'can_approve'    => $this->isPending($leave),
@@ -154,6 +156,7 @@ class EmployeeLeaveApprovalController extends Controller
                 'purpose'               => $leave->purpose ?? '',
                 'nwd'                   => (float) $leave->noworkday,
                 'number_of_working_days' => (float) $leave->noworkday,
+                ...$this->durationPayload($leave),
                 'requested_funding'     => $fundingSummary,
                 'funding_display'       => $fundingDisplay,
                 'final_funding'         => $finalFunding,
@@ -353,6 +356,11 @@ class EmployeeLeaveApprovalController extends Controller
             2 => 'Not Requested',
             default => null,
         };
+    }
+
+    private function durationPayload(LeaveFile $leave): array
+    {
+        return app(LeaveDurationService::class)->displayForLeave($leave);
     }
 
     private function buildLeaveApprovalActivity(

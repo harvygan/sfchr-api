@@ -53,6 +53,23 @@ class PayrollBasicSalaryCalculatorTest extends TestCase
         $this->assertSame(3035.0, $salary);
     }
 
+    public function test_fixed_salary_deducts_exactly_one_half_day_for_unpaid_half_leave(): void
+    {
+        $salary = $this->calculator->calculate(
+            salaryBasis: EmployeeModel::SALARY_BASIS_FIXED,
+            monthSalary: 13354.0,
+            halfSalary: 6677.0,
+            dayRate: 607.0,
+            attendanceDays: 0.0,
+            scheduledDays: 0.0,
+            cutoff: 1,
+            coverageType: 'cutoff',
+            unpaidHalfDays: 0.5,
+        );
+
+        $this->assertSame(6373.5, $salary);
+    }
+
     public function test_probationary_outsourced_employee_uses_dtr_days(): void
     {
         $effectiveBasis = EmployeeModel::effectiveSalaryBasis('outsourced', true);

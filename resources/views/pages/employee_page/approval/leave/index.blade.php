@@ -72,6 +72,7 @@
                             <th>Employee</th>
                             <th width="140">Filing Date</th>
                             <th width="180">Inclusive Date</th>
+                            <th width="180">Duration</th>
                             <th width="160" class="text-center">Number of Working Days</th>
                             <th width="110" class="text-center">Leave Day</th>
                             <th width="120">Status</th>
@@ -165,6 +166,10 @@
                                 <div class="la-info-item">
                                     <span class="la-info-label">Inclusive To</span>
                                     <div class="la-info-value" id="view_inclusive_to"></div>
+                                </div>
+                                <div class="la-info-item">
+                                    <span class="la-info-label">Duration</span>
+                                    <div class="la-info-value" id="view_duration"></div>
                                 </div>
                             </div>
                         </div>

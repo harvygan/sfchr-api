@@ -8,6 +8,7 @@ use App\Models\LeaveFile;
 use App\Models\LeavePrintSetting;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
+use App\Services\Leave\LeaveDurationService;
 
 class LeavePrintService
 {
@@ -89,6 +90,7 @@ class LeavePrintService
                 'start' => $this->formatDate($leave->dincfdate),
                 'end' => $this->formatDate($leave->dinctdate),
             ],
+            'duration' => app(LeaveDurationService::class)->displayForLeave($leave),
             'leave_type' => [
                 'label' => $leaveType,
                 'sick' => (int) ($leave->modleave ?? 0) === 2,

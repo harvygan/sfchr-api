@@ -47,6 +47,8 @@ final class LeaveDtrEffectService
         $times = $manualSchedule !== null
             ? $this->manualTimes($manualSchedule, (int) ($employee->id ?? 0))
             : $this->scheduleTimes($first['schedule'] ?? []);
+        $durationType = app(LeaveDurationService::class)->normalize($leave->duration_type ?? LeaveDurationService::WHOLE_DAY);
+        $times = $this->timesForDuration($times, $durationType);
         $isActive = (int) (EmployeeSalaryModel::query()->where('emid', $employee->id)->value('emstat') ?? 0) === 1;
         if (! $isActive) {
             $times = ['in_am' => '00:00', 'out_am' => '00:00', 'in_pm' => '00:00', 'out_pm' => '00:00'];
@@ -84,20 +86,15 @@ final class LeaveDtrEffectService
             ]
         );
 
-        $existingDates = DB::table('obtimerec')
+        $existingDateRows = DB::table('obtimerec')
             ->where('obtimeid', $obTime->id)
             ->where('typerec', 2)
             ->where('obtype', 1)
-            ->pluck('ddate')
-            ->map(fn ($date): string => CarbonImmutable::parse($date)->toDateString())
-            ->all();
-        $existingDates = array_fill_keys($existingDates, true);
+            ->get(['id', 'ddate'])
+            ->keyBy(fn ($row): string => CarbonImmutable::parse($row->ddate)->toDateString());
         $inserts = [];
         foreach ($rows as $row) {
-            if (isset($existingDates[$row['date']])) {
-                continue;
-            }
-            $inserts[] = [
+            $payload = [
                 'emdtrid' => $employee->dtrid,
                 'obtimeid' => $obTime->id,
                 'typerec' => 2,
@@ -108,6 +105,11 @@ final class LeaveDtrEffectService
                 'toutpm' => $times['out_pm'],
                 'obtype' => 1,
             ];
+            if ($existingDateRows->has($row['date'])) {
+                DB::table('obtimerec')->where('id', $existingDateRows->get($row['date'])->id)->update($payload);
+                continue;
+            }
+            $inserts[] = $payload;
         }
         if ($inserts !== []) {
             DB::table('obtimerec')->insert($inserts);
@@ -116,21 +118,47 @@ final class LeaveDtrEffectService
         return ['obtime_id' => (int) $obTime->id, 'created' => $created, 'dates' => count($rows)];
     }
 
+    /** Remove this leave's ordinary DTR effect; callers re-evaluate the affected dates. */
+    public function remove(LeaveFile $leave): array
+    {
+        $rows = DB::table('obtime')
+            ->where('leavefile', $leave->id)
+            ->where('typerec', 2)
+            ->lockForUpdate()
+            ->get(['id', 'dtremid', 'dfdate', 'dtdate']);
+
+        if ($rows->isEmpty()) {
+            return ['dtrid' => (string) ($leave->emdtrid ?? ''), 'from' => $leave->dincfdate, 'to' => $leave->dinctdate];
+        }
+
+        $ids = $rows->pluck('id')->all();
+        DB::table('obtimerec')->whereIn('obtimeid', $ids)->delete();
+        DB::table('obtime')->whereIn('id', $ids)->delete();
+
+        return [
+            'dtrid' => (string) ($rows->first()->dtremid ?? $leave->emdtrid ?? ''),
+            'from' => (string) ($rows->min('dfdate') ?? $leave->dincfdate),
+            'to' => (string) ($rows->max('dtdate') ?? $leave->dinctdate),
+        ];
+    }
+
     /** @return array<int, array<string, mixed>> */
     private function dateRows(EmployeeModel $employee, LeaveFile $leave, ?array $manualSchedule): array
     {
         $rows = [];
         $from = CarbonImmutable::parse($leave->dincfdate);
         $to = CarbonImmutable::parse($leave->dinctdate);
+        $durationType = app(LeaveDurationService::class)->normalize($leave->duration_type ?? LeaveDurationService::WHOLE_DAY);
         $authoritative = collect($this->workdayCalculator
-            ->calculate($employee, $from->toDateString(), $to->toDateString())['days'] ?? [])
+            ->calculate($employee, $from->toDateString(), $to->toDateString(), $durationType)['days'] ?? [])
             ->keyBy('date');
         $period = CarbonPeriod::create($from, $to);
         foreach ($period as $date) {
             $dateString = $date->toDateString();
             $schedule = $this->scheduleResolver->resolve($employee, $dateString);
             $isEligible = (bool) ($authoritative->get($dateString)['is_workday'] ?? false);
-            if ($manualSchedule !== null || $isEligible) {
+            $isDurationEligible = (bool) ($authoritative->get($dateString)['has_valid_duration'] ?? false);
+            if ($manualSchedule !== null || ($durationType === LeaveDurationService::WHOLE_DAY ? $isEligible : $isDurationEligible)) {
                 $rows[] = ['date' => $dateString, 'schedule' => $schedule];
             }
         }
@@ -173,6 +201,19 @@ final class LeaveDtrEffectService
             'in_pm' => (string) ($schedule['in_pm'] ?? '00:00'),
             'out_pm' => (string) ($schedule['out_pm'] ?? '00:00'),
         ];
+    }
+
+    /** @param array{in_am:string,out_am:string,in_pm:string,out_pm:string} $times */
+    private function timesForDuration(array $times, string $durationType): array
+    {
+        if ($durationType === LeaveDurationService::FIRST_HALF) {
+            return ['in_am' => $times['in_am'], 'out_am' => $times['out_am'], 'in_pm' => '00:00', 'out_pm' => '00:00'];
+        }
+        if ($durationType === LeaveDurationService::SECOND_HALF) {
+            return ['in_am' => '00:00', 'out_am' => '00:00', 'in_pm' => $times['in_pm'], 'out_pm' => $times['out_pm']];
+        }
+
+        return $times;
     }
 
     private function time(mixed $value): string

@@ -113,6 +113,7 @@
                                             <th class="col-no">No.</th>
                                             <th class="col-date">Filing Date</th>
                                             <th class="col-inclusive">Inclusive Date</th>
+                                            <th class="col-duration">Duration</th>
                                             <th class="col-name">Name</th>
                                             <th class="col-nwd">Number of Working Days</th>
                                             <th class="col-leave-day">Leave Day</th>
@@ -138,6 +139,7 @@
                                             <th class="col-no">No.</th>
                                             <th class="col-date">Filing Date</th>
                                             <th class="col-inclusive">Inclusive Date</th>
+                                            <th class="col-duration">Duration</th>
                                             <th class="col-name">Name</th>
                                             <th class="col-nwd">Number of Working Days</th>
                                             <th class="col-leave-day">Leave Day</th>
@@ -163,6 +165,7 @@
                                             <th class="col-no">No.</th>
                                             <th class="col-date">Filing Date</th>
                                             <th class="col-inclusive">Inclusive Date</th>
+                                            <th class="col-duration">Duration</th>
                                             <th class="col-name">Name</th>
                                             <th class="col-nwd">Number of Working Days</th>
                                             <th class="col-leave-day">Leave Day</th>
@@ -273,6 +276,10 @@
                                 <div class="lf-info-item">
                                     <span class="lf-info-label">Number of Working Days</span>
                                     <div class="lf-info-value" id="view_nwd"></div>
+                                </div>
+                                <div class="lf-info-item">
+                                    <span class="lf-info-label">Duration</span>
+                                    <div class="lf-info-value" id="view_duration"></div>
                                 </div>
 
                             </div>

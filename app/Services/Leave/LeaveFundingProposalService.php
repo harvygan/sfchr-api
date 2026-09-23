@@ -25,8 +25,9 @@ final class LeaveFundingProposalService
         string $to,
         string $filingDate,
         ?int $leaveId = null,
+        string $durationType = LeaveDurationService::WHOLE_DAY,
     ): array {
-        $workdays = $this->workdayCalculator->calculate($employee, $from, $to);
+        $workdays = $this->workdayCalculator->calculate($employee, $from, $to, $durationType);
         $balance = $this->balanceService->calculate(
             $employee,
             (int) date('Y', strtotime($filingDate)),

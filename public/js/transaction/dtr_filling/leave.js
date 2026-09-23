@@ -385,6 +385,7 @@ function populateTable(table, list) {
             index + 1,
             escapeHtml(row.filing_date ?? ''),
             escapeHtml(row.inclusive_date ?? ''),
+            escapeHtml(row.duration_label ?? 'Whole Day'),
             escapeHtml(row.name ?? ''),
             escapeHtml(row.nwd ?? ''),
             escapeHtml(row.leave_day ?? ''),
@@ -481,6 +482,7 @@ function viewLeave(id) {
             $('#view_inclusive_from').text(row.inclusive_from || '');
             $('#view_inclusive_to').text(row.inclusive_to || '');
             $('#view_leave_type').text(row.leave_type || '');
+            $('#view_duration').text(row.duration_label || 'Whole Day');
             $('#view_nwd').text(row.nwd || '');
             $('#view_apply_sl').text(row.apply_sl || '');
             $('#view_apply_vl').text(row.apply_vl || '');

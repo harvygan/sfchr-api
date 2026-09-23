@@ -11,6 +11,7 @@ use App\Models\Leavehrapp;
 use App\Services\DTR\DtrEvaluationService;
 use App\Services\Leave\LeaveCreditBalanceService;
 use App\Services\Leave\LeaveDtrEffectService;
+use App\Services\Leave\LeaveDurationService;
 use App\Services\Leave\LeaveFundingProposalService;
 use App\Services\Leave\LeaveScheduleReviewService;
 use App\Services\LeavePrintService;
@@ -149,6 +150,7 @@ class LeaveController extends Controller
                 'leave_type'           => $leave->modname ?? '',
                 'purpose'              => $leave->purpose ?? '',
                 'nwd'                  => (float) $leave->noworkday,
+                ...$this->durationPayload($leave),
                 'apply_sl'             => (float) $leave->slnoday,
                 'apply_vl'             => (float) $leave->vlnoday,
                 'apply_sil'            => (float) ($leave->silnoday ?? 0),
@@ -521,8 +523,12 @@ class LeaveController extends Controller
         $leave = LeaveFile::with(['employee'])->findOrFail($validated['id']);
 
         abort_if((int) ($leave->apprec ?? 0) !== 1, 422, 'Only recommended leave applications can be finally disapproved.');
+        $this->assertLeaveReversalIsDraft($leave);
 
-        DB::transaction(function () use ($leave, $validated) {
+        $removedEffect = null;
+        DB::transaction(function () use ($leave, $validated, &$removedEffect) {
+            $lockedLeave = LeaveFile::query()->whereKey($leave->id)->lockForUpdate()->firstOrFail();
+            $removedEffect = $this->leaveDtrEffectService->remove($lockedLeave);
             $leave->update([
                 'appday'     => 0,
                 'appwpay'    => 0,
@@ -554,6 +560,10 @@ class LeaveController extends Controller
                     ->update(['status' => 'voided', 'reversed_at' => now(), 'updated_at' => now()]);
             }
         });
+
+        if (is_array($removedEffect) && ($removedEffect['dtrid'] ?? '') !== '') {
+            $this->refreshLeaveDtrPrint($leave);
+        }
 
         $this->logActivity(
             actionKey: 'disapprove',
@@ -627,6 +637,35 @@ class LeaveController extends Controller
         }
     }
 
+    private function assertLeaveReversalIsDraft(LeaveFile $leave): void
+    {
+        if (! Schema::hasTable('payrelease') || ! Schema::hasColumn('payrelease', 'payrel')) {
+            return;
+        }
+
+        $query = DB::table('payrelease')
+            ->where('emid', (int) ($leave->emid ?? 0))
+            ->where('payrel', 1);
+
+        if (Schema::hasColumn('payrelease', 'payroll_coverage_from')
+            && Schema::hasColumn('payrelease', 'payroll_coverage_to')) {
+            $query->where(function ($scope) use ($leave): void {
+                $scope->where(function ($range) use ($leave): void {
+                    $range->where('payroll_coverage_from', '<=', $leave->dinctdate)
+                        ->where('payroll_coverage_to', '>=', $leave->dincfdate);
+                })->orWhere(function ($legacy): void {
+                    $legacy->whereNull('payroll_coverage_from')->whereNull('payroll_coverage_to');
+                });
+            });
+        }
+
+        abort_if(
+            $query->exists(),
+            422,
+            'This Leave cannot be reversed because payroll for the affected employee/date is already released. Use the existing payroll reversal workflow first.'
+        );
+    }
+
     private function getRows(Request $request, string $type): array
     {
         $validated = $request->validate([
@@ -665,6 +704,7 @@ class LeaveController extends Controller
                     'name'           => $row->employee?->full_name ?? '',
                     'nwd'            => (float) ($row->noworkday ?? 0),
                     'leave_day'      => (float) ($row->leavenoday ?? 0),
+                    ...$this->durationPayload($row),
                     'status'         => $this->resolveFinalStatus($row),
                     'dtr_effect_status' => $this->leaveScheduleReviewService->effectStatus($row),
                 ];
@@ -712,6 +752,11 @@ class LeaveController extends Controller
             2       => 'Not Requested',
             default => null,
         };
+    }
+
+    private function durationPayload(LeaveFile $leave): array
+    {
+        return app(LeaveDurationService::class)->displayForLeave($leave);
     }
 
     private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void

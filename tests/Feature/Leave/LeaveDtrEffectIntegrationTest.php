@@ -290,6 +290,87 @@ final class LeaveDtrEffectIntegrationTest extends TestCase
         self::assertSame(0, DB::table('obtimerec')->count());
     }
 
+    public function test_first_half_leave_preserves_actual_pm_attendance_and_writes_only_first_segment(): void
+    {
+        Schema::table('leavefile', static function (Blueprint $table): void {
+            $table->string('duration_type', 20)->default('whole_day');
+        });
+        DB::table('dtrrec')->insert([
+            'emid' => $this->employee->dtrid,
+            'dtrdate' => '2026-09-18',
+            'amin' => null,
+            'amout' => null,
+            'pmin' => '13:00',
+            'pmout' => '17:00',
+        ]);
+        DB::table('leavefile')->insert([
+            'emid' => $this->employee->id,
+            'emdtrid' => $this->employee->dtrid,
+            'filingdate' => '2026-09-01',
+            'dincfdate' => '2026-09-18',
+            'dinctdate' => '2026-09-18',
+            'noworkday' => '0.500',
+            'duration_type' => 'first_half',
+            'appday' => '0.500',
+            'hrrev' => 1,
+            'apprec' => 1,
+        ]);
+        $leave = LeaveFile::query()->latest('id')->firstOrFail();
+
+        app(LeaveDtrEffectService::class)->apply($leave);
+        app(\App\Services\DTR\DtrEvaluationService::class)->evaluateEmployee((string) $this->employee->dtrid, '2026-09-18', '2026-09-18');
+
+        $obtime = DB::table('obtime')->where('leavefile', $leave->id)->first();
+        $dtr = DB::table('dtrrec')->where('emid', $this->employee->dtrid)->where('dtrdate', '2026-09-18')->first();
+        $print = DB::table('dtrrecprint')->where('emid', $this->employee->dtrid)->where('dtrdate', '2026-09-18')->first();
+
+        self::assertSame('08:00', substr((string) $obtime->tinam, 0, 5));
+        self::assertSame('00:00', substr((string) $obtime->tinpm, 0, 5));
+        self::assertSame('13:00', substr((string) $dtr->pmin, 0, 5));
+        self::assertSame('17:00', substr((string) $dtr->pmout, 0, 5));
+        self::assertSame('Leave', $print->amin);
+        self::assertSame('13:00', substr((string) $print->pmin, 0, 5));
+    }
+
+    public function test_second_half_leave_preserves_actual_am_attendance(): void
+    {
+        Schema::table('leavefile', static function (Blueprint $table): void {
+            $table->string('duration_type', 20)->default('whole_day');
+        });
+        DB::table('dtrrec')->insert([
+            'emid' => $this->employee->dtrid,
+            'dtrdate' => '2026-09-18',
+            'amin' => '08:10',
+            'amout' => '12:00',
+            'pmin' => null,
+            'pmout' => null,
+        ]);
+        DB::table('leavefile')->insert([
+            'emid' => $this->employee->id,
+            'emdtrid' => $this->employee->dtrid,
+            'filingdate' => '2026-09-01',
+            'dincfdate' => '2026-09-18',
+            'dinctdate' => '2026-09-18',
+            'noworkday' => '0.500',
+            'duration_type' => 'second_half',
+            'appday' => '0.000',
+            'appwpay' => '0.500',
+            'hrrev' => 1,
+            'apprec' => 1,
+        ]);
+        $leave = LeaveFile::query()->latest('id')->firstOrFail();
+
+        app(LeaveDtrEffectService::class)->apply($leave);
+        app(\App\Services\DTR\DtrEvaluationService::class)->evaluateEmployee((string) $this->employee->dtrid, '2026-09-18', '2026-09-18');
+
+        $dtr = DB::table('dtrrec')->where('emid', $this->employee->dtrid)->where('dtrdate', '2026-09-18')->first();
+        self::assertSame('08:10', substr((string) $dtr->amin, 0, 5));
+        self::assertSame('12:00', substr((string) $dtr->amout, 0, 5));
+        self::assertSame('13:00', substr((string) $dtr->pmin, 0, 5));
+        self::assertSame('17:00', substr((string) $dtr->pmout, 0, 5));
+        self::assertSame(10, (int) DB::table('evaltime')->where('emdtrid', $this->employee->dtrid)->where('ddate', '2026-09-18')->value('nlateam'));
+    }
+
     /** @param array<string, mixed> $overrides */
     private function approvedLeave(string $from, string $to, array $overrides = []): int
     {
@@ -403,6 +484,25 @@ final class LeaveDtrEffectIntegrationTest extends TestCase
             $table->string('amout')->nullable();
             $table->string('pmin')->nullable();
             $table->string('pmout')->nullable();
+            $table->string('otin')->nullable();
+            $table->string('otout')->nullable();
+            $table->integer('olev')->nullable();
+            $table->integer('cntprob')->nullable();
+            $table->integer('otdtr')->nullable();
+        });
+
+        Schema::create('dtrrecprint', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->unsignedInteger('emid');
+            $table->date('dtrdate');
+            $table->string('amin')->nullable();
+            $table->string('amout')->nullable();
+            $table->string('pmin')->nullable();
+            $table->string('pmout')->nullable();
+            $table->string('otin')->nullable();
+            $table->string('otout')->nullable();
+            $table->integer('olev')->nullable();
+            $table->integer('cntprob')->nullable();
         });
 
         Schema::create('evaltime', function (Blueprint $table): void {
@@ -413,6 +513,8 @@ final class LeaveDtrEffectIntegrationTest extends TestCase
             $table->integer('nlateoutam')->default(0);
             $table->integer('nlatepm')->default(0);
             $table->integer('nlateoutpm')->default(0);
+            $table->integer('otime')->default(0);
+            $table->string('nday')->nullable();
         });
 
         Schema::create('obtime', function (Blueprint $table): void {

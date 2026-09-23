@@ -43,6 +43,7 @@
                     <div class="lrf-field"><span>DATE FILED:</span><strong>{{ $dates['filed'] }}</strong></div>
                     <div class="lrf-field"><span>LEAVE START DATE:</span><strong>{{ $dates['start'] }}</strong></div>
                     <div class="lrf-field"><span>LEAVE END DATE:</span><strong>{{ $dates['end'] }}</strong></div>
+                    <div class="lrf-field"><span>DURATION:</span><strong>{{ $duration['duration_label'] ?? 'Whole Day' }}</strong></div>
                 </div>
             </div>
 
