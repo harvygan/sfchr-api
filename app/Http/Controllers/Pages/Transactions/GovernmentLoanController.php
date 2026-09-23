@@ -52,6 +52,8 @@ final class GovernmentLoanController extends Controller
         $filters = $request->validate([
             'status' => ['nullable', Rule::in([
                 'all',
+                'pending',
+                GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL,
                 GovernmentLoan::STATUS_PENDING_ADMIN,
                 GovernmentLoan::STATUS_ACTIVE,
                 GovernmentLoan::STATUS_COMPLETED,
@@ -71,7 +73,11 @@ final class GovernmentLoanController extends Controller
             $agencyStatus = null;
         }
         $rows = GovernmentLoan::query()->with(['employee', 'agency', 'loanType', 'departmentApprover'])
-            ->when($status && $status !== 'all', fn ($q) => $q->where('status', $status))
+            ->when($status === 'pending', fn ($q) => $q->whereIn('status', [
+                GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL,
+                GovernmentLoan::STATUS_PENDING_ADMIN,
+            ]))
+            ->when($status && ! in_array($status, ['all', 'pending'], true), fn ($q) => $q->where('status', $status))
             ->when($agencyStatus !== null, fn ($q) => $q->where('agency_status', $agencyStatus))
             ->latest('id')->get();
         return response()->json(['status' => true, 'data' => $rows->map(fn ($loan) => $this->query->payload($loan))->values()]);

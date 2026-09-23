@@ -1,132 +1,995 @@
-.government-loan-page {
+#governmentLoanAdminPage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+#governmentLoanAdminPage > .government-loan-page-card {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid rgba(15, 23, 42, .06) !important;
+  border-radius: 16px;
+  background: #fff;
+}
+
+#governmentLoanAdminPage .government-loan-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 18px 20px;
+  border-bottom: 1px solid #e5eaf0;
+}
+
+#governmentLoanAdminPage .government-loan-page-header h5 {
+  color: #172033;
+  font-size: 1.25rem;
+}
+
+#governmentLoanAdminPage .government-loan-page-header small {
   display: block;
-}
-
-.government-loan-page-card {
-  overflow: visible;
-}
-
-.government-loan-page .card-header {
-  min-height: 76px;
-  padding: 1rem 1.25rem;
-  border-bottom: 1px solid var(--bs-border-color);
+  margin-top: 3px;
+  color: #64748b;
+  font-size: .88rem;
 }
 
 #governmentLoanAdminSearch {
   width: 280px;
+  max-width: 100%;
 }
 
-.government-loan-filter-panel {
+#governmentLoanAdminPage .government-loan-page-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px 20px 20px;
+  overflow: hidden;
+}
+
+#governmentLoanAdminPage .government-loan-filter-panel {
   display: flex;
   align-items: flex-end;
   flex-wrap: wrap;
-  gap: .75rem 1rem;
-  margin-bottom: 1rem;
-  padding: .85rem 1rem;
-  border: 1px solid var(--bs-border-color);
-  border-radius: .65rem;
+  gap: 1rem;
+  flex: 0 0 auto;
+  margin-bottom: 14px;
+  padding: 14px;
+  border: 1px solid #e5eaf0;
+  border-radius: 12px;
   background: #f8fafc;
 }
 
-.government-loan-filter-field {
-  width: min(100%, 260px);
+#governmentLoanAdminPage .government-loan-filter-field {
+  width: min(100%, 280px);
 }
 
-.government-loan-filter-field .form-label {
-  margin-bottom: .35rem;
+#governmentLoanAdminPage .government-loan-filter-field .form-label {
+  margin-bottom: 6px;
   color: #475569;
-  font-size: .85rem;
-  font-weight: 600;
+  font-size: .82rem;
+  font-weight: 650;
 }
 
-.government-loan-filter-field .select2-container {
+#governmentLoanAdminPage .government-loan-filter-field .form-select,
+#governmentLoanAdminPage .government-loan-filter-field .select2-container {
   width: 100% !important;
 }
 
-.government-loan-filter-field .select2-container .select2-selection--single {
+#governmentLoanAdminPage .government-loan-filter-field .form-select {
   height: 38px;
-  border: 1px solid var(--bs-border-color);
+}
+
+#governmentLoanAdminPage .government-loan-filter-field .select2-container--default .select2-selection--single {
+  display: flex;
+  align-items: center;
+  height: 38px;
+  border: 1px solid #dee2e6;
   border-radius: .375rem;
   background: #fff;
 }
 
-.government-loan-filter-field .select2-container .select2-selection__rendered {
+#governmentLoanAdminPage .government-loan-filter-field .select2-container--default .select2-selection__rendered {
   padding-left: .75rem;
   color: #212529;
   line-height: 36px;
 }
 
-.government-loan-filter-field .select2-container .select2-selection__arrow {
+#governmentLoanAdminPage .government-loan-filter-field .select2-container--default .select2-selection__arrow {
+  top: 1px;
   height: 36px;
 }
 
-.government-loan-filter-help {
-  flex: 1 1 360px;
+#governmentLoanAdminPage .government-loan-filter-help {
+  flex: 1 1 300px;
   padding-bottom: .55rem;
   color: #64748b;
-  font-size: .875rem;
+  font-size: .84rem;
 }
 
-.government-loan-table-shell {
+#governmentLoanAdminPage .government-loan-table-card {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--bs-border-color);
-  border-radius: .65rem;
+  border: 1px solid #e9ecef;
+  border-radius: .75rem;
+  background: #fff;
 }
 
-.government-loan-table-shell .dataTables_wrapper {
+#governmentLoanAdminPage .government-loan-table-responsive {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
-.government-loan-table-shell .dt-scroll {
+#governmentLoanAdminPage .government-loan-table-scroll {
+  position: relative;
+  display: block;
+  flex: 1 1 auto;
   width: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-height: min(58vh, 620px);
+  overflow-x: auto;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
 }
 
-.government-loan-table-shell .dt-bottom {
-  padding: .7rem .75rem .75rem;
+#governmentLoanAdminPage .government-loan-dt-scroll,
+#governmentLoanAdminPage .government-loan-table-card .dataTables_wrapper {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  overflow: visible;
 }
 
-.government-loan-table-shell table {
-  min-width: 1040px;
+#governmentLoanAdminPage .government-loan-table-card table {
+  table-layout: auto;
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100% !important;
+  min-width: 980px;
+  margin: 0 !important;
 }
 
-.government-loan-table-shell th,
-.government-loan-table-shell td {
-  vertical-align: middle;
-}
-
-.government-loan-table-shell th {
+#governmentLoanAdminPage #governmentLoanAdminTable thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: .7rem .75rem;
+  border-bottom: 1px solid #dce3eb;
+  background: #f8f9fa;
+  color: #0f172a;
+  font-size: .78rem;
+  font-weight: 700;
+  line-height: 1.25;
   white-space: nowrap;
 }
 
-.government-loan-index {
-  width: 64px;
+#governmentLoanAdminPage #governmentLoanAdminTable tbody td {
+  padding: .7rem .75rem;
+  color: #0f172a;
+  font-size: .84rem;
+  line-height: 1.35;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+#governmentLoanAdminPage .government-loan-index {
+  width: 62px;
   text-align: center;
 }
 
-.government-loan-table-shell .btn {
+#governmentLoanAdminPage #governmentLoanAdminTable th:last-child,
+#governmentLoanAdminPage #governmentLoanAdminTable td:last-child {
+  min-width: 126px;
+  text-align: right;
+}
+
+#governmentLoanAdminPage .government-loan-table-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .35rem;
   white-space: nowrap;
 }
 
-.government-loan-table-shell td:last-child {
-  min-width: 250px;
+#governmentLoanAdminPage .government-loan-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid #8bb6ff;
+  border-radius: .4rem;
+  background: #fff;
+  color: #1769ff;
+}
+
+#governmentLoanAdminPage .government-loan-action-btn:hover {
+  background: #eef5ff;
+}
+
+#governmentLoanAdminPage .government-loan-action-process {
+  border-color: #198754;
+  color: #198754;
+}
+
+#governmentLoanAdminPage .government-loan-action-process:hover {
+  background: #effaf3;
+}
+
+#governmentLoanAdminPage .government-loan-action-reject {
+  border-color: #ed8d99;
+  color: #dc3545;
+}
+
+#governmentLoanAdminPage .government-loan-action-reject:hover {
+  background: #fff1f2;
+}
+
+.government-loan-status-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: .25rem .65rem;
+  border-radius: 999px;
+  color: #fff;
+  font-size: .72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.government-loan-status-warning { background: #ffb812; }
+.government-loan-status-primary { background: #1769ff; }
+.government-loan-status-success { background: #198754; }
+.government-loan-status-danger { background: #e63950; }
+.government-loan-status-secondary { background: #747f89; }
+
+#governmentLoanAdminPage .government-loan-table-footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  min-height: 58px;
+  box-sizing: border-box;
+  padding: .75rem;
+  border-top: 1px solid rgba(15, 23, 42, .12);
+}
+
+#governmentLoanAdminPage .government-loan-table-footer-length {
+  min-width: 210px;
+}
+
+#governmentLoanAdminPage .government-loan-table-footer-length label,
+#governmentLoanAdminPage .government-loan-table-footer-length span {
+  white-space: nowrap;
+}
+
+#governmentLoanAdminPage .government-loan-table-footer-length select {
+  width: 70px;
+  min-width: 70px;
+  height: 38px;
+  padding: .375rem 1.75rem .375rem .75rem;
+  font-size: .95rem;
+}
+
+#governmentLoanAdminPage .government-loan-table-footer-info {
+  flex: 1;
+  color: #374151;
+  text-align: center;
+  white-space: nowrap;
+}
+
+#governmentLoanAdminPage .government-loan-table-footer-pagination {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+#governmentLoanAdminPage .government-loan-table-footer-pagination button {
+  min-width: 34px;
+  height: 36px;
+  padding: .25rem .6rem;
+  border: 1px solid transparent;
+  border-radius: .375rem;
+  background: transparent;
+  color: #64748b;
+}
+
+#governmentLoanAdminPage .government-loan-table-footer-pagination button:hover:not(:disabled),
+#governmentLoanAdminPage .government-loan-table-footer-pagination button.active {
+  border-color: #dbe3ec;
+  background: #f8fafc;
+  color: #1e293b;
+}
+
+#governmentLoanAdminPage .government-loan-table-footer-pagination button:disabled {
+  cursor: not-allowed;
+  opacity: .45;
+}
+
+.government-loan-modal .modal-dialog {
+  max-width: 1240px;
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+}
+
+.government-loan-modal .modal-content {
+  overflow: hidden;
+  max-height: calc(100vh - 2rem);
+  border: 0;
+  border-radius: 18px;
+}
+
+.government-loan-modal .government-loan-modal-header {
+  padding: 20px 26px;
+  background: #fff;
+}
+
+.government-loan-modal .government-loan-modal-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.government-loan-modal .government-loan-modal-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  color: #1466f5;
+  background: #eaf2ff;
+  font-size: 1.35rem;
+}
+
+.government-loan-modal .government-loan-modal-title h4 {
+  margin: 0;
+  color: #172033;
+  font-size: 1.45rem;
+  font-weight: 700;
+}
+
+.government-loan-modal .government-loan-modal-title small {
+  display: block;
+  margin-top: 3px;
+  color: #71809a;
+  font-size: .9rem;
+}
+
+.government-loan-modal .government-loan-modal-body {
+  padding: 18px 22px 24px;
+  overflow-y: auto;
+  background: #f3f6fa;
+  scrollbar-gutter: stable;
+}
+
+.government-loan-modal .government-loan-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: .5rem;
+  padding: 14px 26px;
+  background: #fff;
+}
+
+.government-loan-modal .government-loan-modal-footer .btn {
+  min-height: 40px;
+  border-radius: 9px;
+  font-weight: 600;
+}
+
+.government-loan-form-section,
+.government-loan-detail-panel {
+  overflow: hidden;
+  margin-bottom: 16px;
+  border: 1px solid #dbe5f0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 7px 18px rgba(29, 58, 95, .04);
+}
+
+.government-loan-form-section {
+  padding: 20px;
+}
+
+.government-loan-section-heading,
+.government-loan-detail-panel-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  margin-bottom: 18px;
+}
+
+.government-loan-section-icon,
+.government-loan-detail-panel-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  border-radius: 11px;
+  color: #1466f5;
+  background: #eaf2ff;
+}
+
+.government-loan-section-heading h6,
+.government-loan-detail-panel-header h6 {
+  margin: 2px 0 3px;
+  color: #172033;
+  font-size: 1rem;
+  font-weight: 750;
+}
+
+.government-loan-section-heading p,
+.government-loan-detail-panel-header p {
+  margin: 0;
+  color: #71809a;
+  font-size: .86rem;
+}
+
+.government-loan-form-section .form-label {
+  margin-bottom: 6px;
+  color: #4e607a;
+  font-size: .8rem;
+  font-weight: 750;
+}
+
+.government-loan-form-section .form-control,
+.government-loan-form-section .form-select {
+  min-height: 42px;
+  border-color: #dce5ef;
+  border-radius: 9px;
+  color: #263754;
+  box-shadow: none;
+}
+
+.government-loan-form-section .form-control:focus,
+.government-loan-form-section .form-select:focus {
+  border-color: #9dbff5;
+  box-shadow: 0 0 0 3px rgba(33, 103, 232, .1);
+}
+
+.government-loan-form-section .form-text {
+  margin-top: 7px;
+  color: #70809a;
+  font-size: .78rem;
+}
+
+#governmentLoanRequestSummary {
+  color: #2b3a53;
+}
+
+#governmentLoanRequestSummary strong,
+#governmentLoanAdminDetailBody strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #63758f;
+  font-size: .72rem;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+
+.government-loan-request-summary-section {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.government-loan-request-summary-section > .government-loan-section-heading {
+  display: none;
+}
+
+.government-loan-process-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 16px;
+  padding: 24px 28px;
+  border: 1px solid #d6e5fb;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #eef6ff 0%, #fff 72%);
+}
+
+.government-loan-process-hero-main {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.government-loan-process-hero-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  color: #fff;
+  background: #1769ff;
+  font-size: 1.7rem;
+}
+
+.government-loan-process-hero h4 {
+  margin: 4px 0 2px;
+  color: #172033;
+  font-size: 1.45rem;
+  font-weight: 700;
+}
+
+.government-loan-process-hero p {
+  margin: 0;
+  color: #6d7d95;
+}
+
+.government-loan-process-hero-amount {
+  flex: 0 0 auto;
+  text-align: right;
+}
+
+.government-loan-process-hero-amount > span,
+.government-loan-process-meta span {
+  display: block;
+  color: #63758f;
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+#governmentLoanRequestSummary .government-loan-process-hero-amount strong {
+  display: block;
+  margin: 4px 0 8px;
+  color: #172033;
+  font-size: 1.8rem;
+  line-height: 1.05;
+  font-weight: 800;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.government-loan-process-hero-amount .government-loan-status-badge {
+  display: inline-flex;
+}
+
+.government-loan-process-hero-amount small {
+  display: block;
+  margin-top: 7px;
+  color: #71809a;
+  font-size: .78rem;
+}
+
+.government-loan-process-meta {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.government-loan-process-meta > div {
+  min-width: 0;
+  padding: 15px 16px;
+  border: 1px solid #dbe5f0;
+  border-radius: 14px;
+  background: #fff;
+}
+
+#governmentLoanRequestSummary .government-loan-process-meta strong {
+  display: block;
+  margin: 4px 0 0;
+  color: #2b3a53;
+  font-size: .9rem;
+  font-weight: 700;
+  letter-spacing: normal;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+
+#governmentLoanAdminDetailBody .government-loan-detail-hero-amount strong {
+  display: block;
+  margin: 4px 0 8px;
+  color: #172033;
+  font-size: 1.8rem;
+  line-height: 1.05;
+  font-weight: 800;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.government-loan-detail-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 16px;
+  padding: 24px 28px;
+  border: 1px solid #d6e5fb;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #eef6ff 0%, #fff 72%);
+}
+
+.government-loan-detail-hero-main {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.government-loan-detail-hero-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  color: #fff;
+  background: #1769ff;
+  font-size: 1.7rem;
+}
+
+.government-loan-detail-eyebrow,
+.government-loan-detail-value span {
+  color: #63758f;
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.government-loan-detail-hero h4 {
+  margin: 4px 0 2px;
+  color: #172033;
+  font-size: 1.45rem;
+  font-weight: 700;
+}
+
+.government-loan-detail-hero p {
+  margin: 0;
+  color: #6d7d95;
+}
+
+.government-loan-detail-hero-amount {
+  flex: 0 0 auto;
+  text-align: right;
+}
+
+.government-loan-detail-hero-amount > span {
+  display: block;
+  color: #63758f;
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.government-loan-detail-hero-amount strong {
+  display: block;
+  margin: 4px 0 7px;
+  color: #172033;
+  font-size: 2.2rem;
+  font-weight: 800;
+}
+
+.government-loan-detail-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.government-loan-detail-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.government-loan-detail-metric {
+  min-width: 0;
+  padding: 15px 16px;
+  border: 1px solid #dbe5f0;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.government-loan-detail-metric span,
+.government-loan-detail-field span {
+  display: block;
+  color: #71809a;
+  font-size: .76rem;
+}
+
+.government-loan-detail-metric strong {
+  display: block;
+  margin-top: 4px;
+  color: #172033;
+  font-size: .98rem;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.government-loan-detail-metric small {
+  display: block;
+  min-height: 1.1em;
+  margin-top: 4px;
+  color: #9aa7b8;
+  font-size: .74rem;
+  overflow-wrap: anywhere;
+}
+
+.government-loan-detail-field {
+  min-width: 0;
+  padding: 0 0 12px;
+  border-bottom: 1px solid #edf1f6;
+}
+
+.government-loan-detail-field strong {
+  display: block;
+  margin: 4px 0 0 !important;
+  color: #2b3a53 !important;
+  font-size: .9rem !important;
+  font-weight: 700 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+  overflow-wrap: anywhere;
+}
+
+.government-loan-detail-field .government-loan-status-badge {
+  display: inline-flex;
+  width: fit-content;
+  color: #fff !important;
+  font-size: .72rem !important;
+}
+
+.government-loan-detail-hero-amount .government-loan-status-badge {
+  display: inline-flex;
+  margin-top: 2px;
+}
+
+.government-loan-detail-hero-amount > small {
+  display: block;
+  margin-top: 7px;
+  color: #71809a;
+  font-size: .78rem;
+}
+
+.government-loan-detail-panel-header {
+  margin: 0;
+  padding: 18px 20px;
+  border-bottom: 1px solid #e5eaf0;
+  background: #fff;
+}
+
+.government-loan-detail-panel-body {
+  padding: 18px 20px;
+}
+
+.government-loan-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 24px;
+}
+
+.government-loan-detail-value {
+  min-width: 0;
+}
+
+.government-loan-detail-value span {
+  display: block;
+  margin-bottom: 5px;
+}
+
+.government-loan-detail-value strong {
+  display: block;
+  margin: 0 !important;
+  color: #2b3a53 !important;
+  font-size: .94rem !important;
+  font-weight: 650 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+  overflow-wrap: anywhere;
+}
+
+.government-loan-detail-value-accent {
+  color: #1769ff !important;
+  font-size: 1.05rem !important;
+}
+
+.government-loan-detail-value strong .government-loan-status-badge {
+  color: #fff !important;
+  font-size: .72rem !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+}
+
+.government-loan-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.government-loan-attachment {
+  border-radius: 8px;
+}
+
+.government-loan-detail-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #e1e8f0;
+  border-radius: 10px;
+}
+
+.government-loan-detail-table {
+  min-width: 780px;
+  margin: 0;
+}
+
+.government-loan-detail-table th {
+  padding: .7rem .75rem;
+  background: #f8fafc;
+  color: #52637c;
+  font-size: .72rem;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.government-loan-detail-table td,
+.government-loan-detail-table tfoot th {
+  padding: .7rem .75rem;
+  color: #2b3a53;
+  font-size: .83rem;
+  white-space: nowrap;
+}
+
+.government-loan-modal-body > .row,
+.government-loan-modal-body > .table-responsive {
+  margin-right: 0;
+  margin-left: 0;
+}
+
+.government-loan-modal-body > .table-responsive {
+  overflow-x: auto;
+  border: 1px solid #e1e8f0;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.government-loan-modal-body > .table-responsive table {
+  min-width: 720px;
+  margin-bottom: 0;
 }
 
 @media (max-width: 767.98px) {
-  .government-loan-page .card-header {
-    align-items: flex-start !important;
+  #governmentLoanAdminPage .government-loan-page-header {
+    align-items: flex-start;
     flex-direction: column;
   }
 
-  #governmentLoanAdminSearch {
+  #governmentLoanAdminSearch,
+  #governmentLoanAdminPage .government-loan-filter-field,
+  #governmentLoanAdminPage .government-loan-filter-help {
     width: 100%;
   }
 
-  .government-loan-filter-field,
-  .government-loan-filter-help {
-    width: 100%;
-  }
-
-  .government-loan-filter-help {
+  #governmentLoanAdminPage .government-loan-filter-help {
     padding-bottom: 0;
+  }
+
+  #governmentLoanAdminPage .government-loan-table-footer {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  #governmentLoanAdminPage .government-loan-table-footer-info {
+    order: 3;
+    flex: 1 0 100%;
+    text-align: left;
+  }
+
+  #governmentLoanAdminPage .government-loan-table-footer-pagination {
+    margin-left: auto;
+  }
+
+  .government-loan-detail-panels {
+    grid-template-columns: 1fr;
+  }
+
+  .government-loan-detail-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .government-loan-detail-hero {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 20px;
+  }
+
+  .government-loan-detail-hero-amount {
+    width: 100%;
+    text-align: left;
+  }
+
+  .government-loan-process-hero {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 20px;
+  }
+
+  .government-loan-process-hero-amount {
+    width: 100%;
+    text-align: left;
+  }
+
+  .government-loan-process-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 575.98px) {
+  .government-loan-modal .government-loan-modal-header,
+  .government-loan-modal .government-loan-modal-body,
+  .government-loan-modal .government-loan-modal-footer {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .government-loan-modal .government-loan-modal-title h4 {
+    font-size: 1.15rem;
+  }
+
+  .government-loan-modal .government-loan-modal-title small {
+    font-size: .8rem;
+  }
+
+  .government-loan-modal .government-loan-modal-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    font-size: 1rem;
+  }
+
+  .government-loan-detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .government-loan-detail-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .government-loan-process-meta {
+    grid-template-columns: 1fr;
+  }
+
+  .government-loan-detail-panel-header,
+  .government-loan-detail-panel-body,
+  .government-loan-form-section {
+    padding-right: 16px;
+    padding-left: 16px;
   }
 }

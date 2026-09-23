@@ -94,6 +94,9 @@
     .cash-advance-details-modal .cash-advance-details-table tr:last-child td { border-bottom: 0; }
     .cash-advance-details-modal .cash-advance-details-empty { margin: 0; padding: 14px; border: 1px dashed #d7e0e9; border-radius: 12px; background: #f8fafc; color: #667085; }
     .cash-advance-details-modal .modal-footer { justify-content: flex-end; gap: 8px; }
+    .cash-advance-table-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: .35rem; white-space: nowrap; }
+    .cash-advance-table-action { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border-radius: .4rem; }
+    .cash-advance-header-action { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; }
     @media (max-width: 575.98px) {
         .cash-advance-request-modal .modal-body { padding: 14px; }
         .cash-advance-request-modal .cash-advance-form-section { padding: 16px; }
@@ -124,13 +127,15 @@
                 <input type="text" class="form-control form-control-sm table-search" id="cashAdvanceSearch" placeholder="Search cash advance...">
                 <button
                     type="button"
-                    class="btn btn-primary btn-sm"
+                    class="btn btn-primary btn-sm cash-advance-header-action"
                     id="btnOpenCashAdvanceModal"
                     data-bs-toggle="modal"
                     data-bs-target="#cashAdvanceModal"
+                    title="Add new cash advance"
+                    aria-label="Add new cash advance"
                     @disabled(!$canFileCashAdvance)
                 >
-                    <i class="bi bi-plus-lg"></i> Add New
+                    <i class="fas fa-plus" aria-hidden="true"></i>
                 </button>
             </div>
         </div>
