@@ -11,6 +11,7 @@ use App\Models\EmployeeRetentionStopRequest;
 use App\Models\EmployeeRetentionTransaction;
 use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Models\PayrollDeductionArrear;
+use Illuminate\Support\Facades\Schema;
 
 class RetentionBreakdownService
 {
@@ -23,10 +24,28 @@ class RetentionBreakdownService
     public function forEmployee(int $employeeId): array
     {
         $settings = $this->retentionService->activeSettings($employeeId);
+        $scheduleRelations = [
+            'retentionRequest.periodSelections',
+            'periodSelections',
+            'stopRequest',
+            'schedules.arrears',
+            'transactions',
+        ];
+        if (Schema::hasTable('employee_retention_withdrawal_requests')
+            && Schema::hasColumn('employee_retention_withdrawal_requests', 'retention_setting_id')) {
+            $scheduleRelations[] = 'withdrawalRequests';
+        }
         $scheduleSettings = EmployeeRetentionSetting::query()
             ->where('employee_id', $employeeId)
-            ->whereIn('status', [EmployeeRetentionSetting::STATUS_ACTIVE, EmployeeRetentionSetting::STATUS_COMPLETED])
-            ->with(['retentionRequest.periodSelections', 'periodSelections', 'stopRequest', 'schedules.arrears', 'transactions'])
+            ->whereIn('status', [
+                EmployeeRetentionSetting::STATUS_ACTIVE,
+                EmployeeRetentionSetting::STATUS_COMPLETED,
+                EmployeeRetentionSetting::STATUS_STOPPED,
+                EmployeeRetentionSetting::STATUS_ENDED,
+                EmployeeRetentionSetting::STATUS_CANCELLED,
+                EmployeeRetentionSetting::STATUS_INACTIVE,
+            ])
+            ->with($scheduleRelations)
             ->orderBy('id')
             ->get();
         $requests = EmployeeRetentionRequest::query()
@@ -47,7 +66,15 @@ class RetentionBreakdownService
         $request = $setting->retentionRequest;
         if ($request) $request->setRelation('approvedSetting', $setting);
         $transactions = $this->transactionsForSetting($setting);
-        $withdrawals = EmployeeRetentionWithdrawalRequest::query()->where('employee_id', $setting->employee_id)->latest('id')->get();
+        $withdrawals = EmployeeRetentionWithdrawalRequest::query()
+            ->where('employee_id', $setting->employee_id)
+            ->when(
+                Schema::hasTable('employee_retention_withdrawal_requests')
+                    && Schema::hasColumn('employee_retention_withdrawal_requests', 'retention_setting_id'),
+                fn ($query) => $query->where('retention_setting_id', (int) $setting->id)
+            )
+            ->latest('id')
+            ->get();
         $authorized = $request?->deduction_method === EmployeeRetentionRequest::TYPE_PERCENTAGE
             ? null
             : round((float) ($request?->total_amount ?? 0), 2);
@@ -169,6 +196,11 @@ class RetentionBreakdownService
             )
             : optional($request?->deduction_start_date)->format('Y-m-d');
 
+        $status = $setting?->status ?? $request?->status;
+        if ($setting && $this->retentionService->isExplicitlyEnded($setting)) {
+            $status = EmployeeRetentionSetting::STATUS_ENDED;
+        }
+
         return [
             'id' => (int) ($request?->id ?? 0),
             'setting_id' => (int) ($setting?->id ?? 0),
@@ -191,7 +223,7 @@ class RetentionBreakdownService
             'start_period_mode' => $request?->start_period_mode ?: 'automatic',
             'total_contributed' => round($contributed, 2),
             'remaining_authorized' => $authorized === null ? null : max(0, round($authorized - $contributed, 2)),
-            'status' => $setting?->status ?? $request?->status,
+            'status' => $status,
             'operations_manager' => $request?->operations_manager_snapshot,
             'operations_manager_status' => $request?->operations_manager_status,
             'stop_status' => $setting?->stopRequest?->status,
@@ -270,6 +302,7 @@ class RetentionBreakdownService
                 'posted' => 'Deducted',
                 'deferred_minimum_take_home' => 'Deferred — Minimum Take-Home',
                 'reversed' => 'Reversed',
+                'cancelled' => 'Cancelled',
                 'stopped' => 'Stopped',
                 default => 'Scheduled',
             };
@@ -336,13 +369,14 @@ class RetentionBreakdownService
                     ? 'deferred_minimum_take_home'
                     : match ($storedStatus) {
                     EmployeeRetentionSchedule::STATUS_REVERSED => 'reversed',
-                    EmployeeRetentionSchedule::STATUS_CANCELLED => 'stopped',
+                    EmployeeRetentionSchedule::STATUS_CANCELLED => 'cancelled',
                     default => 'projected',
                 });
             $row['status_display'] = match ($row['status']) {
                 'posted' => 'Deducted',
                 'deferred_minimum_take_home' => 'Deferred — Minimum Take-Home',
                 'reversed' => 'Reversed',
+                'cancelled' => 'Cancelled',
                 'stopped' => 'Stopped',
                 default => 'Scheduled',
             };

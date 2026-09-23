@@ -347,6 +347,10 @@ class EmployeeRetentionFilingController extends Controller
 
     private function effectiveStatus(EmployeeRetentionRequest $request): string
     {
+        if ($request->approvedSetting && $request->approvedSetting->isExplicitlyEnded()) {
+            return EmployeeRetentionSetting::STATUS_ENDED;
+        }
+
         if ($request->status === EmployeeRetentionRequest::STATUS_APPROVED
             && $request->approvedSetting?->status === EmployeeRetentionSetting::STATUS_STOPPED) {
             return EmployeeRetentionSetting::STATUS_STOPPED;

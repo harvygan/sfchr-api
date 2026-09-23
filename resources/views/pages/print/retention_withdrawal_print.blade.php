@@ -31,8 +31,6 @@
                 <div><label>COMPANY NAME:</label><strong>{{ $employee['company'] }}</strong></div>
                 <div><label>POSITION:</label><strong>{{ $employee['position'] }}</strong></div>
                 <div><label>RETENTION AMOUNT:</label><strong>{{ number_format((float) $withdrawal->requested_amount, 2) }}</strong></div>
-                <div><label>RETENTION SOURCE:</label><strong>{{ $retention_source['reference'] ?: '—' }}</strong></div>
-                <div><label>BALANCE BEFORE WITHDRAWAL:</label><strong>{{ number_format((float) ($retention_source['balance'] ?? $withdrawal->current_balance_at_request), 2) }}</strong></div>
             </section>
             <section class="withdrawal-options">
                 <div>
@@ -40,15 +38,9 @@
                     <p><i class="box">{{ $withdrawal->withdrawal_type === 'end_retention' ? 'X' : '' }}</i> END RETENTION</p>
                 </div>
                 <div>
-                    <h3>DEDUCTION SCHEDULE</h3>
-                    <p><label>COVERAGE:</label><span>{{ $dates['coverage'] ?: '—' }}</span></p>
-                    <p><label>PERIODS:</label><span>{{ $dates['periods'] ?: '—' }}</span></p>
-                    @if($withdrawal->withdrawal_type === 'end_retention')
-                        <p><label>EFFECTIVE RETENTION END:</label><span>{{ $dates['effective_end_label'] ?: $dates['effective_end'] }}</span></p>
-                    @else
-                        <p><label>DEDUCTION START DATE:</label><span>{{ $dates['deduction_start'] }}</span></p>
-                        <p><label>DEDUCTION END DATE:</label><span>{{ $dates['deduction_end'] }}</span></p>
-                    @endif
+                    <h3>DURATION</h3>
+                    <p><label>DEDUCTION START DATE:</label><span>{{ $dates['deduction_start'] }}</span></p>
+                    <p><label>DEDUCTION END DATE:</label><span>{{ $dates['deduction_end'] }}</span></p>
                 </div>
             </section>
             <div class="employee-signature"><label>EMPLOYEE SIGNATURE:</label><span></span></div>

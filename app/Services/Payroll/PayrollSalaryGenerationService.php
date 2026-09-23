@@ -2777,15 +2777,72 @@ class PayrollSalaryGenerationService
             return false;
         }
 
-        $hasCurrentCanonicalSchedule = DB::table('employee_retention_settings as setting')
+        // A completed, stopped, or explicitly ended canonical source must
+        // also suppress the legacy free-standing Retention row. Otherwise a
+        // cancelled canonical schedule could accidentally be replaced by the
+        // old employee-wide deduction during regeneration. Legacy active
+        // settings with a released End Retention history need the same guard.
+        $nonCollectible = DB::table('employee_retention_settings as setting')
+            ->where('setting.employee_id', $employeeId)
+            ->whereIn('setting.status', ['completed', 'stopped', 'ended'])
+            ->exists();
+
+        if ($nonCollectible) {
+            return true;
+        }
+
+        if (Schema::hasTable('employee_retention_withdrawal_requests')
+            && Schema::hasColumn('employee_retention_withdrawal_requests', 'retention_setting_id')) {
+            $hasHistoricalExplicitEnd = DB::table('employee_retention_withdrawal_requests as withdrawal')
+                ->join('employee_retention_settings as setting', 'setting.id', '=', 'withdrawal.retention_setting_id')
+                ->where('setting.employee_id', $employeeId)
+                ->where('setting.status', 'active')
+                ->where('withdrawal.status', 'released')
+                ->where('withdrawal.withdrawal_type', 'end_retention')
+                ->exists();
+
+            if ($hasHistoricalExplicitEnd) {
+                return true;
+            }
+        }
+
+        $currentCanonicalSchedules = DB::table('employee_retention_settings as setting')
             ->join('employee_retention_schedules as schedule', 'schedule.employee_retention_setting_id', '=', 'setting.id')
             ->where('setting.employee_id', $employeeId)
-            ->where('setting.status', 'active')
+            ->whereIn('setting.status', ['active', 'ended'])
             ->where('schedule.payroll_month', $month)
             ->where('schedule.payroll_year', $year)
             ->where('schedule.payroll_period', $cutoff)
             ->whereIn('schedule.status', ['pending', 'reversed', 'deducted'])
-            ->exists();
+            ->get([
+                'setting.status as setting_status',
+                'setting.ended_at',
+                'schedule.payroll_year',
+                'schedule.payroll_month',
+                'schedule.payroll_period',
+                'schedule.payroll_coverage_type',
+            ]);
+
+        $scheduleCalculator = app(\App\Services\RetentionScheduleCalculator::class);
+        $hasCurrentCanonicalSchedule = $currentCanonicalSchedules->contains(function ($row) use ($scheduleCalculator): bool {
+            if ((string) $row->setting_status === 'active') {
+                return true;
+            }
+
+            if (blank($row->ended_at)) {
+                return false;
+            }
+
+            $scheduleDate = $scheduleCalculator->periodDate(
+                (int) $row->payroll_year,
+                (int) $row->payroll_month,
+                (int) $row->payroll_period,
+                (string) ($row->payroll_coverage_type ?: 'cutoff')
+            );
+
+            return $scheduleDate !== null
+                && $scheduleDate < Carbon::parse($row->ended_at)->toDateString();
+        });
 
         if ($hasCurrentCanonicalSchedule) {
             return true;
@@ -2805,7 +2862,7 @@ class PayrollSalaryGenerationService
             ->where('arrear.source_type', \App\Models\PayrollDeductionArrear::SOURCE_RETENTION)
             ->where('arrear.status', \App\Models\PayrollDeductionArrear::STATUS_OPEN)
             ->where('setting.employee_id', $employeeId)
-            ->where('setting.status', 'active')
+            ->whereIn('setting.status', ['active', 'ended'])
             ->exists();
     }
 

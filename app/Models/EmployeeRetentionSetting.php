@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Models\UserManagement\UserModel;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
 
 class EmployeeRetentionSetting extends Model
 {
@@ -16,6 +17,7 @@ class EmployeeRetentionSetting extends Model
     public const STATUS_INACTIVE = 'inactive';
     public const STATUS_STOPPED = 'stopped';
     public const STATUS_COMPLETED = 'completed';
+    public const STATUS_ENDED = 'ended';
     public const STATUS_CANCELLED = 'cancelled';
 
     protected $table = 'employee_retention_settings';
@@ -101,6 +103,41 @@ class EmployeeRetentionSetting extends Model
     public function stopRequest()
     {
         return $this->hasOne(EmployeeRetentionStopRequest::class, 'retention_setting_id', 'id')->latestOfMany();
+    }
+
+    public function withdrawalRequests()
+    {
+        return $this->hasMany(EmployeeRetentionWithdrawalRequest::class, 'retention_setting_id', 'id');
+    }
+
+    public function isExplicitlyEnded(): bool
+    {
+        if ($this->status === self::STATUS_ENDED) {
+            return true;
+        }
+
+        if (!Schema::hasTable('employee_retention_withdrawal_requests')
+            || !Schema::hasColumn('employee_retention_withdrawal_requests', 'retention_setting_id')) {
+            return false;
+        }
+
+        $withdrawals = $this->relationLoaded('withdrawalRequests')
+            ? $this->getRelation('withdrawalRequests')
+            : $this->withdrawalRequests();
+
+        return $withdrawals instanceof \Illuminate\Database\Eloquent\Relations\HasMany
+            ? $withdrawals->where('withdrawal_type', EmployeeRetentionWithdrawalRequest::TYPE_END_RETENTION)
+                ->where('status', EmployeeRetentionWithdrawalRequest::STATUS_RELEASED)
+                ->exists()
+            : $withdrawals->contains(fn ($withdrawal): bool =>
+                $withdrawal->withdrawal_type === EmployeeRetentionWithdrawalRequest::TYPE_END_RETENTION
+                && $withdrawal->status === EmployeeRetentionWithdrawalRequest::STATUS_RELEASED
+            );
+    }
+
+    public function isPayrollCollectible(): bool
+    {
+        return $this->status === self::STATUS_ACTIVE && !$this->isExplicitlyEnded();
     }
 
     public function transactions()

@@ -40,8 +40,13 @@ class EmployeeRetentionDeductionService
         $deductionId = $this->retentionDeductionId();
         if (!$deductionId) return [];
         $query = EmployeeRetentionSchedule::query()
-            ->with(['setting.retentionRequest'])
-            ->whereHas('setting', fn ($query) => $query->where('employee_id', $employeeId)->where('status', EmployeeRetentionSetting::STATUS_ACTIVE))
+            ->with(['setting.retentionRequest', 'setting.schedules'])
+            ->whereHas('setting', fn ($query) => $query
+                ->where('employee_id', $employeeId)
+                ->whereIn('status', [
+                    EmployeeRetentionSetting::STATUS_ACTIVE,
+                    EmployeeRetentionSetting::STATUS_ENDED,
+                ]))
             ->where('payroll_year', $year)->where('payroll_month', $month)
             ->whereIn('status', [EmployeeRetentionSchedule::STATUS_PENDING, EmployeeRetentionSchedule::STATUS_REVERSED])
             ->whereIn('payroll_period', $schedulePeriods);
@@ -67,6 +72,10 @@ class EmployeeRetentionDeductionService
         }
 
         return $query->get()
+            ->filter(fn (EmployeeRetentionSchedule $schedule): bool =>
+                $schedule->setting
+                && $this->retentionService->isScheduleCollectible($schedule->setting, $schedule)
+            )
             ->map(function (EmployeeRetentionSchedule $schedule) use ($deductionId, $employeeId, $month, $year, $period, $coverageType, $coverageTo, $actualGross, $actualGrossByPeriod) {
                 $setting = $schedule->setting;
                 $atomicPeriod = (int) $schedule->payroll_period;
@@ -97,6 +106,29 @@ class EmployeeRetentionDeductionService
         return $this->dueRowsForEmployee($employeeId, $month, $year, $period, $coverageTo, $coverageType)[0] ?? null;
     }
 
+    public function isArrearCollectible(EmployeeRetentionSetting $setting, EmployeeRetentionSchedule $schedule): bool
+    {
+        if (!in_array($schedule->status, [
+            EmployeeRetentionSchedule::STATUS_PENDING,
+            EmployeeRetentionSchedule::STATUS_REVERSED,
+        ], true)) {
+            return false;
+        }
+
+        if ($setting->status === EmployeeRetentionSetting::STATUS_ACTIVE) {
+            return $this->retentionService->isScheduleCollectible($setting, $schedule);
+        }
+
+        if ($setting->status !== EmployeeRetentionSetting::STATUS_ENDED) {
+            return false;
+        }
+
+        $effectiveEnd = $this->retentionService->effectiveEndSchedule($setting);
+
+        return $effectiveEnd !== null
+            && (int) $schedule->installment_sequence < (int) $effectiveEnd->installment_sequence;
+    }
+
     public function postPayrollDeduction(
         int $employeeId,
         int $month,
@@ -111,11 +143,12 @@ class EmployeeRetentionDeductionService
         ,?string $payrollRunKey = null
         ,?int $retentionSettingId = null
         ,?int $retentionScheduleId = null
+        ,bool $allowEndedArrear = false
     ): EmployeeRetentionTransaction {
         $actorUserId ??= Auth::id();
         $amount = round($amount, 2);
 
-        return DB::transaction(function () use ($employeeId, $month, $year, $period, $amount, $actorUserId, $reverseExisting, $coverageType, $coverageFrom, $coverageTo, $payrollRunKey, $retentionSettingId, $retentionScheduleId) {
+        return DB::transaction(function () use ($employeeId, $month, $year, $period, $amount, $actorUserId, $reverseExisting, $coverageType, $coverageFrom, $coverageTo, $payrollRunKey, $retentionSettingId, $retentionScheduleId, $allowEndedArrear) {
             if ($reverseExisting) {
                 $this->reverseForPayrollScope([$employeeId], $month, $year, $period, $actorUserId);
             }
@@ -132,13 +165,28 @@ class EmployeeRetentionDeductionService
                 if ($existing) return $existing;
             }
 
-            $setting = $retentionSettingId ? EmployeeRetentionSetting::query()->whereKey($retentionSettingId)->lockForUpdate()->first() : null;
-            if ($setting && $setting->status !== EmployeeRetentionSetting::STATUS_ACTIVE) {
+            $setting = $retentionSettingId
+                ? EmployeeRetentionSetting::query()
+                    ->with(['retentionRequest'])
+                    ->whereKey($retentionSettingId)
+                    ->lockForUpdate()
+                    ->first()
+                : null;
+            $schedule = $retentionScheduleId ? EmployeeRetentionSchedule::query()->whereKey($retentionScheduleId)->lockForUpdate()->firstOrFail() : null;
+            if ($setting && $schedule && !$this->retentionService->isScheduleCollectible($setting, $schedule)
+                && !($allowEndedArrear && $this->isArrearCollectible($setting, $schedule))) {
                 throw new \RuntimeException('Retention setting is no longer active.');
             }
-            $schedule = $retentionScheduleId ? EmployeeRetentionSchedule::query()->whereKey($retentionScheduleId)->lockForUpdate()->firstOrFail() : null;
+            if ($setting && !$schedule && $setting->status !== EmployeeRetentionSetting::STATUS_ACTIVE) {
+                throw new \RuntimeException('Retention setting is no longer active.');
+            }
             if ($schedule && !in_array($schedule->status, [EmployeeRetentionSchedule::STATUS_PENDING, EmployeeRetentionSchedule::STATUS_REVERSED], true)) {
                 throw new \RuntimeException('Retention cutoff schedule has already been posted.');
+            }
+            if ($setting && $schedule
+                && $setting->status === EmployeeRetentionSetting::STATUS_ACTIVE
+                && !$this->retentionService->isScheduleCollectible($setting, $schedule)) {
+                throw new \RuntimeException('Retention cutoff schedule is no longer collectible.');
             }
             if ($amount <= 0) throw new \RuntimeException('Retention deduction amount must be positive.');
 
@@ -169,7 +217,7 @@ class EmployeeRetentionDeductionService
                 $schedule->update(['deducted_amount' => $amount, 'status' => EmployeeRetentionSchedule::STATUS_DEDUCTED, 'payroll_run_key' => $payrollRunKey, 'posted_at' => now()]);
             }
 
-            if ($setting && $schedule) {
+            if ($setting && $schedule && $setting->status === EmployeeRetentionSetting::STATUS_ACTIVE) {
                 $this->completeNaturallyWhenFinished($setting, $actorUserId);
             }
 
@@ -383,7 +431,9 @@ class EmployeeRetentionDeductionService
 
     private function reopenNaturallyCompletedAuthorization(?EmployeeRetentionSetting $setting, ?int $actorUserId): void
     {
-        if (!$setting || $setting->status !== EmployeeRetentionSetting::STATUS_COMPLETED) {
+        if (!$setting
+            || $setting->status !== EmployeeRetentionSetting::STATUS_COMPLETED
+            || $setting->isExplicitlyEnded()) {
             return;
         }
 

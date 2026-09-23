@@ -465,7 +465,7 @@
                         <div class="col-12">
                             <label class="form-label" for="withdrawalRetentionSetting">Retention to Withdraw From</label>
                             <select class="form-select" id="withdrawalRetentionSetting" name="retention_setting_id" required>
-                                <option value="">Loading active retentions...</option>
+                                <option value="">Loading retention sources...</option>
                             </select>
                             <div class="retention-source-help mt-1">Select the retention authorization whose balance and deduction schedule should be used for this request.</div>
                             <div class="retention-source-summary" id="withdrawalRetentionSourceSummary" hidden>
@@ -494,7 +494,7 @@
                             <label class="form-label d-block">Withdrawal outcome</label>
                             <div class="withdrawal-type-options">
                                 <label class="withdrawal-type-option">
-                                    <input type="radio" name="withdrawal_type" value="continue_retention" checked>
+                                    <input type="radio" name="withdrawal_type" value="continue_retention">
                                     <span><strong>Continue Retention</strong><small>Keep the selected retention deduction active after the withdrawal.</small></span>
                                 </label>
                                 <label class="withdrawal-type-option">
@@ -502,6 +502,8 @@
                                     <span><strong>End Retention</strong><small>Stop the selected retention after the effective end date below.</small></span>
                                 </label>
                             </div>
+                            <input type="hidden" id="retentionWithdrawalNeutralType" name="withdrawal_type" value="balance_only" disabled>
+                            <div class="retention-source-help mt-2" id="retentionOutcomeHelp" hidden></div>
                             <div class="retention-end-date-field" id="retentionEndDateField" hidden>
                                 <label class="form-label" id="retentionEffectiveEndDateLabel" for="retentionEffectiveEndDate">Effective Retention End Cut-off</label>
                                 <select class="form-select" id="retentionEffectiveEndDate" name="effective_retention_end_date">
@@ -539,9 +541,10 @@
                                 <div class="withdrawal-summary-group">
                                     <div class="withdrawal-summary-group-title">Request details</div>
                                     <div class="withdrawal-summary-line"><span>Retention selected</span><strong id="withdrawalPreviewRetention">Select a retention</strong></div>
+                                    <div class="withdrawal-summary-line"><span>Retention status</span><strong id="withdrawalPreviewStatus">-</strong></div>
                                     <div class="withdrawal-summary-line"><span>Available balance</span><strong id="withdrawalPreviewBalance">0.00</strong></div>
                                     <div class="withdrawal-summary-line"><span>Amount</span><strong id="withdrawalPreviewAmount">0.00</strong></div>
-                                    <div class="withdrawal-summary-line"><span>Withdrawal outcome</span><strong id="withdrawalPreviewType">Continue Retention</strong></div>
+                                    <div class="withdrawal-summary-line"><span>Withdrawal outcome</span><strong id="withdrawalPreviewType">Remaining Balance Withdrawal</strong></div>
                                     <div class="withdrawal-summary-line"><span>Deduction cutoff</span><strong id="withdrawalPreviewCutoff">Select a retention</strong></div>
                                     <div class="withdrawal-summary-line"><span>Department approver</span><strong id="withdrawalPreviewApprover">Resolving...</strong></div>
                                 </div>

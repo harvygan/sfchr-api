@@ -83,7 +83,7 @@ final class PayrollDeductionArrearsService
     public function openForRetentionSetting(int $settingId): Collection
     {
         return PayrollDeductionArrear::query()
-            ->with('retentionSchedule')
+            ->with('retentionSchedule.setting.retentionRequest')
             ->where('source_type', PayrollDeductionArrear::SOURCE_RETENTION)
             ->where('status', PayrollDeductionArrear::STATUS_OPEN)
             ->whereHas('retentionSchedule', fn (Builder $query) => $query->where('employee_retention_setting_id', $settingId))

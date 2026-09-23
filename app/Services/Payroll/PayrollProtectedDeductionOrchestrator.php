@@ -220,7 +220,13 @@ final class PayrollProtectedDeductionOrchestrator
         }
 
         foreach ($this->arrearsService->openRetentionForEmployee($employeeId) as $arrear) {
-            $settingId = (int) ($arrear->retentionSchedule?->employee_retention_setting_id ?? 0);
+            $schedule = $arrear->retentionSchedule;
+            $setting = $schedule?->setting;
+            if (!$schedule || !$setting || !$this->retentionDeductions->isArrearCollectible($setting, $schedule)) {
+                continue;
+            }
+
+            $settingId = (int) ($schedule->employee_retention_setting_id ?? 0);
             if (! $settingId) {
                 continue;
             }
@@ -410,6 +416,7 @@ final class PayrollProtectedDeductionOrchestrator
                 reverseExisting: false, coverageType: $coverageType, coverageFrom: $coverageFrom, coverageTo: $coverageTo,
                 payrollRunKey: $payrollRunKey, retentionSettingId: (int) ($setting?->id ?? 0) ?: null,
                 retentionScheduleId: (int) ($schedule?->id ?? 0) ?: null,
+                allowEndedArrear: true,
             );
 
             return [

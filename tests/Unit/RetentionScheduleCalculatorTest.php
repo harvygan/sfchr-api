@@ -139,4 +139,13 @@ final class RetentionScheduleCalculatorTest extends TestCase
             []
         );
     }
+
+    public function test_boundary_dates_use_the_same_canonical_period_value_objects_as_payroll(): void
+    {
+        $calculator = app(RetentionScheduleCalculator::class);
+
+        self::assertSame('2026-09-30', $calculator->periodDate(2026, 9, 2, 'cutoff'));
+        self::assertSame('2026-09-07', $calculator->periodDate(2026, 9, 4, 'weekly'));
+        self::assertSame('2026-09-01', $calculator->periodDate(2026, 9, 3, 'whole_month'));
+    }
 }

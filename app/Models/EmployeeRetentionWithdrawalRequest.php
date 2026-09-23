@@ -15,6 +15,7 @@ class EmployeeRetentionWithdrawalRequest extends Model
     public const STATUS_RELEASED = 'released';
     public const TYPE_CONTINUE_RETENTION = 'continue_retention';
     public const TYPE_END_RETENTION = 'end_retention';
+    public const TYPE_BALANCE_ONLY = 'balance_only';
     public const MANAGER_STATUS_PENDING = 'pending';
     public const MANAGER_STATUS_APPROVED = 'approved';
     public const MANAGER_STATUS_REJECTED = 'rejected';

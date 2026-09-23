@@ -82,13 +82,8 @@ class EmployeeRetentionWithdrawalFilingController extends Controller
     public function activeSetting(): JsonResponse
     {
         $employee = $this->currentEmployee();
-        $settings = $this->retentionService->activeSettings((int) $employee->id);
-        $settings->loadMissing([
-            'retentionRequest.periodSelections',
-            'periodSelections',
-            'transactions',
-        ]);
-        $options = $this->retentionOptions($settings, (int) $employee->id);
+        $settings = $this->retentionService->withdrawableSources((int) $employee->id);
+        $options = $this->retentionOptions($settings);
 
         return response()->json([
             'status' => true,
@@ -106,23 +101,42 @@ class EmployeeRetentionWithdrawalFilingController extends Controller
         $validated = $request->validate([
             'requested_amount' => ['required', 'numeric', 'gt:0'],
             'retention_setting_id' => ['required', 'integer'],
-            'withdrawal_type' => ['required', 'in:continue_retention,end_retention'],
+            'withdrawal_type' => ['required', 'in:continue_retention,end_retention,balance_only'],
             'effective_retention_end_date' => ['nullable', 'date', 'required_if:withdrawal_type,end_retention'],
             'operations_manager_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'request_reason' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        $setting = EmployeeRetentionSetting::query()
-            ->whereKey((int) $validated['retention_setting_id'])
-            ->where('employee_id', (int) $employee->id)
-            ->where('status', EmployeeRetentionSetting::STATUS_ACTIVE)
-            ->with(['retentionRequest', 'periodSelections', 'schedules'])
-            ->first();
+        $setting = $this->retentionService->withdrawableSources((int) $employee->id)
+            ->first(fn (EmployeeRetentionSetting $candidate): bool =>
+                (int) $candidate->id === (int) $validated['retention_setting_id']
+            );
 
         if (!$setting) {
             throw ValidationException::withMessages([
-                'retention_setting_id' => 'Please select an active retention to withdraw from.',
+                'retention_setting_id' => 'Please select a retention source with a positive withdrawable balance.',
+            ]);
+        }
+
+        $canChooseOutcome = $this->retentionService->canChooseWithdrawalOutcome($setting);
+        $submittedEffectiveEndDate = $validated['effective_retention_end_date'] ?? null;
+        if ($validated['withdrawal_type'] !== EmployeeRetentionWithdrawalRequest::TYPE_END_RETENTION
+            && $submittedEffectiveEndDate !== null) {
+            throw ValidationException::withMessages([
+                'effective_retention_end_date' => 'Only End Retention may include an effective end period.',
+            ]);
+        }
+
+        if (!$canChooseOutcome && $validated['withdrawal_type'] !== EmployeeRetentionWithdrawalRequest::TYPE_BALANCE_ONLY) {
+            throw ValidationException::withMessages([
+                'withdrawal_type' => 'This retention is no longer payroll-collectible. Continue Retention and End Retention are no longer available.',
+            ]);
+        }
+
+        if ($canChooseOutcome && $validated['withdrawal_type'] === EmployeeRetentionWithdrawalRequest::TYPE_BALANCE_ONLY) {
+            throw ValidationException::withMessages([
+                'withdrawal_type' => 'Balance Only is available only for a retention that is no longer payroll-collectible.',
             ]);
         }
 
@@ -149,7 +163,7 @@ class EmployeeRetentionWithdrawalFilingController extends Controller
             withdrawalType: $validated['withdrawal_type'],
             operationsManagerEmployeeId: (int) $manager->id,
             effectiveRetentionEndDate: $validated['withdrawal_type'] === EmployeeRetentionWithdrawalRequest::TYPE_END_RETENTION
-                ? ($validated['effective_retention_end_date'] ?? null)
+                ? $submittedEffectiveEndDate
                 : null,
             snapshotDeductionStartDate: optional($setting->retentionRequest?->deduction_start_date ?? $setting->started_at)->format('Y-m-d'),
             snapshotDeductionEndDate: optional($setting->retentionRequest?->deduction_end_date ?? $setting->ended_at)->format('Y-m-d'),
@@ -207,14 +221,16 @@ class EmployeeRetentionWithdrawalFilingController extends Controller
         ];
     }
 
-    private function retentionOptions($settings, int $employeeId): array
+    private function retentionOptions($settings): array
     {
-        $globalBalance = $this->retentionService->currentBalance($employeeId);
-        $singleSetting = $settings->count() === 1;
-
-        return $settings->map(function (EmployeeRetentionSetting $setting) use ($globalBalance, $singleSetting): array {
+        return $settings->map(function (EmployeeRetentionSetting $setting): array {
             $request = $setting->retentionRequest;
             $coverageType = $this->retentionCoverageType($setting);
+            $explicitlyEnded = $this->retentionService->isExplicitlyEnded($setting);
+            $canChooseOutcome = $this->retentionService->canChooseWithdrawalOutcome($setting);
+            $displayStatus = $explicitlyEnded
+                ? EmployeeRetentionSetting::STATUS_ENDED
+                : (string) $setting->status;
             $periodSelections = $setting->periodSelections->isNotEmpty()
                 ? $setting->periodSelections
                 : ($request?->periodSelections ?? collect());
@@ -232,10 +248,12 @@ class EmployeeRetentionWithdrawalFilingController extends Controller
             $deductionEnd = $lastSchedule
                 ? $this->schedulePeriodLabel($lastSchedule, $coverageType)
                 : $this->settingPeriodLabel($setting->end_year, $setting->end_month, $setting->end_pay_period, $setting->ended_at, $coverageType);
-            $balance = round((float) $setting->transactions->sum('amount'), 2);
-            if ($balance <= 0 && $singleSetting) {
-                $balance = $globalBalance;
-            }
+            $previousEnd = $this->retentionService->effectiveEndSchedule($setting);
+            $effectiveEndLabel = $previousEnd
+                ? $this->schedulePeriodLabel($previousEnd, $coverageType)
+                : null;
+            $balance = round((float) ($setting->getAttribute('source_balance')
+                ?? $this->retentionService->sourceBalance($setting)), 2);
             $deductionMethod = $setting->deduction_method ?: $setting->deduction_type;
             $deductionLabel = $deductionMethod === EmployeeRetentionRequest::TYPE_PERCENTAGE
                 ? number_format((float) $setting->deduction_percentage, 2) . '% of Gross Income'
@@ -253,8 +271,16 @@ class EmployeeRetentionWithdrawalFilingController extends Controller
                 'deduction_period_label' => $this->periodSelectionLabel($selectedPeriods, $coverageType),
                 'deduction_start_label' => $deductionStart,
                 'deduction_end_label' => $deductionEnd,
-                'end_period_options' => $this->retentionEndPeriodOptions($setting, $coverageType),
+                'effective_end_label' => $effectiveEndLabel,
+                'end_period_options' => $canChooseOutcome ? $this->retentionEndPeriodOptions($setting, $coverageType) : [],
                 'balance' => max(0, $balance),
+                'status' => $displayStatus,
+                'status_label' => ucfirst($displayStatus),
+                'explicitly_ended' => $this->retentionService->isExplicitlyEnded($setting),
+                'can_choose_outcome' => $canChooseOutcome,
+                'can_continue' => $canChooseOutcome,
+                'can_end' => $canChooseOutcome,
+                'balance_only' => !$canChooseOutcome,
             ];
         })->values()->all();
     }
@@ -274,12 +300,16 @@ class EmployeeRetentionWithdrawalFilingController extends Controller
             : $setting->schedules()->orderBy('installment_sequence')->get();
 
         $options = $schedules
+            ->filter(fn ($schedule): bool => in_array($schedule->status, [
+                \App\Models\EmployeeRetentionSchedule::STATUS_PENDING,
+                \App\Models\EmployeeRetentionSchedule::STATUS_REVERSED,
+            ], true))
             ->map(function ($schedule) use ($coverageType): ?array {
                 $scheduleCoverage = (string) ($schedule->payroll_coverage_type ?: $coverageType);
                 $year = (int) $schedule->payroll_year;
                 $month = (int) $schedule->payroll_month;
                 $period = (int) $schedule->payroll_period;
-                $value = $this->retentionPeriodDate($year, $month, $period, $scheduleCoverage);
+                $value = $this->scheduleCalculator->periodDate($year, $month, $period, $scheduleCoverage);
 
                 if (!$value) {
                     return null;
@@ -299,41 +329,6 @@ class EmployeeRetentionWithdrawalFilingController extends Controller
         $futureOptions = $options->filter(fn (array $option): bool => $option['value'] >= $today)->values();
 
         return ($futureOptions->isNotEmpty() ? $futureOptions : $options->slice(-1)->values())->all();
-    }
-
-    private function retentionPeriodDate(int $year, int $month, int $period, string $coverageType): ?string
-    {
-        if ($year < 2000 || $month < 1 || $month > 12) {
-            return null;
-        }
-
-        try {
-            $date = new \DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month));
-
-            if ($coverageType === 'weekly') {
-                $week = $period - 3;
-                if ($week < 1 || $week > 5) {
-                    return null;
-                }
-
-                $day = $week === 5 ? (int) $date->format('t') : min($week * 7, (int) $date->format('t'));
-
-                return $date->setDate($year, $month, $day)->format('Y-m-d');
-            }
-
-            if ($coverageType === 'whole_month') {
-                return $date->modify('last day of this month')->format('Y-m-d');
-            }
-
-            if (!in_array($period, [1, 2], true)) {
-                return null;
-            }
-
-            return ($period === 1 ? $date->setDate($year, $month, 15) : $date->modify('last day of this month'))
-                ->format('Y-m-d');
-        } catch (\Throwable) {
-            return null;
-        }
     }
 
     private function schedulePeriodLabel(object $schedule, string $fallbackCoverage): string

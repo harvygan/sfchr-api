@@ -33,8 +33,9 @@ function badge(status) {
     const colors = { pending: 'warning', approved: 'info', rejected: 'danger', released: 'success', active: 'success', inactive: 'secondary', completed: 'success', posted: 'success', projected: 'secondary', deferred_minimum_take_home: 'warning', reversed: 'warning', stopped: 'dark' };
     const labels = { rejected: 'Disapproved', posted: 'Deducted', projected: 'Scheduled', deferred_minimum_take_home: 'Deferred — Minimum Take-Home', reversed: 'Reversed', stopped: 'Stopped', completed: 'Completed' };
     const fallback = String(status || '').replaceAll('_', ' ');
-    const label = labels[status] || (fallback ? fallback.charAt(0).toUpperCase() + fallback.slice(1) : '');
-    return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(label)}</span>`;
+    const label = { ended: 'Ended', cancelled: 'Cancelled' }[status] || labels[status] || (fallback ? fallback.charAt(0).toUpperCase() + fallback.slice(1) : '');
+    const color = { ended: 'dark', cancelled: 'secondary' }[status] || colors[status] || 'secondary';
+    return `<span class="badge bg-${color}">${escapeHtml(label)}</span>`;
 }
 
 function sourceLabel(value) {

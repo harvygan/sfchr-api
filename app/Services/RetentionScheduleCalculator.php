@@ -107,6 +107,23 @@ final class RetentionScheduleCalculator
         return (new PayrollCutoff($year, $month, $period))->label();
     }
 
+    public function periodDate(int $year, int $month, int $period, ?string $coverageType = 'cutoff'): ?string
+    {
+        try {
+            if ($coverageType === 'whole_month') {
+                return (new WholeMonthPayrollPeriod($year, $month))->canonicalDate();
+            }
+
+            if ($coverageType === 'weekly') {
+                return (new WeeklyPayrollPeriod($year, $month, $period - 3))->canonicalDate();
+            }
+
+            return (new PayrollCutoff($year, $month, $period))->canonicalDate();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
     public function isDue(EmployeeRetentionSetting $setting, int $year, int $month, int $period, ?string $coverageTo = null, ?string $coverageType = 'cutoff'): bool
     {
         $periods = ($coverageType === 'weekly' && $period >= 1 && $period <= 5)

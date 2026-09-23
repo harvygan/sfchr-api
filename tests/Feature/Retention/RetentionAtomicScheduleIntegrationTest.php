@@ -32,6 +32,7 @@ final class RetentionAtomicScheduleIntegrationTest extends TestCase
             $table->string('deduction_type')->default('fixed_amount');
             $table->string('deduction_method')->default('fixed_amount');
             $table->string('status')->default('active');
+            $table->dateTime('ended_at')->nullable();
         });
         Schema::create('employee_retention_schedules', function (Blueprint $table): void {
             $table->id();
@@ -47,6 +48,16 @@ final class RetentionAtomicScheduleIntegrationTest extends TestCase
             $table->decimal('deducted_amount', 12, 2)->default(0);
             $table->string('status')->default('pending');
         });
+        Schema::create('employee_retention_withdrawal_requests', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedInteger('employee_id');
+            $table->unsignedBigInteger('retention_setting_id')->nullable();
+            $table->string('withdrawal_type')->nullable();
+            $table->date('effective_retention_end_date')->nullable();
+            $table->string('status')->nullable();
+            $table->dateTime('released_at')->nullable();
+            $table->timestamps();
+        });
         DB::table('deduction')->insert(['code' => 'RETENTION_SAVINGS', 'name' => 'Retention / Employee Savings']);
         DB::table('employee_retention_requests')->insert(['id' => 1]);
     }
@@ -55,6 +66,7 @@ final class RetentionAtomicScheduleIntegrationTest extends TestCase
     {
         if (getenv('AUTH_CTX_MARIADB_TEST') === '1') {
             Schema::dropIfExists('employee_retention_schedules');
+            Schema::dropIfExists('employee_retention_withdrawal_requests');
             Schema::dropIfExists('employee_retention_settings');
             Schema::dropIfExists('employee_retention_requests');
             Schema::dropIfExists('deduction');
@@ -173,5 +185,99 @@ final class RetentionAtomicScheduleIntegrationTest extends TestCase
 
         self::assertSame([500.0], array_map(static fn ($row): float => (float) $row->amount, $first));
         self::assertSame([400.0], array_map(static fn ($row): float => (float) $row->amount, $second));
+    }
+
+    public function test_ended_setting_keeps_prior_periods_collectible_but_blocks_boundary_and_cancelled_future_rows(): void
+    {
+        $settingId = DB::table('employee_retention_settings')->insertGetId([
+            'employee_id' => 1,
+            'retention_request_id' => 1,
+            'deduction_amount' => 200,
+            'deduction_type' => 'fixed_amount',
+            'deduction_method' => 'fixed_amount',
+            'status' => 'ended',
+            'ended_at' => '2026-10-30 23:59:59',
+        ]);
+        DB::table('employee_retention_schedules')->insert([
+            ['employee_retention_setting_id' => $settingId, 'employee_retention_request_id' => 1, 'installment_sequence' => 1, 'payroll_year' => 2026, 'payroll_month' => 9, 'payroll_period' => 2, 'payroll_coverage_type' => 'cutoff', 'deduction_method' => 'fixed_amount', 'scheduled_amount' => 200, 'status' => 'pending'],
+            ['employee_retention_setting_id' => $settingId, 'employee_retention_request_id' => 1, 'installment_sequence' => 2, 'payroll_year' => 2026, 'payroll_month' => 10, 'payroll_period' => 1, 'payroll_coverage_type' => 'cutoff', 'deduction_method' => 'fixed_amount', 'scheduled_amount' => 200, 'status' => 'pending'],
+            ['employee_retention_setting_id' => $settingId, 'employee_retention_request_id' => 1, 'installment_sequence' => 3, 'payroll_year' => 2026, 'payroll_month' => 10, 'payroll_period' => 2, 'payroll_coverage_type' => 'cutoff', 'deduction_method' => 'fixed_amount', 'scheduled_amount' => 200, 'status' => 'cancelled'],
+            ['employee_retention_setting_id' => $settingId, 'employee_retention_request_id' => 1, 'installment_sequence' => 4, 'payroll_year' => 2026, 'payroll_month' => 11, 'payroll_period' => 1, 'payroll_coverage_type' => 'cutoff', 'deduction_method' => 'fixed_amount', 'scheduled_amount' => 200, 'status' => 'cancelled'],
+        ]);
+
+        $service = app(EmployeeRetentionDeductionService::class);
+
+        self::assertCount(1, $service->dueRowsForEmployee(1, 9, 2026, 2, null, 'cutoff', 0));
+        self::assertCount(1, $service->dueRowsForEmployee(1, 10, 2026, 1, null, 'cutoff', 0));
+        self::assertCount(0, $service->dueRowsForEmployee(1, 10, 2026, 2, null, 'cutoff', 0));
+        self::assertCount(0, $service->dueRowsForEmployee(1, 11, 2026, 1, null, 'cutoff', 0));
+    }
+
+    public function test_legacy_active_setting_with_released_end_history_keeps_only_pre_boundary_periods_collectible(): void
+    {
+        $settingId = DB::table('employee_retention_settings')->insertGetId([
+            'employee_id' => 1,
+            'retention_request_id' => 1,
+            'deduction_amount' => 200,
+            'deduction_type' => 'fixed_amount',
+            'deduction_method' => 'fixed_amount',
+            'status' => 'active',
+            'ended_at' => '2026-10-31 23:59:59',
+        ]);
+        DB::table('employee_retention_withdrawal_requests')->insert([
+            'employee_id' => 1,
+            'retention_setting_id' => $settingId,
+            'withdrawal_type' => 'end_retention',
+            'effective_retention_end_date' => '2026-10-31',
+            'status' => 'released',
+            'released_at' => '2026-09-23 12:00:00',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('employee_retention_schedules')->insert([
+            ['employee_retention_setting_id' => $settingId, 'employee_retention_request_id' => 1, 'installment_sequence' => 1, 'payroll_year' => 2026, 'payroll_month' => 9, 'payroll_period' => 2, 'payroll_coverage_type' => 'cutoff', 'deduction_method' => 'fixed_amount', 'scheduled_amount' => 200, 'status' => 'pending'],
+            ['employee_retention_setting_id' => $settingId, 'employee_retention_request_id' => 1, 'installment_sequence' => 2, 'payroll_year' => 2026, 'payroll_month' => 10, 'payroll_period' => 1, 'payroll_coverage_type' => 'cutoff', 'deduction_method' => 'fixed_amount', 'scheduled_amount' => 200, 'status' => 'pending'],
+            ['employee_retention_setting_id' => $settingId, 'employee_retention_request_id' => 1, 'installment_sequence' => 3, 'payroll_year' => 2026, 'payroll_month' => 10, 'payroll_period' => 2, 'payroll_coverage_type' => 'cutoff', 'deduction_method' => 'fixed_amount', 'scheduled_amount' => 200, 'status' => 'pending'],
+            ['employee_retention_setting_id' => $settingId, 'employee_retention_request_id' => 1, 'installment_sequence' => 4, 'payroll_year' => 2026, 'payroll_month' => 11, 'payroll_period' => 1, 'payroll_coverage_type' => 'cutoff', 'deduction_method' => 'fixed_amount', 'scheduled_amount' => 200, 'status' => 'pending'],
+        ]);
+
+        $service = app(EmployeeRetentionDeductionService::class);
+
+        self::assertCount(1, $service->dueRowsForEmployee(1, 9, 2026, 2, null, 'cutoff', 0));
+        self::assertCount(1, $service->dueRowsForEmployee(1, 10, 2026, 1, null, 'cutoff', 0));
+        self::assertCount(0, $service->dueRowsForEmployee(1, 10, 2026, 2, null, 'cutoff', 0));
+        self::assertCount(0, $service->dueRowsForEmployee(1, 11, 2026, 1, null, 'cutoff', 0));
+    }
+
+    public function test_legacy_active_end_history_also_suppresses_legacy_payroll_fallback(): void
+    {
+        $settingId = DB::table('employee_retention_settings')->insertGetId([
+            'employee_id' => 1,
+            'retention_request_id' => 1,
+            'deduction_amount' => 200,
+            'status' => 'active',
+            'ended_at' => '2026-10-30 23:59:59',
+        ]);
+        DB::table('employee_retention_schedules')->insert([
+            ['employee_retention_setting_id' => $settingId, 'employee_retention_request_id' => 1, 'installment_sequence' => 1, 'payroll_year' => 2026, 'payroll_month' => 10, 'payroll_period' => 1, 'payroll_coverage_type' => 'cutoff', 'deduction_method' => 'fixed_amount', 'scheduled_amount' => 200, 'status' => 'pending'],
+            ['employee_retention_setting_id' => $settingId, 'employee_retention_request_id' => 1, 'installment_sequence' => 2, 'payroll_year' => 2026, 'payroll_month' => 10, 'payroll_period' => 2, 'payroll_coverage_type' => 'cutoff', 'deduction_method' => 'fixed_amount', 'scheduled_amount' => 200, 'status' => 'cancelled'],
+            ['employee_retention_setting_id' => $settingId, 'employee_retention_request_id' => 1, 'installment_sequence' => 3, 'payroll_year' => 2026, 'payroll_month' => 11, 'payroll_period' => 2, 'payroll_coverage_type' => 'cutoff', 'deduction_method' => 'fixed_amount', 'scheduled_amount' => 200, 'status' => 'cancelled'],
+        ]);
+        DB::table('employee_retention_withdrawal_requests')->insert([
+            'employee_id' => 1,
+            'retention_setting_id' => $settingId,
+            'withdrawal_type' => 'end_retention',
+            'effective_retention_end_date' => '2026-10-30',
+            'status' => 'released',
+            'released_at' => '2026-10-01 10:00:00',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $service = app(\App\Services\Payroll\PayrollSalaryGenerationService::class);
+        $method = new \ReflectionMethod($service, 'hasActiveCanonicalRetention');
+        $method->setAccessible(true);
+
+        self::assertTrue($method->invoke($service, 1, 11, 2026, 2));
     }
 }

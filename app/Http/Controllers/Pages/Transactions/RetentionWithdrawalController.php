@@ -48,7 +48,11 @@ class RetentionWithdrawalController extends Controller
         $keyword = trim((string) ($validated['employee'] ?? ''));
 
         $query = EmployeeRetentionWithdrawalRequest::query()
-            ->with('employee:id,ecode,fname,mname,lname')
+            ->with([
+                'employee:id,ecode,fname,mname,lname',
+                'retentionSetting.retentionRequest',
+                'retentionSetting.withdrawalRequests',
+            ])
             ->where(function ($query) {
                 $query->whereNull('operations_manager_employee_id')
                     ->orWhere('operations_manager_status', EmployeeRetentionWithdrawalRequest::MANAGER_STATUS_APPROVED)
@@ -196,6 +200,17 @@ class RetentionWithdrawalController extends Controller
                 2
             )),
             'current_balance' => $this->retentionService->currentBalance((int) $request->employee_id),
+            'source_balance' => $request->retentionSetting
+                ? $this->retentionService->sourceBalance($request->retentionSetting)
+                : (float) $request->current_balance_at_request,
+            'source_status' => $request->retentionSetting
+                ? ($this->retentionService->isExplicitlyEnded($request->retentionSetting)
+                    ? \App\Models\EmployeeRetentionSetting::STATUS_ENDED
+                    : $request->retentionSetting->status)
+                : null,
+            'explicitly_ended' => $request->retentionSetting
+                ? $this->retentionService->isExplicitlyEnded($request->retentionSetting)
+                : false,
             'status' => $request->status,
             'request_reason' => $request->request_reason,
             'rejection_reason' => $request->rejection_reason,
