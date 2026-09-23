@@ -2,6 +2,7 @@ const CFG = window.pageConfig || {};
 const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
+const DETAILED_TEMPLATE_SETTINGS = CFG.detailedTemplate || {};
 const PAYROLL_COMPLIANCE_FILTER_STATE_KEY = 'hrmis.payroll-compliance.filter-state.v1';
 
 let complianceTable = null;
@@ -10,6 +11,7 @@ let complianceCoverageRequest = null;
 let complianceDepartments = [];
 let complianceCoverageRuns = [];
 let complianceRestoredFilterState = null;
+let complianceHorizontalScrollResizeObserver = null;
 
 const REGULAR_COMPLIANCE_PERIOD_OPTIONS = [
     { value: '1', label: '15th of the Month' },
@@ -26,20 +28,22 @@ const WEEKLY_COMPLIANCE_PERIOD_OPTIONS = [
 ];
 
 const DETAILED_COLUMN_GROUPS = [
-    { label: 'Employee Information', count: 4, key: 'employee' },
+    { label: 'Employee Information', count: 6, key: 'employee' },
     { label: 'Salary, Attendance & Leave', count: 16, key: 'attendance' },
     { label: 'Premiums & Earnings', count: 24, key: 'earnings' },
     { label: 'Deductions & Loans', count: 12, key: 'deductions' },
     { label: 'Net Pay', count: 5, key: 'net' }
 ];
 
-const DETAILED_GROUP_STARTS = new Set([0, 4, 20, 44, 56]);
+const DETAILED_GROUP_STARTS = new Set([0, 6, 22, 46, 58]);
 
 const DETAILED_COLUMNS = [
     { key: 'employee_id', label: 'ID No.', type: 'text' },
     { key: 'employee_name', label: 'Name', type: 'text' },
+    { key: 'account_no', label: 'Account No', type: 'text', setting: 'showAccountNumber' },
     { key: 'department', label: 'Department', type: 'text' },
     { key: 'position', label: 'Position', type: 'text' },
+    { key: 'tagging', label: 'Tagging', type: 'text', setting: 'showTagging' },
     { key: 'monthly_salary', label: 'Monthly', type: 'money' },
     { key: 'semi_monthly_salary', label: 'Semi Monthly', type: 'money' },
     { key: 'daily_rate', label: 'Daily Rate', type: 'money' },
@@ -79,7 +83,7 @@ const DETAILED_COLUMNS = [
     { key: 'service_charge', label: 'Service Charge', type: 'money' },
     { key: 'meal_allowance', label: 'Meal Allowance', type: 'money' },
     { key: 'adjustment', label: 'Adjustment (+)', type: 'money' },
-    { key: 'gross_pay', label: 'Gross', type: 'money' },
+    { key: 'gross_pay', label: 'Gross Compensation', type: 'money' },
     { key: 'sss', label: 'SSS (-)', type: 'money' },
     { key: 'philhealth', label: 'PHIC (-)', type: 'money' },
     { key: 'pagibig', label: 'HDMF (-)', type: 'money' },
@@ -147,6 +151,16 @@ function initComplianceTable() {
     const numericTargets = DETAILED_COLUMNS
         .map((column, index) => column.type === 'text' ? null : index)
         .filter(index => index !== null);
+    const hiddenTargets = DETAILED_COLUMNS
+        .map((column, index) => isDetailedColumnVisible(column) ? null : index)
+        .filter(index => index !== null);
+    const columnDefs = [
+        { targets: numericTargets, className: 'text-end' }
+    ];
+
+    if (hiddenTargets.length > 0) {
+        columnDefs.push({ targets: hiddenTargets, visible: false });
+    }
 
     complianceTable = $('#payrollComplianceTable').DataTable({
         processing: false,
@@ -163,16 +177,152 @@ function initComplianceTable() {
         language: {
             emptyTable: 'No generated payroll compliance records found.'
         },
-        columnDefs: [
-            { targets: numericTargets, className: 'text-end' }
-        ],
+        columnDefs,
         drawCallback: function () {
             renderComplianceFooter(this.api());
+            syncComplianceHorizontalScroll();
         },
         initComplete: function () {
             renderComplianceFooter(this.api());
+            bindComplianceHorizontalScroll();
+            syncComplianceHorizontalScroll();
         }
     });
+}
+
+function isDetailedColumnVisible(column) {
+    return !column.setting || Boolean(DETAILED_TEMPLATE_SETTINGS[column.setting]);
+}
+
+function applyDetailedTemplateVisibility() {
+    if (!complianceTable) {
+        return;
+    }
+
+    DETAILED_COLUMNS.forEach(function (column, index) {
+        if (column.setting) {
+            complianceTable.column(index).visible(isDetailedColumnVisible(column), false);
+        }
+    });
+
+    complianceTable.columns.adjust().draw(false);
+    syncComplianceHorizontalScroll();
+}
+
+function getComplianceHorizontalScrollElements() {
+    const root = document.querySelector('#payrollComplianceExport');
+
+    return {
+        tableScroll: root?.querySelector('.table-scroll'),
+        table: root?.querySelector('#payrollComplianceTable'),
+        scrollbar: root?.querySelector('[data-pc-horizontal-scrollbar]'),
+        content: root?.querySelector('[data-pc-horizontal-scrollbar-content]')
+    };
+}
+
+function syncComplianceHorizontalScroll() {
+    const {
+        tableScroll,
+        table,
+        scrollbar,
+        content
+    } = getComplianceHorizontalScrollElements();
+
+    if (!tableScroll || !table || !scrollbar || !content) {
+        return;
+    }
+
+    const viewportWidth = tableScroll.clientWidth;
+    const contentWidth = Math.max(
+        viewportWidth,
+        tableScroll.scrollWidth,
+        table.scrollWidth,
+        table.offsetWidth
+    );
+    const maxScroll = Math.max(contentWidth - viewportWidth, 0);
+
+    content.style.width = `${contentWidth}px`;
+    scrollbar.setAttribute('aria-valuemin', '0');
+    scrollbar.setAttribute('aria-valuemax', String(maxScroll));
+    scrollbar.setAttribute('aria-valuenow', String(Math.min(tableScroll.scrollLeft, maxScroll)));
+
+    if (maxScroll === 0) {
+        scrollbar.scrollLeft = 0;
+        tableScroll.scrollLeft = 0;
+        return;
+    }
+
+    if (Math.abs(scrollbar.scrollLeft - tableScroll.scrollLeft) > 1) {
+        scrollbar.scrollLeft = tableScroll.scrollLeft;
+    }
+}
+
+function bindComplianceHorizontalScroll() {
+    const {
+        tableScroll,
+        scrollbar
+    } = getComplianceHorizontalScrollElements();
+
+    if (!tableScroll || !scrollbar || scrollbar.dataset.bound === 'true') {
+        return;
+    }
+
+    let syncing = false;
+
+    tableScroll.addEventListener('scroll', function () {
+        if (syncing) {
+            return;
+        }
+
+        syncing = true;
+        scrollbar.scrollLeft = tableScroll.scrollLeft;
+        scrollbar.setAttribute('aria-valuenow', String(Math.round(tableScroll.scrollLeft)));
+        syncing = false;
+    }, { passive: true });
+
+    scrollbar.addEventListener('scroll', function () {
+        if (syncing) {
+            return;
+        }
+
+        syncing = true;
+        tableScroll.scrollLeft = scrollbar.scrollLeft;
+        scrollbar.setAttribute('aria-valuenow', String(Math.round(scrollbar.scrollLeft)));
+        syncing = false;
+    }, { passive: true });
+
+    scrollbar.addEventListener('keydown', function (event) {
+        if (!['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) {
+            return;
+        }
+
+        event.preventDefault();
+
+        if (event.key === 'Home') {
+            scrollbar.scrollLeft = 0;
+        } else if (event.key === 'End') {
+            scrollbar.scrollLeft = scrollbar.scrollWidth;
+        } else {
+            const direction = event.key === 'ArrowLeft' || event.key === 'PageUp' ? -1 : 1;
+            const distance = event.key === 'ArrowLeft' || event.key === 'ArrowRight' ? 120 : scrollbar.clientWidth;
+            scrollbar.scrollLeft += direction * distance;
+        }
+    });
+
+    scrollbar.dataset.bound = 'true';
+
+    if (typeof ResizeObserver !== 'undefined') {
+        complianceHorizontalScrollResizeObserver = new ResizeObserver(syncComplianceHorizontalScroll);
+        const { table } = getComplianceHorizontalScrollElements();
+        complianceHorizontalScrollResizeObserver.observe(tableScroll);
+        if (table) {
+            complianceHorizontalScrollResizeObserver.observe(table);
+        }
+    } else {
+        window.addEventListener('resize', syncComplianceHorizontalScroll);
+    }
+
+    syncComplianceHorizontalScroll();
 }
 
 function renderDetailedTableHead() {
@@ -436,6 +586,9 @@ function openComplianceSettings() {
             $('#payrollComplianceLogoFile').val('');
             $('#payrollComplianceLogoPreview').attr('src', data.logo_url || '');
             $('#payrollComplianceCurrentLogoName').text(data.logo_file_name ? `Current: ${data.logo_file_name}` : 'No logo selected');
+            DETAILED_TEMPLATE_SETTINGS.showAccountNumber = !!data.show_account_number;
+            DETAILED_TEMPLATE_SETTINGS.showTagging = !!data.show_tagging;
+            applyDetailedTemplateVisibility();
             bootstrap.Modal.getOrCreateInstance(document.getElementById('payrollComplianceSettingsModal')).show();
         },
         error: function (xhr) {
@@ -471,6 +624,10 @@ function saveComplianceSettings() {
         },
         success: function (response) {
             bootstrap.Modal.getOrCreateInstance(document.getElementById('payrollComplianceSettingsModal')).hide();
+
+            DETAILED_TEMPLATE_SETTINGS.showAccountNumber = $('#pcShowAccountNumber').is(':checked');
+            DETAILED_TEMPLATE_SETTINGS.showTagging = $('#pcShowTagging').is(':checked');
+            applyDetailedTemplateVisibility();
 
             if (typeof Swal !== 'undefined') {
                 Swal.fire('Saved', response?.message || 'Payroll compliance settings saved.', 'success');
@@ -874,6 +1031,7 @@ function renderComplianceRows(rows) {
     complianceTable.draw(false);
     complianceTable.columns.adjust();
     renderComplianceFooter();
+    syncComplianceHorizontalScroll();
 }
 
 function formatComplianceMoney(value) {

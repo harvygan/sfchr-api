@@ -126,6 +126,9 @@
             </table>
           </div>
         </div>
+        <div class="pc-horizontal-scrollbar" data-pc-horizontal-scrollbar role="scrollbar" aria-label="Scroll payroll table horizontally" aria-orientation="horizontal" tabindex="0">
+          <div class="pc-horizontal-scrollbar__content" data-pc-horizontal-scrollbar-content></div>
+        </div>
         <div class="dt-bottom-host" data-table-host="payrollComplianceTable"></div>
       </div>
     </div>
@@ -245,6 +248,10 @@ window.pageConfig = {
         saveSettings: @json(route('report.payroll.compliance.settings.save'))
     },
     csrfToken: @json(csrf_token()),
+    detailedTemplate: {
+        showAccountNumber: @json((bool) ($complianceSettings['show_account_number'] ?? false)),
+        showTagging: @json((bool) ($complianceSettings['show_tagging'] ?? false))
+    },
     permissions: {
         view: @json(auth()->user()?->can('report payroll compliance view') ?? false),
         export: @json(auth()->user()?->can('report payroll compliance export') ?? false),

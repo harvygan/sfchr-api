@@ -61,6 +61,9 @@ class PayrollComplianceWorkbookServiceTest extends TestCase
             $this->assertSame(1, substr_count($workbookXml, '<sheet '));
             $this->assertStringContainsString('Official Detailed Payroll Register', $sheetXml);
             $this->assertStringContainsString('Earned Leave Credits 2027', $sheetXml);
+            $this->assertStringContainsString('view="pageBreakPreview"', $sheetXml);
+            $this->assertStringContainsString('xSplit="11"', $sheetXml);
+            $this->assertStringContainsString('scale="18"', $sheetXml);
             $this->assertStringContainsString('<col min="4" max="4" width="14.21875" customWidth="1"/>', $sheetXml);
             $this->assertStringContainsString('<col min="7" max="7" width="12.5546875" hidden="1" customWidth="1"/>', $sheetXml);
             $this->assertStringContainsString('<drawing r:id="rId1"/>', $sheetXml);
@@ -70,6 +73,7 @@ class PayrollComplianceWorkbookServiceTest extends TestCase
             $this->assertStringContainsString('<c r="D4"', $sheetXml);
             $this->assertStringContainsString('February 1-15, 2026', $sheetXml);
             $this->assertStringContainsString('AGI-01-004', $sheetXml);
+            $this->assertStringContainsString('123456', $sheetXml);
             $this->assertStringContainsString('SUM(AU10:BG10)', $sheetXml);
             $this->assertStringContainsString('SUBTOTAL(9,BH10:BH10)', $sheetXml);
             $this->assertStringNotContainsString('Rochelle', $sheetXml);

@@ -9,27 +9,29 @@
     let requestInFlight = false;
 
     function syncCategory(category, state) {
-        const tile = document.querySelector(`[data-live-notification-category="${category}"]`);
+        const tiles = Array.from(document.querySelectorAll(`[data-live-notification-category="${category}"]`));
         const hasUnread = state?.has_unread === true;
         const ariaLabel = state?.label || 'New notification';
 
-        if (!tile) {
+        if (!tiles.length) {
             return;
         }
 
-        let tileDot = tile.querySelector(
-            `[data-notification-dot-category="${category}"], [data-live-notification-dot="${category}"]`
-        );
+        tiles.forEach((tile) => {
+            let tileDot = tile.querySelector(
+                `[data-notification-dot-category="${category}"], [data-live-notification-dot="${category}"]`
+            );
 
-        if (hasUnread && !tileDot) {
-            tileDot = document.createElement('span');
-            tileDot.className = 'rb-tile-dot';
-            tileDot.dataset.liveNotificationDot = category;
-            tileDot.setAttribute('aria-label', ariaLabel);
-            tile.appendChild(tileDot);
-        } else if (!hasUnread && tileDot) {
-            tileDot.remove();
-        }
+            if (hasUnread && !tileDot) {
+                tileDot = document.createElement('span');
+                tileDot.className = 'rb-tile-dot';
+                tileDot.dataset.liveNotificationDot = category;
+                tileDot.setAttribute('aria-label', ariaLabel);
+                tile.appendChild(tileDot);
+            } else if (!hasUnread && tileDot) {
+                tileDot.remove();
+            }
+        });
     }
 
     function syncTab(tabName, hasUnread, ariaLabel) {

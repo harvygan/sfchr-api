@@ -80,26 +80,6 @@
         background:rgba(244,63,94,.12);
     }
 
-    .employee-payables-filters{
-        background:#f8fafc;
-        border:1px solid rgba(15,23,42,.08);
-        border-radius:12px;
-        padding:14px;
-        margin-bottom:14px;
-    }
-
-    .employee-payables-filter-row{
-        display:grid;
-        grid-template-columns:repeat(4, minmax(0, 230px));
-        gap:10px;
-        align-items:end;
-        justify-content:start;
-    }
-
-    .employee-payables-filters .form-select{
-        height:38px;
-    }
-
     #payablesTable{
         width:100% !important;
         margin:0 !important;
@@ -204,117 +184,6 @@
         height:100%;
     }
 
-    .payables-list-card {
-        overflow:hidden;
-        border:1px solid rgba(15,23,42,.08) !important;
-        border-radius:16px !important;
-        box-shadow:0 8px 24px rgba(15,23,42,.06) !important;
-    }
-
-    .payables-list-card > .card-header {
-        min-height:70px;
-        padding:16px 20px !important;
-        border-bottom:1px solid #e5eaf0 !important;
-    }
-
-    .payables-list-card > .card-body {
-        padding:18px 20px 20px !important;
-    }
-
-    .payables-filter-heading,
-    .payables-table-heading {
-        display:flex;
-        align-items:center;
-        justify-content:space-between;
-        gap:12px;
-    }
-
-    .payables-filter-heading {
-        margin-bottom:12px;
-    }
-
-    .payables-filter-heading h6,
-    .payables-table-heading h6 {
-        margin:0;
-        color:#172338;
-        font-size:.95rem;
-        font-weight:700;
-    }
-
-    .payables-filter-heading small,
-    .payables-table-heading small {
-        color:#667085;
-    }
-
-    .payables-filter-reset {
-        min-height:34px;
-        padding:5px 11px;
-        border-radius:9px;
-        font-size:.82rem;
-    }
-
-    .payables-table-heading {
-        padding:0 2px 12px;
-    }
-
-    .payables-table-count {
-        display:inline-flex;
-        align-items:center;
-        min-height:28px;
-        padding:4px 10px;
-        border-radius:999px;
-        background:#eef4ff;
-        color:#1d4ed8;
-        font-size:.78rem;
-        font-weight:700;
-    }
-
-    .payables-table-wrap {
-        overflow:hidden;
-        border:1px solid #e2e9f1;
-        border-radius:14px;
-        background:#fff;
-    }
-
-    .payables-table-wrap .dataTables_scrollHead,
-    .payables-table-wrap .dataTables_scrollHeadInner {
-        width:100% !important;
-    }
-
-    .payables-table-wrap table.dataTable thead th {
-        padding:13px 12px;
-        border-bottom:1px solid #d7e0e9;
-        background:#f8fafc;
-        color:#172338;
-        font-size:.76rem;
-        font-weight:800;
-        letter-spacing:.025em;
-        text-transform:uppercase;
-        white-space:nowrap;
-    }
-
-    .payables-table-wrap table.dataTable tbody td {
-        padding:13px 12px;
-        border-bottom:1px solid #edf0f4;
-        color:#344054;
-        font-size:.9rem;
-    }
-
-    .payables-table-wrap table.dataTable tbody tr:last-child td {
-        border-bottom:0;
-    }
-
-    .payables-table-wrap table.dataTable tbody tr:hover td {
-        background:#f8fbff;
-    }
-
-    .payables-table-wrap .dt-bottom {
-        margin:0 !important;
-        padding:12px 14px !important;
-        border-top:1px solid #e5eaf0;
-        background:#fff;
-    }
-
     #payableDetailsModal .modal-dialog,
     #payableAdditionalDeductionModal .modal-dialog {
         max-width:1120px;
@@ -331,44 +200,433 @@
         gap:8px;
     }
 
-    @media (max-width: 991.98px){
-        .employee-payables-filter-row{
-            grid-template-columns:repeat(2, minmax(0, 1fr));
-        }
-    }
-
     @media (max-width: 575.98px){
         #payablesSearch{
             width:100%;
         }
 
-        .payables-page-header,
-        .payables-list-card > .card-header,
-        .payables-list-card > .card-body {
+        .payables-page-header {
             padding:14px !important;
         }
 
-        .payables-filter-heading,
-        .payables-table-heading {
-            align-items:flex-start;
-            flex-direction:column;
-        }
+    }
+    /* Retention-style payables layout. */
+    #employeePayablesPage {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+    }
 
-        .employee-payables-filter-row{
-            grid-template-columns:1fr;
+    #employeePayablesPage > .card {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+        border: 0 !important;
+        border-radius: .75rem !important;
+        background: #fff;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, .05) !important;
+    }
+
+    #employeePayablesPage > .card > .card-body {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+        padding: 1rem !important;
+        background: #fff;
+    }
+
+    #employeePayablesPage .payables-page-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        min-height: unset;
+        padding: 14px 20px !important;
+        border: 0;
+        border-bottom: 1px solid #e5eaf0 !important;
+        border-radius: 0;
+        background: #fff;
+        box-shadow: none;
+    }
+
+    #employeePayablesPage .payables-page-header h5 {
+        color: #172338;
+        font-size: 1.35rem;
+    }
+
+    #employeePayablesPage .payables-summary-grid {
+        margin-top: 14px;
+    }
+
+    #employeePayablesPage .payables-summary-card {
+        position: relative;
+        isolation: isolate;
+        min-height: 122px;
+        overflow: hidden;
+        border: 0;
+        border-radius: 18px;
+        color: #fff;
+        background: linear-gradient(135deg, #3730a3 0%, #9333ea 100%);
+        box-shadow: 0 12px 24px rgba(55, 48, 163, .2);
+        transition: transform .2s ease, box-shadow .2s ease;
+    }
+
+    #employeePayablesPage .payables-summary-card::before,
+    #employeePayablesPage .payables-summary-card::after {
+        position: absolute;
+        z-index: 0;
+        content: '';
+        pointer-events: none;
+    }
+
+    #employeePayablesPage .payables-summary-card::before {
+        right: -32px;
+        bottom: -66px;
+        width: 190px;
+        height: 190px;
+        border: 28px solid rgba(255, 255, 255, .1);
+        border-radius: 50%;
+    }
+
+    #employeePayablesPage .payables-summary-card::after {
+        top: -62px;
+        right: 24px;
+        width: 112px;
+        height: 112px;
+        border-radius: 34px;
+        background: rgba(255, 255, 255, .08);
+        transform: rotate(30deg);
+    }
+
+    #employeePayablesPage .payables-summary-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 16px 30px rgba(15, 23, 42, .2);
+    }
+
+    #employeePayablesPage .payables-summary-card .card-body {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        min-height: 122px;
+        padding: 18px;
+    }
+
+    #employeePayablesPage .payables-summary-label {
+        max-width: 78%;
+        margin-bottom: 8px;
+        color: rgba(255, 255, 255, .78);
+        font-size: .72rem;
+        font-weight: 700;
+        letter-spacing: .06em;
+    }
+
+    #employeePayablesPage .payables-summary-value {
+        color: #fff;
+        font-size: 1.45rem;
+    }
+
+    #employeePayablesPage .payables-summary-icon {
+        position: absolute;
+        right: 16px;
+        bottom: 14px;
+        display: grid;
+        place-items: center;
+        width: 66px;
+        height: 66px;
+        color: rgba(255, 255, 255, .45);
+        background: rgba(255, 255, 255, .14);
+        border: 1px solid rgba(255, 255, 255, .16);
+        border-radius: 22px;
+        font-size: 2rem;
+        transform: rotate(-10deg);
+    }
+
+    #employeePayablesPage .payables-summary-card.is-cash { background: linear-gradient(135deg, #047857 0%, #14b8a6 100%); box-shadow: 0 12px 24px rgba(4, 120, 87, .2); }
+    #employeePayablesPage .payables-summary-card.is-total { background: linear-gradient(135deg, #0f766e 0%, #0ea5e9 100%); box-shadow: 0 12px 24px rgba(14, 116, 144, .2); }
+    #employeePayablesPage .payables-summary-card.is-paid { background: linear-gradient(135deg, #047857 0%, #22c55e 100%); box-shadow: 0 12px 24px rgba(21, 128, 61, .2); }
+    #employeePayablesPage .payables-summary-card.is-balance { background: linear-gradient(135deg, #db2777 0%, #fb7185 100%); box-shadow: 0 12px 24px rgba(190, 24, 93, .2); }
+
+    #employeePayablesPage .payables-table-card {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+        border: 1px solid #e9ecef;
+        border-radius: .75rem;
+        background: #fff;
+    }
+
+    #employeePayablesPage .payables-table-responsive {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    #employeePayablesPage .payables-table-scroll {
+        position: relative;
+        display: block;
+        flex: 1 1 0;
+        width: 100%;
+        height: 0;
+        min-width: 0;
+        min-height: 0;
+        overflow-x: auto;
+        overflow-y: auto;
+        scrollbar-gutter: stable;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    #employeePayablesPage .payables-table-card .dataTables_wrapper,
+    #employeePayablesPage .payables-table-card .dt-container,
+    #employeePayablesPage .payables-table-card .dt-scroll {
+        display: block;
+        width: max-content;
+        min-width: 100%;
+        overflow: visible;
+    }
+
+    #employeePayablesPage .payables-table-card .dataTables_wrapper,
+    #employeePayablesPage .payables-table-card .dt-container {
+        display: flex;
+        flex-direction: column;
+    }
+
+    #employeePayablesPage #payablesTable {
+        min-width: 1200px;
+        table-layout: auto;
+        border-collapse: separate;
+        border-spacing: 0;
+        width: 100% !important;
+        margin: 0 !important;
+    }
+
+    #employeePayablesPage .payables-table-scroll table.dataTable th,
+    #employeePayablesPage .payables-table-scroll table.dataTable td {
+        white-space: nowrap;
+        vertical-align: middle;
+    }
+
+    #employeePayablesPage .payables-table-scroll thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: #f8f9fa;
+    }
+
+    #employeePayablesPage .payables-table-footer {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        width: 100%;
+        box-sizing: border-box;
+        min-height: 58px;
+        padding: .75rem;
+        border-top: 1px solid rgba(15, 23, 42, .12);
+    }
+
+    #employeePayablesPage .payables-table-footer-length { min-width: 210px; }
+    #employeePayablesPage .payables-table-footer-length label,
+    #employeePayablesPage .payables-table-footer-length span { white-space: nowrap; }
+    #employeePayablesPage .payables-table-footer-length select {
+        width: 70px;
+        min-width: 70px;
+        height: 38px;
+        padding: .375rem 1.75rem .375rem .75rem;
+        font-size: .95rem;
+    }
+    #employeePayablesPage .payables-table-footer-info {
+        flex: 1;
+        color: #374151;
+        text-align: center;
+        white-space: nowrap;
+    }
+    #employeePayablesPage .payables-table-footer-pagination {
+        display: flex;
+        align-items: center;
+        gap: .25rem;
+        margin-left: auto;
+        white-space: nowrap;
+    }
+    #employeePayablesPage .payables-table-footer-pagination button {
+        min-width: 34px;
+        height: 36px;
+        padding: .25rem .6rem;
+        border: 1px solid transparent;
+        border-radius: .375rem;
+        background: transparent;
+        color: #64748b;
+    }
+    #employeePayablesPage .payables-table-footer-pagination button:hover:not(:disabled),
+    #employeePayablesPage .payables-table-footer-pagination button.active {
+        border-color: #dbe3ec;
+        background: #f8fafc;
+        color: #1e293b;
+    }
+    #employeePayablesPage .payables-table-footer-pagination button:disabled {
+        cursor: not-allowed;
+        opacity: .45;
+    }
+    #employeePayablesPage .dataTables_wrapper .dataTables_empty {
+        padding: 1.25rem;
+        color: #64748b;
+    }
+
+    #employeePayablesPage #payablesTable th,
+    #employeePayablesPage #payablesTable td {
+        padding: 10px 12px;
+        white-space: nowrap;
+        vertical-align: middle;
+    }
+
+    #employeePayablesPage #payablesTable thead th {
+        border-bottom: 1px solid #d7e0e9;
+        background: #f8fafc;
+        color: #172338;
+        font-size: .70rem;
+        font-weight: 800;
+        letter-spacing: .025em;
+    }
+
+    #employeePayablesPage #payablesTable tbody td {
+        border-bottom: 1px solid #edf0f4;
+        color: #344054;
+        font-size: .82rem;
+    }
+
+    #employeePayablesPage #payablesTable tbody tr:hover td { background: #f8fbff; }
+    #employeePayablesPage #payablesTable tbody td:nth-child(2) { min-width: 220px; white-space: normal; }
+
+    #employeePayablesPage .retention-table-actions {
+        display: inline-flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: .35rem;
+        white-space: nowrap;
+    }
+
+    #employeePayablesPage .retention-table-action-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        border-radius: .4rem;
+    }
+
+    #payableDetailsModal .modal-dialog { max-width: 1320px; }
+    #payableDetailsModal .modal-content,
+    #payableAdditionalDeductionModal .modal-content { overflow: hidden; border: 0; border-radius: 18px; }
+    #payableDetailsModal .modal-header,
+    #payableAdditionalDeductionModal .modal-header { min-height: 82px; padding: 20px 26px; border-bottom: 1px solid #e5eaf0; background: #fff; }
+    #payableDetailsModal .modal-body,
+    #payableAdditionalDeductionModal .modal-body { padding: 20px 24px 24px; background: #f3f6fa; }
+    #payableDetailsModal .modal-footer,
+    #payableAdditionalDeductionModal .modal-footer { min-height: 72px; padding: 14px 26px; border-top: 1px solid #e5eaf0; background: #fff; }
+
+    #payableDetailsModal .payable-detail-hero {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        margin-bottom: 16px;
+        padding: 18px 22px;
+        border: 1px solid #dbe8f8;
+        border-radius: 16px;
+        background: linear-gradient(135deg, #edf5ff 0%, #fff 72%);
+    }
+
+    #payableDetailsModal .payable-detail-hero-main { display: flex; align-items: center; gap: 14px; min-width: 0; }
+    #payableDetailsModal .payable-detail-hero-icon,
+    #payableAdditionalDeductionModal .filing-modal-title-icon { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 14px; color: #1769ff; background: #eaf2ff; font-size: 1.25rem; }
+    #payableDetailsModal .payable-detail-eyebrow { margin-bottom: 4px; color: #55708f; font-size: .74rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    #payableDetailsModal .payable-detail-hero h4 { margin: 0 0 2px; color: #172033; font-size: 1.18rem; font-weight: 750; }
+    #payableDetailsModal .payable-detail-hero p { margin: 0; color: #64748b; }
+    #payableDetailsModal .payable-detail-hero-amount { flex: 0 0 auto; text-align: right; }
+    #payableDetailsModal .payable-detail-hero-amount span { display: block; color: #55708f; font-size: .74rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    #payableDetailsModal .payable-detail-hero-amount strong { display: block; margin-top: 5px; color: #172033; font-size: 1.45rem; }
+    #payableDetailsModal .payable-detail-panels { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(300px, .8fr); gap: 18px; align-items: stretch; }
+    #payableDetailsModal .payable-detail-panel { overflow: hidden; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; }
+    #payableDetailsModal .payable-detail-panel-header { display: flex; align-items: center; gap: 11px; padding: 16px 20px; border-bottom: 1px solid #e2e8f0; background: #fbfdff; }
+    #payableDetailsModal .payable-detail-panel-icon { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 9px; color: #1769ff; background: #eaf2ff; }
+    #payableDetailsModal .payable-detail-panel-header h6 { margin: 0; color: #172033; font-size: 1rem; font-weight: 700; }
+    #payableDetailsModal .payable-detail-panel-header p { margin: 2px 0 0; color: #64748b; font-size: .82rem; }
+    #payableDetailsModal .payable-detail-panel-body { padding: 20px; }
+    #payableDetailsModal .payable-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 24px; }
+    #payableDetailsModal .payable-detail-label { margin-bottom: 5px; color: #64748b; font-size: .76rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+    #payableDetailsModal .payable-detail-text { min-height: 22px; color: #172033; font-size: .98rem; font-weight: 600; }
+    #payableDetailsModal .payable-detail-value--amount .payable-detail-text { color: #1769ff; font-size: 1.05rem; }
+    #payableDetailsModal .payable-detail-frequency { margin-top: 18px; color: #64748b; font-size: .86rem; }
+    #payableDetailsModal .payable-detail-frequency strong { color: #344054; }
+    #payableDetailsModal .payable-detail-note { margin: 16px 0; padding: 12px 14px; border: 1px solid #cfe0ff; border-radius: 12px; color: #46639a; background: #eef5ff; }
+    #payableDetailsModal .payable-detail-note i { margin-right: 6px; }
+    #payableDetailsModal .payable-detail-table { overflow: hidden; margin-top: 16px; padding: 0; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; }
+    #payableDetailsModal .payable-detail-table-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 18px; border-bottom: 1px solid #e2e8f0; background: #fbfdff; }
+    #payableDetailsModal .payable-detail-table-heading h6 { margin: 0; color: #172033; font-weight: 700; }
+    #payableDetailsModal .payable-detail-table-heading i { color: #1769ff; }
+    #payableDetailsModal .payable-detail-table .table-responsive { margin: 0; border: 0; border-radius: 0; }
+    #payableDetailsModal .payable-detail-table table { min-width: 760px; margin: 0; }
+    #payableDetailsModal .payable-detail-table th { background: #f8fafc; color: #475569; font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+    #payableDetailsModal .payable-detail-table td,
+    #payableDetailsModal .payable-detail-table th { padding: 10px 11px; vertical-align: middle; border-color: #e2e8f0; }
+
+    @media (max-width: 768px) {
+        #employeePayablesPage .payables-table-footer {
+            align-items: flex-start !important;
+            flex-direction: column;
         }
+        #employeePayablesPage .payables-table-footer-info { text-align: left; }
+        #employeePayablesPage .payables-table-footer-pagination { margin-left: 0; }
+    }
+
+    @media (max-width: 991.98px) {
+        #payableDetailsModal .payable-detail-panels { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 575.98px) {
+        #employeePayablesPage .payables-page-header { align-items: stretch; flex-direction: column; padding: 16px 2px; }
+        #employeePayablesPage .payables-page-header #payablesSearch { width: 100% !important; }
+        #payableDetailsModal .modal-header,
+        #payableAdditionalDeductionModal .modal-header { padding: 16px; }
+        #payableDetailsModal .modal-body,
+        #payableAdditionalDeductionModal .modal-body { padding: 16px; }
+        #payableDetailsModal .payable-detail-hero { align-items: flex-start; flex-direction: column; }
+        #payableDetailsModal .payable-detail-hero-amount { text-align: left; }
+        #payableDetailsModal .payable-detail-grid { grid-template-columns: 1fr; gap: 16px; }
     }
 </style>
 @endpush
 
 @section('content')
-<div class="page-section employee-filing-page" id="employeePayablesPage">
-    <div class="payables-page-header">
-        <div>
-            <h5>Employee Payables</h5>
-            <p>Monitor your loans, cash advances, and scheduled payroll deductions.</p>
+<div class="page-section" id="employeePayablesPage">
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2 payables-page-header">
+            <div>
+                <h5 class="mb-0 fw-semibold">Employee Payables</h5>
+                <small class="text-muted">Monitor your loans, cash advances, and scheduled payroll deductions.</small>
+            </div>
+            <input type="text" class="form-control table-search" id="payablesSearch" placeholder="Search payables...">
         </div>
-    </div>
+        <div class="card-body">
     <div class="row g-3 mb-3 payables-summary-grid" id="payablesSummary">
         <div class="col-12 col-sm-6 col-xl">
             <div class="card payables-summary-card is-loan">
@@ -432,88 +690,32 @@
         </div>
     </div>
 
-    <div class="card border-0 shadow-sm payables-list-card">
-        <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <div>
-                <h5 class="mb-0 fw-semibold">Employee Payables</h5>
-                <small class="text-muted">View active and completed account charges.</small>
-            </div>
-            <input type="text" class="form-control form-control-sm table-search" id="payablesSearch" placeholder="Search payables...">
-        </div>
-        <div class="card-body p-3">
-            <div class="employee-payables-filters">
-                <div class="payables-filter-heading">
-                    <div><h6>Filter payables</h6><small>Choose a type, status, month, or year to narrow the list.</small></div>
-                    <button type="button" class="btn btn-outline-secondary payables-filter-reset" id="payablesResetFilters"><i class="bi bi-arrow-counterclockwise me-1"></i> Reset filters</button>
-                </div>
-                <div class="employee-payables-filter-row">
-                    <div>
-                        <label class="form-label fw-semibold mb-1" for="payablesTypeFilter">Type</label>
-                        <select id="payablesTypeFilter" class="form-select js-payables-select2">
-                            <option value="">All Types</option>
-                            <option value="loan">Loan</option>
-                            <option value="government_loan">Government Loan</option>
-                            <option value="cash_advance">Cash Advance</option>
-                            <option value="other">Other Charge</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="form-label fw-semibold mb-1" for="payablesStatusFilter">Status</label>
-                        <select id="payablesStatusFilter" class="form-select js-payables-select2">
-                            <option value="">All Status</option>
-                            <option value="active">Active</option>
-                            <option value="ongoing">Ongoing</option>
-                            <option value="approved">Approved</option>
-                            <option value="fully paid">Fully Paid</option>
-                            <option value="pending">Pending</option>
-                            <option value="cancelled">Cancelled</option>
-                            <option value="rejected">Disapproved</option>
-                            <option value="reversed">Reversed</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="form-label fw-semibold mb-1" for="payablesMonthFilter">Month</label>
-                        <select id="payablesMonthFilter" class="form-select js-payables-select2">
-                            <option value="">All Months</option>
-                            @foreach(range(1, 12) as $month)
-                                <option value="{{ $month }}">{{ now()->month($month)->format('F') }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div>
-                        <label class="form-label fw-semibold mb-1" for="payablesYearFilter">Year</label>
-                        <select id="payablesYearFilter" class="form-select js-payables-select2">
-                            <option value="">All Years</option>
-                            @for($year = now()->year - 2; $year <= now()->year + 3; $year++)
-                                <option value="{{ $year }}">{{ $year }}</option>
-                            @endfor
-                        </select>
+            <div class="payables-table-card">
+                <div class="payables-table-responsive">
+                    <div class="payables-table-scroll">
+                        <table class="table table-hover align-middle mb-0 w-100" id="payablesTable">
+                            <thead class="table-light text-uppercase small">
+                                <tr>
+                                    <th style="width:140px;">Type</th>
+                                    <th style="min-width:220px;">Deduction</th>
+                                    <th style="width:130px;" class="text-end">Approved</th>
+                                    <th style="width:130px;" class="text-end">Paid</th>
+                                    <th style="width:130px;" class="text-end">Balance</th>
+                                    <th style="width:130px;" class="text-end">Per Payroll</th>
+                                    <th style="width:160px;">Next Deduction</th>
+                                    <th style="width:140px;" class="text-center">Status</th>
+                                    <th style="width:130px;" class="text-center">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
                     </div>
                 </div>
-            </div>
-
-            <div class="payables-table-heading">
-                <div><h6>Payable accounts</h6><small>Review balances and the next scheduled deduction.</small></div>
-                <span class="payables-table-count" id="payablesRecordCount">0 records</span>
-            </div>
-
-            <div class="table-responsive payables-table-wrap">
-                <table class="table table-hover align-middle mb-0 w-100" id="payablesTable">
-                    <thead class="table-light text-uppercase small">
-                        <tr>
-                            <th style="width:140px;">Type</th>
-                            <th style="min-width:220px;">Deduction</th>
-                            <th style="width:130px;" class="text-end">Approved</th>
-                            <th style="width:130px;" class="text-end">Paid</th>
-                            <th style="width:130px;" class="text-end">Balance</th>
-                            <th style="width:130px;" class="text-end">Per Payroll</th>
-                            <th style="width:160px;">Next Deduction</th>
-                            <th style="width:140px;" class="text-center">Status</th>
-                            <th style="width:130px;" class="text-center">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
+                <div class="payables-table-footer">
+                    <div class="payables-table-footer-length" data-payables-table-length="payablesTable"></div>
+                    <div class="payables-table-footer-info" data-payables-table-info="payablesTable"></div>
+                    <div class="payables-table-footer-pagination" data-payables-table-pagination="payablesTable"></div>
+                </div>
             </div>
         </div>
     </div>

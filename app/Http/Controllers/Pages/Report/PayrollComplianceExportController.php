@@ -58,6 +58,7 @@ class PayrollComplianceExportController extends Controller
             ->get();
 
         $periods = $this->regularCutoffOptions();
+        $complianceSettings = $this->complianceSettings();
 
         $this->logActivity(
             actionKey: 'view',
@@ -67,7 +68,8 @@ class PayrollComplianceExportController extends Controller
         return view('pages.report.payroll_compliance_export', compact(
             'branches',
             'departments',
-            'periods'
+            'periods',
+            'complianceSettings'
         ));
     }
 
@@ -803,8 +805,10 @@ class PayrollComplianceExportController extends Controller
         return array_map(fn (array $row) => [
             'employee_id' => $row['employee_id'],
             'employee_name' => $row['full_name'],
+            'account_no' => $row['account_no'],
             'department' => $row['department'],
             'position' => $row['position'],
+            'tagging' => $row['tagging'],
             'monthly_salary' => $row['monthly_salary'],
             'semi_monthly_salary' => $row['semi_monthly_salary'],
             'daily_rate' => $row['daily_rate'],

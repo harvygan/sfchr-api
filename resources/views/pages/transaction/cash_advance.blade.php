@@ -1583,7 +1583,7 @@
         <div class="card-body" id="cashAdvancePageBody">
             <ul class="nav nav-tabs cash-advance-tabs" id="cashAdvanceViewTabs" role="tablist">
                 <li class="nav-item" role="presentation">
-                    <button type="button" class="nav-link active" id="cashAdvanceManagementTab" role="tab" aria-controls="cashAdvanceManagementView" aria-selected="true">
+                    <button type="button" class="nav-link active" id="cashAdvanceManagementTab" role="tab" aria-controls="cashAdvanceManagementView" aria-selected="true" data-live-notification-category="cash_advance">
                         Cash Advance Requests
                     </button>
                 </li>

@@ -82,14 +82,81 @@
   flex:1 1 auto;
   min-height:360px;
   max-height:62vh;
-  overflow:auto;
+  overflow-x:auto;
+  overflow-y:auto;
   background:#fff;
   border:1px solid var(--pc-border);
   border-bottom:0;
   border-radius:10px 10px 0 0;
   scrollbar-gutter:stable;
+  scrollbar-width:none;
   -webkit-overflow-scrolling:touch;
   isolation:isolate;
+}
+
+#payrollComplianceExport .table-scroll::-webkit-scrollbar{
+  width:12px;
+  height:0;
+}
+
+#payrollComplianceExport .table-scroll::-webkit-scrollbar-track{
+  background:#f3f4f6;
+  border-radius:999px;
+}
+
+#payrollComplianceExport .table-scroll::-webkit-scrollbar-thumb{
+  background:#9ca3af;
+  border:3px solid #f3f4f6;
+  border-radius:999px;
+}
+
+#payrollComplianceExport .table-scroll::-webkit-scrollbar-thumb:hover{
+  background:#6b7280;
+}
+
+#payrollComplianceExport .pc-horizontal-scrollbar{
+  display:block;
+  flex:0 0 18px;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  min-height:18px;
+  padding:3px 0;
+  overflow-x:auto;
+  overflow-y:hidden;
+  background:#f5f5f5;
+  border:1px solid #d9d9d9;
+  border-top:0;
+  border-radius:0 0 10px 10px;
+  scrollbar-width:auto;
+  scrollbar-color:#9ca3af #f3f4f6;
+  cursor:ew-resize;
+}
+
+#payrollComplianceExport .pc-horizontal-scrollbar__content{
+  height:1px;
+  min-width:100%;
+  width:100%;
+}
+
+#payrollComplianceExport .pc-horizontal-scrollbar::-webkit-scrollbar{
+  width:12px;
+  height:12px;
+}
+
+#payrollComplianceExport .pc-horizontal-scrollbar::-webkit-scrollbar-track{
+  background:#f3f4f6;
+  border-radius:999px;
+}
+
+#payrollComplianceExport .pc-horizontal-scrollbar::-webkit-scrollbar-thumb{
+  background:#9ca3af;
+  border:3px solid #f3f4f6;
+  border-radius:999px;
+}
+
+#payrollComplianceExport .pc-horizontal-scrollbar::-webkit-scrollbar-thumb:hover{
+  background:#6b7280;
 }
 
 #payrollComplianceExport .dataTables_wrapper{
@@ -207,9 +274,17 @@
   min-width:230px;
 }
 
-#payrollComplianceTable thead .pc-column-labels th:nth-child(3),
-#payrollComplianceTable thead .pc-column-labels th:nth-child(4){
+#payrollComplianceTable thead .pc-column-labels th:nth-child(3){
+  min-width:150px;
+}
+
+#payrollComplianceTable thead .pc-column-labels th:nth-child(4),
+#payrollComplianceTable thead .pc-column-labels th:nth-child(5){
   min-width:190px;
+}
+
+#payrollComplianceTable thead .pc-column-labels th:nth-child(6){
+  min-width:100px;
 }
 
 #payrollComplianceTable tbody td{
