@@ -118,13 +118,11 @@
                 <dl class="row mb-3">
                     <dt class="col-sm-4">Employee</dt><dd class="col-sm-8">${escapeHtml(row.employee)}</dd>
                     <dt class="col-sm-4">Agency / Loan Type</dt><dd class="col-sm-8">${escapeHtml(row.agency)} / ${escapeHtml(row.loan_type)}</dd>
-                    <dt class="col-sm-4">Application Reference</dt><dd class="col-sm-8">${escapeHtml(row.application_reference || '—')}</dd>
-                    <dt class="col-sm-4">Requested Amount</dt><dd class="col-sm-8">PHP ${money(row.requested_principal)}</dd>
+                    <dt class="col-sm-4">Loan Amount</dt><dd class="col-sm-8">PHP ${money(row.requested_principal)}</dd>
                     <dt class="col-sm-4">Application Date</dt><dd class="col-sm-8">${escapeHtml(row.application_date)}</dd>
                     <dt class="col-sm-4">Filing Date</dt><dd class="col-sm-8">${escapeHtml(row.filed_at)}</dd>
                     <dt class="col-sm-4">Status</dt><dd class="col-sm-8">${statusBadge(row.status)}</dd>
                     <dt class="col-sm-4">Approver Source</dt><dd class="col-sm-8">${escapeHtml(String(row.department_approver_source || '—').replaceAll('_', ' '))}</dd>
-                    <dt class="col-sm-4">Employee Remarks</dt><dd class="col-sm-8">${escapeHtml(row.employee_remarks || '—')}</dd>
                 </dl>
                 <h6>Supporting Documents</h6>
                 ${files}

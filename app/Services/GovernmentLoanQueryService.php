@@ -18,7 +18,7 @@ final class GovernmentLoanQueryService
 
     public function payload(GovernmentLoan $loan, bool $details = false): array
     {
-        $loan->loadMissing(['employee', 'agency', 'loanType', 'departmentApprover', 'employerCertifier', 'transactions']);
+        $loan->loadMissing(['employee', 'agency', 'loanType', 'departmentApprover', 'employerCertifier', 'activatedByUser', 'transactions']);
         if ($details && Schema::hasTable('government_loan_period_selections')) {
             $loan->loadMissing('periodSelections');
         }
@@ -149,6 +149,7 @@ final class GovernmentLoanQueryService
             'certification_remarks' => $loan->certification_remarks,
             'employer_certifier' => $loan->employerCertifier?->fullname ?? $loan->employerCertifier?->username,
             'employer_certified_at' => optional($loan->employer_certified_at)->format('Y-m-d H:i:s'),
+            'activated_by_user' => $loan->activatedByUser?->fullname ?? $loan->activatedByUser?->username,
             'agency_approved_at' => optional($loan->agency_approved_at)->format('Y-m-d'),
             'activated_at' => optional($loan->activated_at)->format('Y-m-d H:i:s'),
             'interest_rate_percent' => $loan->interest_rate_percent === null ? null : (float) $loan->interest_rate_percent,

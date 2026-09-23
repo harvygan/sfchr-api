@@ -38,7 +38,7 @@
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 w-100" id="governmentLoanEmployeeTable">
           <thead class="table-light text-uppercase small">
-            <tr><th width="70">No.</th><th>Agency</th><th>Loan Type</th><th>Requested Loan Amount</th><th>Status</th><th>Agency Status</th><th class="text-end">Action</th></tr>
+            <tr><th width="70">No.</th><th>Agency</th><th>Loan Type</th><th>Loan Amount</th><th>Status</th><th>Agency Status</th><th class="text-end">Action</th></tr>
           </thead>
           <tbody></tbody>
         </table>
@@ -93,7 +93,7 @@
               <input class="form-control" id="governmentLoanApplicationDate" type="date" name="application_date" value="{{ $applicationDate }}" required>
             </div>
             <div class="col-md-6">
-              <label class="form-label" for="governmentLoanRequestedPrincipal">Requested loan amount</label>
+              <label class="form-label" for="governmentLoanRequestedPrincipal">Loan Amount</label>
               <div class="input-group government-loan-amount-input">
                 <span class="input-group-text">&#8369;</span>
                 <input class="form-control" id="governmentLoanRequestedPrincipal" type="number" min="0.01" step="0.01" name="requested_principal" placeholder="0.00" required>

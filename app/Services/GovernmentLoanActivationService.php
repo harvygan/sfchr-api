@@ -99,6 +99,7 @@ final class GovernmentLoanActivationService
                 'original_month_count' => $schedule['month_count'],
                 'original_cutoff_count' => $schedule['cutoff_count'],
                 'activated_at' => $asOf,
+                'activated_by_user_id' => $actorUserId,
                 'status' => GovernmentLoan::STATUS_ACTIVE,
             ]);
 

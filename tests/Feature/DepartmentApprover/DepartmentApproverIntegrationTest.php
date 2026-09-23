@@ -2554,6 +2554,12 @@ final class DepartmentApproverIntegrationTest extends TestCase
             'start_year'=>2026,'start_month'=>10,'start_cutoff'=>1,'fees'=>'0.00','penalties'=>'0.00','prior_balance'=>'0.00',
         ], $this->backOfficeAccount->id);
         self::assertSame(\App\Models\GovernmentLoan::STATUS_ACTIVE, $activated->status);
+        self::assertSame($this->backOfficeAccount->id, $activated->activated_by_user_id);
+        self::assertSame($this->backOfficeAccount->id, $activated->activatedByUser->id);
+        self::assertNull($activated->employer_certified_by_user_id);
+        $detailPayload = app(\App\Services\GovernmentLoanQueryService::class)->payload($activated, true);
+        self::assertSame($this->backOfficeAccount->fullname, $detailPayload['activated_by_user']);
+        self::assertSame($activated->activated_at->format('Y-m-d H:i:s'), $detailPayload['activated_at']);
         self::assertCount(48, $activated->schedules);
         self::assertSame(24000.0, (float) $activated->schedules->sum('scheduled_amount'));
         self::assertSame(500.0, (float) $activated->schedules->first()->scheduled_amount);
@@ -2888,8 +2894,12 @@ final class DepartmentApproverIntegrationTest extends TestCase
         }
         app(\App\Services\GovernmentLoanActivationService::class)->activate($loan->id, ['agency_status'=>'approved']+$base, $this->backOfficeAccount->id);
         self::assertSame(1, $loan->schedules()->count());
+        $originalActivation = $loan->refresh()->only(['activated_at', 'activated_by_user_id']);
         try { app(\App\Services\GovernmentLoanActivationService::class)->activate($loan->id, ['agency_status'=>'approved']+$base, $this->backOfficeAccount->id); self::fail('Duplicate activation succeeded.'); }
         catch (\Illuminate\Validation\ValidationException) { self::assertSame(1, $loan->schedules()->count()); }
+        $afterDuplicate = $loan->refresh();
+        self::assertSame($originalActivation['activated_at']->toDateTimeString(), $afterDuplicate->activated_at->toDateTimeString());
+        self::assertSame($originalActivation['activated_by_user_id'], $afterDuplicate->activated_by_user_id);
     }
 
     public function test_run_aware_account_charge_remains_eligible_for_its_custom_payroll_coverage(): void
@@ -3579,7 +3589,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
         Schema::create('emposition', fn (Blueprint $t) => [$t->increments('id'), $t->string('title')->nullable()]);
         Schema::create('combranch', fn (Blueprint $t) => [$t->increments('id'), $t->string('code')->nullable(), $t->string('name')->nullable(), $t->string('address')->nullable(), $t->string('telno')->nullable(), $t->integer('headid')->nullable()]);
         Schema::create('comoffice', fn (Blueprint $t) => [$t->increments('id'), $t->string('code')->nullable(), $t->string('name')->nullable(), $t->integer('headid')->nullable(), $t->unsignedInteger('department_head_employee_id')->nullable(), $t->unsignedInteger('substitute_head_employee_id')->nullable()]);
-        Schema::create('muser', fn (Blueprint $t) => [$t->increments('id'), $t->integer('employee_id')->nullable(), $t->string('account_context')->nullable(), $t->string('username')->unique(), $t->string('uname')->nullable(), $t->string('fullname')->nullable(), $t->string('position')->nullable(), $t->string('spassword')->nullable()]);
+        Schema::create('muser', fn (Blueprint $t) => [$t->integer('id')->autoIncrement()->primary(), $t->integer('employee_id')->nullable(), $t->string('account_context')->nullable(), $t->string('username')->unique(), $t->string('uname')->nullable(), $t->string('fullname')->nullable(), $t->string('position')->nullable(), $t->string('spassword')->nullable()]);
         // Login checks the Memo restriction boundary for every employee context.
         // Keep the canonical Memo read graph available without seeding Memo data;
         // this focused fixture does not exercise Memo CRUD.
@@ -3849,6 +3859,10 @@ final class DepartmentApproverIntegrationTest extends TestCase
             $t->id(); $t->integer('employee_id'); $t->unsignedBigInteger('government_loan_agency_id'); $t->unsignedBigInteger('government_loan_type_id'); $t->string('application_reference')->nullable(); $t->date('application_date'); $t->decimal('requested_principal',14,2); $t->text('employee_remarks')->nullable(); $t->timestamp('filed_at'); $t->string('status'); $t->string('agency_status')->default('pending'); $t->timestamp('department_approved_at')->nullable(); $t->timestamp('rejected_at')->nullable(); $t->text('rejection_reason')->nullable(); $t->timestamp('cancelled_at')->nullable(); $t->text('cancellation_reason')->nullable(); $t->integer('department_approver_employee_id')->nullable(); $t->string('department_approver_source')->nullable(); $t->string('employee_name_snapshot')->nullable(); $t->string('department_snapshot')->nullable(); $t->unsignedInteger('employer_certified_by_user_id')->nullable(); $t->timestamp('employer_certified_at')->nullable(); $t->string('certification_reference')->nullable(); $t->text('certification_remarks')->nullable(); $t->timestamp('agency_approved_at')->nullable(); $t->string('official_loan_reference')->nullable(); $t->decimal('approved_principal',14,2)->nullable(); $t->decimal('interest_rate_percent',9,4)->nullable(); $t->decimal('interest_amount',14,2)->nullable(); $t->decimal('fees',14,2)->default(0); $t->decimal('penalties',14,2)->default(0); $t->decimal('prior_balance',14,2)->default(0); $t->decimal('official_total_payable',14,2)->nullable(); $t->decimal('official_monthly_amortization',14,2)->nullable(); $t->string('frequency')->nullable(); $t->unsignedSmallInteger('start_year')->nullable(); $t->unsignedTinyInteger('start_month')->nullable(); $t->unsignedTinyInteger('start_cutoff')->nullable(); $t->unsignedSmallInteger('planned_end_year')->nullable(); $t->unsignedTinyInteger('planned_end_month')->nullable(); $t->unsignedTinyInteger('planned_end_cutoff')->nullable(); $t->unsignedInteger('original_month_count')->nullable(); $t->unsignedInteger('original_cutoff_count')->nullable(); $t->timestamp('activated_at')->nullable(); $t->timestamp('completed_at')->nullable(); $t->timestamps();
         });
         Schema::create('government_loan_schedules', fn (Blueprint $t) => [$t->id(), $t->unsignedBigInteger('government_loan_id'), $t->unsignedSmallInteger('year'), $t->unsignedTinyInteger('month'), $t->unsignedTinyInteger('cutoff'), $t->decimal('scheduled_amount',14,2), $t->unsignedInteger('monthly_sequence'), $t->unsignedInteger('cutoff_sequence'), $t->string('status')->default('scheduled'), $t->timestamps(), $t->unique(['government_loan_id','year','month','cutoff'], 'gls_fixture_period_unique')]);
+        (require database_path('migrations/2026_09_19_000003_add_government_loan_enhancement.php'))->up();
+        (require database_path('migrations/2026_09_20_000001_add_government_loan_planned_end_mode.php'))->up();
+        (require database_path('migrations/2026_09_20_000002_add_whole_month_protected_deduction_frequency.php'))->up();
+        (require database_path('migrations/2026_09_23_000002_add_activation_processor_to_government_loans.php'))->up();
         Schema::create('government_loan_transactions', fn (Blueprint $t) => [$t->id(), $t->unsignedBigInteger('government_loan_id'), $t->unsignedBigInteger('government_loan_schedule_id')->nullable(), $t->integer('employee_id'), $t->unsignedSmallInteger('year'), $t->unsignedTinyInteger('month'), $t->unsignedTinyInteger('cutoff'), $t->decimal('amount',14,2), $t->string('transaction_type'), $t->string('payroll_run_key')->nullable(), $t->string('coverage_type')->nullable(), $t->date('coverage_from')->nullable(), $t->date('coverage_to')->nullable(), $t->unsignedBigInteger('reversal_of_id')->nullable(), $t->decimal('balance_after',14,2)->nullable(), $t->text('remarks')->nullable(), $t->string('idempotency_key')->unique(), $t->timestamps()]);
         Schema::create('government_loan_attachments', fn (Blueprint $t) => [$t->id(), $t->unsignedBigInteger('government_loan_id'), $t->string('category'), $t->string('storage_path'), $t->string('original_filename'), $t->string('mime_type'), $t->unsignedBigInteger('size_bytes'), $t->string('checksum_sha256'), $t->unsignedInteger('uploaded_by_user_id')->nullable(), $t->timestamps()]);
         (require database_path('migrations/2026_08_30_000001_add_government_loans_to_protected_payroll.php'))->up();

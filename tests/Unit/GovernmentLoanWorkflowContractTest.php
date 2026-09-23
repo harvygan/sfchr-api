@@ -25,7 +25,7 @@ final class GovernmentLoanWorkflowContractTest extends TestCase
         foreach (['government_loan_agency_id','government_loan_type_id','requested_principal','application_date','attachment'] as $field) {
             self::assertStringContainsString($field, $blade);
         }
-        self::assertStringContainsString('Requested Loan Amount', $blade);
+        self::assertStringContainsString('Loan Amount', $blade);
         self::assertStringNotContainsString('readonly', $blade);
         self::assertStringContainsString('name="application_date"', $blade);
         self::assertStringNotContainsString('name="application_reference"', $blade);
@@ -59,6 +59,34 @@ final class GovernmentLoanWorkflowContractTest extends TestCase
         }
     }
 
+    public function test_government_loan_detail_labels_use_persisted_hr_processing_data(): void
+    {
+        $adminBlade = file_get_contents(resource_path('views/pages/transaction/government_loans.blade.php'));
+        $adminJs = file_get_contents(public_path('js/transaction/government_loans.js'));
+        $employeeJs = file_get_contents(public_path('js/employee_page/filling/government_loan.js'));
+        $approverJs = file_get_contents(public_path('js/employee_page/approval/government_loans.js'));
+
+        self::assertStringContainsString('Loan Amount', $adminBlade);
+        foreach (['Requested Loan Amount', 'Historical Application Reference', 'Historical Employee Remarks', 'Application Reference', 'Employee Remarks', 'Requested Amount'] as $removed) {
+            self::assertStringNotContainsString($removed, $adminBlade.$adminJs.$employeeJs.$approverJs);
+        }
+        foreach (['Department Approval', 'Department Approver'] as $removed) {
+            self::assertStringNotContainsString($removed, $adminJs);
+        }
+        foreach (['HR / Admin Processed By', 'HR / Admin Processed Date', 'activated_by_user', 'activated_at'] as $replacement) {
+            self::assertStringContainsString($replacement, $adminJs);
+            self::assertStringContainsString($replacement, $employeeJs);
+        }
+        self::assertStringContainsString("row.activated_by_user || '-'", $adminJs.$employeeJs);
+        self::assertStringContainsString("row.activated_at || '-'", $adminJs.$employeeJs);
+        self::assertStringNotContainsString('row.employer_certifier', $adminJs.$employeeJs);
+        self::assertStringNotContainsString('row.employer_certified_at', $adminJs.$employeeJs);
+        foreach (['Certification Reference', 'Certification Remarks', 'certification_reference', 'certification_remarks'] as $removed) {
+            self::assertStringNotContainsString($removed, $adminJs.$employeeJs.$approverJs);
+        }
+        self::assertStringContainsString('Official Reference', $adminJs);
+    }
+
     public function test_phase_three_detail_surfaces_and_payables_are_visible_without_native_alert_details(): void
     {
         $employeeBlade = file_get_contents(resource_path('views/pages/employee_page/filling/government_loan/index.blade.php'));
@@ -72,8 +100,8 @@ final class GovernmentLoanWorkflowContractTest extends TestCase
         self::assertStringContainsString('Total Scheduled', $employeeJs);
         self::assertStringNotContainsString('alert(', $employeeJs);
         self::assertStringContainsString('governmentLoanApprovalDetailModal', $approverBlade);
-        self::assertStringContainsString('View Details', $approverJs);
-        self::assertStringContainsString('attachmentEndpoint', $approverJs);
+        self::assertStringContainsString('>View</button>', $approverJs);
+        self::assertStringContainsString('attachmentRoute', $approverJs);
         self::assertStringContainsString("type === 'government_loan'", $payables);
         self::assertStringContainsString('Official government-agency obligation', $payables);
     }

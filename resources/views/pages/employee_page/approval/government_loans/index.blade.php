@@ -113,7 +113,7 @@
                             <th>Employee</th>
                             <th>Agency</th>
                             <th>Loan Type</th>
-                            <th>Requested</th>
+                            <th>Loan Amount</th>
                             <th>Filed</th>
                             <th class="text-end">Actions</th>
                         </tr>
