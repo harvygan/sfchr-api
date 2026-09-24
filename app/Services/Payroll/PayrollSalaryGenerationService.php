@@ -8,6 +8,8 @@ use App\Models\EvalTime;
 use App\Models\Holiday;
 use App\Models\LeaveFile;
 use App\Services\Leave\LeaveCreditMonetizationService;
+use App\Services\Leave\LeaveDurationService;
+use App\Services\Leave\LeaveWorkdayCalculator;
 use App\Services\DTR\EmployeeScheduleResolver;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -1372,13 +1374,15 @@ class PayrollSalaryGenerationService
         $usesFixedSalary = $salaryBasis === EmployeeModel::SALARY_BASIS_FIXED;
         $attendanceDays = $usesFixedSalary
             ? 0.0
-            : $this->daysPresent((int) $employee->dtrid, $dateFrom, $dateTo);
+            : $this->daysPresent($employee, $dateFrom, $dateTo);
         $scheduledDays = $usesFixedSalary && $coverageType !== 'cutoff'
             ? $this->scheduledPaidDays((int) $employee->id, $dateFrom, $dateTo)
             : 0.0;
-        $unpaidHalfDays = $usesFixedSalary
-            ? $this->approvedUnpaidHalfDays($employee, $dateFrom, $dateTo)
-                + $this->officialBusinessUnpaidHalfDays($employee, $dateFrom, $dateTo)
+        $unpaidLeaveDays = $usesFixedSalary
+            ? $this->approvedUnpaidLeaveDays($employee, $dateFrom, $dateTo)
+            : 0.0;
+        $unpaidBusinessHalfDays = $usesFixedSalary
+            ? $this->officialBusinessUnpaidHalfDays($employee, $dateFrom, $dateTo)
             : 0.0;
 
         $basicSalary = $this->basicSalaryCalculator->calculate(
@@ -1390,7 +1394,8 @@ class PayrollSalaryGenerationService
             scheduledDays: $scheduledDays,
             cutoff: $cutoff,
             coverageType: $coverageType,
-            unpaidHalfDays: $unpaidHalfDays,
+            unpaidHalfDays: $unpaidBusinessHalfDays,
+            unpaidLeaveDays: $unpaidLeaveDays,
         );
 
         return round($basicSalary, 2);
@@ -1649,85 +1654,125 @@ class PayrollSalaryGenerationService
 
     private function hasApprovedPaidLeaveOnDate(object $employee, string $date): bool
     {
-        if (! Schema::hasTable('leavefile')) {
-            return false;
-        }
+        $allocation = $this->approvedLeavePayMap($employee, $date, $date)[$date] ?? null;
 
-        return LeaveFile::query()
-            ->where(function ($query) use ($employee): void {
-                $query->where('emid', (int) ($employee->id ?? 0))
-                    ->orWhere('emdtrid', (string) ($employee->dtrid ?? ''));
-            })
-            ->whereDate('dincfdate', '<=', $date)
-            ->whereDate('dinctdate', '>=', $date)
-            ->where('appday', '>', 0)
-            ->where('hrrev', 1)
-            ->exists();
+        return (float) ($allocation['paid_days'] ?? 0) > 0;
     }
 
-    private function approvedLeaveForDate(object $employee, string $date): ?LeaveFile
+    private function approvedUnpaidLeaveDays(object $employee, string $dateFrom, string $dateTo): float
     {
-        if (! Schema::hasTable('leavefile')) {
-            return null;
-        }
+        $allocations = $this->approvedLeavePayMap($employee, $dateFrom, $dateTo);
 
-        return LeaveFile::query()
-            ->where(function ($query) use ($employee): void {
-                $query->where('emid', (int) ($employee->id ?? 0))
-                    ->orWhere('emdtrid', (string) ($employee->dtrid ?? ''));
-            })
-            ->whereDate('dincfdate', '<=', $date)
-            ->whereDate('dinctdate', '>=', $date)
-            ->where('hrrev', 1)
-            ->where(function ($query): void {
-                $query->where('appday', '>', 0)
-                    ->orWhere('appwpay', '>', 0)
-                    ->orWhere('appother', '>', 0);
-            })
-            ->orderByDesc('id')
-            ->first();
+        return round(array_sum(array_column($allocations, 'unpaid_days')), 3);
     }
 
-    private function paidLeaveFraction(LeaveFile $leave): float
+    /**
+     * Resolve final approved leave funding to scheduled dates. Leave approvals
+     * store paid days as a request total, so assign that total chronologically
+     * across the request's eligible workdays before slicing it to payroll
+     * coverage. The unallocated remainder is unpaid for salary purposes.
+     *
+     * @return array<string, array{duration_type:string,paid_days:float,unpaid_days:float}>
+     */
+    private function approvedLeavePayMap(object $employee, string $dateFrom, string $dateTo): array
     {
-        if (Schema::hasTable('leaveconsume')) {
-            $row = DB::table('leaveconsume')
-                ->where('leavefile', $leave->id)
-                ->first(['sl', 'vl', ... (Schema::hasColumn('leaveconsume', 'sil') ? ['sil'] : [])]);
-            if ($row) {
-                return min(1.0, max(0.0, (float) ($row->sl ?? 0) + (float) ($row->vl ?? 0) + (float) ($row->sil ?? 0)));
+        if (! Schema::hasTable('leavefile')) {
+            return [];
+        }
+
+        $employeeModel = $this->scheduleEmployee($employee);
+        if (! $employeeModel) {
+            return [];
+        }
+
+        $employeeId = (int) ($employee->id ?? $employeeModel->id ?? 0);
+        $dtrId = trim((string) ($employee->dtrid ?? $employeeModel->dtrid ?? ''));
+        if ($employeeId <= 0 && $dtrId === '') {
+            return [];
+        }
+
+        $query = LeaveFile::query()
+            ->whereDate('dincfdate', '<=', $dateTo)
+            ->whereDate('dinctdate', '>=', $dateFrom)
+            ->where('hrrev', 1)
+            ->orderByDesc('id');
+        $query->where(function ($employeeQuery) use ($employeeId, $dtrId): void {
+            if ($employeeId > 0) {
+                $employeeQuery->where('emid', $employeeId);
+                if ($dtrId !== '') {
+                    $employeeQuery->orWhere('emdtrid', $dtrId);
+                }
+            } else {
+                $employeeQuery->where('emdtrid', $dtrId);
+            }
+        });
+
+        $durationService = app(LeaveDurationService::class);
+        $workdayCalculator = app(LeaveWorkdayCalculator::class);
+        $allocationsByDate = [];
+
+        foreach ($query->get() as $leave) {
+            if (! $leave->dincfdate || ! $leave->dinctdate) {
+                continue;
+            }
+
+            $leaveFrom = Carbon::parse($leave->dincfdate)->toDateString();
+            $leaveTo = Carbon::parse($leave->dinctdate)->toDateString();
+            if ($leaveTo < $leaveFrom) {
+                continue;
+            }
+
+            $durationType = $durationService->normalize($leave->duration_type ?? LeaveDurationService::WHOLE_DAY);
+            $workdays = $workdayCalculator->calculate($employeeModel, $leaveFrom, $leaveTo, $durationType);
+            $eligibleDays = collect($workdays['days'] ?? [])
+                ->filter(fn (array $day): bool => (float) ($day['eligible_days'] ?? 0) > 0)
+                ->values();
+            $remainingCapacity = round((float) $workdays['number_of_working_days'], 3);
+            if ($remainingCapacity <= 0 || $eligibleDays->isEmpty()) {
+                continue;
+            }
+
+            $paidDays = max(0.0, (float) ($leave->appday ?? 0));
+            if ($leave->appday === null && Schema::hasTable('leaveconsume')) {
+                $creditColumns = array_values(array_filter(
+                    ['sl', 'vl', 'sil'],
+                    fn (string $column): bool => Schema::hasColumn('leaveconsume', $column)
+                ));
+                if ($creditColumns !== []) {
+                    $consumption = DB::table('leaveconsume')
+                        ->where('leavefile', $leave->id)
+                        ->orderByDesc('id')
+                        ->first($creditColumns);
+                    if ($consumption) {
+                        $paidDays = array_sum(array_map(
+                            fn (string $column): float => (float) ($consumption->{$column} ?? 0),
+                            $creditColumns
+                        ));
+                    }
+                }
+            }
+
+            $remainingPaid = min($remainingCapacity, $paidDays);
+            foreach ($eligibleDays as $day) {
+                $date = (string) $day['date'];
+                $capacity = (float) $day['eligible_days'];
+                $paidForDate = min($capacity, $remainingPaid);
+                $remainingPaid = max(0.0, $remainingPaid - $paidForDate);
+                $unpaidForDate = max(0.0, $capacity - $paidForDate);
+
+                if ($date < $dateFrom || $date > $dateTo || isset($allocationsByDate[$date])) {
+                    continue;
+                }
+
+                $allocationsByDate[$date] = [
+                    'duration_type' => $durationType,
+                    'paid_days' => round($paidForDate, 3),
+                    'unpaid_days' => round($unpaidForDate, 3),
+                ];
             }
         }
 
-        return min(1.0, max(0.0, (float) ($leave->appday ?? 0)));
-    }
-
-    private function approvedUnpaidHalfDays(object $employee, string $dateFrom, string $dateTo): float
-    {
-        if (! Schema::hasColumn('leavefile', 'duration_type')) {
-            return 0.0;
-        }
-
-        $total = 0.0;
-        LeaveFile::query()
-            ->where(function ($query) use ($employee): void {
-                $query->where('emid', (int) ($employee->id ?? 0))
-                    ->orWhere('emdtrid', (string) ($employee->dtrid ?? ''));
-            })
-            ->whereBetween('dincfdate', [$dateFrom, $dateTo])
-            ->where('hrrev', 1)
-            ->whereIn('duration_type', ['first_half', 'second_half'])
-            ->where(function ($query): void {
-                $query->where('appwpay', '>', 0)->orWhere('appother', '>', 0);
-            })
-            ->get()
-            ->each(function (LeaveFile $leave) use (&$total): void {
-                if ($this->paidLeaveFraction($leave) < 0.5) {
-                    $total += 0.5;
-                }
-            });
-
-        return round($total, 3);
+        return $allocationsByDate;
     }
 
     /** @return array<string, 'am'|'pm'> */
@@ -1936,125 +1981,128 @@ class PayrollSalaryGenerationService
         return false;
     }
 
-    private function daysPresent(int $dtrId, string $dateFrom, string $dateTo, string $halfDayMode = 'half'): float
+    private function daysPresent(object|int $employee, string $dateFrom, string $dateTo, string $halfDayMode = 'half'): float
     {
-        if (Schema::hasTable('evaltime')) {
-            $employeeColumn = $this->firstExistingColumn('evaltime', ['emdtrid', 'emid']);
-            $dateColumn = $this->firstExistingColumn('evaltime', ['ddate', 'dtrdate', 'datefile']);
+        $dtrId = is_int($employee) ? $employee : (int) ($employee->dtrid ?? 0);
+        $leaveEmployee = is_int($employee)
+            ? EmployeeModel::query()->where('dtrid', $dtrId)->first(['id', 'dtrid', 'branch', 'work_category'])
+            : $employee;
+        $leavePayByDate = $leaveEmployee
+            ? $this->approvedLeavePayMap($leaveEmployee, $dateFrom, $dateTo)
+            : [];
+        $paidLeaveDays = round(array_sum(array_column($leavePayByDate, 'paid_days')), 3);
 
-            if ($employeeColumn && $dateColumn) {
-                $rows = EvalTime::query()
-                    ->backedByFinalDtr()
-                    ->where($employeeColumn, $dtrId)
-                    ->whereBetween($dateColumn, [$dateFrom, $dateTo])
-                    ->orderBy($dateColumn)
-                    ->get([$dateColumn, 'nlateam', 'nlateoutam', 'nlatepm', 'nlateoutpm']);
-
-                $employee = EmployeeModel::query()
-                    ->where('dtrid', $dtrId)
-                    ->first(['dtrid', 'branch', 'work_category']);
-                $holidayWorkedHalves = $employee
-                    ? $this->holidayWorkedHalfCounts($employee, $dateFrom, $dateTo)
-                    : [];
-                $dtrRows = Schema::hasTable('dtrrec')
-                    ? DB::table('dtrrec')
-                        ->where('emid', $dtrId)
-                        ->whereBetween('dtrdate', [$dateFrom, $dateTo])
-                        ->get(['dtrdate', 'amin', 'amout', 'pmin', 'pmout'])
-                        ->keyBy(fn ($dtrRow): string => Carbon::parse($dtrRow->dtrdate)->toDateString())
-                    : collect();
-                $partialOfficialBusinessMap = $this->approvedPartialOfficialBusinessMap($dtrId, $dateFrom, $dateTo);
-
-                // A partial OB with no biometric on the opposite half may
-                // not have an EvalTime row yet. Include those approved OB
-                // dates so the authorized half is still paid as 0.5 day.
-                $evaluationDates = $rows->mapWithKeys(function ($evaluation) use ($dateColumn): array {
-                    return [Carbon::parse($evaluation->{$dateColumn})->toDateString() => true];
-                });
-                foreach (array_keys($partialOfficialBusinessMap) as $date) {
-                    if ($evaluationDates->has($date)) {
-                        continue;
-                    }
-
-                    $rows->push((object) [
-                        $dateColumn => $date,
-                        'nlateam' => 0,
-                        'nlateoutam' => 0,
-                        'nlatepm' => 0,
-                        'nlateoutpm' => 0,
-                    ]);
-                    $evaluationDates->put($date, true);
-                }
-                $rows = $rows
-                    ->sortBy(fn ($evaluation) => Carbon::parse($evaluation->{$dateColumn})->toDateString())
-                    ->values();
-
-                // Attendance on a scheduled rest day belongs in rest-day
-                // overtime, not in basic salary. Keep the legacy fallback
-                // when no schedule has been configured for the employee.
-                $scheduleEmployee = EmployeeModel::query()
-                    ->where('dtrid', $dtrId)
-                    ->first(['id', 'dtrid', 'branch', 'work_category']);
-                $enforceWorkdaySchedule = $scheduleEmployee
-                    && Schema::hasTable('emsched')
-                    && DB::table('emsched')->where('emid', (int) $scheduleEmployee->id)->exists();
-
-                $daysWorked = 0.0;
-                foreach ($rows as $row) {
-                    $date = Carbon::parse($row->{$dateColumn})->toDateString();
-                    if (isset($holidayWorkedHalves[$date])) {
-                        $workedHalves = (int) ($holidayWorkedHalves[$date]['worked_halves'] ?? 0);
-                    } else {
-                        if ($enforceWorkdaySchedule
-                            && ($this->scheduleResolver->resolve($scheduleEmployee, $date)['is_rest_day'] ?? false)) {
-                            continue;
-                        }
-
-                        $dtrRow = $dtrRows->get($date);
-
-                        $approvedLeave = $scheduleEmployee ? $this->approvedLeaveForDate($scheduleEmployee, $date) : null;
-                        $durationType = $approvedLeave?->duration_type;
-                        if (in_array($durationType, ['first_half', 'second_half'], true)) {
-                            $workedHalves = $this->paidLeaveFraction($approvedLeave) >= 0.5 ? 1 : 0;
-                            if ($durationType === 'first_half') {
-                                $workedHalves += $this->attendanceHalfWasWorked($row->nlatepm ?? 0, $row->nlateoutpm ?? 0, $dtrRow, 'pmin', 'pmout') ? 1 : 0;
-                            } else {
-                                $workedHalves += $this->attendanceHalfWasWorked($row->nlateam ?? 0, $row->nlateoutam ?? 0, $dtrRow, 'amin', 'amout') ? 1 : 0;
-                            }
-                        } elseif (isset($partialOfficialBusinessMap[$date])) {
-                            // A partial OB authorizes one half. A complete
-                            // biometric pair in the opposite half makes the
-                            // whole day payable; its late/undertime remains
-                            // available separately for deduction/posting.
-                            $workedHalves = 1;
-                            if ($partialOfficialBusinessMap[$date] === 'am') {
-                                $workedHalves += $this->isActualPunchPair($dtrRow?->pmin ?? null, $dtrRow?->pmout ?? null) ? 1 : 0;
-                            } else {
-                                $workedHalves += $this->isActualPunchPair($dtrRow?->amin ?? null, $dtrRow?->amout ?? null) ? 1 : 0;
-                            }
-                        } else {
-                            $workedHalves = 0;
-                            $workedHalves += $this->attendanceHalfWasWorked($row->nlateam ?? 0, $row->nlateoutam ?? 0, $dtrRow, 'amin', 'amout') ? 1 : 0;
-                            $workedHalves += $this->attendanceHalfWasWorked($row->nlatepm ?? 0, $row->nlateoutpm ?? 0, $dtrRow, 'pmin', 'pmout') ? 1 : 0;
-                        }
-                        if (! in_array($durationType, ['first_half', 'second_half'], true)
-                            && $this->isOvernightPunchPair($dtrRow?->pmin ?? null, $dtrRow?->pmout ?? null)) {
-                            $workedHalves = 2;
-                        }
-                    }
-
-                    $daysWorked += match ($workedHalves) {
-                        2 => 1.0,
-                        1 => $halfDayMode === 'exclude' ? 0.0 : ($halfDayMode === 'whole' ? 1.0 : 0.5),
-                        default => 0.0,
-                    };
-                }
-
-                return $daysWorked;
-            }
+        if (! Schema::hasTable('evaltime')) {
+            return $paidLeaveDays;
         }
 
-        return 0.0;
+        $employeeColumn = $this->firstExistingColumn('evaltime', ['emdtrid', 'emid']);
+        $dateColumn = $this->firstExistingColumn('evaltime', ['ddate', 'dtrdate', 'datefile']);
+        if (! $employeeColumn || ! $dateColumn) {
+            return $paidLeaveDays;
+        }
+
+        $rows = EvalTime::query()
+            ->backedByFinalDtr()
+            ->where($employeeColumn, $dtrId)
+            ->whereBetween($dateColumn, [$dateFrom, $dateTo])
+            ->orderBy($dateColumn)
+            ->get([$dateColumn, 'nlateam', 'nlateoutam', 'nlatepm', 'nlateoutpm']);
+
+        $scheduleEmployee = $leaveEmployee ? $this->scheduleEmployee($leaveEmployee) : null;
+        $holidayWorkedHalves = $scheduleEmployee
+            ? $this->holidayWorkedHalfCounts($scheduleEmployee, $dateFrom, $dateTo)
+            : [];
+        $dtrRows = Schema::hasTable('dtrrec')
+            ? DB::table('dtrrec')
+                ->where('emid', (string) $dtrId)
+                ->whereBetween('dtrdate', [$dateFrom, $dateTo])
+                ->get(['dtrdate', 'amin', 'amout', 'pmin', 'pmout'])
+                ->keyBy(fn ($dtrRow): string => Carbon::parse($dtrRow->dtrdate)->toDateString())
+            : collect();
+        $partialOfficialBusinessMap = $this->approvedPartialOfficialBusinessMap($dtrId, $dateFrom, $dateTo);
+
+        // A partial OB or approved leave may have no EvalTime row when the
+        // payroll range is generated. Add those authorized dates so their
+        // paid time still reaches attendance-based salary.
+        $evaluationDates = $rows->mapWithKeys(function ($evaluation) use ($dateColumn): array {
+            return [Carbon::parse($evaluation->{$dateColumn})->toDateString() => true];
+        });
+        foreach (array_unique(array_merge(array_keys($partialOfficialBusinessMap), array_keys($leavePayByDate))) as $date) {
+            if ($evaluationDates->has($date)) {
+                continue;
+            }
+
+            $rows->push((object) [
+                $dateColumn => $date,
+                'nlateam' => 0,
+                'nlateoutam' => 0,
+                'nlatepm' => 0,
+                'nlateoutpm' => 0,
+            ]);
+            $evaluationDates->put($date, true);
+        }
+        $rows = $rows
+            ->sortBy(fn ($evaluation) => Carbon::parse($evaluation->{$dateColumn})->toDateString())
+            ->values();
+
+        // Attendance on a scheduled rest day belongs in rest-day overtime,
+        // not in basic salary. Keep the legacy fallback without a schedule.
+        $enforceWorkdaySchedule = $scheduleEmployee
+            && Schema::hasTable('emsched')
+            && DB::table('emsched')->where('emid', (int) $scheduleEmployee->id)->exists();
+
+        $daysWorked = 0.0;
+        foreach ($rows as $row) {
+            $date = Carbon::parse($row->{$dateColumn})->toDateString();
+            $leaveAllocation = $leavePayByDate[$date] ?? null;
+            if (isset($holidayWorkedHalves[$date])) {
+                $workedHalves = (int) ($holidayWorkedHalves[$date]['worked_halves'] ?? 0);
+            } else {
+                if ($enforceWorkdaySchedule
+                    && ($this->scheduleResolver->resolve($scheduleEmployee, $date)['is_rest_day'] ?? false)) {
+                    continue;
+                }
+
+                $dtrRow = $dtrRows->get($date);
+                $durationType = $leaveAllocation['duration_type'] ?? LeaveDurationService::WHOLE_DAY;
+
+                if (in_array($durationType, [LeaveDurationService::FIRST_HALF, LeaveDurationService::SECOND_HALF], true)) {
+                    $workedOppositeHalf = $durationType === LeaveDurationService::FIRST_HALF
+                        ? $this->attendanceHalfWasWorked($row->nlatepm ?? 0, $row->nlateoutpm ?? 0, $dtrRow, 'pmin', 'pmout')
+                        : $this->attendanceHalfWasWorked($row->nlateam ?? 0, $row->nlateoutam ?? 0, $dtrRow, 'amin', 'amout');
+                    $daysWorked += min(1.0, (float) ($leaveAllocation['paid_days'] ?? 0) + ($workedOppositeHalf ? 0.5 : 0.0));
+                    continue;
+                }
+
+                if (isset($partialOfficialBusinessMap[$date])) {
+                    // A partial OB authorizes one half. A complete biometric
+                    // pair in the opposite half makes the whole day payable.
+                    $workedHalves = 1;
+                    if ($partialOfficialBusinessMap[$date] === 'am') {
+                        $workedHalves += $this->isActualPunchPair($dtrRow?->pmin ?? null, $dtrRow?->pmout ?? null) ? 1 : 0;
+                    } else {
+                        $workedHalves += $this->isActualPunchPair($dtrRow?->amin ?? null, $dtrRow?->amout ?? null) ? 1 : 0;
+                    }
+                } else {
+                    $workedHalves = 0;
+                    $workedHalves += $this->attendanceHalfWasWorked($row->nlateam ?? 0, $row->nlateoutam ?? 0, $dtrRow, 'amin', 'amout') ? 1 : 0;
+                    $workedHalves += $this->attendanceHalfWasWorked($row->nlatepm ?? 0, $row->nlateoutpm ?? 0, $dtrRow, 'pmin', 'pmout') ? 1 : 0;
+                }
+                if ($this->isOvernightPunchPair($dtrRow?->pmin ?? null, $dtrRow?->pmout ?? null)) {
+                    $workedHalves = 2;
+                }
+            }
+
+            $workedDay = match ($workedHalves) {
+                2 => 1.0,
+                1 => $halfDayMode === 'exclude' ? 0.0 : ($halfDayMode === 'whole' ? 1.0 : 0.5),
+                default => 0.0,
+            };
+            $daysWorked += min(1.0, $workedDay + (float) ($leaveAllocation['paid_days'] ?? 0));
+        }
+
+        return round($daysWorked, 3);
     }
 
     private function overtimeRows(

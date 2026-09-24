@@ -483,8 +483,10 @@
     #approveCashAdvanceModal .approval-summary-amount strong{
         color:#1769ff;
         display:block;
-        font-size:1.35rem;
-        margin-top:2px;
+        font-size:2rem;
+        font-weight:800;
+        line-height:1.1;
+        margin-top:4px;
     }
 
     #approveCashAdvanceModal .approval-summary-grid{

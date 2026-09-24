@@ -24,3 +24,6 @@ Homestead.yaml
 .vscode
 .DS_Store
 Thumbs.db
+
+# Local UI design notes
+UI_DESIGN_GUIDELINES.md

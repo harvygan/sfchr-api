@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Employee_Pages;
 
 use App\Http\Controllers\Controller;
-use App\Models\ComBranch;
-use App\Models\DepartmentModel;
 use App\Models\EmSched;
 use App\Models\EmployeeModel;
 use App\Models\EmployeeSalaryModel;
@@ -57,15 +55,16 @@ class EmployeeLeaveController extends Controller
     public function index(): View
     {
         $employee = $this->currentEmployee();
+        $employee->loadMissing(['department', 'position', 'branchDetail']);
 
-        $supervisor = null;
-        if (!empty($employee->superid)) {
-            $supervisor = EmployeeModel::select('id', 'fname', 'mname', 'lname')
-                ->find($employee->superid);
+        $designation = trim((string) ($employee->position?->title ?? $employee->designation ?? ''));
+        if ($designation === '' || is_numeric($designation)) {
+            $designation = '';
         }
-
-        $branches = ComBranch::query()->orderBy('name')->get(['id', 'name']);
-        $departments = DepartmentModel::query()->orderBy('name')->get(['id', 'name']);
+        $employeeBranchPosition = implode(' - ', array_values(array_filter([
+            trim((string) ($employee->branchDetail?->name ?? '')),
+            $designation,
+        ], static fn (string $value): bool => $value !== '')));
 
         $this->writeActivityLog(
             activity: 'Viewed employee leave filing page: employee=' . $this->formatEmployeeReference($employee) . '.',
@@ -73,11 +72,10 @@ class EmployeeLeaveController extends Controller
         );
 
         return view('pages.employee_page.filling.leave.index', [
-            'employeeName'   => $this->employeeFullName($employee),
-            'supervisorId'   => $supervisor?->id,
-            'supervisorName' => $supervisor ? $this->employeePickerName($supervisor) : '',
-            'branches'       => $branches,
-            'departments'    => $departments,
+            'employeeName' => $this->employeeFullName($employee),
+            'employeeCode' => $employee->ecode ?? '',
+            'employeeDepartment' => $employee->department?->name ?? '',
+            'employeeBranchPosition' => $employeeBranchPosition,
         ]);
     }
 
