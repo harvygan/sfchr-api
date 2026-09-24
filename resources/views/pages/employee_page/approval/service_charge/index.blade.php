@@ -36,21 +36,26 @@
           </div>
         </div>
       </div>
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 w-100" id="scaTable">
-          <thead class="table-light text-uppercase small">
-            <tr>
-              <th>Employee</th>
-              <th>Department</th>
-              <th>Filing Date</th>
-              <th>Payroll Period</th>
-              <th class="text-end">Amount</th>
-              <th>Status</th>
-              <th class="text-center">Action</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+      <div class="sca-table-shell">
+        <div class="sca-table-viewport">
+          <div class="sca-table-scroll">
+            <table class="table table-hover align-middle mb-0 w-100" id="scaTable">
+              <thead class="table-light text-uppercase small">
+                <tr>
+                  <th>Employee</th>
+                  <th>Department</th>
+                  <th>Filing Date</th>
+                  <th>Payroll Period</th>
+                  <th class="text-end">Amount</th>
+                  <th>Status</th>
+                  <th class="text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="dt-bottom-host" data-table-host="scaTable"></div>
       </div>
     </div>
   </div>
@@ -85,6 +90,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script>
 window.pageConfig = {
   routes: {

@@ -95,9 +95,6 @@
             <input type="number" min="0.01" step="0.01" id="escAmount" class="form-control" inputmode="decimal" placeholder="0.00">
           </div>
           <div class="col-12">
-            <div class="esc-pay-period-note"><i class="fas fa-calendar-alt" aria-hidden="true"></i><span>HR will assign the Regular Cut-Off or Weekly payroll period.</span></div>
-          </div>
-          <div class="col-12">
             <div class="form-label fw-semibold mb-1">Department Approver</div>
             <div class="department-approver-preview" data-department-approver data-department-approver-type="service_charge" data-employee-selector="#escDepartmentApproverEmployee" data-from-selector="#escFilingDate" data-to-selector="#escFilingDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
               <input type="hidden" id="escDepartmentApproverEmployee" value="{{ $employeeId }}">

@@ -36,14 +36,53 @@ class EmployeeTravelPassApprovalController extends Controller
             });
     }
 
+    private function applyTravelDateBoundary($query, string $operator, string $date): void
+    {
+        $query->where(function ($dateQuery) use ($operator, $date) {
+            $dateQuery->where(function ($travelDate) use ($operator, $date) {
+                $travelDate->whereNotNull('travel_date')
+                    ->whereDate('travel_date', $operator, $date);
+            })->orWhere(function ($createdDate) use ($operator, $date) {
+                $createdDate->whereNull('travel_date')
+                    ->whereDate('created_at', $operator, $date);
+            });
+        });
+    }
+
     public function index()
     {
         return view('pages.employee_page.approval.travel_order.index');
     }
 
-    public function list()
+    public function list(Request $request)
     {
-        return response()->json(['data' => $this->query()->latest()->get()]);
+        $filters = $request->validate([
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d'],
+            'status' => ['nullable', 'in:all,pending,approved,rejected'],
+        ]);
+
+        if (!empty($filters['from']) && !empty($filters['to']) && $filters['to'] < $filters['from']) {
+            return response()->json([
+                'message' => 'The end of the travel date range must be on or after the start date.',
+            ], 422);
+        }
+
+        $query = $this->query();
+
+        if (!empty($filters['from'])) {
+            $this->applyTravelDateBoundary($query, '>=', $filters['from']);
+        }
+
+        if (!empty($filters['to'])) {
+            $this->applyTravelDateBoundary($query, '<=', $filters['to']);
+        }
+
+        if (!empty($filters['status']) && $filters['status'] !== 'all') {
+            $query->where('status', $filters['status']);
+        }
+
+        return response()->json(['data' => $query->latest()->get()]);
     }
 
     public function show(int $id)

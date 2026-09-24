@@ -226,6 +226,7 @@ window.pageConfig = {
     store: @json(route('transaction.dtr_filling.service_charge.store')),
     show: @json(route('transaction.dtr_filling.service_charge.show', ['serviceCharge' => '__ID__'])),
     update: @json(route('transaction.dtr_filling.service_charge.update', ['serviceCharge' => '__ID__'])),
+    updatePayrollPeriod: @json(route('transaction.dtr_filling.service_charge.payroll-period.update', ['serviceCharge' => '__ID__'])),
     approve: @json(route('transaction.dtr_filling.service_charge.approve', ['serviceCharge' => '__ID__'])),
     disapprove: @json(route('transaction.dtr_filling.service_charge.disapprove', ['serviceCharge' => '__ID__'])),
     cancel: @json(route('transaction.dtr_filling.service_charge.cancel', ['serviceCharge' => '__ID__']))

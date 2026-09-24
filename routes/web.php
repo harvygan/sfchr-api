@@ -2215,6 +2215,10 @@ Route::prefix('transaction')
                             ->whereNumber('serviceCharge')
                             ->middleware('permission:transaction service charge filing view')
                             ->name('show');
+                        Route::post('/{serviceCharge}/payroll-period', 'updatePayrollPeriod')
+                            ->whereNumber('serviceCharge')
+                            ->middleware('permission:transaction service charge filing approve')
+                            ->name('payroll-period.update');
                         Route::post('/{serviceCharge}', 'update')
                             ->whereNumber('serviceCharge')
                             ->middleware('permission:transaction service charge filing create')

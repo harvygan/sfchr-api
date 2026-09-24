@@ -28,6 +28,28 @@
         </div>
 
         <div class="card-body p-3">
+            <div class="employee-filing-filters tp-approval-filters">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label" for="tpTravelDateFrom">Travel Date From</label>
+                        <input type="date" class="form-control" id="tpTravelDateFrom" value="{{ now()->startOfMonth()->format('Y-m-d') }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="tpTravelDateTo">To</label>
+                        <input type="date" class="form-control" id="tpTravelDateTo" value="{{ now()->format('Y-m-d') }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="tpApprovalStatus">Status</label>
+                        <select class="form-select" id="tpApprovalStatus">
+                            <option value="all" selected>All Status</option>
+                            <option value="pending">Pending</option>
+                            <option value="approved">Approved</option>
+                            <option value="rejected">Disapproved</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
             <div class="tp-table-shell">
                 <div class="tp-table-viewport">
                     <div class="tp-table-scroll">

@@ -175,7 +175,11 @@
     }
 
     function load() {
-        $.get(C.list, function (response) {
+        $.get(C.list, {
+            from: $('#tpTravelDateFrom').val(),
+            to: $('#tpTravelDateTo').val(),
+            status: $('#tpApprovalStatus').val()
+        }, function (response) {
             var table = $('#tpApprovalTable').DataTable();
             if (!table) return;
             table.clear();
@@ -237,6 +241,13 @@
     }
 
     $(function () {
+        if ($.fn.select2 && !$('#tpApprovalStatus').hasClass('select2-hidden-accessible')) {
+            $('#tpApprovalStatus').select2({
+                width: '100%',
+                minimumResultsForSearch: Infinity
+            });
+        }
+
         var table = $('#tpApprovalTable').DataTable({
             pageLength: 10,
             dom: "<'dt-scroll't>",
@@ -265,6 +276,8 @@
         $('#tpApprovalSearch').on('input', function () {
             table.search(this.value).draw();
         });
+
+        $('#tpTravelDateFrom, #tpTravelDateTo, #tpApprovalStatus').on('change', load);
 
         $('#tpApprovalTable tbody').on('click', '.btn-review', function () {
             review($(this).data('id'));

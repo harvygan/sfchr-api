@@ -114,7 +114,11 @@ function bindEvents() {
     });
 
     $('#btnApproveServiceCharge').on('click', function () {
-        approveRow(selectedId);
+        saveHrPayrollPeriod(function () { approveRow(selectedId); });
+    });
+
+    $('#serviceChargeViewModal').on('change', '#scHrScheduleType', function () {
+        syncHrPeriodOptions();
     });
 
     $('#btnDisapproveServiceCharge').on('click', function () {
@@ -153,6 +157,61 @@ function statusBadge(status) {
     const cls = value === 'approved' ? 'bg-success' : value === 'department_approved' ? 'bg-info text-dark' : value === 'disapproved' ? 'bg-danger' : value === 'cancelled' ? 'bg-secondary' : 'bg-warning text-dark';
     const label = value === 'department_approved' ? 'Department Approved' : value.charAt(0).toUpperCase() + value.slice(1);
     return `<span class="badge ${cls}">${escapeHtml(label)}</span>`;
+}
+
+function hrMonthOptions(selected) {
+    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    return months.map((label, index) => {
+        const value = String(index + 1);
+        return `<option value="${value}"${value === String(selected) ? ' selected' : ''}>${label}</option>`;
+    }).join('');
+}
+
+function hrYearOptions(selected) {
+    const currentYear = new Date().getFullYear();
+    const years = new Set([Number(selected || 0), ...Array.from({ length: 11 }, (_, index) => currentYear - index)].filter(Boolean));
+    return Array.from(years).sort((a, b) => b - a).map(year => `<option value="${year}"${String(year) === String(selected) ? ' selected' : ''}>${year}</option>`).join('');
+}
+
+function hrPeriodOptions(scheduleType, selected) {
+    const options = SERVICE_CHARGE_PERIOD_OPTIONS[scheduleType === 'weekly' ? 'weekly' : 'regular'];
+    return '<option value="">Select period</option>' + options.map(option =>
+        `<option value="${option.value}"${String(option.value) === String(selected || '') ? ' selected' : ''}>${escapeHtml(option.label)}</option>`
+    ).join('');
+}
+
+function syncHrPeriodOptions() {
+    const $period = $('#scHrPeriod');
+    if (!$period.length) return;
+
+    const scheduleType = $('#scHrScheduleType').val();
+    $period.html(hrPeriodOptions(scheduleType, '')).trigger('change.select2');
+}
+
+function payrollPeriodDetail(row) {
+    const editable = Boolean(PERMISSIONS.approve && row.can_approve && !row.applied_to_payroll);
+    if (!editable) {
+        return `<div class="col-sm-6"><div class="sc-admin-detail-item"><div class="sc-admin-detail-label">Payroll Period</div><div class="sc-admin-detail-value">${escapeHtml(row.payroll_period_text || 'Not yet assigned by HR')}</div></div></div>`;
+    }
+
+    const scheduleType = row.schedule_type === 'weekly' ? 'weekly' : 'regular';
+    const filingDate = row.filing_date ? new Date(`${row.filing_date}T00:00:00`) : new Date();
+    const selectedMonth = Number(row.payroll_month) || filingDate.getMonth() + 1;
+    const selectedYear = Number(row.payroll_year) || filingDate.getFullYear();
+    const selectedPeriod = String(row.period || '');
+
+    return `<section class="sc-admin-period-assignment" aria-labelledby="scHrPeriodHeading"
+        data-saved-month="${Number(row.payroll_month) || ''}" data-saved-year="${Number(row.payroll_year) || ''}"
+        data-saved-schedule="${scheduleType}" data-saved-period="${escapeHtml(selectedPeriod)}">
+        <div class="sc-admin-period-heading" id="scHrPeriodHeading"><i class="fas fa-calendar-alt" aria-hidden="true"></i> Payroll period assignment</div>
+        <div class="row g-2">
+            <div class="col-md-3"><label class="form-label small mb-1" for="scHrPayrollMonth">Payroll Month</label><select id="scHrPayrollMonth" class="form-select form-select-sm">${hrMonthOptions(selectedMonth)}</select></div>
+            <div class="col-md-3"><label class="form-label small mb-1" for="scHrPayrollYear">Payroll Year</label><select id="scHrPayrollYear" class="form-select form-select-sm">${hrYearOptions(selectedYear)}</select></div>
+            <div class="col-md-3"><label class="form-label small mb-1" for="scHrScheduleType">Schedule Type</label><select id="scHrScheduleType" class="form-select form-select-sm"><option value="regular"${scheduleType === 'regular' ? ' selected' : ''}>Regular Cut-Off</option><option value="weekly"${scheduleType === 'weekly' ? ' selected' : ''}>Weekly</option></select></div>
+            <div class="col-md-3"><label class="form-label small mb-1" for="scHrPeriod">Post Period</label><select id="scHrPeriod" class="form-select form-select-sm">${hrPeriodOptions(scheduleType, selectedPeriod)}</select></div>
+        </div>
+        <small class="text-muted d-block mt-2">Set the payroll period HR will use before approving this filing.</small>
+    </section>`;
 }
 
 function loadEmployees() {
@@ -281,13 +340,12 @@ function showDetails(id) {
         const employeeName = String(row.employee_name || 'Employee');
         const employeeCode = String(row.employee_code || '');
         const department = String(row.department || 'Not assigned');
-        const payrollPeriod = String(row.payroll_period_text || 'Not yet assigned by HR');
         const approver = String(row.department_approver || 'Not assigned');
         const filedBy = String(row.filed_by || 'Not available');
         const reason = String(row.reason || 'No reason provided.');
+        const canEditPayrollPeriod = Boolean(PERMISSIONS.approve && row.can_approve && !row.applied_to_payroll);
         const details = [
             ['Filing Date', row.filing_date || 'Not provided'],
-            ['Payroll Period', payrollPeriod],
             ['Department', department],
             ['Department Approver', approver],
             ['Filed By', filedBy]
@@ -338,8 +396,10 @@ function showDetails(id) {
             </div>
             <div class="row g-2 sc-admin-detail-grid">
                 ${details}
+                ${canEditPayrollPeriod ? '' : payrollPeriodDetail(row)}
                 <div class="col-sm-6"><div class="sc-admin-detail-item"><div class="sc-admin-detail-label">Applied to Payroll</div><div class="sc-admin-detail-value">${applied}</div></div></div>
             </div>
+            ${canEditPayrollPeriod ? payrollPeriodDetail(row) : ''}
             ${pendingNotice}
             <section class="sc-admin-reason-section">
                 <h6 class="sc-admin-section-title">Filing Reason</h6>
@@ -348,9 +408,75 @@ function showDetails(id) {
             </section>
             ${auditSection}
         `);
+        if ($.fn.select2) {
+            $('#scHrPayrollMonth, #scHrPayrollYear, #scHrScheduleType, #scHrPeriod').select2({
+                width: '100%',
+                minimumResultsForSearch: Infinity,
+                dropdownParent: $('#serviceChargeViewModal')
+            });
+        }
         $('#btnApproveServiceCharge').toggle(Boolean(PERMISSIONS.approve && row.can_approve));
         $('#btnDisapproveServiceCharge').toggle(Boolean(PERMISSIONS.disapprove && row.can_disapprove));
         scViewModal.show();
+    });
+}
+
+function saveHrPayrollPeriod(onSaved) {
+    const $assignment = $('#serviceChargeDetails .sc-admin-period-assignment');
+    if (!$assignment.length) {
+        if (typeof onSaved === 'function') onSaved();
+        return;
+    }
+
+    const payrollMonth = String($('#scHrPayrollMonth').val() || '');
+    const payrollYear = String($('#scHrPayrollYear').val() || '');
+    const scheduleType = String($('#scHrScheduleType').val() || '');
+    const selectedPeriod = String($('#scHrPeriod').val() || '');
+    if (!payrollMonth || !payrollYear || !scheduleType || !selectedPeriod) {
+        Swal.fire('Missing payroll period', 'Select the payroll month, year, schedule type, and post period before approving.', 'warning');
+        return;
+    }
+
+    const unchanged = payrollMonth === String($assignment.attr('data-saved-month') || '')
+        && payrollYear === String($assignment.attr('data-saved-year') || '')
+        && scheduleType === String($assignment.attr('data-saved-schedule') || '')
+        && selectedPeriod === String($assignment.attr('data-saved-period') || '');
+    if (unchanged) {
+        if (typeof onSaved === 'function') onSaved();
+        return;
+    }
+
+    const $button = $('#btnApproveServiceCharge');
+    const originalButton = $button.html();
+    $button.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Saving period...');
+
+    ajax({
+        method: 'POST',
+        url: route(ROUTES.updatePayrollPeriod, selectedId),
+        data: {
+            payroll_month: payrollMonth,
+            payroll_year: payrollYear,
+            schedule_type: scheduleType,
+            period: selectedPeriod,
+            _token: CSRF
+        }
+    }).done(function (res) {
+        $assignment.attr({
+            'data-saved-month': payrollMonth,
+            'data-saved-year': payrollYear,
+            'data-saved-schedule': scheduleType,
+            'data-saved-period': selectedPeriod
+        });
+        if (typeof onSaved === 'function') {
+            onSaved();
+            return;
+        }
+        loadRows();
+        Swal.fire('Saved', res.message || 'Payroll period updated successfully.', 'success');
+    }).fail(function (xhr) {
+        Swal.fire('Failed', xhr.responseJSON?.message || 'Unable to update the payroll period.', 'error');
+    }).always(function () {
+        $button.prop('disabled', false).html(originalButton);
     });
 }
 

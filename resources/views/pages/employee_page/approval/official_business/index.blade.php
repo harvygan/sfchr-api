@@ -3,12 +3,12 @@
 @section('title', 'Official Business Approval')
 
 @push('styles')
-<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/employee_page/officialbusinessapproval.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/officialbusinessapproval.css') }}?v={{ filemtime(public_path('assets/css/employee_page/officialbusinessapproval.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="officialBusinessApproval" role="tabpanel">
+<div class="page-section employee-filing-page oba-approval-page" id="officialBusinessApproval" role="tabpanel">
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
@@ -16,12 +16,14 @@
                 <small class="text-muted">Review and approve official business requests.</small>
             </div>
 
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 oba-approval-search-wrap">
                 <input
-                    type="text"
+                    type="search"
                     id="approvalSearch"
                     class="form-control form-control-sm table-search"
                     placeholder="Search official business..."
+                    aria-label="Search official business approvals"
+                    autocomplete="off"
                 >
             </div>
         </div>
@@ -29,7 +31,7 @@
         <div class="card-body p-3">
             <div class="approval-filters">
                 <div class="row g-3 align-items-end">
-                    <div class="col-lg-3 col-md-6">
+                    <div class="col-lg-4 col-md-6">
                         <label class="form-label fw-semibold mb-1" for="dateFrom">Filing Date From</label>
                         <input
                             type="date"
@@ -39,7 +41,7 @@
                         >
                     </div>
 
-                    <div class="col-lg-3 col-md-6">
+                    <div class="col-lg-4 col-md-6">
                         <label class="form-label fw-semibold mb-1" for="dateTo">To</label>
                         <input
                             type="date"
@@ -49,7 +51,7 @@
                         >
                     </div>
 
-                    <div class="col-lg-3 col-md-6">
+                    <div class="col-lg-4 col-md-6">
                         <label class="form-label fw-semibold mb-1" for="filterStatus">Status</label>
                         <select id="filterStatus" class="form-select">
                             <option value="pending" selected>Pending</option>
@@ -61,38 +63,43 @@
                 </div>
             </div>
 
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0 w-100" id="approvalTable">
-                    <thead class="table-light text-uppercase small">
-                        <tr>
-                            <th width="70">No.</th>
-                            <th>Employee</th>
-                            <th width="130">Filing Date</th>
-                            <th width="130">From</th>
-                            <th width="130">To</th>
-                            <th>Purpose</th>
-                            <th width="120">Status</th>
-                            <th width="150" class="text-end">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
+            <div class="oba-table-shell">
+                <div class="oba-table-viewport">
+                    <div class="oba-table-scroll">
+                        <table class="table table-hover align-middle mb-0 w-100" id="approvalTable">
+                            <thead class="table-light text-uppercase small">
+                                <tr>
+                                    <th class="oba-col-number">No.</th>
+                                    <th>Employee</th>
+                                    <th class="oba-col-date">Filing Date</th>
+                                    <th class="oba-col-date">From</th>
+                                    <th class="oba-col-date">To</th>
+                                    <th>Purpose</th>
+                                    <th>Status</th>
+                                    <th class="oba-col-action text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="dt-bottom-host" data-table-host="approvalTable"></div>
             </div>
         </div>
     </div>
 </div>
 
-<div class="modal fade" id="approvalModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+<div class="modal fade employee-filing-modal oba-approval-modal" id="approvalModal" tabindex="-1" aria-labelledby="approvalModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable oba-approval-dialog">
         <div class="modal-content border-0">
             <div class="modal-header">
-                <div class="oba-modal-title">
-                    <div class="oba-modal-title-icon">
-                        <i class="bi bi-briefcase"></i>
+                <div class="filing-modal-title">
+                    <div class="filing-modal-title-icon">
+                        <i class="fas fa-briefcase" aria-hidden="true"></i>
                     </div>
                     <div>
-                        <h4 class="modal-title fw-semibold mb-0">Official Business Details</h4>
-                        <small class="text-muted">Review request details and provide your action.</small>
+                        <h5 class="modal-title fw-semibold mb-0" id="approvalModalTitle">Official Business Details</h5>
+                        <small>Review request details and provide your decision.</small>
                     </div>
                 </div>
 
@@ -105,7 +112,7 @@
                         <div class="oba-card">
                             <div class="oba-card-head">
                                 <div class="oba-card-head-icon">
-                                    <i class="bi bi-person-badge"></i>
+                                    <i class="fas fa-user" aria-hidden="true"></i>
                                 </div>
                                 <div>
                                     <h6>Basic Information</h6>
@@ -161,7 +168,7 @@
                         <div class="oba-card">
                             <div class="oba-card-head">
                                 <div class="oba-card-head-icon">
-                                    <i class="bi bi-clock-history"></i>
+                                    <i class="fas fa-clock" aria-hidden="true"></i>
                                 </div>
                                 <div>
                                     <h6>Hour Schedule</h6>
@@ -204,7 +211,7 @@
                         <div class="oba-card">
                             <div class="oba-card-head">
                                 <div class="oba-card-head-icon">
-                                    <i class="bi bi-file-earmark-text"></i>
+                                    <i class="fas fa-file-alt" aria-hidden="true"></i>
                                 </div>
                                 <div>
                                     <h6>Official Business Details</h6>
@@ -247,7 +254,7 @@
                         <div class="oba-card">
                             <div class="oba-card-head">
                                 <div class="oba-card-head-icon">
-                                    <i class="bi bi-cash-coin"></i>
+                                    <i class="fas fa-money-bill-wave" aria-hidden="true"></i>
                                 </div>
                                 <div>
                                     <h6>Per Diem Allowance</h6>
@@ -301,7 +308,7 @@
                         <div class="oba-card">
                             <div class="oba-card-head">
                                 <div class="oba-card-head-icon">
-                                    <i class="bi bi-chat-left-text"></i>
+                                    <i class="fas fa-comment-alt" aria-hidden="true"></i>
                                 </div>
                                 <div>
                                     <h6>Review Remarks</h6>
@@ -339,6 +346,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script>
     window.pageConfig = {
         routes: {

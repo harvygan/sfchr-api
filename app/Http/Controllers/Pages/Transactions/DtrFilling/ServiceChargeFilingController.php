@@ -34,7 +34,7 @@ class ServiceChargeFilingController extends Controller
             'employees',
         ]);
         $this->middleware('permission:transaction service charge filing create')->only(['store', 'update', 'cancel']);
-        $this->middleware('permission:transaction service charge filing approve')->only(['approve']);
+        $this->middleware('permission:transaction service charge filing approve')->only(['approve', 'updatePayrollPeriod']);
         $this->middleware('permission:transaction service charge filing disapprove')->only(['disapprove']);
     }
 
@@ -218,6 +218,46 @@ class ServiceChargeFilingController extends Controller
         $this->logActivity('approve', 'Approved service charge filing: id=' . (int) $serviceCharge->id . '.', (int) $serviceCharge->employee_id);
 
         return response()->json(['status' => true, 'message' => 'Service charge approved by HR successfully.']);
+    }
+
+    public function updatePayrollPeriod(Request $request, ServiceChargeFiling $serviceCharge): JsonResponse
+    {
+        if (!$this->canHrAct($serviceCharge)) {
+            return response()->json(['status' => false, 'message' => 'The payroll period can only be changed while this filing is awaiting HR approval.'], 422);
+        }
+
+        $validated = $request->validate([
+            'payroll_month' => ['required', 'integer', 'between:1,12'],
+            'payroll_year' => ['required', 'integer', 'between:2000,2100'],
+            'schedule_type' => ['required', Rule::in(['regular', 'weekly'])],
+            'period' => ['required', 'string'],
+        ]);
+        $period = array_merge([
+            'payroll_month' => (int) $validated['payroll_month'],
+            'payroll_year' => (int) $validated['payroll_year'],
+        ], $this->resolvePeriodPayload($validated));
+
+        $serviceCharge->update($period);
+        $serviceCharge->loadMissing(['employee', 'departmentApprover']);
+
+        $this->logActivity(
+            'update_payroll_period',
+            sprintf(
+                'Updated HR payroll period for service charge filing: id=%d, payroll=%04d-%02d, schedule=%s, period=%s.',
+                (int) $serviceCharge->id,
+                (int) $validated['payroll_year'],
+                (int) $validated['payroll_month'],
+                (string) $validated['schedule_type'],
+                (string) $validated['period']
+            ),
+            (int) $serviceCharge->employee_id
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Payroll period updated successfully.',
+            'data' => $this->payload($serviceCharge->refresh()),
+        ]);
     }
 
     public function disapprove(Request $request, ServiceChargeFiling $serviceCharge): JsonResponse

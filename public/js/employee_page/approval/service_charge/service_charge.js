@@ -16,9 +16,11 @@ $(function () {
         ordering: true,
         lengthChange: true,
         autoWidth: false,
-        dom: "<'dt-scroll'tr>" + "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        responsive: false,
+        dom: "<'dt-scroll'tr>",
         columnDefs: [{ targets: [4], className: 'text-end' }, { targets: [6], className: 'text-center', orderable: false }]
     });
+    window.LeaveCreditDataTableFooter?.bind(table);
     bindEvents();
     loadRows();
 });
