@@ -383,16 +383,16 @@
                     </section>
                 </div>
             </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-outline-danger modal-btn" id="btnDisapproveLeave" title="Disapprove Leave" aria-label="Disapprove Leave">
+            <div class="modal-footer approval-decision-footer">
+                <button type="button" class="btn btn-outline-danger modal-btn approval-decision-btn approval-decision-disapprove" id="btnDisapproveLeave" title="Disapprove Leave" aria-label="Disapprove Leave">
                     <i class="fas fa-ban" aria-hidden="true"></i> Disapprove
                 </button>
 
-                <button type="button" class="btn btn-success modal-btn" id="btnApproveLeave" title="Approve Leave" aria-label="Approve Leave">
-                    <i class="fas fa-check-circle" aria-hidden="true"></i> Approve
+                <button type="button" class="btn btn-success modal-btn approval-decision-btn approval-decision-approve" id="btnApproveLeave" title="Approve Leave" aria-label="Approve Leave">
+                    <i class="fas fa-check" aria-hidden="true"></i> Approve
                 </button>
 
-                <button type="button" class="btn btn-outline-secondary modal-btn" data-bs-dismiss="modal" title="Close Leave Details" aria-label="Close Leave Details">
+                <button type="button" class="btn btn-outline-secondary modal-btn approval-decision-btn approval-decision-close" data-bs-dismiss="modal" title="Close Leave Details" aria-label="Close Leave Details">
                     <i class="fas fa-times" aria-hidden="true"></i> Close
                 </button>
             </div>

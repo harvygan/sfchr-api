@@ -81,7 +81,7 @@ function loadRows() {
                 escapeHtml(row.payroll_period_text || ''),
                 money(row.service_charge_amount),
                 badge(row.status),
-                `<button type="button" class="btn btn-outline-primary btn-sm btn-view" data-id="${row.id}"><i class="bi bi-eye"></i> View</button>`
+                `<button type="button" class="btn btn-outline-primary btn-sm sca-action-btn btn-view" data-id="${row.id}" title="View service charge details" aria-label="View service charge details"><i class="fas fa-eye" aria-hidden="true"></i></button>`
             ]);
         });
         table.draw(false);
@@ -97,34 +97,54 @@ function showRow(id) {
         const selectedYear = row.payroll_year || filingDate.getFullYear();
         const selectedSchedule = row.schedule_type || 'regular';
         const canApprove = Boolean(PERMISSIONS.approve && row.can_approve);
+        const employeeName = row.employee_name || 'Employee';
+        const employeeCode = row.employee_code || '';
+        const department = row.department || 'Department not assigned';
+        const payrollPeriod = row.payroll_period_text || 'Not yet assigned by HR';
         const periodAssignment = canApprove
             ? `
-                <div class="col-12">
-                  <div class="border rounded p-3 bg-light">
-                    <div class="fw-semibold mb-2">Payroll Period Assignment</div>
+                <section class="sca-period-assignment" aria-labelledby="scaPeriodHeading">
+                    <div class="sca-review-section-heading" id="scaPeriodHeading"><i class="fas fa-calendar-alt" aria-hidden="true"></i> Payroll period assignment</div>
                     <div class="row g-2">
-                      <div class="col-md-3"><label class="form-label small mb-1">Payroll Month</label><select id="scaPayrollMonth" class="form-select form-select-sm">${monthOptions(selectedMonth)}</select></div>
-                      <div class="col-md-3"><label class="form-label small mb-1">Payroll Year</label><select id="scaPayrollYear" class="form-select form-select-sm">${yearOptions(selectedYear)}</select></div>
-                      <div class="col-md-3"><label class="form-label small mb-1">Schedule Type</label><select id="scaScheduleType" class="form-select form-select-sm"><option value="regular"${selectedSchedule === 'regular' ? ' selected' : ''}>Regular Cut-Off</option><option value="weekly"${selectedSchedule === 'weekly' ? ' selected' : ''}>Weekly</option></select></div>
-                      <div class="col-md-3"><label class="form-label small mb-1">Post Period</label><select id="scaPeriod" class="form-select form-select-sm">${periodOptions(selectedSchedule, row.period)}</select></div>
+                      <div class="col-md-3"><label class="form-label small mb-1" for="scaPayrollMonth">Payroll Month</label><select id="scaPayrollMonth" class="form-select form-select-sm">${monthOptions(selectedMonth)}</select></div>
+                      <div class="col-md-3"><label class="form-label small mb-1" for="scaPayrollYear">Payroll Year</label><select id="scaPayrollYear" class="form-select form-select-sm">${yearOptions(selectedYear)}</select></div>
+                      <div class="col-md-3"><label class="form-label small mb-1" for="scaScheduleType">Schedule Type</label><select id="scaScheduleType" class="form-select form-select-sm"><option value="regular"${selectedSchedule === 'regular' ? ' selected' : ''}>Regular Cut-Off</option><option value="weekly"${selectedSchedule === 'weekly' ? ' selected' : ''}>Weekly</option></select></div>
+                      <div class="col-md-3"><label class="form-label small mb-1" for="scaPeriod">Post Period</label><select id="scaPeriod" class="form-select form-select-sm">${periodOptions(selectedSchedule, row.period)}</select></div>
                     </div>
                     <small class="text-muted d-block mt-2">Choose the payroll period before approving this filing.</small>
-                  </div>
-                </div>`
-            : `<div class="col-12"><strong>Payroll Period:</strong><br>${escapeHtml(row.payroll_period_text || 'Not yet assigned by HR')}</div>`;
+                </section>`
+            : `<div class="sca-review-detail"><div class="sca-review-detail-label">Payroll period</div><div class="sca-review-detail-value">${escapeHtml(payrollPeriod)}</div></div>`;
+
         $('#scaDetails').html(`
-          <div class="row g-3">
-            <div class="col-md-6"><strong>Employee:</strong><br>${escapeHtml(row.employee_name || '')}</div>
-            <div class="col-md-6"><strong>Department:</strong><br>${escapeHtml(row.department || '')}</div>
+          <section class="sca-review-summary" aria-label="Service charge request summary">
+            <div class="sca-review-identity">
+              <div class="sca-review-avatar"><i class="fas fa-user" aria-hidden="true"></i></div>
+              <div class="sca-review-identity-copy">
+                <div class="sca-review-kicker">Service charge request</div>
+                <div class="sca-review-name">${escapeHtml(employeeName)}</div>
+                <div class="sca-review-meta">${employeeCode ? `${escapeHtml(employeeCode)} <span aria-hidden="true">&bull;</span> ` : ''}${escapeHtml(department)}</div>
+              </div>
+            </div>
+            <div class="sca-review-amount">
+              <div class="sca-review-detail-label">Requested amount</div>
+              <div class="sca-review-amount-value">PHP ${money(row.service_charge_amount)}</div>
+            </div>
+            <div class="sca-review-status">${badge(row.status)}</div>
+          </section>
+
+          <div class="sca-review-detail-grid">
+            <div class="sca-review-detail"><div class="sca-review-detail-label">Filing date</div><div class="sca-review-detail-value">${escapeHtml(row.filing_date || '—')}</div></div>
+            <div class="sca-review-detail"><div class="sca-review-detail-label">Department approver</div><div class="sca-review-detail-value">${escapeHtml(row.department_approver || 'Not assigned')}</div></div>
             ${periodAssignment}
-            <div class="col-md-6"><strong>Amount:</strong><br>${money(row.service_charge_amount)}</div>
-            <div class="col-md-6"><strong>Status:</strong><br>${badge(row.status)}</div>
-            <div class="col-md-6"><strong>Department Approver:</strong><br>${escapeHtml(row.department_approver || '—')}</div>
-            <div class="col-12"><strong>Reason:</strong><br>${escapeHtml(row.reason || '')}</div>
-            ${row.disapproval_reason ? `<div class="col-12"><strong>Disapproval Reason:</strong><br><span class="text-danger">${escapeHtml(row.disapproval_reason)}</span></div>` : ''}
           </div>
+
+          <section class="sca-review-reason">
+            <div class="sca-review-section-heading"><i class="fas fa-align-left" aria-hidden="true"></i> Reason</div>
+            <div class="sca-review-reason-value">${escapeHtml(row.reason || 'No reason provided.')}</div>
+            ${row.disapproval_reason ? `<div class="sca-review-disapproval"><strong>Disapproval reason:</strong> ${escapeHtml(row.disapproval_reason)}</div>` : ''}
+          </section>
         `);
-        $('#btnScaApprove').toggle(canApprove).text('Approve');
+        $('#btnScaApprove').toggle(canApprove);
         $('#btnScaDisapprove').toggle(Boolean(PERMISSIONS.disapprove && row.can_disapprove));
         initPeriodSelects();
         $('#scaScheduleType').on('change', function () {
@@ -187,6 +207,9 @@ function disapprove(id) {
             inputAttributes: { 'aria-label': 'Reason for disapproval' },
             inputValidator: value => !String(value || '').trim() ? 'Reason is required.' : undefined,
             showCancelButton: true,
+            confirmButtonText: 'Disapprove',
+            confirmButtonColor: '#dc3545',
+            cancelButtonColor: '#6c757d',
             didOpen: function () {
                 Swal.getInput()?.focus();
             }

@@ -45,11 +45,11 @@ $(function () {
         }
 
         const buttons = [];
-        if (row.can_approve && config.permissions.approve) {
-            buttons.push(`<button type="button" class="btn btn-success approve-withdrawal" data-id="${escapeHtml(row.id)}"><i class="bi bi-check-circle me-1" aria-hidden="true"></i> Approve</button>`);
-        }
         if (row.can_reject && config.permissions.reject) {
-            buttons.push(`<button type="button" class="btn btn-outline-danger reject-withdrawal" data-id="${escapeHtml(row.id)}"><i class="bi bi-x-circle me-1" aria-hidden="true"></i> Disapprove</button>`);
+            buttons.push(`<button type="button" class="btn btn-outline-danger approval-decision-btn approval-decision-disapprove reject-withdrawal" data-id="${escapeHtml(row.id)}"><i class="fas fa-ban" aria-hidden="true"></i> Disapprove</button>`);
+        }
+        if (row.can_approve && config.permissions.approve) {
+            buttons.push(`<button type="button" class="btn btn-success approval-decision-btn approval-decision-approve approve-withdrawal" data-id="${escapeHtml(row.id)}"><i class="fas fa-check" aria-hidden="true"></i> Approve</button>`);
         }
 
         return buttons.join(' ');
@@ -171,8 +171,8 @@ $(function () {
 
         $('#retentionWithdrawalManagerDetailsFooter').html(`
             ${actionButtons(row, true)}
-            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
-                <i class="bi bi-x-lg me-1" aria-hidden="true"></i> Close
+            <button type="button" class="btn btn-outline-secondary approval-decision-btn approval-decision-close" data-bs-dismiss="modal">
+                <i class="fas fa-times" aria-hidden="true"></i> Close
             </button>
         `);
     }

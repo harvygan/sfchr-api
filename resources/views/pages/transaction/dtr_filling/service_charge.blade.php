@@ -4,11 +4,12 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/employee_page/service_charge.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/service_charge.css') }}?v={{ filemtime(public_path('assets/css/employee_page/service_charge.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="serviceChargePage" role="tabpanel">
+<div class="page-section employee-filing-page" id="serviceChargePage" role="tabpanel">
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
@@ -16,7 +17,7 @@
         <small class="text-muted">File service charge per employee. This is an earning and does not use DTR or OT hours.</small>
       </div>
       <div class="d-flex align-items-center gap-2 flex-wrap">
-        <input type="text" id="scSearch" class="form-control form-control-sm table-search" placeholder="Search service charge...">
+        <input type="text" id="scSearch" class="form-control form-control-sm table-search" placeholder="Search service charge..." aria-label="Search service charge filings">
       </div>
     </div>
 
@@ -24,7 +25,7 @@
       <div class="page-filters mb-3">
         <div class="row g-3 align-items-end">
           <div class="col-lg-2 col-md-6">
-            <label class="form-label fw-semibold mb-1">Month</label>
+            <label class="form-label fw-semibold mb-1" for="filterMonth">Month</label>
             <select id="filterMonth" class="form-select">
               @foreach([1=>'January',2=>'February',3=>'March',4=>'April',5=>'May',6=>'June',7=>'July',8=>'August',9=>'September',10=>'October',11=>'November',12=>'December'] as $id => $name)
                 <option value="{{ $id }}" @selected($id === (int) date('n'))>{{ $name }}</option>
@@ -32,7 +33,7 @@
             </select>
           </div>
           <div class="col-lg-2 col-md-6">
-            <label class="form-label fw-semibold mb-1">Year</label>
+            <label class="form-label fw-semibold mb-1" for="filterYear">Year</label>
             <select id="filterYear" class="form-select">
               @for($year = (int) date('Y'); $year >= (int) date('Y') - 10; $year--)
                 <option value="{{ $year }}">{{ $year }}</option>
@@ -40,18 +41,18 @@
             </select>
           </div>
           <div class="col-lg-2 col-md-6">
-            <label class="form-label fw-semibold mb-1">Schedule Type</label>
+            <label class="form-label fw-semibold mb-1" for="filterScheduleType">Schedule Type</label>
             <select id="filterScheduleType" class="form-select">
               <option value="regular" selected>Regular Cut-Off</option>
               <option value="weekly">Weekly</option>
             </select>
           </div>
           <div class="col-lg-2 col-md-6">
-            <label class="form-label fw-semibold mb-1">Post Period</label>
+            <label class="form-label fw-semibold mb-1" for="filterPeriod">Post Period</label>
             <select id="filterPeriod" class="form-select"></select>
           </div>
           <div class="col-lg-2 col-md-6">
-            <label class="form-label fw-semibold mb-1">Status</label>
+            <label class="form-label fw-semibold mb-1" for="filterStatus">Status</label>
             <select id="filterStatus" class="form-select">
               <option value="all">All Status</option>
               <option value="pending">Pending</option>
@@ -62,7 +63,7 @@
             </select>
           </div>
           <div class="col-lg-2 col-md-6">
-            <label class="form-label fw-semibold mb-1">Department</label>
+            <label class="form-label fw-semibold mb-1" for="filterDepartment">Department</label>
             <select id="filterDepartment" class="form-select">
               <option value="">All Department</option>
               @foreach(($departments ?? []) as $department)
@@ -73,117 +74,143 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 w-100" id="serviceChargeTable">
-          <thead class="table-light text-uppercase small">
-            <tr>
-              <th>Employee ID</th>
-              <th>Employee Name</th>
-              <th>Department</th>
-              <th>Filing Date</th>
-              <th>Payroll Period</th>
-              <th class="text-end">Amount</th>
-              <th>Status</th>
-              <th>Applied</th>
-              <th>Filed By</th>
-              <th>Approved By</th>
-              <th class="text-center">Actions</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+      <div class="sc-table-shell" id="serviceChargeTableShell">
+        <div class="sc-table-viewport">
+          <div class="sc-table-scroll">
+            <table class="table table-hover align-middle mb-0 w-100" id="serviceChargeTable">
+              <thead class="table-light text-uppercase small">
+                <tr>
+                  <th>Employee ID</th>
+                  <th>Employee Name</th>
+                  <th>Department</th>
+                  <th>Filing Date</th>
+                  <th>Payroll Period</th>
+                  <th class="text-end">Amount</th>
+                  <th>Status</th>
+                  <th>Applied</th>
+                  <th>Filed By</th>
+                  <th>Approved By</th>
+                  <th class="text-center">Actions</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="dt-bottom-host" data-table-host="serviceChargeTable"></div>
       </div>
     </div>
   </div>
 </div>
 
-<div class="modal fade" id="serviceChargeModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+<div class="modal fade employee-filing-modal" id="serviceChargeModal" tabindex="-1" aria-labelledby="serviceChargeModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable sc-admin-form-dialog">
     <div class="modal-content border-0 shadow-lg">
       <div class="modal-header">
-        <div>
-          <h5 class="modal-title fw-bold mb-0">Service Charge Filing</h5>
-          <small class="text-muted">Direct amount only. No DTR, time, or OT computation.</small>
+        <div class="filing-modal-title">
+          <div class="filing-modal-title-icon"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i></div>
+          <div>
+            <h5 class="modal-title fw-semibold mb-0" id="serviceChargeModalLabel">Service Charge Filing</h5>
+            <small>Review filing details and payroll period before processing.</small>
+          </div>
         </div>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
         <input type="hidden" id="scId">
-        <div class="row g-3">
-          <div class="col-md-6">
-            <label class="form-label fw-semibold">Employee</label>
-            <select id="scEmployee" class="form-select"></select>
+        <section class="filing-form-section sc-admin-form-section">
+          <div class="filing-form-section-title">Filing Details</div>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="scEmployee">Employee</label>
+              <select id="scEmployee" class="form-select"></select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label" for="scFilingDate">Filing Date</label>
+              <input type="date" id="scFilingDate" class="form-control" value="{{ now()->format('Y-m-d') }}">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label" for="scAmount">Amount</label>
+              <div class="input-group">
+                <span class="input-group-text">PHP</span>
+                <input type="number" min="0.01" step="0.01" id="scAmount" class="form-control" inputmode="decimal" placeholder="0.00">
+              </div>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="scReason">Reason</label>
+              <textarea id="scReason" class="form-control" rows="3" placeholder="Enter the reason for this service charge filing."></textarea>
+            </div>
           </div>
-          <div class="col-md-3">
-            <label class="form-label fw-semibold">Filing Date</label>
-            <input type="date" id="scFilingDate" class="form-control" value="{{ now()->format('Y-m-d') }}">
+        </section>
+
+        <section class="filing-form-section sc-admin-form-section mb-0">
+          <div class="filing-form-section-title">Payroll Posting</div>
+          <div class="row g-3">
+            <div class="col-lg-3 col-sm-6">
+              <label class="form-label" for="scMonth">Payroll Month</label>
+              <select id="scMonth" class="form-select">
+                @foreach([1=>'January',2=>'February',3=>'March',4=>'April',5=>'May',6=>'June',7=>'July',8=>'August',9=>'September',10=>'October',11=>'November',12=>'December'] as $id => $name)
+                  <option value="{{ $id }}" @selected($id === (int) date('n'))>{{ $name }}</option>
+                @endforeach
+              </select>
+            </div>
+            <div class="col-lg-3 col-sm-6">
+              <label class="form-label" for="scYear">Payroll Year</label>
+              <select id="scYear" class="form-select">
+                @for($year = (int) date('Y'); $year >= (int) date('Y') - 10; $year--)
+                  <option value="{{ $year }}">{{ $year }}</option>
+                @endfor
+              </select>
+            </div>
+            <div class="col-lg-3 col-sm-6">
+              <label class="form-label" for="scScheduleType">Schedule Type</label>
+              <select id="scScheduleType" class="form-select">
+                <option value="regular" selected>Regular Cut-Off</option>
+                <option value="weekly">Weekly</option>
+              </select>
+            </div>
+            <div class="col-lg-3 col-sm-6">
+              <label class="form-label" for="scPeriod">Post Period</label>
+              <select id="scPeriod" class="form-select"></select>
+            </div>
           </div>
-          <div class="col-md-3">
-            <label class="form-label fw-semibold">Amount</label>
-            <input type="number" min="0.01" step="0.01" id="scAmount" class="form-control">
-          </div>
-          <div class="col-md-3">
-            <label class="form-label fw-semibold">Payroll Month</label>
-            <select id="scMonth" class="form-select">
-              @foreach([1=>'January',2=>'February',3=>'March',4=>'April',5=>'May',6=>'June',7=>'July',8=>'August',9=>'September',10=>'October',11=>'November',12=>'December'] as $id => $name)
-                <option value="{{ $id }}" @selected($id === (int) date('n'))>{{ $name }}</option>
-              @endforeach
-            </select>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label fw-semibold">Payroll Year</label>
-            <select id="scYear" class="form-select">
-              @for($year = (int) date('Y'); $year >= (int) date('Y') - 10; $year--)
-                <option value="{{ $year }}">{{ $year }}</option>
-              @endfor
-            </select>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label fw-semibold">Schedule Type</label>
-            <select id="scScheduleType" class="form-select">
-              <option value="regular" selected>Regular Cut-Off</option>
-              <option value="weekly">Weekly</option>
-            </select>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label fw-semibold">Post Period</label>
-            <select id="scPeriod" class="form-select"></select>
-          </div>
-          <div class="col-md-12">
-            <label class="form-label fw-semibold">Reason</label>
-            <textarea id="scReason" class="form-control" rows="3"></textarea>
-          </div>
-        </div>
+        </section>
       </div>
-      <div class="modal-footer">
-        @can('transaction service charge filing approve')
-        <button type="button" class="btn btn-success d-none" id="btnApproveServiceChargeFromEdit"><i class="bi bi-check-circle"></i> Approve</button>
-        @endcan
+      <div class="modal-footer approval-decision-footer">
         @can('transaction service charge filing disapprove')
-        <button type="button" class="btn btn-danger d-none" id="btnDisapproveServiceChargeFromEdit"><i class="bi bi-x-circle"></i> Disapprove</button>
+        <button type="button" class="btn btn-outline-danger approval-decision-btn approval-decision-disapprove d-none" id="btnDisapproveServiceChargeFromEdit"><i class="fas fa-ban" aria-hidden="true"></i> Disapprove</button>
         @endcan
-        <button type="button" class="btn btn-danger" data-bs-dismiss="modal">Close</button>
+        @can('transaction service charge filing approve')
+        <button type="button" class="btn btn-success approval-decision-btn approval-decision-approve d-none" id="btnApproveServiceChargeFromEdit"><i class="fas fa-check" aria-hidden="true"></i> Approve</button>
+        @endcan
+        <button type="button" class="btn btn-outline-secondary approval-decision-btn approval-decision-close" data-bs-dismiss="modal"><i class="fas fa-times" aria-hidden="true"></i> Close</button>
       </div>
     </div>
   </div>
 </div>
 
-<div class="modal fade" id="serviceChargeViewModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered">
+<div class="modal fade employee-filing-modal" id="serviceChargeViewModal" tabindex="-1" aria-labelledby="serviceChargeViewModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable sc-admin-view-dialog">
     <div class="modal-content border-0 shadow-lg">
       <div class="modal-header">
-        <h5 class="modal-title fw-bold mb-0">Service Charge Details</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <div class="filing-modal-title">
+          <div class="filing-modal-title-icon"><i class="fas fa-file-alt" aria-hidden="true"></i></div>
+          <div>
+            <h5 class="modal-title fw-semibold mb-0" id="serviceChargeViewModalLabel">Service Charge Details</h5>
+            <small>Review the employee filing and its payroll status.</small>
+          </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body" id="serviceChargeDetails"></div>
-      <div class="modal-footer">
-        @can('transaction service charge filing approve')
-        <button type="button" class="btn btn-success" id="btnApproveServiceCharge">Approve</button>
-        @endcan
+      <div class="modal-footer approval-decision-footer">
         @can('transaction service charge filing disapprove')
-        <button type="button" class="btn btn-danger" id="btnDisapproveServiceCharge">Disapprove</button>
+        <button type="button" class="btn btn-outline-danger approval-decision-btn approval-decision-disapprove" id="btnDisapproveServiceCharge"><i class="fas fa-ban" aria-hidden="true"></i> Disapprove</button>
         @endcan
-        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+        @can('transaction service charge filing approve')
+        <button type="button" class="btn btn-success approval-decision-btn approval-decision-approve" id="btnApproveServiceCharge"><i class="fas fa-check" aria-hidden="true"></i> Approve</button>
+        @endcan
+        <button type="button" class="btn btn-outline-secondary approval-decision-btn approval-decision-close" data-bs-dismiss="modal"><i class="fas fa-times" aria-hidden="true"></i> Close</button>
       </div>
     </div>
   </div>
@@ -211,5 +238,6 @@ window.pageConfig = {
   }
 };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/transaction/dtr_filling/service_charge.js') }}?v={{ filemtime(public_path('js/transaction/dtr_filling/service_charge.js')) }}"></script>
 @endpush

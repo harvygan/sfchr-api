@@ -34,11 +34,11 @@ $(function () {
         }
 
         const buttons = [];
-        if (row.can_approve && config.permissions.approve) {
-            buttons.push(`<button class="btn btn-success approve-vale" data-id="${row.id}"><i class="bi bi-check-circle me-1"></i> Approve</button>`);
-        }
         if (row.can_reject && config.permissions.reject) {
-            buttons.push(`<button class="btn btn-outline-danger reject-vale" data-id="${row.id}"><i class="bi bi-x-circle me-1"></i> Disapprove</button>`);
+            buttons.push(`<button class="btn btn-outline-danger approval-decision-btn approval-decision-disapprove reject-vale" data-id="${row.id}"><i class="fas fa-ban" aria-hidden="true"></i> Disapprove</button>`);
+        }
+        if (row.can_approve && config.permissions.approve) {
+            buttons.push(`<button class="btn btn-success approval-decision-btn approval-decision-approve approve-vale" data-id="${row.id}"><i class="fas fa-check" aria-hidden="true"></i> Approve</button>`);
         }
         return buttons.join(' ');
     }
@@ -136,7 +136,7 @@ $(function () {
         $.get(route(config.routes.show, $(this).data('id'))).done(response => {
             const row = response.data;
             $('#valeManagerDetailsBody').html(renderDetails(row));
-            $('#valeManagerDetailsFooter').html(`${actions(row, true)} <button class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="bi bi-x-lg me-1"></i> Close</button>`);
+            $('#valeManagerDetailsFooter').html(`${actions(row, true)} <button class="btn btn-outline-secondary approval-decision-btn approval-decision-close" data-bs-dismiss="modal"><i class="fas fa-times" aria-hidden="true"></i> Close</button>`);
             $('#valeManagerDetailsModal').modal('show');
         });
     });

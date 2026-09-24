@@ -4,10 +4,12 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/service_charge.css') }}?v={{ filemtime(public_path('assets/css/employee_page/service_charge.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="serviceChargeApprovalPage" role="tabpanel">
+<div class="page-section employee-filing-page" id="serviceChargeApprovalPage" role="tabpanel">
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
@@ -15,7 +17,7 @@
         <small class="text-muted">Review service charge filings before approving or disapproving.</small>
       </div>
       <div class="d-flex align-items-center gap-2 flex-wrap">
-        <input type="text" id="scaSearch" class="form-control form-control-sm table-search" placeholder="Search...">
+        <input type="text" id="scaSearch" class="form-control form-control-sm table-search" placeholder="Search service charge filings..." aria-label="Search service charge filings">
       </div>
     </div>
     <div class="card-body p-3">
@@ -54,22 +56,28 @@
   </div>
 </div>
 
-<div class="modal fade" id="scaModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered">
+<div class="modal fade employee-filing-modal" id="scaModal" tabindex="-1" aria-labelledby="scaModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable sca-approval-dialog">
     <div class="modal-content border-0 shadow-lg">
       <div class="modal-header">
-        <h5 class="modal-title fw-bold mb-0">Service Charge Details</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <div class="filing-modal-title">
+          <div class="filing-modal-title-icon"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i></div>
+          <div>
+            <h5 class="modal-title fw-semibold mb-0" id="scaModalLabel">Service Charge Approval Details</h5>
+            <small>Review the filing and its payroll details before acting.</small>
+          </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body" id="scaDetails"></div>
-      <div class="modal-footer">
-        @can('employee service charge approval approve')
-        <button type="button" class="btn btn-success" id="btnScaApprove">Approve</button>
-        @endcan
+      <div class="modal-footer approval-decision-footer">
         @can('employee service charge approval disapprove')
-        <button type="button" class="btn btn-danger" id="btnScaDisapprove">Disapprove</button>
+        <button type="button" class="btn btn-outline-danger approval-decision-btn approval-decision-disapprove" id="btnScaDisapprove"><i class="fas fa-ban" aria-hidden="true"></i> Disapprove</button>
         @endcan
-        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+        @can('employee service charge approval approve')
+        <button type="button" class="btn btn-success approval-decision-btn approval-decision-approve" id="btnScaApprove"><i class="fas fa-check" aria-hidden="true"></i> Approve</button>
+        @endcan
+        <button type="button" class="btn btn-outline-secondary approval-decision-btn approval-decision-close" data-bs-dismiss="modal"><i class="fas fa-times" aria-hidden="true"></i> Close</button>
       </div>
     </div>
   </div>

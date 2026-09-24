@@ -1098,7 +1098,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body" id="retentionManagerDetailsBody"></div>
-            <div class="modal-footer" id="retentionManagerDetailsFooter"></div>
+            <div class="modal-footer approval-decision-footer" id="retentionManagerDetailsFooter"></div>
         </div>
     </div>
 </div>

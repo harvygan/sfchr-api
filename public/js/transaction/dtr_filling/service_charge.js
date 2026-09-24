@@ -61,17 +61,26 @@ function initTable() {
     scTable = $('#serviceChargeTable').DataTable({
         paging: true,
         searching: true,
-        ordering: true,
+        ordering: false,
         lengthChange: true,
         autoWidth: false,
         responsive: false,
-        dom: "<'dt-scroll'tr>" + "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-        language: { emptyTable: 'No service charge filings found.' },
+        layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
+        pageLength: 10,
+        lengthMenu: [10, 25, 50, 100],
+        dom: "<'dt-scroll'tr>",
+        language: {
+            emptyTable: 'No service charge filings found.',
+            info: 'Showing _START_ to _END_ of _TOTAL_ entries',
+            infoEmpty: 'Showing 0 to 0 of 0 entries',
+            lengthMenu: '_MENU_ entries per page'
+        },
         columnDefs: [
             { targets: [5], className: 'text-end' },
             { targets: [10], className: 'text-center', orderable: false, searchable: false }
         ]
     });
+    window.LeaveCreditDataTableFooter?.bind(scTable);
 }
 
 function bindEvents() {
@@ -192,14 +201,14 @@ function loadRows() {
 
 function renderActions(row) {
     let html = `<div class="d-flex justify-content-center gap-1">
-        <button class="btn btn-outline-primary btn-sm btn-view-sc" data-id="${row.id}" title="View"><i class="bi bi-eye"></i></button>`;
+        <button type="button" class="btn btn-outline-primary btn-sm sc-action-btn btn-view-sc" data-id="${row.id}" title="View details" aria-label="View service charge details"><i class="fas fa-eye" aria-hidden="true"></i></button>`;
 
     if (PERMISSIONS.create && row.can_edit) {
-        html += `<button class="btn btn-outline-success btn-sm btn-edit-sc" data-id="${row.id}" title="Edit"><i class="bi bi-pencil-square"></i></button>`;
+        html += `<button type="button" class="btn btn-outline-success btn-sm sc-action-btn btn-edit-sc" data-id="${row.id}" title="Edit filing" aria-label="Edit service charge filing"><i class="fas fa-edit" aria-hidden="true"></i></button>`;
     }
 
     if (PERMISSIONS.create && row.can_cancel) {
-        html += `<button class="btn btn-outline-danger btn-sm btn-cancel-sc" data-id="${row.id}" title="Cancel"><i class="bi bi-trash"></i></button>`;
+        html += `<button type="button" class="btn btn-outline-danger btn-sm sc-action-btn btn-cancel-sc" data-id="${row.id}" title="Cancel filing" aria-label="Cancel service charge filing"><i class="fas fa-ban" aria-hidden="true"></i></button>`;
     }
 
     return html + '</div>';
@@ -249,6 +258,7 @@ function editRow(id) {
         const payrollYear = row.payroll_year || filingDate.getFullYear();
         selectedId = row.id;
         $('#scId').val(row.id);
+        $('#serviceChargeModalLabel').text('Review Service Charge Filing');
         $('#scEmployee').val(row.employee_id).trigger('change');
         $('#scFilingDate').val(row.filing_date);
         $('#scAmount').val(row.service_charge_amount);
@@ -267,20 +277,76 @@ function showDetails(id) {
     ajax({ url: route(ROUTES.show, id) }).done(function (res) {
         const row = res.data || {};
         selectedId = row.id;
+
+        const employeeName = String(row.employee_name || 'Employee');
+        const employeeCode = String(row.employee_code || '');
+        const department = String(row.department || 'Not assigned');
+        const payrollPeriod = String(row.payroll_period_text || 'Not yet assigned by HR');
+        const approver = String(row.department_approver || 'Not assigned');
+        const filedBy = String(row.filed_by || 'Not available');
+        const reason = String(row.reason || 'No reason provided.');
+        const details = [
+            ['Filing Date', row.filing_date || 'Not provided'],
+            ['Payroll Period', payrollPeriod],
+            ['Department', department],
+            ['Department Approver', approver],
+            ['Filed By', filedBy]
+        ].map(([label, value]) => `
+            <div class="col-sm-6">
+                <div class="sc-admin-detail-item">
+                    <div class="sc-admin-detail-label">${escapeHtml(label)}</div>
+                    <div class="sc-admin-detail-value">${escapeHtml(value)}</div>
+                </div>
+            </div>`).join('');
+        const applied = row.applied_to_payroll
+            ? '<span class="badge bg-success">Applied</span>'
+            : '<span class="badge bg-secondary">Not Applied</span>';
+        const audit = [];
+        if (row.department_approved_by) audit.push(['Department Approved By', row.department_approved_by]);
+        if (row.department_approved_at) audit.push(['Department Approved At', row.department_approved_at]);
+        if (row.status === 'approved' && row.approved_by) audit.push(['Approved By', row.approved_by]);
+        if (row.status === 'approved' && row.approved_at) audit.push(['Approved At', row.approved_at]);
+        if (row.status === 'disapproved' && row.disapproved_by) audit.push(['Disapproved By', row.disapproved_by]);
+        if (row.status === 'disapproved' && row.disapproved_at) audit.push(['Disapproved At', row.disapproved_at]);
+        if (row.applied_to_payroll && row.applied_at) audit.push(['Applied At', row.applied_at]);
+        const auditSection = audit.length
+            ? `<section class="sc-admin-audit-section">
+                <h6 class="sc-admin-section-title">Approval History</h6>
+                <div class="row g-2">${audit.map(([label, value]) => `
+                    <div class="col-sm-6"><div class="sc-admin-detail-item">
+                        <div class="sc-admin-detail-label">${escapeHtml(label)}</div>
+                        <div class="sc-admin-detail-value">${escapeHtml(value)}</div>
+                    </div></div>`).join('')}
+                </div>
+              </section>`
+            : '';
+        const pendingNotice = row.status === 'pending'
+            ? '<div class="alert alert-warning sc-admin-pending-note" role="status"><i class="fas fa-clock me-2" aria-hidden="true"></i>Waiting for the configured Department Approver before HR can act.</div>'
+            : '';
+        const disapprovalNotes = row.disapproval_reason
+            ? `<div class="sc-admin-disapproval-note"><div class="sc-admin-detail-label">Disapproval Notes</div><div class="sc-admin-detail-value">${escapeHtml(row.disapproval_reason)}</div></div>`
+            : '';
+
         $('#serviceChargeDetails').html(`
-            <div class="row g-3">
-              <div class="col-md-6"><strong>Employee:</strong><br>${escapeHtml(row.employee_name || '')}</div>
-              <div class="col-md-6"><strong>Payroll Period:</strong><br>${escapeHtml(row.payroll_period_text || '')}</div>
-              <div class="col-md-6"><strong>Amount:</strong><br>${money(row.service_charge_amount)}</div>
-              <div class="col-md-6"><strong>Status:</strong><br>${statusBadge(row.status)}</div>
-              <div class="col-md-6"><strong>Department Approver:</strong><br>${escapeHtml(row.department_approver || '—')}</div>
-              <div class="col-md-6"><strong>Department Approved By:</strong><br>${escapeHtml(row.department_approved_by || '—')}</div>
-              <div class="col-md-6"><strong>Disapproved By:</strong><br>${escapeHtml(row.disapproved_by || '—')}</div>
-              <div class="col-md-6"><strong>Disapproved At:</strong><br>${escapeHtml(row.disapproved_at || '—')}</div>
-              ${row.status === 'pending' ? '<div class="col-12"><div class="alert alert-warning mb-0">Waiting for the configured Department Approver to approve this filing before HR can act.</div></div>' : ''}
-              <div class="col-12"><strong>Reason:</strong><br>${escapeHtml(row.reason || '')}</div>
-              ${row.disapproval_reason ? `<div class="col-12"><strong>Disapproval Notes:</strong><br>${escapeHtml(row.disapproval_reason)}</div>` : ''}
+            <div class="sc-admin-detail-summary">
+                <div class="sc-admin-detail-employee">
+                    <span class="sc-admin-detail-avatar"><i class="fas fa-user" aria-hidden="true"></i></span>
+                    <div><div class="sc-admin-detail-label">Employee</div><div class="sc-admin-detail-name">${escapeHtml(employeeName)}</div>${employeeCode ? `<div class="sc-admin-detail-code">${escapeHtml(employeeCode)}</div>` : ''}</div>
+                </div>
+                <div class="sc-admin-detail-amount"><div class="sc-admin-detail-label">Service Charge</div><div class="sc-admin-detail-amount-value">PHP ${money(row.service_charge_amount)}</div></div>
+                <div class="sc-admin-detail-status">${statusBadge(row.status)}</div>
             </div>
+            <div class="row g-2 sc-admin-detail-grid">
+                ${details}
+                <div class="col-sm-6"><div class="sc-admin-detail-item"><div class="sc-admin-detail-label">Applied to Payroll</div><div class="sc-admin-detail-value">${applied}</div></div></div>
+            </div>
+            ${pendingNotice}
+            <section class="sc-admin-reason-section">
+                <h6 class="sc-admin-section-title">Filing Reason</h6>
+                <div class="sc-admin-reason-value">${escapeHtml(reason)}</div>
+                ${disapprovalNotes}
+            </section>
+            ${auditSection}
         `);
         $('#btnApproveServiceCharge').toggle(Boolean(PERMISSIONS.approve && row.can_approve));
         $('#btnDisapproveServiceCharge').toggle(Boolean(PERMISSIONS.disapprove && row.can_disapprove));
@@ -311,6 +377,9 @@ function disapproveRow(id) {
             inputAttributes: { 'aria-label': 'Reason for disapproval' },
             inputValidator: value => !String(value || '').trim() ? 'Reason is required.' : undefined,
             showCancelButton: true,
+            confirmButtonText: 'Disapprove',
+            confirmButtonColor: '#dc3545',
+            cancelButtonColor: '#6c757d',
             didOpen: function () {
                 Swal.getInput()?.focus();
             }
@@ -344,7 +413,15 @@ function disapproveRow(id) {
 }
 
 function cancelRow(id) {
-    Swal.fire({ title: 'Cancel filing?', icon: 'warning', showCancelButton: true, confirmButtonText: 'Cancel filing' })
+    Swal.fire({
+        title: 'Cancel filing?',
+        text: 'This filing will be marked as cancelled.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Cancel filing',
+        confirmButtonColor: '#dc3545',
+        cancelButtonColor: '#6c757d'
+    })
         .then(function (result) {
             if (!result.isConfirmed) return;
             ajax({ method: 'POST', url: route(ROUTES.cancel, id), data: { _token: CSRF } })

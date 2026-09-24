@@ -2085,11 +2085,11 @@
                     </div>
                 </section>
             </div>
-            <div class="modal-footer">
-                <span class="additional-review-footer-help">The approved amount will be included in future payroll deductions.</span>
-                <button type="submit" class="btn btn-success"><i class="fas fa-check me-1" aria-hidden="true"></i>Approve</button>
-                <button type="button" class="btn btn-outline-danger" id="btnRejectAdditional"><i class="fas fa-ban me-1" aria-hidden="true"></i>Disapprove</button>
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i>Close</button>
+            <div class="modal-footer approval-decision-footer">
+                <span class="additional-review-footer-help approval-decision-help">The approved amount will be included in future payroll deductions.</span>
+                <button type="button" class="btn btn-outline-danger approval-decision-btn approval-decision-disapprove" id="btnRejectAdditional"><i class="fas fa-ban" aria-hidden="true"></i> Disapprove</button>
+                <button type="submit" class="btn btn-success approval-decision-btn approval-decision-approve"><i class="fas fa-check" aria-hidden="true"></i> Approve</button>
+                <button type="button" class="btn btn-outline-secondary approval-decision-btn approval-decision-close" data-bs-dismiss="modal"><i class="fas fa-times" aria-hidden="true"></i> Close</button>
             </div>
         </form>
     </div>

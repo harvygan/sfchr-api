@@ -223,7 +223,7 @@ let isDisapproving = false;
         $('#view_existing_reason').text('');
         $('#view_status').text('');
         $('#disapprove_reason').val('');
-        $('#btnApproveOT').prop('disabled', false).show().html('<i class="bi bi-check-circle"></i> Approve');
+        $('#btnApproveOT').prop('disabled', false).show().html('<i class="fas fa-check" aria-hidden="true"></i> Approve');
         $('#btnDisapproveOT').prop('disabled', false).show();
         $('#disapproveReasonWrap').show();
         isApproving = false;
@@ -235,7 +235,7 @@ let isDisapproving = false;
 
         $('#btnApproveOT')
             .toggle(actionable)
-            .html('<i class="bi bi-check-circle"></i> ' + escapeHtml(row.action_label || 'Approve'));
+            .html('<i class="fas fa-check" aria-hidden="true"></i> ' + escapeHtml(row.action_label || 'Approve'));
 
         $('#btnDisapproveOT').toggle(actionable);
         $('#disapproveReasonWrap').toggle(actionable);

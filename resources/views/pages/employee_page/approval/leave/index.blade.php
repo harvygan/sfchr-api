@@ -5,7 +5,6 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/leaveapproval.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/employee_page/approval-actions.css') }}">
 @endpush
 
 @section('content')
@@ -227,16 +226,16 @@
                 </div>
             </div>
 
-            <div class="modal-footer">
-                <button type="button" class="btn btn-danger modal-btn" id="btnDisapproveLeave">
+            <div class="modal-footer approval-decision-footer">
+                <button type="button" class="btn btn-outline-danger modal-btn approval-decision-btn approval-decision-disapprove" id="btnDisapproveLeave">
                     <i class="fas fa-ban" aria-hidden="true"></i> Disapprove
                 </button>
 
-                <button type="button" class="btn btn-success modal-btn" id="btnApproveLeave">
-                    <i class="fas fa-check-circle" aria-hidden="true"></i> Approve
+                <button type="button" class="btn btn-success modal-btn approval-decision-btn approval-decision-approve" id="btnApproveLeave">
+                    <i class="fas fa-check" aria-hidden="true"></i> Approve
                 </button>
 
-                <button type="button" class="btn btn-outline-secondary modal-btn" data-bs-dismiss="modal">
+                <button type="button" class="btn btn-outline-secondary modal-btn approval-decision-btn approval-decision-close" data-bs-dismiss="modal">
                     <i class="fas fa-times" aria-hidden="true"></i> Close
                 </button>
             </div>

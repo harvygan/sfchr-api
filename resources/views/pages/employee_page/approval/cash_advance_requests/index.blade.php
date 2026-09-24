@@ -355,7 +355,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body" id="valeManagerDetailsBody"></div>
-            <div class="modal-footer" id="valeManagerDetailsFooter"></div>
+            <div class="modal-footer approval-decision-footer" id="valeManagerDetailsFooter"></div>
         </div>
     </div>
 </div>

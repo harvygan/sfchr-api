@@ -57,6 +57,7 @@
   @vite(['resources/css/app.css', 'resources/js/app.js'])
 
   @stack('styles')
+  <link rel="stylesheet" href="{{ asset('assets/css/employee_page/approval-actions.css') }}?v={{ filemtime(public_path('assets/css/employee_page/approval-actions.css')) }}">
 </head>
 
 <body>
