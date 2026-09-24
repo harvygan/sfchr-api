@@ -333,6 +333,8 @@ function setCashAdvanceView(viewName) {
     const additional = activeCashAdvanceView === 'additional_deductions';
     $('#cashAdvanceManagementView').toggleClass('d-none', additional).attr('aria-hidden', String(additional));
     $('#additionalDeductionRequestsView').toggleClass('d-none', !additional).attr('aria-hidden', String(!additional));
+    $('#cashAdvanceMainFilters').toggleClass('d-none', additional).attr('aria-hidden', String(additional));
+    $('#additionalDeductionFilters').toggleClass('d-none', !additional).attr('aria-hidden', String(!additional));
     $('#cashAdvanceMainOnlyControls').toggleClass('d-none', additional);
     $('#cashAdvanceAdditionalOnlyControls').toggleClass('d-none', !additional);
     $('#cashAdvanceManagementTab')

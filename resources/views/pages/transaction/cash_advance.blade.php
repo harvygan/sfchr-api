@@ -1583,7 +1583,45 @@
         </div>
 
         <div class="card-body" id="cashAdvancePageBody">
-            <ul class="nav nav-tabs cash-advance-tabs" id="cashAdvanceViewTabs" role="tablist">
+            <div class="admin-cash-advance-filters" id="cashAdvanceMainFilters" aria-hidden="false">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold mb-1">Status</label>
+                        <select class="form-select" id="adminCashAdvanceStatus">
+                            <option value="">All</option>
+                            <option value="pending">Pending</option>
+                            <option value="approved">Approved</option>
+                            <option value="ongoing">Ongoing</option>
+                            <option value="fully_paid">Fully Paid</option>
+                            <option value="rejected">Disapproved</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold mb-1">Requested From</label>
+                        <input type="date" class="form-control" id="adminCashAdvanceDateFrom">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold mb-1">To</label>
+                        <input type="date" class="form-control" id="adminCashAdvanceDateTo">
+                    </div>
+                </div>
+            </div>
+
+            <div class="admin-cash-advance-filters d-none" id="additionalDeductionFilters" aria-hidden="true">
+                <div class="row g-3 align-items-end">
+                    <div class="col-lg-3 col-md-6">
+                        <label class="form-label fw-semibold mb-1" for="additionalRequestStatus">Status</label>
+                        <select class="form-select" id="additionalRequestStatus">
+                            <option value="pending">Pending</option>
+                            <option value="approved">Approved</option>
+                            <option value="rejected">Disapproved</option>
+                            <option value="all">All</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <ul class="nav nav-tabs cash-advance-tabs mb-3" id="cashAdvanceViewTabs" role="tablist">
                 <li class="nav-item" role="presentation">
                     <button type="button" class="nav-link active" id="cashAdvanceManagementTab" role="tab" aria-controls="cashAdvanceManagementView" aria-selected="true" data-live-notification-category="cash_advance">
                         Cash Advance Requests
@@ -1600,30 +1638,6 @@
             </ul>
 
             <div class="cash-advance-view-panel" id="cashAdvanceManagementView" role="tabpanel" aria-hidden="false">
-                <div class="admin-cash-advance-filters" id="cashAdvanceMainFilters">
-                    <div class="row g-3 align-items-end">
-                        <div class="col-md-3">
-                            <label class="form-label fw-semibold mb-1">Status</label>
-                            <select class="form-select" id="adminCashAdvanceStatus">
-                                <option value="">All</option>
-                                <option value="pending">Pending</option>
-                                <option value="approved">Approved</option>
-                                <option value="ongoing">Ongoing</option>
-                                <option value="fully_paid">Fully Paid</option>
-                                <option value="rejected">Disapproved</option>
-                            </select>
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label fw-semibold mb-1">Requested From</label>
-                            <input type="date" class="form-control" id="adminCashAdvanceDateFrom">
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label fw-semibold mb-1">To</label>
-                            <input type="date" class="form-control" id="adminCashAdvanceDateTo">
-                        </div>
-                    </div>
-                </div>
-
                 <div class="cash-advance-table-shell">
                     <div class="cash-advance-table-responsive">
                         <div class="cash-advance-table-scroll">
@@ -1650,20 +1664,6 @@
             </div>
 
             <div class="cash-advance-view-panel d-none" id="additionalDeductionRequestsView" role="tabpanel" aria-hidden="true">
-                <div class="admin-cash-advance-filters" id="additionalDeductionFilters">
-                    <div class="row g-3 align-items-end">
-                        <div class="col-lg-3 col-md-6">
-                            <label class="form-label fw-semibold mb-1" for="additionalRequestStatus">Status</label>
-                            <select class="form-select" id="additionalRequestStatus">
-                                <option value="pending">Pending</option>
-                                <option value="approved">Approved</option>
-                                <option value="rejected">Disapproved</option>
-                                <option value="all">All</option>
-                            </select>
-                        </div>
-                    </div>
-                </div>
-
                 <div class="cash-advance-table-shell">
                     <div class="cash-advance-table-responsive">
                         <div class="cash-advance-table-scroll">
