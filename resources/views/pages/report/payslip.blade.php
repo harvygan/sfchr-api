@@ -213,7 +213,6 @@
           </div>
           <div class="col-md-8">
             <label class="form-label fw-semibold">Logo</label>
-            <input type="hidden" name="logo_path">
             <div class="d-flex align-items-center gap-3 flex-wrap">
               <div class="border rounded p-2 bg-light" style="width:86px;height:70px;display:flex;align-items:center;justify-content:center;">
                 <img id="payslipLogoPreview" src="" alt="Payslip Logo" style="max-width:70px;max-height:54px;object-fit:contain;">

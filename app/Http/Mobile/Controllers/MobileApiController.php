@@ -218,8 +218,47 @@ final class MobileApiController
         $q = DB::table('dtrrec as d')->join('employee as e', 'e.dtrid', '=', 'd.emid')->leftJoin('combranch as b', 'b.code', '=', 'd.location')->whereBetween('d.dtrdate', [substr((string) $request->fromDate, 0, 10), substr((string) $request->toDate, 0, 10)]); if ($mine) $q->where('d.emid', $r['dtrid']); $rows = $q->orderByDesc('d.dtrdate')->limit(min((int) ($request->limit ?? 200), 1000))->get(); $out = []; foreach ($rows as $row) foreach (['amin','amout','pmin','pmout','otin','otout'] as $field) if (!empty($row->{$field}) && $row->{$field} !== '00:00:00') $out[] = ['emid' => (int) $row->emid, 'employeeName' => $this->mobile->name($row), 'dtrdate' => substr((string) $row->dtrdate, 0, 10), 'field' => $field, 'time' => $row->{$field}, 'location' => $row->location, 'branch_code' => $row->code ?? null, 'branch_name' => $row->name ?? null, 'branch_address' => $this->mobile->cleanLocation($row->address ?? null)]; return $this->ok(['rows' => $out]);
     }
 
-    public function statusToday(Request $request): JsonResponse { if ($error = $this->input($request, ['dtrdate'])) return $error; $date = substr((string) $request->dtrdate, 0, 10); $leaveIds = $this->mobile->employeesOnLeave($date); $rows = DB::table('employee as e')->leftJoin('dtrrec as d', function ($j) use ($date) { $j->on('d.emid', '=', 'e.dtrid')->whereDate('d.dtrdate', $date); })->selectRaw("e.id as emid, TRIM(CONCAT_WS(' ', e.fname, e.mname, e.lname)) as name, MAX(d.amin) as amin, MAX(d.amout) as amout, MAX(d.pmin) as pmin, MAX(d.pmout) as pmout")->groupBy('e.id', 'e.fname', 'e.mname', 'e.lname')->get()->map(fn ($r) => ['emid' => (int) $r->emid, 'name' => trim((string) $r->name), 'status' => in_array((int) $r->emid, $leaveIds, true) ? 'On Leave' : (collect(['amin','amout','pmin','pmout'])->contains(fn ($f) => !empty($r->{$f})) ? 'Present' : 'Absent')])->values()->all(); return $this->ok(['rows' => $rows]); }
-    public function countsToday(Request $request): JsonResponse { if ($error = $this->input($request, ['dtrdate'])) return $error; $rows = $this->statusToday($request)->getData(true)['rows']; return $this->ok(['data' => ['present' => collect($rows)->where('status', 'Present')->count(), 'absent' => collect($rows)->where('status', 'Absent')->count(), 'onLeave' => collect($rows)->where('status', 'On Leave')->count()]]); }
+    public function statusToday(Request $request): JsonResponse
+    {
+        $date = $this->validatedStatusDate($request);
+        $leaveIds = $this->mobile->employeesOnLeave($date);
+        $rows = DB::table('employee as e')
+            ->leftJoin('dtrrec as d', function ($join) use ($date) {
+                $join->on('d.emid', '=', 'e.dtrid')->whereDate('d.dtrdate', $date);
+            })
+            ->selectRaw("e.id as emid, TRIM(CONCAT_WS(' ', e.fname, e.mname, e.lname)) as name, MAX(d.amin) as amin, MAX(d.amout) as amout, MAX(d.pmin) as pmin, MAX(d.pmout) as pmout")
+            ->groupBy('e.id', 'e.fname', 'e.mname', 'e.lname')
+            ->get()
+            ->map(fn ($row) => [
+                'emid' => (int) $row->emid,
+                'name' => trim((string) $row->name),
+                'status' => in_array((int) $row->emid, $leaveIds, true)
+                    ? 'On Leave'
+                    : (collect(['amin', 'amout', 'pmin', 'pmout'])->contains(fn ($field) => !empty($row->{$field})) ? 'Present' : 'Absent'),
+            ])
+            ->values()
+            ->all();
+
+        return $this->ok(['rows' => $rows]);
+    }
+
+    public function countsToday(Request $request): JsonResponse
+    {
+        $rows = $this->statusToday($request)->getData(true)['rows'];
+
+        return $this->ok(['data' => [
+            'present' => collect($rows)->where('status', 'Present')->count(),
+            'absent' => collect($rows)->where('status', 'Absent')->count(),
+            'onLeave' => collect($rows)->where('status', 'On Leave')->count(),
+        ]]);
+    }
+
+    private function validatedStatusDate(Request $request): string
+    {
+        return $request->validate([
+            'dtrdate' => ['required', 'date_format:Y-m-d'],
+        ])['dtrdate'];
+    }
     public function monthStatus(Request $request): JsonResponse { $request->validate(['emid' => ['required','integer'], 'year' => ['required','integer'], 'month' => ['required','integer','between:1,12']]); $r = $this->mobile->resolve($request->all()); if (!$r['dtrid']) return $this->fail('Employee not found', 404); $start = sprintf('%04d-%02d-01', $request->year, $request->month); $monthStart = \Carbon\Carbon::parse($start); $monthEnd = $monthStart->copy()->endOfMonth(); $leaveDetails = collect($this->mobile->approvedLeaveDetails((int) $r['emid'], $monthStart->toDateString(), $monthEnd->toDateString()))->keyBy('date'); $days = []; $date = $monthStart->copy(); while ($date->month == (int) $request->month) { $row = $this->mobile->dtrRow($r['dtrid'], $date->toDateString()); $dateKey = $date->toDateString(); $leave = $leaveDetails->get($dateKey); $days[] = ['date' => $dateKey, 'weekday' => $date->format('D'), 'day' => $date->day, 'status' => $leave ? 'On Leave' : ($row && collect(['amin','amout','pmin','pmout'])->contains(fn ($f) => !empty($row->{$f})) ? 'Present' : 'Absent'), 'duration_type' => $leave['duration_type'] ?? null, 'duration_label' => $leave['duration_label'] ?? null]; $date->addDay(); } return $this->ok(['rows' => $days]); }
 
     public function events(Request $request): JsonResponse

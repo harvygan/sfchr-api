@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 use App\Models\ComBranch;
@@ -26,6 +27,8 @@ class PayslipController extends Controller
 {
     private const MODULE_KEY = 'payslip_report';
     private const XLSX_COLUMN_OFFSET = 3;
+    private const PAYSLIP_LOGO_DIRECTORY = 'payslip/logos';
+    private const MAX_PAYSLIP_LOGO_BYTES = 2 * 1024 * 1024;
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
@@ -866,26 +869,120 @@ class PayslipController extends Controller
             return null;
         }
 
-        $path = public_path(ltrim((string) $settings['logo_path'], '/\\'));
-        if (!is_file($path) || !is_readable($path)) {
+        $logo = $this->resolvePayslipLogo((string) $settings['logo_path']);
+        if ($logo === null) {
             return null;
         }
 
-        $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-        if (!in_array($extension, ['png', 'jpg', 'jpeg', 'gif'], true)) {
-            return null;
-        }
-
-        $contents = file_get_contents($path);
+        $contents = file_get_contents($logo['path']);
         if ($contents === false) {
             return null;
         }
 
         return [
-            'filename' => 'logo.' . $extension,
-            'extension' => $extension,
+            'filename' => 'logo.' . $logo['extension'],
+            'extension' => $logo['extension'],
             'contents' => $contents,
         ];
+    }
+
+    private function resolvePayslipLogo(string $storedPath): ?array
+    {
+        $filename = $this->payslipLogoFilename($storedPath);
+        if ($filename === null) {
+            return null;
+        }
+
+        $disk = Storage::disk('public');
+        $diskRoot = realpath($disk->path(''));
+        $logoDirectory = realpath($disk->path(self::PAYSLIP_LOGO_DIRECTORY));
+        if ($diskRoot === false || $logoDirectory === false || !is_dir($diskRoot) || !is_dir($logoDirectory)) {
+            return null;
+        }
+
+        $expectedLogoDirectory = rtrim($diskRoot, DIRECTORY_SEPARATOR)
+            . DIRECTORY_SEPARATOR . 'payslip'
+            . DIRECTORY_SEPARATOR . 'logos';
+        if (!$this->sameCanonicalPath($logoDirectory, $expectedLogoDirectory)) {
+            return null;
+        }
+
+        $canonicalFile = realpath($disk->path(self::PAYSLIP_LOGO_DIRECTORY . '/' . $filename));
+        if ($canonicalFile === false || !is_file($canonicalFile) || !is_readable($canonicalFile)
+            || !$this->canonicalPathIsWithin($canonicalFile, $logoDirectory)) {
+            return null;
+        }
+
+        $size = filesize($canonicalFile);
+        if ($size === false || $size > self::MAX_PAYSLIP_LOGO_BYTES) {
+            return null;
+        }
+
+        $image = @getimagesize($canonicalFile);
+        $mime = is_array($image) ? strtolower((string) ($image['mime'] ?? '')) : '';
+        $extension = match ($mime) {
+            'image/png' => 'png',
+            'image/jpeg' => 'jpg',
+            'image/webp' => 'webp',
+            default => null,
+        };
+        $storedExtension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        if ($extension === null
+            || ($mime === 'image/jpeg' && !in_array($storedExtension, ['jpg', 'jpeg'], true))
+            || ($mime !== 'image/jpeg' && $storedExtension !== $extension)) {
+            return null;
+        }
+
+        return [
+            'path' => $canonicalFile,
+            'filename' => $filename,
+            'extension' => $extension,
+        ];
+    }
+
+    private function payslipLogoFilename(string $storedPath): ?string
+    {
+        if (str_contains($storedPath, "\0") || str_contains($storedPath, '\\')) {
+            return null;
+        }
+
+        if (preg_match('~\A(?:storage/)?payslip/logos/([^/]+)\z~i', $storedPath, $matches) !== 1) {
+            return null;
+        }
+
+        $filename = $matches[1];
+        if ($filename === '.' || $filename === '..' || str_contains($filename, '..')
+            || preg_match('~\A[A-Za-z0-9][A-Za-z0-9._ -]*\.(?:png|jpe?g|webp)\z~i', $filename) !== 1) {
+            return null;
+        }
+
+        return $filename;
+    }
+
+    private function sameCanonicalPath(string $left, string $right): bool
+    {
+        $left = rtrim(str_replace('\\', '/', $left), '/');
+        $right = rtrim(str_replace('\\', '/', $right), '/');
+
+        if (DIRECTORY_SEPARATOR === '\\') {
+            $left = strtolower($left);
+            $right = strtolower($right);
+        }
+
+        return $left === $right;
+    }
+
+    private function canonicalPathIsWithin(string $candidate, string $directory): bool
+    {
+        $candidate = rtrim(str_replace('\\', '/', $candidate), '/');
+        $directory = rtrim(str_replace('\\', '/', $directory), '/');
+
+        if (DIRECTORY_SEPARATOR === '\\') {
+            $candidate = strtolower($candidate);
+            $directory = strtolower($directory);
+        }
+
+        return $candidate !== $directory && str_starts_with($candidate, $directory . '/');
     }
 
     private function xlsxWorksheetRelsXml(): string
@@ -1020,7 +1117,6 @@ class PayslipController extends Controller
             'copy_label' => ['nullable', 'string', 'max:80'],
             'support_email' => ['nullable', 'email', 'max:255'],
             'show_logo' => ['nullable', 'boolean'],
-            'logo_path' => ['nullable', 'string', 'max:255'],
             'logo_file' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'generated_by_name' => ['nullable', 'string', 'max:255'],
             'generated_by_position' => ['nullable', 'string', 'max:255'],
@@ -1039,8 +1135,6 @@ class PayslipController extends Controller
         if ($request->hasFile('logo_file')) {
             $path = $request->file('logo_file')->store('payslip/logos', 'public');
             $validated['logo_path'] = 'storage/' . $path;
-        } elseif (empty($validated['logo_path'])) {
-            $validated['logo_path'] = $existing?->logo_path ?: $this->defaultPayslipPrintSettings()['logo_path'];
         }
 
         unset($validated['logo_file']);
@@ -1605,15 +1699,29 @@ class PayslipController extends Controller
         $merged['prepared_by_name'] = $merged['generated_by_name'];
         $merged['prepared_by_position'] = $merged['generated_by_position'];
         $logoPath = trim((string) ($merged['logo_path'] ?? ''));
+        $defaultLogoPath = $this->defaultPayslipPrintSettings()['logo_path'];
 
         if ($logoPath === '') {
-            $logoPath = $this->defaultPayslipPrintSettings()['logo_path'];
-            $merged['logo_path'] = $logoPath;
+            $logoPath = $defaultLogoPath;
         }
 
         $merged['show_logo'] = (bool) ($merged['show_logo'] ?? true);
-        $merged['logo_url'] = $logoPath !== '' ? asset($logoPath) : '';
-        $merged['logo_file_name'] = $logoPath !== '' ? basename($logoPath) : '';
+        if ($logoPath === $defaultLogoPath) {
+            $merged['logo_path'] = $defaultLogoPath;
+            $merged['logo_url'] = asset($defaultLogoPath);
+            $merged['logo_file_name'] = basename($defaultLogoPath);
+        } else {
+            $logo = $this->resolvePayslipLogo($logoPath);
+            if ($logo === null) {
+                $merged['logo_path'] = '';
+                $merged['logo_url'] = '';
+                $merged['logo_file_name'] = '';
+            } else {
+                $merged['logo_path'] = 'storage/' . self::PAYSLIP_LOGO_DIRECTORY . '/' . $logo['filename'];
+                $merged['logo_url'] = asset($merged['logo_path']);
+                $merged['logo_file_name'] = $logo['filename'];
+            }
+        }
 
         return $merged;
     }
