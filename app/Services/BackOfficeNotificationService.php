@@ -23,6 +23,7 @@ final class BackOfficeNotificationService
 {
     private const UTILITY_CATEGORIES = [
         self::CATEGORY_CASH_ADVANCE,
+        self::CATEGORY_CASH_ADVANCE_ADDITIONAL,
         self::CATEGORY_GOVERNMENT_LOAN,
         self::CATEGORY_RETENTION_REQUESTS,
         self::CATEGORY_RETENTION_WITHDRAWALS,
@@ -36,6 +37,7 @@ final class BackOfficeNotificationService
     public const CATEGORY_TRAVEL_PASS = 'travel_pass';
     public const CATEGORY_SERVICE_CHARGE = 'service_charge';
     public const CATEGORY_CASH_ADVANCE = 'cash_advance';
+    public const CATEGORY_CASH_ADVANCE_ADDITIONAL = 'cash_advance_additional';
     public const CATEGORY_GOVERNMENT_LOAN = 'government_loan';
     public const CATEGORY_RETENTION_REQUESTS = 'retention_requests';
     public const CATEGORY_RETENTION_WITHDRAWALS = 'retention_withdrawals';
@@ -82,6 +84,11 @@ final class BackOfficeNotificationService
         ],
         self::CATEGORY_CASH_ADVANCE => [
             'label' => 'Cash Advance',
+            'permission' => 'transaction cash advance',
+            'path' => 'transaction/cash-advance',
+        ],
+        self::CATEGORY_CASH_ADVANCE_ADDITIONAL => [
+            'label' => 'Additional Deduction Requests',
             'permission' => 'transaction cash advance',
             'path' => 'transaction/cash-advance',
         ],
@@ -196,30 +203,33 @@ final class BackOfficeNotificationService
             self::CATEGORY_OFFICIAL_BUSINESS => OBTime::query()
                 ->officialBusiness()
                 ->where('emreq', 1)
-                ->whereIn('noteapp', [1, 2])
-                ->get(['id', 'emreq', 'noteapp'])
-                ->map(fn (OBTime $row): string => $this->key($category, $row->id, $row->emreq, $row->noteapp))
+                // HR receives Official Business after the department
+                // approver completes the approval step.
+                ->where('noteapp', 0)
+                ->where('obtype', 1)
+                ->get(['id', 'emreq', 'noteapp', 'obtype', 'suppapp'])
+                ->map(fn (OBTime $row): string => $this->key($category, $row->id, $row->emreq, $row->noteapp, $row->obtype, $row->suppapp))
                 ->all(),
 
             self::CATEGORY_OVERTIME_CLAIM => Ovtimereq::query()
-                ->where('appnoted', 1)
-                ->where('apphead', 1)
-                ->where('appreq', 1)
-                ->where('reqclaim', 2)
-                ->where('appreqclaim', 2)
-                ->where('delclaim', 0)
-                ->where('hrrec', 1)
-                ->where('hrrecclaim', 0)
+                ->where('appnoted', '1')
+                ->where('apphead', '1')
+                ->where('appreq', '1')
+                ->where('reqclaim', '2')
+                ->where('appreqclaim', '2')
+                ->where('delclaim', '0')
+                ->where('hrrec', '1')
+                ->where('hrrecclaim', '0')
                 ->get(['id', 'hrrecclaim'])
                 ->map(fn (Ovtimereq $row): string => $this->key($category, $row->id, $row->hrrecclaim))
                 ->all(),
 
             self::CATEGORY_OVERTIME_REQUEST => Ovtimereq::query()
-                ->where('appnoted', 1)
-                ->where('apphead', 1)
-                ->where('appreq', 1)
-                ->where(fn ($query) => $query->whereNull('delclaim')->orWhere('delclaim', 0))
-                ->where(fn ($query) => $query->whereNull('hrrec')->orWhere('hrrec', 0))
+                ->where('appnoted', '1')
+                ->where('apphead', '1')
+                ->where('appreq', '1')
+                ->where(fn ($query) => $query->whereNull('delclaim')->orWhere('delclaim', '0'))
+                ->where(fn ($query) => $query->whereNull('hrrec')->orWhere('hrrec', '0'))
                 ->get(['id', 'hrrec'])
                 ->map(fn (Ovtimereq $row): string => $this->key($category, $row->id, $row->hrrec))
                 ->all(),
@@ -233,7 +243,10 @@ final class BackOfficeNotificationService
                 ->all(),
 
             self::CATEGORY_TRAVEL_PASS => TravelPass::query()
-                ->where('status', 'pending')
+                // HR receives the Travel Pass after Department approval.
+                // The approver changes this workflow status from pending to
+                // approved, so pending records are not yet HR notifications.
+                ->where('status', 'approved')
                 ->get(['id', 'status'])
                 ->map(fn (TravelPass $row): string => $this->key($category, $row->id, $row->status))
                 ->all(),
@@ -249,6 +262,7 @@ final class BackOfficeNotificationService
 
             self::CATEGORY_CASH_ADVANCE => array_merge(
                 CashAdvance::query()
+                    ->actionable()
                     ->where('status', CashAdvance::STATUS_PENDING)
                     ->where(function ($query) {
                         $query->whereNull('requires_manager_approval')
@@ -257,13 +271,14 @@ final class BackOfficeNotificationService
                     })
                     ->get(['id', 'status', 'operations_manager_status'])
                     ->map(fn (CashAdvance $row): string => $this->key($category, $row->id, $row->status, $row->operations_manager_status))
-                    ->all(),
-                CashAdvanceAdditionalDeductionRequest::query()
-                    ->where('status', CashAdvanceAdditionalDeductionRequest::STATUS_PENDING)
-                    ->get(['id', 'status'])
-                    ->map(fn (CashAdvanceAdditionalDeductionRequest $row): string => $this->key($category . '_additional', $row->id, $row->status))
                     ->all()
             ),
+
+            self::CATEGORY_CASH_ADVANCE_ADDITIONAL => CashAdvanceAdditionalDeductionRequest::query()
+                ->where('status', CashAdvanceAdditionalDeductionRequest::STATUS_PENDING)
+                ->get(['id', 'status'])
+                ->map(fn (CashAdvanceAdditionalDeductionRequest $row): string => $this->key($category, $row->id, $row->status))
+                ->all(),
 
             self::CATEGORY_GOVERNMENT_LOAN => GovernmentLoan::query()
                 ->where('status', GovernmentLoan::STATUS_PENDING_ADMIN)

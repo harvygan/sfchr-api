@@ -142,8 +142,8 @@ let isDisapproving = false;
 
         return `
             <div class="d-flex justify-content-end gap-1">
-                <button type="button" class="btn btn-primary btn-sm oba-action-btn btn-view-ob" data-id="${escapeHtml(row.id)}">
-                    <i class="bi bi-eye"></i> View
+                <button type="button" class="btn btn-outline-primary btn-sm oba-action-btn btn-view-ob" data-id="${escapeHtml(row.id)}" title="View official business request" aria-label="View official business request">
+                    <i class="fas fa-eye" aria-hidden="true"></i>
                 </button>
             </div>
         `;
@@ -427,16 +427,22 @@ let isDisapproving = false;
             lengthChange: true,
             autoWidth: false,
             responsive: false,
-            dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+            layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
+            dom: "<'dt-scroll'tr>",
             pageLength: 10,
+            lengthMenu: [10, 25, 50, 100],
             language: {
-                emptyTable: 'No official business approvals found.'
+                emptyTable: 'No official business approvals found.',
+                info: 'Showing _START_ to _END_ of _TOTAL_ entries',
+                infoEmpty: 'Showing 0 to 0 of 0 entries',
+                lengthMenu: '_MENU_ entries per page'
             },
             columnDefs: [
                 { targets: [0, 2, 3, 4, 7], className: 'text-center' },
                 { targets: 7, orderable: false, searchable: false }
             ]
         });
+        window.LeaveCreditDataTableFooter?.bind(approvalTable);
     }
 
     function initSelect2() {
@@ -457,7 +463,7 @@ let isDisapproving = false;
     }
 
     function bindEvents() {
-        $('#approvalSearch').off('keyup.officialBusinessApproval').on('keyup.officialBusinessApproval', function () {
+        $('#approvalSearch').off('input.officialBusinessApproval').on('input.officialBusinessApproval', function () {
             approvalTable.search(this.value).draw();
         });
 

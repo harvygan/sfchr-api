@@ -71,7 +71,7 @@ class OperationsManagerCashAdvanceApprovalService
         $reason = trim($reason);
 
         if ($reason === '') {
-            throw ValidationException::withMessages(['rejection_reason' => 'Rejection reason is required.']);
+            throw ValidationException::withMessages(['rejection_reason' => 'Disapproval reason is required.']);
         }
 
         return DB::transaction(function () use ($cashAdvance, $operationsManager, $reason, $actorUserId, $ipAddress, $userAgent) {
@@ -95,7 +95,7 @@ class OperationsManagerCashAdvanceApprovalService
                 cashAdvance: $fresh,
                 action: 'operations_manager_rejected',
                 description: sprintf(
-                    'Operations Manager rejected vale request: cash_advance_id=%d, employee_id=%d, reason=%s.',
+                    'Operations Manager disapproved vale request: cash_advance_id=%d, employee_id=%d, reason=%s.',
                     (int) $fresh->id,
                     (int) $fresh->employee_id,
                     $reason
@@ -118,7 +118,7 @@ class OperationsManagerCashAdvanceApprovalService
                 : $cashAdvance->operations_manager_employee_id) !== (int) $operationsManager->id
         ) {
             throw ValidationException::withMessages([
-                'authorization' => 'You are not allowed to approve or reject this vale request.',
+                'authorization' => 'You are not allowed to approve or disapprove this vale request.',
             ]);
         }
 
@@ -130,6 +130,12 @@ class OperationsManagerCashAdvanceApprovalService
                 'status' => $cashAdvance->usesDepartmentApproverWorkflow()
                     ? 'Only pending cash advances can be processed by the assigned Department approver.'
                     : 'Only pending vale requests can be processed by the assigned Operations Manager.',
+            ]);
+        }
+
+        if ($cashAdvance->isHeldByFilingGate()) {
+            throw ValidationException::withMessages([
+                'status' => 'This Cash Advance is held until Cash Advance filing reopens.',
             ]);
         }
     }

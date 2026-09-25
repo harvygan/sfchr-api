@@ -5,16 +5,24 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Pages\Transactions;
 
 use App\Http\Controllers\Controller;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionRequestHistory;
+use App\Models\EmployeeRetentionSetting;
+use App\Models\RetentionPercentagePolicy;
+use App\Services\RetentionPercentagePolicyService;
 use App\Services\RetentionRequestService;
 use App\Services\RetentionStopService;
 use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\PayrollDeductionScheduleService;
 use App\Services\RetentionPercentagePreviewService;
 use App\Services\RetentionScheduleCalculator;
+use App\Services\EmployeeRetentionFilingPrintService;
+use App\Services\ManualPayrollStartPeriodResolver;
 use App\ValueObjects\PayrollCutoff;
+use App\ValueObjects\WeeklyPayrollPeriod;
 use App\Models\EmployeeRetentionStopRequest;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
@@ -33,6 +41,9 @@ class RetentionRequestController extends Controller
         ,private readonly PayrollDeductionScheduleService $cutoffSchedule
         ,private readonly RetentionScheduleCalculator $scheduleCalculator
         ,private readonly RetentionPercentagePreviewService $percentagePreview
+        ,private readonly RetentionPercentagePolicyService $percentagePolicies
+        ,private readonly EmployeeRetentionFilingPrintService $printService
+        ,private readonly ManualPayrollStartPeriodResolver $manualStartPeriodResolver
     ) {
         $this->middleware('permission:transaction retention requests view')->only([
             'index',
@@ -55,7 +66,24 @@ class RetentionRequestController extends Controller
 
     public function index(): View
     {
-        return view('pages.transaction.retention_requests');
+        $canManageMinimum = Auth::user()?->can('transaction retention percentage policies manage') ?? false;
+
+        return view('pages.transaction.retention_requests', [
+            'retentionMinimumFallback' => $canManageMinimum ? $this->percentagePolicies->fallback() : null,
+            'retentionMinimumBranches' => $canManageMinimum
+                ? ComBranch::query()->orderBy('name')->get(['id', 'name'])
+                : collect(),
+            'retentionMinimumDepartments' => $canManageMinimum
+                ? DepartmentModel::query()->orderBy('name')->get(['id', 'combranch', 'name'])
+                : collect(),
+            'retentionMinimumOverrides' => $canManageMinimum
+                ? RetentionPercentagePolicy::query()
+                    ->where('scope_type', RetentionPercentagePolicy::SCOPE_BRANCH_DEPARTMENT)
+                    ->orderBy('branch_id')
+                    ->orderBy('department_id')
+                    ->get()
+                : collect(),
+        ]);
     }
 
     public function list(Request $request): JsonResponse
@@ -76,6 +104,7 @@ class RetentionRequestController extends Controller
                 'employeeApprovalUser:id,fullname,username',
                 'operationsManager:id,fname,mname,lname',
                 'operationsManagerActionUser:id,fullname,username',
+                'approvedSetting:id,retention_request_id,status,deduction_amount,started_at,ended_at',
             ])
             ->when(!empty($validated['status']) && $validated['status'] !== 'all', function ($query) use ($validated) {
                 $query->where('status', $validated['status']);
@@ -149,18 +178,25 @@ class RetentionRequestController extends Controller
             'deduction_percentage' => ['nullable', 'required_if:deduction_method,percentage', 'numeric', 'gt:0', 'max:100'],
             'mode_of_payment' => ['nullable', 'in:payroll_deduction'],
             'payment_schedule' => ['nullable', 'string', 'max:255'],
-            'deduction_frequency' => ['required', 'in:semi_monthly,monthly_first_cutoff,monthly_month_end'],
+            'payroll_coverage_type' => ['nullable', 'in:cutoff,weekly'],
+            'deduction_frequency' => ['required', 'in:semi_monthly,monthly_first_cutoff,monthly_month_end,weekly'],
+            'weekly_periods' => ['nullable', 'array', 'min:1'],
+            'weekly_periods.*' => ['integer', 'between:1,4'],
+            'regular_periods' => ['nullable', 'array'],
+            'regular_periods.*' => ['integer', 'in:1,2'],
             'end_month' => ['required', 'integer', 'between:1,12'],
             'end_year' => ['required', 'integer', 'between:2000,2100'],
-            'end_pay_period' => ['required', 'integer', 'in:1,2'],
+            'end_pay_period' => ['required', 'integer', 'between:1,4'],
             'purpose' => ['required', 'string', 'max:2000'],
             'retention_type' => ['required', Rule::in([
                 EmployeeRetentionRequest::RETENTION_TYPE_MANDATORY,
                 EmployeeRetentionRequest::RETENTION_TYPE_DISCRETIONARY,
             ])],
+            ...$this->manualStartRules(),
         ]);
 
         $employee = EmployeeModel::query()->findOrFail((int) $validated['employee_id']);
+        $validated['payroll_coverage_type'] = $validated['payroll_coverage_type'] ?? ($validated['deduction_frequency'] === 'weekly' ? 'weekly' : 'cutoff');
         $validated['request_origin'] = EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED;
         $validated['deduction_type'] = $validated['deduction_method'];
 
@@ -214,18 +250,60 @@ class RetentionRequestController extends Controller
             'deduction_method' => ['required', 'in:fixed_amount,percentage'],
             'deduction_amount' => ['nullable', 'required_if:deduction_method,fixed_amount', 'numeric', 'gt:0'],
             'deduction_percentage' => ['nullable', 'required_if:deduction_method,percentage', 'numeric', 'gt:0', 'max:100'],
-            'deduction_frequency' => ['required', 'in:semi_monthly,monthly_first_cutoff,monthly_month_end'],
+            'payroll_coverage_type' => ['nullable', 'in:cutoff,weekly'],
+            'deduction_frequency' => ['required', 'in:semi_monthly,monthly_first_cutoff,monthly_month_end,weekly'],
+            'weekly_periods' => ['nullable', 'array', 'min:1'],
+            'weekly_periods.*' => ['integer', 'between:1,4'],
+            'regular_periods' => ['nullable', 'array'],
+            'regular_periods.*' => ['integer', 'in:1,2'],
             'end_month' => ['required', 'integer', 'between:1,12'],
             'end_year' => ['required', 'integer', 'between:2000,2100'],
-            'end_pay_period' => ['required', 'integer', 'in:1,2'],
+            'end_pay_period' => ['required', 'integer', 'between:1,4'],
+            ...$this->manualStartRules(),
         ]);
         $employeeId = (int) $validated['employee_id'];
-        $start = $this->cutoffSchedule->resolveNextAvailableForEmployee($employeeId, $validated['deduction_frequency']);
-        $end = new PayrollCutoff((int) $validated['end_year'], (int) $validated['end_month'], (int) $validated['end_pay_period']);
-        $rows = $this->scheduleCalculator->schedule($start, $end, $validated['deduction_frequency'],
-            $validated['deduction_method'] === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? (float) $validated['deduction_amount'] : null);
+        $coverageType = $validated['payroll_coverage_type'] ?? ($validated['deduction_frequency'] === 'weekly' ? 'weekly' : 'cutoff');
+        if (($coverageType === 'weekly') !== ($validated['deduction_frequency'] === 'weekly')) {
+            throw ValidationException::withMessages(['payroll_coverage_type' => 'Weekly Retention requires the Weekly coverage and frequency selections together.']);
+        }
+        if ($coverageType === 'weekly' && ! empty($validated['regular_periods'])) {
+            throw ValidationException::withMessages(['regular_periods' => 'Weekly Retention cannot be combined with regular Cut-off selections.']);
+        }
+        $weeklyPeriods = $this->normalizeWeeklyPeriods($validated['weekly_periods'] ?? null, $coverageType === 'weekly');
+        if ($coverageType === 'weekly') {
+            $endWeek = (int) $validated['end_pay_period'];
+            if (!in_array($endWeek, $weeklyPeriods, true)) {
+                $endWeek = max($weeklyPeriods);
+            }
+            $start = $this->usesManualStart($validated)
+                ? $this->manualStartPeriodResolver->resolve('weekly', $validated['start_month'] ?? null, $validated['start_pay_period'] ?? null)
+                : $this->cutoffSchedule->resolveNextAvailableWeeklyForEmployee($employeeId, null, null, $weeklyPeriods);
+            if ($this->usesManualStart($validated)) {
+                $this->manualStartPeriodResolver->assertSelected('weekly', $start, array_map(static fn (int $period): int => $period + 3, $weeklyPeriods));
+            }
+            $end = new WeeklyPayrollPeriod((int) $validated['end_year'], (int) $validated['end_month'], $endWeek);
+            $rows = $this->scheduleCalculator->scheduleWeekly($start, $end,
+                $validated['deduction_method'] === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? (float) $validated['deduction_amount'] : null,
+                $weeklyPeriods);
+        } else {
+            $start = $this->usesManualStart($validated)
+                ? $this->manualStartPeriodResolver->resolve('cutoff', $validated['start_month'] ?? null, $validated['start_pay_period'] ?? null)
+                : $this->cutoffSchedule->resolveNextAvailableForEmployee($employeeId, $validated['deduction_frequency']);
+            if ($this->usesManualStart($validated)) {
+                $selection = match ($validated['deduction_frequency']) {
+                    'monthly_first_cutoff' => [1],
+                    'monthly_month_end' => [2],
+                    default => ! empty($validated['regular_periods']) ? array_map('intval', $validated['regular_periods']) : [1, 2],
+                };
+                $this->manualStartPeriodResolver->assertSelected('cutoff', $start, $selection);
+            }
+            $end = new PayrollCutoff((int) $validated['end_year'], (int) $validated['end_month'], (int) $validated['end_pay_period']);
+            $rows = $this->scheduleCalculator->schedule($start, $end, $validated['deduction_frequency'],
+                $validated['deduction_method'] === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? (float) $validated['deduction_amount'] : null);
+        }
         $data = ['start' => $start->toArray(), 'end' => $end->toArray(), 'schedule' => $rows, 'schedule_count' => count($rows),
-            'calculated_total' => $validated['deduction_method'] === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? round(count($rows) * (float) $validated['deduction_amount'], 2) : null];
+            'calculated_total' => $validated['deduction_method'] === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT
+                ? round(array_sum(array_map(static fn (array $row): float => (float) ($row['amount'] ?? 0), $rows)), 2) : null];
         if ($validated['deduction_method'] === EmployeeRetentionRequest::TYPE_PERCENTAGE) {
             $data['percentage_preview'] = $this->percentagePreview->preview($employeeId, (float) $validated['deduction_percentage'], count($rows));
         }
@@ -239,6 +317,46 @@ class RetentionRequestController extends Controller
         return response()->json(['status'=>true,'data'=>$rows->map(fn($row)=>['id'=>(int)$row->id,'reference_no'=>$row->reference_no,'employee'=>$row->employee?->full_name,'retention_reference'=>$row->setting?->retentionRequest?->reference_no,'authorized_amount'=>(float)($row->setting?->retentionRequest?->total_amount ?? 0),'deduction_amount'=>(float)($row->setting?->deduction_amount ?? 0),'frequency'=>$row->setting?->deduction_frequency,'stop_reason'=>$row->stop_reason,'status'=>$row->status,'requested_at'=>optional($row->created_at)->format('Y-m-d H:i:s')])->values()]);
     }
 
+    public function print(int $id): View
+    {
+        $retentionRequest = EmployeeRetentionRequest::query()
+            ->with(['employee.branchDetail', 'employee.department', 'employee.position', 'operationsManager', 'departmentApprover', 'periodSelections', 'approvedSetting.periodSelections'])
+            ->findOrFail($id);
+
+        return view(
+            'pages.employee_page.filling.retention.retention_request_employee_print',
+            $this->printService->buildPayload($retentionRequest)
+        );
+    }
+
+    /** @return list<int> */
+    private function normalizeWeeklyPeriods(?array $periods, bool $required): array
+    {
+        $normalized = array_values(array_unique(array_map('intval', $periods ?? [])));
+        sort($normalized);
+        $normalized = array_values(array_filter($normalized, fn (int $period): bool => $period >= 1 && $period <= 4));
+        if ($required && $normalized === []) {
+            throw ValidationException::withMessages(['weekly_periods' => 'Select at least one weekly deduction period.']);
+        }
+
+        return $normalized;
+    }
+
+    private function usesManualStart(array $data): bool
+    {
+        return array_key_exists('auto_start_period', $data)
+            && filter_var($data['auto_start_period'], FILTER_VALIDATE_BOOLEAN) === false;
+    }
+
+    private function manualStartRules(): array
+    {
+        return [
+            'auto_start_period' => ['sometimes', 'boolean'],
+            'start_month' => ['nullable', 'date_format:Y-m', 'required_if:auto_start_period,0'],
+            'start_pay_period' => ['nullable', 'integer', 'between:1,4', 'required_if:auto_start_period,0'],
+        ];
+    }
+
     public function stopApprove(int $id): JsonResponse
     {
         $row=EmployeeRetentionStopRequest::query()->whereKey($id)->firstOrFail();
@@ -248,7 +366,7 @@ class RetentionRequestController extends Controller
     public function stopReject(Request $request, int $id): JsonResponse
     {
         $validated=$request->validate(['rejection_reason'=>['required','string','max:2000']]); $row=EmployeeRetentionStopRequest::query()->whereKey($id)->firstOrFail();
-        return response()->json(['status'=>true,'message'=>'Stop request rejected.','data'=>$this->stopService->hrReject($row,$validated['rejection_reason'],Auth::id())]);
+        return response()->json(['status'=>true,'message'=>'Stop request disapproved.','data'=>$this->stopService->hrReject($row,$validated['rejection_reason'],Auth::id())]);
     }
 
     public function cancel(Request $request, int $id): JsonResponse
@@ -296,7 +414,7 @@ class RetentionRequestController extends Controller
                 'employee_code' => $employee->ecode ?? '',
                 'employee_name' => $employee->full_name,
                 'department' => $employee->department?->name ?? '',
-                'position' => $employee->position?->title ?? $employee->designation ?? '',
+                'position' => $employee->displayPositionTitle(),
                 'date_hired' => $this->hiredDate($employee),
             ]);
 
@@ -324,16 +442,20 @@ class RetentionRequestController extends Controller
             'mode_of_payment' => $request->mode_of_payment,
             'payment_schedule' => $request->payment_schedule,
             'deduction_frequency' => $request->deduction_frequency,
+            'payroll_coverage_type' => $request->payroll_coverage_type ?: 'cutoff',
+            'policy_minimum_percentage' => $request->policy_minimum_percentage,
+            'policy_source' => $request->policy_source,
             'deduction_start_date' => optional($request->deduction_start_date)->format('Y-m-d'),
             'start_month' => $request->start_month,
             'start_year' => $request->start_year,
             'start_pay_period' => $request->start_pay_period,
+            'start_period_mode' => $request->start_period_mode ?: 'automatic',
             'end_month' => $request->end_month,
             'end_year' => $request->end_year,
             'end_pay_period' => $request->end_pay_period,
             'scheduled_installment_count' => (int) $request->scheduled_installment_count,
             'purpose' => $request->purpose,
-            'status' => $request->status,
+            'status' => $this->effectiveStatus($request),
             'created_at' => optional($request->created_at)->format('Y-m-d H:i:s'),
             'approval_date' => optional($request->employee_approved_at ?? $request->operations_manager_approved_at)->format('Y-m-d H:i:s'),
             'created_by' => $this->userName($request->requestedBy),
@@ -352,7 +474,7 @@ class RetentionRequestController extends Controller
             'company_contact' => $request->company_contact_snapshot,
             'company_email' => $request->company_email_snapshot,
             'department' => $request->department_snapshot,
-            'position' => $request->position_snapshot,
+            'position' => EmployeeModel::displayPositionValue($request->position_snapshot),
             'date_hired' => optional($request->date_hired_snapshot)->format('Y-m-d'),
         ];
 
@@ -394,6 +516,20 @@ class RetentionRequestController extends Controller
             ->values();
 
         return $payload;
+    }
+
+    private function effectiveStatus(EmployeeRetentionRequest $request): string
+    {
+        if ($request->approvedSetting && $request->approvedSetting->isExplicitlyEnded()) {
+            return EmployeeRetentionSetting::STATUS_ENDED;
+        }
+
+        if ($request->status === EmployeeRetentionRequest::STATUS_APPROVED
+            && $request->approvedSetting?->status === EmployeeRetentionSetting::STATUS_STOPPED) {
+            return EmployeeRetentionSetting::STATUS_STOPPED;
+        }
+
+        return (string) $request->status;
     }
 
     private function retentionTypeLabel(?string $type): string

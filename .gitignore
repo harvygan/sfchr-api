@@ -2,6 +2,7 @@
 /node_modules
 /public/build
 /public/hot
+firebase-debug.log
 
 .env
 .env.backup
@@ -13,6 +14,8 @@ Homestead.yaml
 
 /storage/*.key
 /storage/logs
+/storage/app/private/firebase/*.json
+/storage/app/private/firebase/*.pem
 /storage/framework/cache
 /storage/framework/sessions
 /storage/framework/views
@@ -21,3 +24,6 @@ Homestead.yaml
 .vscode
 .DS_Store
 Thumbs.db
+
+# Local UI design notes
+UI_DESIGN_GUIDELINES.md

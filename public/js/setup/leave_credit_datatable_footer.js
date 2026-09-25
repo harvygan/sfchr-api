@@ -1,0 +1,79 @@
+(function () {
+  'use strict';
+
+  function pageButtons(currentPage, totalPages) {
+    const pages = [];
+    const start = Math.max(0, currentPage - 1);
+    const end = Math.min(totalPages - 1, currentPage + 1);
+
+    for (let page = start; page <= end; page += 1) pages.push(page);
+    return pages;
+  }
+
+  function infoText(info) {
+    if (!info || info.recordsDisplay === 0) return 'Showing 0 to 0 of 0 entries';
+    return `Showing ${info.start + 1} to ${info.end} of ${info.recordsDisplay} entries`;
+  }
+
+  function render(table, host) {
+    const info = table.page.info();
+    const currentLength = table.page.len();
+    const currentPage = info.page;
+    const totalPages = Math.max(info.pages, 1);
+    const numberButtons = pageButtons(currentPage, totalPages)
+      .map(page => `<button type="button" class="dt-page-btn${page === currentPage ? ' is-active' : ''}" data-page="${page}">${page + 1}</button>`)
+      .join('');
+
+    host.innerHTML = `
+      <div class="dt-bottom">
+        <div class="dt-footer__length">
+          <label class="dt-footer__label">
+            <select class="dt-footer__select form-select form-select-sm" data-role="length" aria-label="Entries per page">
+              <option value="10" ${currentLength === 10 ? 'selected' : ''}>10</option>
+              <option value="25" ${currentLength === 25 ? 'selected' : ''}>25</option>
+              <option value="50" ${currentLength === 50 ? 'selected' : ''}>50</option>
+              <option value="100" ${currentLength === 100 ? 'selected' : ''}>100</option>
+            </select>
+            <span>entries per page</span>
+          </label>
+        </div>
+        <div class="dt-footer__info">${infoText(info)}</div>
+        <div class="dt-footer__paginate">
+          <button type="button" class="dt-page-btn${currentPage <= 0 ? ' is-disabled' : ''}" data-page="first" ${currentPage <= 0 ? 'disabled' : ''}>&laquo;</button>
+          <button type="button" class="dt-page-btn${currentPage <= 0 ? ' is-disabled' : ''}" data-page="prev" ${currentPage <= 0 ? 'disabled' : ''}>&lsaquo;</button>
+          ${numberButtons}
+          <button type="button" class="dt-page-btn${currentPage >= totalPages - 1 ? ' is-disabled' : ''}" data-page="next" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&rsaquo;</button>
+          <button type="button" class="dt-page-btn${currentPage >= totalPages - 1 ? ' is-disabled' : ''}" data-page="last" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&raquo;</button>
+        </div>
+      </div>`;
+
+    host.querySelector('[data-role="length"]')?.addEventListener('change', event => {
+      table.page.len(Number(event.target.value)).draw();
+    });
+
+    host.querySelectorAll('[data-page]').forEach(button => {
+      button.addEventListener('click', () => {
+        const target = button.dataset.page;
+        if (target === 'first') return table.page('first').draw('page');
+        if (target === 'prev') return table.page('previous').draw('page');
+        if (target === 'next') return table.page('next').draw('page');
+        if (target === 'last') return table.page('last').draw('page');
+        return table.page(Number(target)).draw('page');
+      });
+    });
+  }
+
+  function bind(table) {
+    if (!table || typeof table.table !== 'function') return;
+    const tableId = table.table().node()?.id;
+    const host = Array.from(document.querySelectorAll('.dt-bottom-host'))
+      .find(element => element.dataset.tableHost === tableId);
+    if (!host || host.dataset.bound === 'true') return;
+
+    host.dataset.bound = 'true';
+    table.on('draw', () => render(table, host));
+    render(table, host);
+  }
+
+  window.LeaveCreditDataTableFooter = Object.freeze({ bind });
+}());

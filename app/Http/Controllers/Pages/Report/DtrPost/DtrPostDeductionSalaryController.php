@@ -37,7 +37,7 @@ class DtrPostDeductionSalaryController extends Controller
         $validated = $request->validate([
             'month'  => ['nullable', 'integer', 'between:1,12'],
             'year'   => ['nullable', 'integer', 'between:2000,2100'],
-            'cutoff' => ['nullable', 'string', 'in:15,30,1530'],
+            'cutoff' => ['nullable', 'string', 'in:15,30,1530,1,2,3,4,5,6,7,8'],
         ]);
 
         $rows = $this->query($validated)->get()->map(function ($row) {
@@ -61,7 +61,7 @@ class DtrPostDeductionSalaryController extends Controller
         $validated = $request->validate([
             'month'  => ['nullable', 'integer', 'between:1,12'],
             'year'   => ['nullable', 'integer', 'between:2000,2100'],
-            'cutoff' => ['nullable', 'string', 'in:15,30,1530'],
+            'cutoff' => ['nullable', 'string', 'in:15,30,1530,1,2,3,4,5,6,7,8'],
         ]);
 
         $rows = $this->query($validated)->get();
@@ -143,6 +143,7 @@ class DtrPostDeductionSalaryController extends Controller
                 '15'   => 1,
                 '30'   => 2,
                 '1530' => 3,
+                '1', '2', '3', '4', '5', '6', '7', '8' => (int) $filters['cutoff'],
             };
 
             $query->where('eld.paytypepost', $payTypePost);
@@ -180,6 +181,14 @@ class DtrPostDeductionSalaryController extends Controller
             '15' => '15th of the month',
             '30' => '30th of the month',
             '1530' => '15th and 30th of the month',
+            '1' => '15th of the month',
+            '2' => '30th of the month',
+            '3' => '15th and 30th of the month',
+            '4' => '1st Week',
+            '5' => '2nd Week',
+            '6' => '3rd Week',
+            '7' => '4th Week',
+            '8' => '5th Week',
             default => 'All Cutoff',
         };
     }

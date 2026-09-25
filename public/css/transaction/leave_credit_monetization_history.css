@@ -1,0 +1,106 @@
+.leave-credit-monetization-page {
+  display: block;
+}
+
+.leave-credit-monetization-page-card {
+  overflow: visible;
+}
+
+.leave-credit-monetization-page .card-header {
+  min-height: 76px;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--bs-border-color);
+}
+
+#lcmhSearch {
+  width: 280px;
+}
+
+.leave-credit-monetization-filters {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.2fr) minmax(150px, .8fr) minmax(160px, .9fr) minmax(160px, .9fr);
+  gap: .85rem;
+  margin-bottom: 1rem;
+  padding: .85rem 1rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: .65rem;
+  background: #f8fafc;
+}
+
+.leave-credit-monetization-filters .form-label {
+  margin-bottom: .35rem;
+  color: #475569;
+  font-size: .85rem;
+  font-weight: 600;
+}
+
+.leave-credit-monetization-filters .select2-container {
+  width: 100% !important;
+}
+
+.leave-credit-monetization-filters .select2-container .select2-selection--single {
+  height: 38px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: .375rem;
+  background: #fff;
+}
+
+.leave-credit-monetization-filters .select2-container .select2-selection__rendered {
+  padding-left: .75rem;
+  color: #212529;
+  line-height: 36px;
+}
+
+.leave-credit-monetization-filters .select2-container .select2-selection__arrow {
+  height: 36px;
+}
+
+.leave-credit-monetization-table-shell {
+  overflow: hidden;
+  border: 1px solid var(--bs-border-color);
+  border-radius: .65rem;
+}
+
+.leave-credit-monetization-table-shell .dataTables_wrapper,
+.leave-credit-monetization-table-shell .dt-scroll {
+  width: 100%;
+}
+
+.leave-credit-monetization-table-shell .dt-bottom {
+  padding: .7rem .75rem .75rem;
+}
+
+.leave-credit-monetization-table-shell table {
+  min-width: 1240px;
+}
+
+.leave-credit-monetization-table-shell th,
+.leave-credit-monetization-table-shell td {
+  vertical-align: middle;
+}
+
+.leave-credit-monetization-table-shell th {
+  white-space: nowrap;
+}
+
+.leave-credit-monetization-table-shell td:last-child {
+  min-width: 145px;
+}
+
+.leave-credit-monetization-table-shell .btn {
+  white-space: nowrap;
+}
+
+@media (max-width: 767.98px) {
+  .leave-credit-monetization-page .card-header {
+    align-items: flex-start !important;
+  }
+
+  #lcmhSearch {
+    width: 100%;
+  }
+
+  .leave-credit-monetization-filters {
+    grid-template-columns: 1fr;
+  }
+}

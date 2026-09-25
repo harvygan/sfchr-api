@@ -31,6 +31,7 @@ class LeaveFile extends Model
         'spentleave',
         'spentname',
         'noworkday',
+        'duration_type',
         'dinctdate',
         'dincfdate',
         'slnoday',
@@ -59,6 +60,7 @@ class LeaveFile extends Model
         'modleave' => 'integer',
         'spentleave' => 'integer',
         'noworkday' => 'float',
+        'duration_type' => 'string',
         'slnoday' => 'float',
         'vlnoday' => 'float',
         'leavenoday' => 'float',
@@ -71,6 +73,8 @@ class LeaveFile extends Model
         'headapp' => 'integer',
         'remslnoday' => 'float',
         'remvlnoday' => 'float',
+        'silnoday' => 'float',
+        'remsilnoday' => 'float',
         'hrrev' => 'integer',
         'department_approver_source' => 'string',
         'filingdate' => 'date',
@@ -116,6 +120,11 @@ class LeaveFile extends Model
     public function hrApprovalRecord()
     {
         return $this->hasOne(Leavehrapp::class, 'leavefile', 'id');
+    }
+
+    public function fundingAllocations()
+    {
+        return $this->hasMany(LeaveRequestFundingAllocation::class, 'leavefile_id', 'id');
     }
 
     public function supervisorApprovalRecord()

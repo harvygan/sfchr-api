@@ -11,6 +11,10 @@ use Illuminate\Support\Facades\Auth;
 
 class CashAdvancePrintService
 {
+    public function __construct(private readonly CashAdvanceAdditionalDeductionResolver $additionalDeductions)
+    {
+    }
+
     public function settings(): CashAdvancePrintSetting
     {
         return CashAdvancePrintSetting::query()->orderBy('id')->first()
@@ -29,6 +33,13 @@ class CashAdvancePrintService
             'show_logo' => (bool) ($data['show_logo'] ?? false),
             'auto_print' => (bool) ($data['auto_print'] ?? false),
             'footer_notes' => filled($data['footer_notes'] ?? null) ? trim((string) $data['footer_notes']) : null,
+            'verified_by_label' => $this->labelValue($data['verified_by_label'] ?? null, 'HR/PAYROLL-TEAM LEAD'),
+            'verified_by_signature_label' => $this->labelValue($data['verified_by_signature_label'] ?? null, 'Signature Over Printed Name'),
+            'approved_by_label' => $this->labelValue($data['approved_by_label'] ?? null, 'OPERATIONS MANAGER'),
+            'approved_by_signature_label' => $this->labelValue($data['approved_by_signature_label'] ?? null, 'Signature Over Printed Name'),
+            'noted_by_name' => $this->labelValue($data['noted_by_name'] ?? null, 'AR. ARMANDO S. TAN / EDINA L. TAN'),
+            'noted_by_label' => $this->labelValue($data['noted_by_label'] ?? null, 'PRESIDENT/VICE PRESIDENT'),
+            'noted_by_signature_label' => $this->labelValue($data['noted_by_signature_label'] ?? null, 'Signature Over Printed Name'),
             'updated_by' => $actorUserId,
         ]);
         $settings->created_by ??= $actorUserId;
@@ -75,16 +86,21 @@ class CashAdvancePrintService
             'employee' => [
                 'name' => $employee?->full_name ?? '',
                 'company' => $employee?->branchDetail?->name ?? '',
-                'position' => $employee?->position?->title ?? $employee?->designation ?? '',
+                'position' => $employee?->displayPositionTitle() ?? '—',
                 'hired_date' => $this->formatDate($employee?->entrydate),
             ],
             'existing_balance' => (float) $existingBalance,
             'charge' => $cashAdvance->employeeAccountCharge,
+            'additionalEffectiveCutoffLabel' => $this->additionalDeductions->displayForDate(
+                $cashAdvance->employeeAccountCharge?->additional_deduction_effective_date
+            ),
             'verified_by' => $cashAdvance->approvedBy?->fullname ?? '',
             'operations_manager' => $cashAdvance->operationsManager?->full_name ?? '',
             'checked_by' => $cashAdvance->operationsManager?->full_name ?? '',
             'approved_by_manager_gm' => $cashAdvance->approvedByEmployee?->full_name ?? '',
             'approved_by_department' => $cashAdvance->departmentApprover?->full_name ?? '',
+            'approved_by' => $cashAdvance->departmentApprover?->full_name
+                ?: ($cashAdvance->operationsManager?->full_name ?? $cashAdvance->approvedByEmployee?->full_name ?? ''),
             'noted_by' => 'AR. ARMANDO S. TAN / EDINA L. TAN',
             'employee_signature_url' => $cashAdvance->employee_signature_path
                 ? asset('storage/' . ltrim($cashAdvance->employee_signature_path, '/'))
@@ -101,6 +117,13 @@ class CashAdvancePrintService
             'company_email' => 'hrsupport@adgi.ph',
             'show_logo' => true,
             'auto_print' => false,
+            'verified_by_label' => 'HR/PAYROLL-TEAM LEAD',
+            'verified_by_signature_label' => 'Signature Over Printed Name',
+            'approved_by_label' => 'OPERATIONS MANAGER',
+            'approved_by_signature_label' => 'Signature Over Printed Name',
+            'noted_by_name' => 'AR. ARMANDO S. TAN / EDINA L. TAN',
+            'noted_by_label' => 'PRESIDENT/VICE PRESIDENT',
+            'noted_by_signature_label' => 'Signature Over Printed Name',
             'created_by' => Auth::id(),
             'updated_by' => Auth::id(),
         ];
@@ -117,5 +140,12 @@ class CashAdvancePrintService
         } catch (\Throwable) {
             return (string) $value;
         }
+    }
+
+    private function labelValue(mixed $value, string $fallback): string
+    {
+        $value = trim((string) ($value ?? ''));
+
+        return $value !== '' ? $value : $fallback;
     }
 }

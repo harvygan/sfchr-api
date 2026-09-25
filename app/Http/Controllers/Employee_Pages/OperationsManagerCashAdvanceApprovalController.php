@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Employee_Pages;
 use App\Http\Controllers\Controller;
 use App\Models\CashAdvance;
 use App\Models\EmployeeModel;
+use App\Services\CashAdvanceAttachmentService;
 use App\Services\OperationsManagerCashAdvanceApprovalService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -16,9 +17,10 @@ use Illuminate\Support\Facades\Auth;
 class OperationsManagerCashAdvanceApprovalController extends Controller
 {
     public function __construct(
-        private readonly OperationsManagerCashAdvanceApprovalService $approvalService
+        private readonly OperationsManagerCashAdvanceApprovalService $approvalService,
+        private readonly CashAdvanceAttachmentService $attachmentService,
     ) {
-        $this->middleware('permission:operations manager cash advance approvals view')->only(['index', 'list', 'show']);
+        $this->middleware('permission:operations manager cash advance approvals view')->only(['index', 'list', 'show', 'letter']);
         $this->middleware('permission:operations manager cash advance approvals approve')->only(['approve']);
         $this->middleware('permission:operations manager cash advance approvals reject')->only(['reject']);
     }
@@ -34,6 +36,7 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
         $validated = $request->validate(['status' => ['nullable', 'string', 'max:30']]);
 
         $rows = CashAdvance::query()
+            ->actionable()
             ->with(['employee', 'operationsManager', 'approvedByEmployee', 'departmentApprover'])
             ->where(function ($query) use ($manager) {
                 $query->where(function ($new) use ($manager) {
@@ -56,6 +59,11 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
     public function show(int $id): JsonResponse
     {
         return response()->json(['status' => true, 'data' => $this->payload($this->assignedRequest($id), true)]);
+    }
+
+    public function letter(int $id)
+    {
+        return $this->attachmentService->download($this->assignedRequest($id));
     }
 
     public function approve(Request $request, int $id): JsonResponse
@@ -83,12 +91,13 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
             userAgent: (string) $request->userAgent()
         );
 
-        return response()->json(['status' => true, 'message' => 'Vale request rejected.', 'data' => $this->payload($rejected)]);
+        return response()->json(['status' => true, 'message' => 'Vale request disapproved.', 'data' => $this->payload($rejected)]);
     }
 
     private function assignedRequest(int $id): CashAdvance
     {
         return CashAdvance::query()
+            ->actionable()
             ->with(['employee', 'operationsManager', 'approvedByEmployee', 'departmentApprover'])
             ->where(function ($query) {
                 $query->where(function ($new) {
@@ -111,8 +120,22 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
             'employee_name' => $cashAdvance->employee?->full_name ?? '',
             'requested_amount' => (float) $cashAdvance->requested_amount,
             'purpose' => $cashAdvance->purpose,
+            'purpose_name_snapshot' => $cashAdvance->purpose_name_snapshot,
+            'purpose_specify' => $cashAdvance->purpose_specify,
+            'purpose_is_priority_snapshot' => $cashAdvance->purpose_is_priority_snapshot === null ? null : (bool) $cashAdvance->purpose_is_priority_snapshot,
+            'payable_term_months' => $cashAdvance->payable_term_months ? (int) $cashAdvance->payable_term_months : null,
+            'filing_gate_status' => $cashAdvance->filing_gate_status ?: CashAdvance::FILING_GATE_ACTIONABLE,
             'preferred_terms' => $cashAdvance->preferred_terms,
+            'authorized_for_deduction' => (bool) $cashAdvance->authorized_for_deduction,
+            'signature_provided' => filled($cashAdvance->employee_signature_path),
             'requested_at' => optional($cashAdvance->requested_at)->format('Y-m-d H:i:s'),
+            'has_cash_advance_letter' => filled($cashAdvance->cash_advance_letter_path),
+            'cash_advance_letter_original_name' => filled($cashAdvance->cash_advance_letter_path)
+                ? $cashAdvance->cash_advance_letter_original_name
+                : null,
+            'cash_advance_letter_url' => filled($cashAdvance->cash_advance_letter_path)
+                ? route('employee_page.approval.cash_advance_requests.letter', ['id' => $cashAdvance->id])
+                : null,
             'operations_manager_status' => $cashAdvance->operations_manager_status,
             'checked_by_name' => $cashAdvance->operationsManager?->full_name ?? '',
             'department_approver_name' => $cashAdvance->departmentApprover?->full_name ?? $cashAdvance->operationsManager?->full_name ?? '',

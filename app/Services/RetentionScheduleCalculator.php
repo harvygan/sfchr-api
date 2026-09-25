@@ -7,12 +7,17 @@ namespace App\Services;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionSetting;
 use App\ValueObjects\PayrollCutoff;
+use App\ValueObjects\WeeklyPayrollPeriod;
+use App\ValueObjects\WholeMonthPayrollPeriod;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 
 final class RetentionScheduleCalculator
 {
     public const FREQUENCY_SEMI_MONTHLY = PayrollDeductionScheduleService::FREQUENCY_SEMI_MONTHLY;
     public const FREQUENCY_MONTHLY_FIRST_CUTOFF = PayrollDeductionScheduleService::FREQUENCY_MONTHLY_FIRST_CUTOFF;
     public const FREQUENCY_MONTHLY_MONTH_END = PayrollDeductionScheduleService::FREQUENCY_MONTHLY_MONTH_END;
+    public const FREQUENCY_WEEKLY = PayrollDeductionScheduleService::FREQUENCY_WEEKLY;
 
     public function __construct(private readonly PayrollDeductionScheduleService $cutoffs)
     {
@@ -25,28 +30,197 @@ final class RetentionScheduleCalculator
 
     public function label(?string $frequency): string
     {
-        return $this->cutoffs->label((string) $frequency);
+        $frequency = $frequency ?: self::FREQUENCY_SEMI_MONTHLY;
+
+        return $this->normalize($frequency) === self::FREQUENCY_WEEKLY
+            ? 'Weekly'
+            : $this->cutoffs->label($frequency);
+    }
+
+    public function coverageLabel(string $coverageType): string
+    {
+        return match ($coverageType) {
+            'weekly' => 'Weekly',
+            'whole_month' => '15th & 30th of the Month',
+            default => 'Regular Cut-off',
+        };
+    }
+
+    /**
+     * @param iterable<object> $selections
+     * @return list<string>
+     */
+    public function selectedPeriodLabels(iterable $selections, string $coverageType, ?string $frequency = null): array
+    {
+        $periods = collect($selections)
+            ->map(fn ($selection): int => (int) ($selection->payroll_period ?? 0))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+
+        if ($periods->isEmpty()) {
+            if (in_array($coverageType, ['weekly', 'whole_month'], true)) {
+                return [];
+            }
+
+            return match ($this->normalize($frequency ?: self::FREQUENCY_SEMI_MONTHLY)) {
+                self::FREQUENCY_MONTHLY_FIRST_CUTOFF => ['15th of the Month'],
+                self::FREQUENCY_MONTHLY_MONTH_END => ['30th of the Month'],
+                default => ['15th of the Month', '30th of the Month'],
+            };
+        }
+
+        return $periods
+            ->map(function (int $period) use ($coverageType): ?string {
+                if ($coverageType === 'weekly') {
+                    return match ($period) {
+                        4 => '1st Week',
+                        5 => '2nd Week',
+                        6 => '3rd Week',
+                        7 => '4th Week',
+                        8 => '5th Week',
+                        default => null,
+                    };
+                }
+
+                return match ($period) {
+                    1 => '15th of the Month',
+                    2 => '30th of the Month',
+                    default => null,
+                };
+            })
+            ->filter()
+            ->values()
+            ->all();
+    }
+
+    public function periodLabel(int $year, int $month, int $period, ?string $coverageType = 'cutoff'): string
+    {
+        if ($coverageType === 'whole_month') {
+            return (new WholeMonthPayrollPeriod($year, $month))->label();
+        }
+        if ($coverageType === 'weekly') {
+            return (new WeeklyPayrollPeriod($year, $month, max(1, $period - 3)))->label();
+        }
+
+        return (new PayrollCutoff($year, $month, $period))->label();
+    }
+
+    public function periodDate(int $year, int $month, int $period, ?string $coverageType = 'cutoff'): ?string
+    {
+        try {
+            if ($coverageType === 'whole_month') {
+                return (new WholeMonthPayrollPeriod($year, $month))->canonicalDate();
+            }
+
+            if ($coverageType === 'weekly') {
+                return (new WeeklyPayrollPeriod($year, $month, $period - 3))->canonicalDate();
+            }
+
+            return (new PayrollCutoff($year, $month, $period))->canonicalDate();
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     public function isDue(EmployeeRetentionSetting $setting, int $year, int $month, int $period, ?string $coverageTo = null, ?string $coverageType = 'cutoff'): bool
     {
-        return $setting->schedules()
+        $periods = ($coverageType === 'weekly' && $period >= 1 && $period <= 5)
+            ? [$period + 3]
+            : ($coverageType === 'whole_month' && $period === 3 ? [3]
+            : ($coverageType === 'cutoff' && $period === 3 ? [1, 2] : [$period]));
+
+        $query = $setting->schedules()
             ->where('payroll_year', $year)
             ->where('payroll_month', $month)
-            ->where('payroll_period', $period)
-            ->whereIn('status', ['pending', 'reversed'])
-            ->exists();
+            ->whereIn('payroll_period', $periods)
+            ->whereIn('status', ['pending', 'reversed']);
+        if (Schema::hasColumn('employee_retention_schedules', 'payroll_coverage_type')) {
+            $query->where(function ($scope) use ($coverageType) {
+                $scope->where('payroll_coverage_type', $coverageType);
+                if ($coverageType === 'cutoff') {
+                    $scope->orWhereNull('payroll_coverage_type');
+                }
+            });
+        }
+
+        return $query->exists();
     }
 
     public function schedule(PayrollCutoff $start, PayrollCutoff $end, string $frequency, ?float $fixedAmount = null): array
     {
-        return collect($this->cutoffs->enumerate($start, $end, $frequency))
+        $cutoffs = collect($this->cutoffs->enumerate($start, $end, $frequency))->values();
+        $amount = $fixedAmount === null ? null : round($fixedAmount, 2);
+
+        return $cutoffs->map(function (PayrollCutoff $cutoff, int $index) use ($amount): array {
+            return array_merge($cutoff->toArray(), [
+                'installment' => $index + 1,
+                'amount' => $amount,
+                'status' => 'projected',
+            ]);
+        })->all();
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function scheduleWholeMonth(WholeMonthPayrollPeriod $start, WholeMonthPayrollPeriod $end, ?float $fixedAmount = null): array
+    {
+        if ($end->compare($start) < 0) {
+            throw ValidationException::withMessages(['end_pay_period' => 'The End Month must be on or after the Whole Month start.']);
+        }
+
+        $rows = [];
+        for ($cursor = $start; $cursor->compare($end) <= 0; $cursor = $cursor->next()) {
+            $rows[] = [
+                'year' => $cursor->year,
+                'month' => $cursor->month,
+                'period' => 3,
+                'cutoff' => 3,
+                'label' => $cursor->label(),
+                'installment' => count($rows) + 1,
+                'amount' => $fixedAmount === null ? null : round($fixedAmount, 2),
+                'status' => 'projected',
+            ];
+        }
+
+        return $rows;
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function scheduleWeekly(
+        WeeklyPayrollPeriod $start,
+        WeeklyPayrollPeriod $end,
+        ?float $fixedAmount = null,
+        ?array $selectedWeeks = null
+    ): array
+    {
+        $selectedWeeks = $selectedWeeks === null
+            ? [1, 2, 3, 4, 5]
+            : array_values(array_filter(
+                array_unique(array_map('intval', $selectedWeeks)),
+                fn (int $week): bool => $week >= 1 && $week <= 5
+            ));
+        sort($selectedWeeks);
+        if ($selectedWeeks === []) {
+            throw ValidationException::withMessages([
+                'weekly_periods' => 'Select at least one weekly deduction period.',
+            ]);
+        }
+
+        return collect($this->cutoffs->enumerateWeekly($start, $end))
+            ->filter(fn (WeeklyPayrollPeriod $period): bool => in_array($period->period, $selectedWeeks, true))
             ->values()
-            ->map(fn (PayrollCutoff $cutoff, int $index) => array_merge($cutoff->toArray(), [
+            ->map(fn (WeeklyPayrollPeriod $period, int $index) => [
+                'year' => $period->year,
+                'month' => $period->month,
+                // Retention owns canonical weekly periods 4 through 8.
+                'period' => $period->period + 3,
+                'cutoff' => $period->period + 3,
+                'label' => $period->label(),
                 'installment' => $index + 1,
                 'amount' => $fixedAmount === null ? null : round($fixedAmount, 2),
                 'status' => 'projected',
-            ]))
+            ])
             ->all();
     }
 
@@ -62,7 +236,17 @@ final class RetentionScheduleCalculator
 
         return $rows
             ->map(function ($row) use ($setting, &$remaining): array {
-                $cutoff = new PayrollCutoff((int) $row->payroll_year, (int) $row->payroll_month, (int) $row->payroll_period);
+                $coverageType = (string) ($row->payroll_coverage_type ?: 'cutoff');
+                $period = (int) $row->payroll_period;
+                $cutoff = in_array($coverageType, ['weekly', 'whole_month'], true)
+                    ? null
+                    : new PayrollCutoff((int) $row->payroll_year, (int) $row->payroll_month, $period);
+                $wholeMonth = $coverageType === 'whole_month'
+                    ? new WholeMonthPayrollPeriod((int) $row->payroll_year, (int) $row->payroll_month)
+                    : null;
+                $weekly = $coverageType === 'weekly'
+                    ? new WeeklyPayrollPeriod((int) $row->payroll_year, (int) $row->payroll_month, $period - 3)
+                    : null;
                 if ($remaining !== null) {
                     $remaining = (float) max(0, round($remaining - (float) $row->scheduled_amount, 2));
                 }
@@ -73,8 +257,10 @@ final class RetentionScheduleCalculator
                 'year' => (int) $row->payroll_year,
                 'month' => (int) $row->payroll_month,
                 'cutoff' => (int) $row->payroll_period,
-                'scheduled_date' => $cutoff->label(),
-                'payroll_cutoff' => $cutoff->cutoff === 1 ? '15th Cutoff' : '30th Cutoff',
+                'scheduled_date' => $wholeMonth?->label() ?? $cutoff?->label() ?? $weekly?->label(),
+                'payroll_cutoff' => $cutoff
+                    ? ($cutoff->cutoff === 1 ? '15th Cut-off' : '30th Cut-off')
+                    : ($wholeMonth ? '15th & 30th of the Month' : $weekly?->label()),
                 'amount' => $row->scheduled_amount === null ? null : (float) $row->scheduled_amount,
                 'deduction_method' => $setting->deduction_method ?: $setting->deduction_type,
                 'deduction_percentage' => $setting->deduction_percentage === null ? null : (float) $setting->deduction_percentage,

@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Employee_Pages;
 
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
+use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionTransaction;
 use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Services\EmployeeRetentionService;
@@ -91,11 +92,18 @@ class EmployeeRetentionController extends Controller
             return '';
         }
 
+        $coverageType = (string) ($transaction->payroll_coverage_type ?: 'cutoff');
+        $periodLabel = match ($coverageType) {
+            'whole_month' => '15th & 30th of the Month',
+            'weekly' => (new \App\ValueObjects\WeeklyPayrollPeriod((int) $transaction->payroll_year, (int) $transaction->payroll_month, max(1, (int) $transaction->payroll_period - 3)))->label(),
+            default => (int) $transaction->payroll_period === 1 ? '15th Cut-off' : '30th Cut-off',
+        };
+
         return sprintf(
             '%s %d / %s',
             date('F', mktime(0, 0, 0, (int) $transaction->payroll_month, 1)),
             (int) $transaction->payroll_year,
-            (int) $transaction->payroll_period === 1 ? '15th Cutoff' : '30th Cutoff'
+            $periodLabel
         );
     }
 
@@ -142,6 +150,17 @@ class EmployeeRetentionController extends Controller
         $employee = $this->currentEmployee();
         $setting = \App\Models\EmployeeRetentionSetting::query()->where('employee_id', $employee->id)->whereKey($id)->firstOrFail();
         return response()->json(['status' => true, 'data' => $this->breakdownService->forSetting($setting)]);
+    }
+
+    public function requestAuthorizationDetails(int $id): JsonResponse
+    {
+        $employee = $this->currentEmployee();
+        $request = EmployeeRetentionRequest::query()
+            ->where('employee_id', (int) $employee->id)
+            ->whereKey($id)
+            ->firstOrFail();
+
+        return response()->json(['status' => true, 'data' => $this->breakdownService->forRequest($request)]);
     }
 
     public function requestStop(Request $request, int $id): JsonResponse

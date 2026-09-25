@@ -9,6 +9,9 @@ use App\Models\LateRecordPost;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class DtrPostLeaveCreditController extends Controller
@@ -59,8 +62,10 @@ class DtrPostLeaveCreditController extends Controller
                     'employee_name'  => $employeeName ?: 'N/A',
                     'sick_leave'     => (float) ($leaveCredit->sickrec ?? 0),
                     'vacation_leave' => (float) ($leaveCredit->vacrec ?? 0),
+                    'sil_leave'      => 0.0,
                 ];
             });
+        $rows = $rows->concat($this->normalizedRows($validated))->values();
 
         return response()->json([
             'status' => true,
@@ -95,11 +100,11 @@ class DtrPostLeaveCreditController extends Controller
             . $this->buildFilterSummary($validated, $rows->count()) . '.'
         );
 
-        return response()->streamDownload(function () use ($rows) {
+        return response()->streamDownload(function () use ($rows, $validated) {
             $file = fopen('php://output', 'w');
             fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
 
-            fputcsv($file, ['Employee Name', 'Sick Leave', 'Vacation Leave']);
+            fputcsv($file, ['Employee Name', 'Sick Leave', 'Vacation Leave', 'SIL']);
 
             foreach ($rows as $post) {
                 $employee = $post->employee;
@@ -117,6 +122,16 @@ class DtrPostLeaveCreditController extends Controller
                     $employeeName ?: 'N/A',
                     number_format((float) ($leaveCredit->sickrec ?? 0), 2, '.', ''),
                     number_format((float) ($leaveCredit->vacrec ?? 0), 2, '.', ''),
+                    '0.00',
+                ]);
+            }
+
+            foreach ($this->normalizedRows($validated) as $row) {
+                fputcsv($file, [
+                    $row['employee_name'],
+                    number_format((float) $row['sick_leave'], 2, '.', ''),
+                    number_format((float) $row['vacation_leave'], 2, '.', ''),
+                    number_format((float) $row['sil_leave'], 2, '.', ''),
                 ]);
             }
 
@@ -143,6 +158,30 @@ class DtrPostLeaveCreditController extends Controller
                 !empty($filters['year']),
                 fn ($q) => $q->where('recyr', (string) $filters['year'])
             );
+    }
+
+    /** @return Collection<int, array<string, mixed>> */
+    private function normalizedRows(array $filters): Collection
+    {
+        if (! Schema::hasTable('dtr_leave_credit_conversions')) {
+            return collect();
+        }
+
+        return DB::table('dtr_leave_credit_conversions as conversion')
+            ->leftJoin('employee as employee', 'employee.id', '=', 'conversion.employee_id')
+            ->where('conversion.status', 'active')
+            ->where('conversion.posting_mode', 'leave_credit')
+            ->when(! empty($filters['month']), fn ($query) => $query->where('conversion.credit_month', (int) $filters['month']))
+            ->when(! empty($filters['year']), fn ($query) => $query->where('conversion.credit_year', (int) $filters['year']))
+            ->selectRaw("TRIM(CONCAT(COALESCE(employee.lname,''), ', ', COALESCE(employee.fname,''), IFNULL(CONCAT(', ', employee.mname), ''))) AS employee_name, COALESCE(SUM(CASE WHEN conversion.bucket = 'sl' THEN conversion.leave_units ELSE 0 END), 0) AS sick_leave, COALESCE(SUM(CASE WHEN conversion.bucket = 'vl' THEN conversion.leave_units ELSE 0 END), 0) AS vacation_leave, COALESCE(SUM(CASE WHEN conversion.bucket = 'sil' THEN conversion.leave_units ELSE 0 END), 0) AS sil_leave")
+            ->groupBy('conversion.employee_id', 'employee.lname', 'employee.fname', 'employee.mname')
+            ->get()
+            ->map(fn ($row): array => [
+                'employee_name' => trim((string) ($row->employee_name ?? 'N/A')) ?: 'N/A',
+                'sick_leave' => (float) ($row->sick_leave ?? 0),
+                'vacation_leave' => (float) ($row->vacation_leave ?? 0),
+                'sil_leave' => (float) ($row->sil_leave ?? 0),
+            ]);
     }
 
     private function buildFilterSummary(array $filters, int $rowCount): string

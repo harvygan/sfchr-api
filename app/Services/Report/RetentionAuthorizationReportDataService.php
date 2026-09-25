@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Report;
 
+use App\Models\EmployeeRetentionSetting;
 use Illuminate\Support\Facades\DB;
 
 class RetentionAuthorizationReportDataService
@@ -22,7 +23,14 @@ class RetentionAuthorizationReportDataService
             ->leftJoin('employee_retention_settings as rs', 'rs.id', '=', 'rr.approved_setting_id')
             ->leftJoin('muser as u', 'u.id', '=', 'rr.requested_by_user_id')
             ->leftJoinSub($transactionSummary, 'rt', fn ($join) => $join->on('rt.employee_id', '=', 'rr.employee_id'))
-            ->when($status !== 'all', fn ($q) => $q->where('rr.status', $status))
+            ->when($status !== 'all', function ($q) use ($status) {
+                if ($status === EmployeeRetentionSetting::STATUS_STOPPED) {
+                    $q->where('rs.status', EmployeeRetentionSetting::STATUS_STOPPED);
+                    return;
+                }
+
+                $q->where('rr.status', $status);
+            })
             ->when(!empty($filters['date_from']), fn ($q) => $q->whereDate('rr.created_at', '>=', $filters['date_from']))
             ->when(!empty($filters['date_to']), fn ($q) => $q->whereDate('rr.created_at', '<=', $filters['date_to']))
             ->when($keyword !== '', function ($q) use ($keyword) {
@@ -32,9 +40,13 @@ class RetentionAuthorizationReportDataService
                 });
             })
             ->orderByDesc('rr.id')
-            ->get(['rr.id', 'rr.reference_no', 'rr.deduction_amount', 'rr.deduction_percentage', 'rr.deduction_method', 'rr.total_amount', 'rr.retention_type', 'rr.request_origin', 'rr.payment_schedule', 'rr.start_month', 'rr.start_year', 'rr.start_pay_period', 'rr.status', 'rr.created_at', 'rr.employee_approved_at', 'rr.employee_name_snapshot', 'rr.employee_code_snapshot', 'rr.department_snapshot', 'e.ecode', 'e.fname', 'e.mname', 'e.lname', 'u.fullname as created_by_fullname', 'u.username as created_by_username', DB::raw('COALESCE(rt.current_balance, 0) as current_balance'), DB::raw('COALESCE(rt.total_saved, 0) as total_saved'), DB::raw('COALESCE(rt.total_withdrawn, 0) as total_withdrawn')]);
+            ->get(['rr.id', 'rr.reference_no', 'rr.deduction_amount', 'rr.deduction_percentage', 'rr.deduction_method', 'rr.total_amount', 'rr.retention_type', 'rr.request_origin', 'rr.payment_schedule', 'rr.start_month', 'rr.start_year', 'rr.start_pay_period', 'rr.status', 'rr.created_at', 'rr.employee_approved_at', 'rr.employee_name_snapshot', 'rr.employee_code_snapshot', 'rr.department_snapshot', 'rs.status as retention_setting_status', 'e.ecode', 'e.fname', 'e.mname', 'e.lname', 'u.fullname as created_by_fullname', 'u.username as created_by_username', DB::raw('COALESCE(rt.current_balance, 0) as current_balance'), DB::raw('COALESCE(rt.total_saved, 0) as total_saved'), DB::raw('COALESCE(rt.total_withdrawn, 0) as total_withdrawn')]);
 
         $data = $rows->map(function ($row) {
+            $status = $row->retention_setting_status === EmployeeRetentionSetting::STATUS_STOPPED
+                ? EmployeeRetentionSetting::STATUS_STOPPED
+                : $row->status;
+
             return [
                 'id' => (int) $row->id,
                 'reference_no' => (string) $row->reference_no,
@@ -51,7 +63,7 @@ class RetentionAuthorizationReportDataService
                     ? rtrim(rtrim(number_format((float) $row->deduction_percentage, 4, '.', ''), '0'), '.') . '% of Gross Income'
                     : number_format((float) $row->deduction_amount, 2),
                 'total_amount' => $row->total_amount !== null ? (float) $row->total_amount : null,
-                'status' => (string) $row->status,
+                'status' => (string) $status,
                 'created_at' => $row->created_at ? (string) $row->created_at : '',
                 'approval_date' => $row->employee_approved_at ? (string) $row->employee_approved_at : '',
                 'created_by' => (string) ($row->created_by_fullname ?: ($row->created_by_username ?? '')),

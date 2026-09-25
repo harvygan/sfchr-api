@@ -120,6 +120,11 @@
             Vacation Leave
           </button>
         </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="tab-sil" data-bs-toggle="tab" data-bs-target="#pane-sil" type="button" role="tab">
+            Service Incentive Leave
+          </button>
+        </li>
       </ul>
 
       <div class="tab-content">
@@ -166,6 +171,20 @@
           </div>
         </div>
 
+        <div class="tab-pane fade" id="pane-sil" role="tabpanel">
+          <div class="table-shell">
+            <div class="table-responsive">
+              <div class="table-scroll">
+                <table class="table table-bordered align-middle mb-0 lc-table" id="tblSIL">
+                  <thead id="silHead"></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="dt-bottom-host" data-table-host="tblSIL"></div>
+          </div>
+        </div>
+
       </div>
 
     </div>
@@ -195,6 +214,7 @@
             summary: @json(route('report.LeaveCredit.monitoring.summary')),
             sick: @json(route('report.LeaveCredit.monitoring.sick')),
             vacation: @json(route('report.LeaveCredit.monitoring.vacation')),
+            sil: @json(route('report.LeaveCredit.monitoring.sil')),
             download: @json(route('report.LeaveCredit.monitoring.download')),
             reportExcel: @json(route('report.LeaveCredit.monitoring.report-excel')),
             reportPdf: @json(route('report.LeaveCredit.monitoring.report-pdf'))

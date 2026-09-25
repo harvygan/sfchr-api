@@ -250,19 +250,19 @@
                 </div>
             </div>
 
-            <div class="modal-footer">
+            <div class="modal-footer approval-decision-footer">
                 <input type="hidden" id="approval_ot_id" name="approval_ot_id">
 
-                <button type="button" class="btn btn-danger modal-btn" id="btnDisapproveOT">
-                    <i class="bi bi-x-circle"></i> Disapprove
+                <button type="button" class="btn btn-outline-danger modal-btn approval-decision-btn approval-decision-disapprove" id="btnDisapproveOT">
+                    <i class="fas fa-ban" aria-hidden="true"></i> Disapprove
                 </button>
 
-                <button type="button" class="btn btn-success modal-btn" id="btnApproveOT">
-                    <i class="bi bi-check-circle"></i> Approve
+                <button type="button" class="btn btn-success modal-btn approval-decision-btn approval-decision-approve" id="btnApproveOT">
+                    <i class="fas fa-check" aria-hidden="true"></i> Approve
                 </button>
 
-                <button type="button" class="btn btn-outline-secondary modal-btn" data-bs-dismiss="modal">
-                    <i class="bi bi-x-lg"></i> Close
+                <button type="button" class="btn btn-outline-secondary modal-btn approval-decision-btn approval-decision-close" data-bs-dismiss="modal">
+                    <i class="fas fa-times" aria-hidden="true"></i> Close
                 </button>
             </div>
         </div>

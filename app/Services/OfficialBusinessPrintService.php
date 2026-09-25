@@ -62,6 +62,11 @@ class OfficialBusinessPrintService
         ]);
 
         $employee = $officialBusiness->employee;
+        $approvedByRoleLabel = filled($settings->operations_manager_name)
+            ? $settings->operations_manager_name
+            : 'OPERATIONS MANAGER';
+        $approvedBySignatureCaption = $settings->operations_manager_signature_label
+            ?: 'Signature Over Printed Name';
 
         return [
             'officialBusiness' => $officialBusiness,
@@ -76,13 +81,14 @@ class OfficialBusinessPrintService
             'employee' => [
                 'name' => $employee?->full_name ?? '',
                 'department' => $employee?->department?->name ?? '',
-                'position' => $employee?->position?->title ?? $employee?->designation ?? '',
+                'position' => $employee?->displayPositionTitle() ?? '—',
                 'company' => $employee?->branchDetail?->name ?? ($settings->company_name ?: config('app.company_name', 'A&D GROUP INC.')),
             ],
             'rows' => $this->fieldWorkRows($officialBusiness),
             'approved_by' => $settings->default_approved_by ?: $officialBusiness->notedEmployee?->full_name,
             'operations_manager' => $officialBusiness->notedEmployee?->full_name,
-            'operations_manager_signature_label' => $settings->operations_manager_signature_label,
+            'approved_by_role_label' => $approvedByRoleLabel,
+            'approved_by_signature_caption' => $approvedBySignatureCaption,
             'footer_notes' => $settings->footer_notes,
         ];
     }
@@ -95,7 +101,7 @@ class OfficialBusinessPrintService
             'company_contact' => config('app.company_contact', '0998-995-4423'),
             'company_email' => config('app.company_email', 'hrsupport@adgi.ph'),
             'default_approved_by' => null,
-            'operations_manager_name' => null,
+            'operations_manager_name' => 'OPERATIONS MANAGER',
             'operations_manager_signature_label' => 'Signature Over Printed Name',
             'show_logo' => true,
             'auto_print' => false,

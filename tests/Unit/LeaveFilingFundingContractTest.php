@@ -1,0 +1,206 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit;
+
+use App\Services\Leave\LeaveCreditBalanceService;
+use App\Services\Leave\LeaveFundingProposalService;
+use App\Services\Leave\LeaveWorkdayCalculator;
+use App\Services\DTR\EmployeeScheduleResolver;
+use PHPUnit\Framework\TestCase;
+
+final class LeaveFilingFundingContractTest extends TestCase
+{
+    public function test_canonical_filing_defaults_to_available_paid_credit_then_unpaid_remainder(): void
+    {
+        $service = $this->service();
+
+        $funding = $service->validateRequestedFunding('Vacation Leave', 3.0, [], $this->balance(vl: 1.25));
+
+        self::assertSame(1.25, $funding['vl']);
+        self::assertSame(0.0, $funding['sl']);
+        self::assertSame(0.0, $funding['sil']);
+        self::assertSame(1.75, $funding['unpaid']);
+        self::assertSame(3.0, $funding['total']);
+    }
+
+    public function test_zero_credit_filing_is_valid_and_is_fully_unpaid(): void
+    {
+        $funding = $this->service()->validateRequestedFunding(
+            'Vacation Leave',
+            2.0,
+            ['requested_vl' => 0, 'requested_sl' => 0, 'requested_sil' => 0, 'requested_unpaid' => 2.0],
+            $this->balance(vl: 0),
+        );
+
+        self::assertSame(0.0, $funding['paid_total']);
+        self::assertSame(2.0, $funding['unpaid']);
+        self::assertSame(2.0, $funding['total']);
+    }
+
+    public function test_maternity_can_split_multiple_canonical_buckets_but_total_must_equal_nwd(): void
+    {
+        $funding = $this->service()->validateRequestedFunding(
+            'Maternity/Paternity',
+            3.0,
+            ['requested_vl' => 1.0, 'requested_sl' => .5, 'requested_sil' => .5, 'requested_unpaid' => 1.0],
+            $this->balance(vl: 2, sl: 2, sil: 2),
+        );
+
+        self::assertSame(2.0, $funding['paid_total']);
+        self::assertSame(3.0, $funding['total']);
+        self::assertNull($funding['bucket']);
+        self::assertCount(4, $funding['lines']);
+    }
+
+    public function test_canonical_type_cannot_move_paid_funding_to_another_bucket(): void
+    {
+        $this->expectException(\DomainException::class);
+
+        $this->service()->validateRequestedFunding(
+            'Sick Leave',
+            1.0,
+            ['requested_sl' => 0, 'requested_vl' => 1.0, 'requested_unpaid' => 0],
+            $this->balance(vl: 2, sl: 2),
+        );
+    }
+
+    public function test_funding_total_mismatch_is_rejected_using_thousandth_precision(): void
+    {
+        $this->expectException(\DomainException::class);
+
+        $this->service()->validateRequestedFunding(
+            'Others',
+            1.0,
+            ['requested_vl' => .333, 'requested_unpaid' => .666],
+            $this->balance(vl: 2),
+        );
+    }
+
+    public function test_active_workflow_has_no_commutation_or_minute_allocation_side_effect(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $employeeView = file_get_contents($root.'/resources/views/pages/employee_page/filling/leave/index.blade.php');
+        $dtrService = file_get_contents($root.'/app/Services/Leave/LeaveDtrEffectService.php');
+        $migration = file_get_contents($root.'/database/migrations/2026_09_18_000003_create_leave_request_funding_allocations_table.php');
+
+        self::assertIsString($employeeView);
+        self::assertIsString($dtrService);
+        self::assertIsString($migration);
+        self::assertStringNotContainsString('Commutation', $employeeView);
+        self::assertStringContainsString('OBTime', $dtrService);
+        self::assertStringNotContainsString("DB::table('dtr_minute_allocations')", $dtrService);
+        self::assertStringContainsString('lrf_leave_stage_version_bucket_uq', $migration);
+        self::assertStringContainsString('Cannot roll back leave-request funding allocations while allocation history exists.', $migration);
+    }
+
+    public function test_leave_dtr_effect_accepts_model_carbon_dates_and_uses_immutable_date_arithmetic(): void
+    {
+        $service = file_get_contents(dirname(__DIR__, 2).'/app/Services/Leave/LeaveDtrEffectService.php');
+
+        self::assertIsString($service);
+        self::assertStringContainsString('CarbonInterface $after', $service);
+        self::assertStringContainsString('CarbonImmutable::parse($after->toDateString())', $service);
+        self::assertStringNotContainsString('private function nextWorkday(EmployeeModel $employee, string $after)', $service);
+    }
+
+    public function test_hr_approval_internal_errors_are_reported_without_raw_exception_details_in_the_ui(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $controller = file_get_contents($root.'/app/Http/Controllers/Pages/Transactions/DtrFilling/LeaveController.php');
+        $script = file_get_contents($root.'/public/js/transaction/dtr_filling/leave.js');
+
+        self::assertIsString($controller);
+        self::assertIsString($script);
+        self::assertStringContainsString('report($exception);', $controller);
+        self::assertStringContainsString('Unable to approve the leave request. Please refresh and try again.', $controller);
+        self::assertStringContainsString("status === 403", $script);
+        self::assertStringContainsString('Please refresh and try again.', $script);
+    }
+
+    public function test_leave_details_layout_and_actions_keep_approved_mode_read_only(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $hrView = file_get_contents($root.'/resources/views/pages/transaction/dtr_filling/leave.blade.php');
+        $hrScript = file_get_contents($root.'/public/js/transaction/dtr_filling/leave.js');
+        $employeeScript = file_get_contents($root.'/public/js/employee_page/filling/leave/leave.js');
+        $employeeController = file_get_contents($root.'/app/Http/Controllers/Employee_Pages/EmployeeLeaveController.php');
+
+        self::assertIsString($hrView);
+        self::assertIsString($hrScript);
+        self::assertIsString($employeeScript);
+        self::assertIsString($employeeController);
+        self::assertStringContainsString('hr-final-edit-fields', $hrView);
+        self::assertStringContainsString('hr-final-readonly', $hrView);
+        self::assertStringContainsString('view_schedule_review_table', $hrView);
+        self::assertStringContainsString('Employee Requested Funding', $hrView);
+        self::assertStringContainsString('Final Approval Result', $hrView);
+        self::assertStringContainsString("$('.hr-final-readonly').toggle(!isPending);", $hrScript);
+        self::assertStringNotContainsString('DTR Applied', $hrScript);
+        self::assertStringNotContainsString('DTR Applied', $employeeScript);
+        self::assertStringContainsString('$dtrEffectStatus === \'Pending Legacy Recovery\'', $employeeController);
+    }
+
+    public function test_dedicated_approver_modal_uses_balanced_review_layout_without_hr_controls(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $view = file_get_contents($root.'/resources/views/pages/employee_page/approval/leave/index.blade.php');
+        $script = file_get_contents($root.'/public/js/employee_page/approval/leave/leave.js');
+        $css = file_get_contents($root.'/public/assets/css/employee_page/leaveapproval.css');
+
+        self::assertIsString($view);
+        self::assertIsString($script);
+        self::assertIsString($css);
+        self::assertStringContainsString('Employee Information', $view);
+        self::assertStringContainsString('Leave Application Details', $view);
+        self::assertStringContainsString('Schedule / DTR Preview', $view);
+        self::assertStringContainsString('Funding and Credit Context', $view);
+        self::assertStringContainsString('Recommendation', $view);
+        self::assertStringContainsString('Number of Working Days', $view);
+        self::assertStringNotContainsString('Commutation', $view);
+        foreach (['approved_vl', 'approved_sl', 'approved_sil', 'approved_unpaid', 'approved_other', 'funding_reason', 'hr_remark'] as $hrControl) {
+            self::assertStringNotContainsString('id="'.$hrControl.'"', $view);
+        }
+        self::assertStringContainsString('Recommendation Remark', $view);
+        self::assertStringContainsString('Disapproval Reason', $view);
+        self::assertStringContainsString('No ordinary Leave DTR effect is created before final HR approval.', $script);
+        self::assertStringContainsString('la-request-review-grid', $view);
+        self::assertStringContainsString('la-recommendation-grid', $view);
+        self::assertStringContainsString('grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr)', $css);
+        self::assertStringContainsString('grid-template-columns:repeat(2,minmax(0,1fr))', $css);
+        self::assertStringContainsString("$('#btnApproveLeave').toggle(actionable);", $script);
+        self::assertStringContainsString("$('#btnDisapproveLeave').toggle(actionable);", $script);
+        self::assertStringContainsString('Requested SIL', $view);
+        self::assertStringContainsString('Requested VL', $view);
+        self::assertStringContainsString('Requested SL', $view);
+    }
+
+    private function service(): LeaveFundingProposalService
+    {
+        $balance = $this->createMock(LeaveCreditBalanceService::class);
+        $balance->method('bucketForFilingType')->willReturnCallback(
+            static fn (string $type, array $values): ?string => match ($type) {
+                'Vacation Leave' => 'vl',
+                'Sick Leave' => 'sl',
+                'Forced Leave' => 'vl',
+                'Service Incentive Leave' => 'sil',
+                default => null,
+            }
+        );
+
+        return new LeaveFundingProposalService($balance, new LeaveWorkdayCalculator(new EmployeeScheduleResolver()));
+    }
+
+    private function balance(float $vl = 10.0, float $sl = 10.0, float $sil = 10.0): array
+    {
+        return [
+            'configured' => true,
+            'integrity_error' => false,
+            'is_sil_aware' => true,
+            'display_available_vl' => $vl,
+            'display_available_sl' => $sl,
+            'display_available_sil' => $sil,
+        ];
+    }
+}

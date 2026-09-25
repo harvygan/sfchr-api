@@ -14,6 +14,21 @@ $(document).ready(function () {
         meta: {}
     };
 
+    const contributionPeriodOptions = {
+        regular: [
+            { value: '1', label: '15th of the Month' },
+            { value: '2', label: '30th of the Month' },
+            { value: '3', label: '15th and 30th of the Month' }
+        ],
+        weekly: [
+            { value: '1', label: '1st Week' },
+            { value: '2', label: '2nd Week' },
+            { value: '3', label: '3rd Week' },
+            { value: '4', label: '4th Week' },
+            { value: '5', label: '5th Week' }
+        ]
+    };
+
     const toNum = (v) => {
         const n = Number(String(v ?? 0).replace(/,/g, ''));
         return isNaN(n) ? 0 : n;
@@ -43,6 +58,8 @@ $(document).ready(function () {
     $('#filterContribution').select2({ ...s2, placeholder: 'Select Contribution', allowClear: true });
     $('#filterMonth').select2({ ...s2, minimumResultsForSearch: Infinity });
     $('#filterYear').select2({ ...s2, minimumResultsForSearch: Infinity });
+    $('#filterScheduleType').select2({ ...s2, minimumResultsForSearch: Infinity });
+    syncContributionPeriodOptions();
     $('#filterCutoff').select2({ ...s2, minimumResultsForSearch: Infinity });
 
     $('#contributionSearch').on('keyup', function () {
@@ -57,6 +74,11 @@ $(document).ready(function () {
             .on('change', function () {
                 loadContribution();
             });
+
+        $('#filterScheduleType').on('change', function () {
+            syncContributionPeriodOptions();
+            loadContribution();
+        });
     }
 
     if (canDownload) {
@@ -73,7 +95,8 @@ $(document).ready(function () {
                 contribution_id: contributionId,
                 month: $('#filterMonth').val(),
                 year: $('#filterYear').val(),
-                cutoff: $('#filterCutoff').val()
+                cutoff: $('#filterCutoff').val(),
+                schedule_type: $('#filterScheduleType').val()
             });
 
             window.location = downloadUrl + '?' + params;
@@ -228,7 +251,8 @@ $(document).ready(function () {
                 contribution_id: contributionId,
                 month: $('#filterMonth').val(),
                 year: $('#filterYear').val(),
-                cutoff: $('#filterCutoff').val()
+                cutoff: $('#filterCutoff').val(),
+                schedule_type: $('#filterScheduleType').val()
             },
             success: function (res) {
                 rebuildTable(res.data || { columns: [], rows: [], totals: {}, meta: {} });
@@ -239,6 +263,28 @@ $(document).ready(function () {
                 Swal.fire('Error', xhr.responseJSON?.message || 'Failed to load contribution report.', 'error');
             }
         });
+    }
+
+    function syncContributionPeriodOptions() {
+        const scheduleType = $('#filterScheduleType').val() === 'weekly' ? 'weekly' : 'regular';
+        const options = contributionPeriodOptions[scheduleType];
+        const current = String($('#filterCutoff').val() || '1');
+        const selected = options.some(option => option.value === current) ? current : options[0].value;
+
+        if ($('#filterCutoff').hasClass('select2-hidden-accessible')) {
+            $('#filterCutoff').select2('destroy');
+        }
+
+        $('#filterCutoff').empty();
+        options.forEach(function (option) {
+            $('#filterCutoff').append($('<option>', {
+                value: option.value,
+                text: option.label,
+                selected: option.value === selected
+            }));
+        });
+
+        $('#filterCutoff').select2({ ...s2, minimumResultsForSearch: Infinity });
     }
 
     if (canViewReport) {

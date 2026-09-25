@@ -11,6 +11,7 @@ use App\Models\EmployeeRetentionStopRequest;
 use App\Models\EmployeeRetentionTransaction;
 use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Models\PayrollDeductionArrear;
+use Illuminate\Support\Facades\Schema;
 
 class RetentionBreakdownService
 {
@@ -23,13 +24,35 @@ class RetentionBreakdownService
     public function forEmployee(int $employeeId): array
     {
         $settings = $this->retentionService->activeSettings($employeeId);
+        $scheduleRelations = [
+            'retentionRequest.periodSelections',
+            'periodSelections',
+            'stopRequest',
+            'schedules.arrears',
+            'transactions',
+        ];
+        if (Schema::hasTable('employee_retention_withdrawal_requests')
+            && Schema::hasColumn('employee_retention_withdrawal_requests', 'retention_setting_id')) {
+            $scheduleRelations[] = 'withdrawalRequests';
+        }
         $scheduleSettings = EmployeeRetentionSetting::query()
             ->where('employee_id', $employeeId)
-            ->whereIn('status', [EmployeeRetentionSetting::STATUS_ACTIVE, EmployeeRetentionSetting::STATUS_COMPLETED])
-            ->with(['retentionRequest', 'stopRequest', 'schedules.arrears', 'transactions'])
+            ->whereIn('status', [
+                EmployeeRetentionSetting::STATUS_ACTIVE,
+                EmployeeRetentionSetting::STATUS_COMPLETED,
+                EmployeeRetentionSetting::STATUS_STOPPED,
+                EmployeeRetentionSetting::STATUS_ENDED,
+                EmployeeRetentionSetting::STATUS_CANCELLED,
+                EmployeeRetentionSetting::STATUS_INACTIVE,
+            ])
+            ->with($scheduleRelations)
             ->orderBy('id')
             ->get();
-        $requests = EmployeeRetentionRequest::query()->with('approvedSetting.stopRequest')->where('employee_id', $employeeId)->orderByDesc('id')->get();
+        $requests = EmployeeRetentionRequest::query()
+            ->with(['periodSelections', 'approvedSetting.stopRequest', 'approvedSetting.periodSelections'])
+            ->where('employee_id', $employeeId)
+            ->orderByDesc('id')
+            ->get();
         return [
             'summary' => $this->summary($employeeId, $settings),
             'authorizations' => $requests->map(fn ($request) => $this->authorizationRow($request))->values(),
@@ -39,11 +62,19 @@ class RetentionBreakdownService
 
     public function forSetting(EmployeeRetentionSetting $setting): array
     {
-        $setting->loadMissing(['retentionRequest', 'employee', 'stopRequest', 'schedules.arrears']);
+        $setting->loadMissing(['retentionRequest.periodSelections', 'periodSelections', 'employee', 'stopRequest', 'schedules.arrears']);
         $request = $setting->retentionRequest;
         if ($request) $request->setRelation('approvedSetting', $setting);
         $transactions = $this->transactionsForSetting($setting);
-        $withdrawals = EmployeeRetentionWithdrawalRequest::query()->where('employee_id', $setting->employee_id)->latest('id')->get();
+        $withdrawals = EmployeeRetentionWithdrawalRequest::query()
+            ->where('employee_id', $setting->employee_id)
+            ->when(
+                Schema::hasTable('employee_retention_withdrawal_requests')
+                    && Schema::hasColumn('employee_retention_withdrawal_requests', 'retention_setting_id'),
+                fn ($query) => $query->where('retention_setting_id', (int) $setting->id)
+            )
+            ->latest('id')
+            ->get();
         $authorized = $request?->deduction_method === EmployeeRetentionRequest::TYPE_PERCENTAGE
             ? null
             : round((float) ($request?->total_amount ?? 0), 2);
@@ -79,7 +110,41 @@ class RetentionBreakdownService
 
     public function forRequest(EmployeeRetentionRequest $request): array
     {
-        return $request->approvedSetting ? $this->forSetting($request->approvedSetting) : ['authorization'=>$this->authorizationRow($request),'projected'=>[],'actual'=>[],'history'=>[]];
+        $request->loadMissing([
+            'periodSelections',
+            'approvedSetting.stopRequest',
+            'approvedSetting.periodSelections',
+            'histories.actorUser',
+        ]);
+
+        if ($request->approvedSetting) {
+            return $this->forSetting($request->approvedSetting);
+        }
+
+        $authorized = $request->deduction_method === EmployeeRetentionRequest::TYPE_PERCENTAGE
+            ? null
+            : round((float) ($request->total_amount ?? 0), 2);
+
+        return [
+            'authorization' => $this->authorizationRow($request),
+            'progress' => [
+                'authorized_amount' => $authorized,
+                'total_contributed' => 0.0,
+                'remaining_authorized' => $authorized,
+                'successful_deductions' => 0,
+                'last_successful_deduction' => null,
+                'employee_available_balance' => $this->retentionService->currentBalance((int) $request->employee_id),
+            ],
+            'projected' => [],
+            'actual' => [],
+            'withdrawals' => collect(),
+            'history' => $request->histories->map(fn ($history) => [
+                'date' => optional($history->created_at)->format('Y-m-d H:i:s'),
+                'stage' => $history->action,
+                'description' => $history->description,
+                'actor' => $history->actorUser?->fullname,
+            ])->values(),
+        ];
     }
 
     private function summary(int $employeeId, $settings): array
@@ -108,11 +173,61 @@ class RetentionBreakdownService
         $percentage = $request?->deduction_method === EmployeeRetentionRequest::TYPE_PERCENTAGE;
         $authorized = $percentage ? null : (float) ($request?->total_amount ?? 0);
         $contributed = (float) $transactions->sum('amount');
+        $coverageType = (string) ($request?->payroll_coverage_type ?: ($request?->deduction_frequency === RetentionScheduleCalculator::FREQUENCY_WEEKLY ? 'weekly' : 'cutoff'));
+        $selections = $setting && $setting->relationLoaded('periodSelections') && $setting->periodSelections->isNotEmpty()
+            ? $setting->periodSelections
+            : ($request && $request->relationLoaded('periodSelections') ? $request->periodSelections : collect());
+        $selectedLabels = $this->scheduleCalculator->selectedPeriodLabels(
+            $selections,
+            $coverageType,
+            $request?->deduction_frequency
+        );
+        $selectedDisplay = $coverageType === 'weekly'
+            ? implode(', ', $selectedLabels)
+            : ($coverageType === 'whole_month'
+                ? '15th & 30th of the Month'
+                : (count($selectedLabels) > 1 ? '15th & 30th of the Month' : ($selectedLabels[0] ?? '')));
         $start = $request?->start_year && $request?->start_month && $request?->start_pay_period
-            ? (new \App\ValueObjects\PayrollCutoff((int) $request->start_year, (int) $request->start_month, (int) $request->start_pay_period))->label()
+            ? $this->scheduleCalculator->periodLabel(
+                (int) $request->start_year,
+                (int) $request->start_month,
+                (int) $request->start_pay_period,
+                $coverageType
+            )
             : optional($request?->deduction_start_date)->format('Y-m-d');
 
-        return ['id'=>(int)($request?->id ?? 0),'setting_id'=>(int)($setting?->id ?? 0),'reference_no'=>$request?->reference_no,'request_origin'=>$request?->request_origin,'employee_id'=>(int)($request?->employee_id ?? 0),'authorized_amount'=>$authorized,'deduction_amount'=>(float)($request?->deduction_amount ?? 0),'deduction_percentage'=>$request?->deduction_percentage,'deduction_method'=>$request?->deduction_method,'deduction_frequency'=>$request?->deduction_frequency,'deduction_frequency_label'=>$this->scheduleCalculator->label($request?->deduction_frequency),'deduction_start_date'=>$start,'total_contributed'=>round($contributed,2),'remaining_authorized'=>$authorized === null ? null : max(0,round($authorized-$contributed,2)),'status'=>$setting?->status ?? $request?->status,'operations_manager'=>$request?->operations_manager_snapshot,'operations_manager_status'=>$request?->operations_manager_status,'stop_status'=>$setting?->stopRequest?->status];
+        $status = $setting?->status ?? $request?->status;
+        if ($setting && $this->retentionService->isExplicitlyEnded($setting)) {
+            $status = EmployeeRetentionSetting::STATUS_ENDED;
+        }
+
+        return [
+            'id' => (int) ($request?->id ?? 0),
+            'setting_id' => (int) ($setting?->id ?? 0),
+            'reference_no' => $request?->reference_no,
+            'request_origin' => $request?->request_origin,
+            'employee_id' => (int) ($request?->employee_id ?? 0),
+            'employee_name' => $request?->employee_name_snapshot ?: $request?->employee?->full_name,
+            'authorized_amount' => $authorized,
+            'deduction_amount' => (float) ($request?->deduction_amount ?? 0),
+            'deduction_percentage' => $request?->deduction_percentage,
+            'deduction_method' => $request?->deduction_method,
+            'deduction_frequency' => $request?->deduction_frequency,
+            'deduction_frequency_label' => $this->scheduleCalculator->label($request?->deduction_frequency),
+            'coverage_type' => $coverageType,
+            'coverage_label' => $this->scheduleCalculator->coverageLabel($coverageType),
+            'selected_period_labels' => $selectedLabels,
+            'deduction_weeks' => $coverageType === 'weekly' ? $selectedDisplay : '',
+            'deduction_period_label' => $coverageType === 'weekly' ? '' : $selectedDisplay,
+            'deduction_start_date' => $start,
+            'start_period_mode' => $request?->start_period_mode ?: 'automatic',
+            'total_contributed' => round($contributed, 2),
+            'remaining_authorized' => $authorized === null ? null : max(0, round($authorized - $contributed, 2)),
+            'status' => $status,
+            'operations_manager' => $request?->operations_manager_snapshot,
+            'operations_manager_status' => $request?->operations_manager_status,
+            'stop_status' => $setting?->stopRequest?->status,
+        ];
     }
 
     private function remainingInstallment(EmployeeRetentionSetting $setting): float
@@ -187,6 +302,7 @@ class RetentionBreakdownService
                 'posted' => 'Deducted',
                 'deferred_minimum_take_home' => 'Deferred — Minimum Take-Home',
                 'reversed' => 'Reversed',
+                'cancelled' => 'Cancelled',
                 'stopped' => 'Stopped',
                 default => 'Scheduled',
             };
@@ -253,13 +369,14 @@ class RetentionBreakdownService
                     ? 'deferred_minimum_take_home'
                     : match ($storedStatus) {
                     EmployeeRetentionSchedule::STATUS_REVERSED => 'reversed',
-                    EmployeeRetentionSchedule::STATUS_CANCELLED => 'stopped',
+                    EmployeeRetentionSchedule::STATUS_CANCELLED => 'cancelled',
                     default => 'projected',
                 });
             $row['status_display'] = match ($row['status']) {
                 'posted' => 'Deducted',
                 'deferred_minimum_take_home' => 'Deferred — Minimum Take-Home',
                 'reversed' => 'Reversed',
+                'cancelled' => 'Cancelled',
                 'stopped' => 'Stopped',
                 default => 'Scheduled',
             };

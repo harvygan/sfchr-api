@@ -5,12 +5,21 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\EmployeeRetentionWithdrawalRequest;
+use App\Models\EmployeeRetentionSetting;
 use App\Models\RetentionWithdrawalPrintSetting;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 
 class RetentionWithdrawalPrintService
 {
+    public function __construct(
+        private readonly RetentionScheduleCalculator $scheduleCalculator,
+        private readonly EmployeeRetentionService $retentionService
+    )
+    {
+    }
+
     public function settings(): RetentionWithdrawalPrintSetting
     {
         return RetentionWithdrawalPrintSetting::query()->orderBy('id')->first()
@@ -39,15 +48,70 @@ class RetentionWithdrawalPrintService
 
     public function buildPrintablePayload(EmployeeRetentionWithdrawalRequest $withdrawal): array
     {
-        $withdrawal->loadMissing([
+        $relations = [
             'employee.position',
             'employee.branchDetail',
             'operationsManager',
             'departmentApprover',
             'approver',
-        ]);
+        ];
+        $hasSourceColumn = Schema::hasTable('employee_retention_withdrawal_requests')
+            && Schema::hasColumn('employee_retention_withdrawal_requests', 'retention_setting_id');
+        if ($hasSourceColumn) {
+            $relations[] = 'retentionSetting.retentionRequest.periodSelections';
+            $relations[] = 'retentionSetting.periodSelections';
+            $relations[] = 'retentionSetting.schedules';
+        }
+        $withdrawal->loadMissing($relations);
 
         $settings = $this->settings();
+        $retentionSetting = $hasSourceColumn ? $withdrawal->retentionSetting : null;
+        $retentionRequest = $retentionSetting?->retentionRequest;
+        $coverageType = (string) ($retentionRequest?->payroll_coverage_type
+            ?: ($retentionSetting?->payroll_coverage_type
+                ?: ($retentionSetting?->deduction_frequency === 'weekly' ? 'weekly' : 'cutoff')));
+        $periodSelections = $retentionSetting?->periodSelections?->isNotEmpty()
+            ? $retentionSetting->periodSelections
+            : ($retentionRequest?->periodSelections ?? collect());
+        $selectedPeriods = $this->scheduleCalculator->selectedPeriodLabels(
+            $periodSelections,
+            $coverageType,
+            $retentionSetting?->deduction_frequency
+        );
+        $schedules = $retentionSetting?->schedules?->sortBy('installment_sequence')->values() ?? collect();
+        $firstSchedule = $schedules->first();
+        $lastSchedule = $schedules->last();
+        $durationEndSchedule = $lastSchedule;
+        if ($retentionSetting && $withdrawal->withdrawal_type === EmployeeRetentionWithdrawalRequest::TYPE_END_RETENTION) {
+            $durationEndSchedule = $this->retentionService->scheduleForEffectiveEndDate(
+                $retentionSetting,
+                optional($withdrawal->effective_retention_end_date)->toDateString(),
+                $schedules,
+                $coverageType
+            ) ?: $lastSchedule;
+        } elseif ($retentionSetting && $withdrawal->withdrawal_type === EmployeeRetentionWithdrawalRequest::TYPE_BALANCE_ONLY) {
+            $durationEndSchedule = $this->retentionService->effectiveEndSchedule($retentionSetting);
+            if (!$durationEndSchedule && $retentionSetting->status === EmployeeRetentionSetting::STATUS_STOPPED) {
+                $durationEndSchedule = $schedules->where('status', 'deducted')->last();
+            }
+            if (!$durationEndSchedule && $retentionSetting->status === EmployeeRetentionSetting::STATUS_COMPLETED) {
+                // Natural completion has no explicit end boundary. Use the
+                // final actual canonical schedule, not a fabricated future
+                // end date or a planned end snapshot.
+                $durationEndSchedule = $schedules->where('status', 'deducted')->last() ?: $lastSchedule;
+            }
+            $durationEndSchedule ??= $lastSchedule;
+        }
+        $deductionStart = $firstSchedule
+            ? $this->schedulePeriodLabel($firstSchedule, $coverageType)
+            : $this->cutoffText($withdrawal->snapshot_start_year, $withdrawal->snapshot_start_month, $withdrawal->snapshot_start_pay_period, $withdrawal->snapshot_deduction_start_date, $coverageType);
+        $deductionEnd = $durationEndSchedule
+            ? $this->schedulePeriodLabel($durationEndSchedule, $coverageType)
+            : $this->cutoffText($withdrawal->snapshot_end_year, $withdrawal->snapshot_end_month, $withdrawal->snapshot_end_pay_period, $withdrawal->snapshot_deduction_end_date, $coverageType);
+        $deductionMethod = $retentionSetting?->deduction_method ?: $retentionSetting?->deduction_type;
+        $deductionLabel = $deductionMethod === \App\Models\EmployeeRetentionRequest::TYPE_PERCENTAGE
+            ? number_format((float) $retentionSetting?->deduction_percentage, 2) . '% of Gross Income'
+            : ($retentionSetting ? number_format((float) $retentionSetting->deduction_amount, 2) : '');
 
         return [
             'withdrawal' => $withdrawal,
@@ -62,23 +126,37 @@ class RetentionWithdrawalPrintService
             'employee' => [
                 'name' => $withdrawal->employee?->full_name ?? '',
                 'company' => $withdrawal->employee?->branchDetail?->name ?? '',
-                'position' => $withdrawal->employee?->position?->title ?? $withdrawal->employee?->designation ?? '',
+                'position' => $withdrawal->employee?->displayPositionTitle() ?? '—',
             ],
             'dates' => [
                 'requested' => $this->dateText($withdrawal->created_at),
-                'deduction_start' => $this->cutoffText(
+                'deduction_start' => $deductionStart ?: $this->cutoffText(
                     $withdrawal->snapshot_start_year,
                     $withdrawal->snapshot_start_month,
                     $withdrawal->snapshot_start_pay_period,
-                    $withdrawal->snapshot_deduction_start_date
+                    $withdrawal->snapshot_deduction_start_date,
+                    $coverageType
                 ),
-                'deduction_end' => $this->cutoffText(
+                'deduction_end' => $deductionEnd ?: $this->cutoffText(
                     $withdrawal->snapshot_end_year,
                     $withdrawal->snapshot_end_month,
                     $withdrawal->snapshot_end_pay_period,
-                    $withdrawal->snapshot_deduction_end_date
+                    $withdrawal->snapshot_deduction_end_date,
+                    $coverageType
                 ),
                 'effective_end' => $this->dateText($withdrawal->effective_retention_end_date),
+                'effective_end_label' => $durationEndSchedule
+                    ? $this->schedulePeriodLabel($durationEndSchedule, $coverageType)
+                    : '',
+                'coverage' => $this->scheduleCalculator->coverageLabel($coverageType),
+                'periods' => $coverageType === 'whole_month'
+                    ? '15th & 30th of the Month'
+                    : implode(', ', $selectedPeriods),
+            ],
+            'retention_source' => [
+                'reference' => $retentionRequest?->reference_no ?? ($retentionSetting ? 'Retention #' . $retentionSetting->id : ''),
+                'balance' => (float) $withdrawal->current_balance_at_request,
+                'deduction' => $deductionLabel,
             ],
             'verified_by' => $withdrawal->approver?->fullname ?? '',
             'operations_manager' => $withdrawal->departmentApprover?->full_name ?? $withdrawal->operationsManager?->full_name ?? '',
@@ -113,12 +191,61 @@ class RetentionWithdrawalPrintService
         }
     }
 
-    private function cutoffText(mixed $year, mixed $month, mixed $period, mixed $legacyDate): string
+    private function cutoffText(mixed $year, mixed $month, mixed $period, mixed $legacyDate, string $coverageType = 'cutoff'): string
     {
         if ($year && $month && in_array((int) $period, [1, 2], true)) {
-            return (new \App\ValueObjects\PayrollCutoff((int) $year, (int) $month, (int) $period))->label();
+            return $this->scheduleCalculator->periodLabel((int) $year, (int) $month, (int) $period, $coverageType);
+        }
+
+        if ($year && $month && $period && in_array($coverageType, ['weekly', 'whole_month'], true)) {
+            return $this->scheduleCalculator->periodLabel((int) $year, (int) $month, (int) $period, $coverageType);
         }
 
         return $this->dateText($legacyDate);
+    }
+
+    private function effectiveEndLabel(mixed $value, string $coverageType): string
+    {
+        if (blank($value)) {
+            return '';
+        }
+
+        try {
+            $date = Carbon::parse((string) $value);
+            $monthYear = $date->format('F Y');
+
+            if ($coverageType === 'weekly') {
+                $day = (int) $date->day;
+                $week = $day === $date->daysInMonth && $day >= 28 ? 5 : min(4, (int) ceil($day / 7));
+                $ordinal = match ($week) {
+                    1 => '1st',
+                    2 => '2nd',
+                    3 => '3rd',
+                    default => '4th',
+                };
+
+                return $monthYear . ' — ' . $ordinal . ' Week';
+            }
+
+            if ($coverageType === 'whole_month') {
+                return $monthYear . ' — 15th & 30th of the Month';
+            }
+
+            return $monthYear . ' — ' . ((int) $date->day <= 15 ? '15th' : '30th') . ' Cut-off';
+        } catch (\Throwable) {
+            return $this->dateText($value);
+        }
+    }
+
+    private function schedulePeriodLabel(object $schedule, string $fallbackCoverage): string
+    {
+        $coverageType = $schedule->payroll_coverage_type ?: $fallbackCoverage;
+        return $this->cutoffText(
+            $schedule->payroll_year,
+            $schedule->payroll_month,
+            $schedule->payroll_period,
+            null,
+            $coverageType
+        );
     }
 }

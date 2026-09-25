@@ -4,7 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/employee_page/service_charge.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/service_charge.css') }}?v={{ filemtime(public_path('assets/css/employee_page/service_charge.css')) }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
 @endpush
 
@@ -17,10 +17,10 @@
         <small class="text-muted">File service charge amount. The configured Department Approver is resolved automatically.</small>
       </div>
       <div class="d-flex align-items-center gap-2 flex-wrap">
-        <input type="text" id="escSearch" class="form-control form-control-sm table-search" placeholder="Search service charge...">
         @can('employee service charge filing create')
-        <button type="button" class="btn btn-primary btn-sm px-3" id="btnAddEsc"><i class="bi bi-plus-lg"></i> Add New</button>
+        <button type="button" class="btn btn-primary btn-sm px-3" id="btnAddEsc"><i class="fas fa-plus" aria-hidden="true"></i> Add New</button>
         @endcan
+        <input type="text" id="escSearch" class="form-control form-control-sm table-search" placeholder="Search service charge..." aria-label="Search service charge filings">
       </div>
     </div>
     <div class="card-body p-3">
@@ -62,74 +62,76 @@
   </div>
 </div>
 
-<div class="modal fade employee-filing-modal" id="escModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered">
+<div class="modal fade employee-filing-modal" id="escModal" tabindex="-1" aria-labelledby="escModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content border-0 shadow-lg">
       <div class="modal-header">
         <div class="filing-modal-title">
-          <div class="filing-modal-title-icon"><i class="bi bi-receipt"></i></div>
+          <div class="filing-modal-title-icon"><i class="fas fa-receipt" aria-hidden="true"></i></div>
           <div>
-            <h5 class="modal-title fw-bold mb-0">Service Charge Filing</h5>
-            <small>Employee: {{ $employeeName }}</small>
+            <h5 class="modal-title fw-bold mb-0" id="escModalLabel">Service Charge Filing</h5>
+            <small>Enter the amount and reason for this filing.</small>
           </div>
         </div>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
         <input type="hidden" id="escId">
-        <div class="filing-form-section">
-        <div class="row g-3">
-          <div class="col-md-4">
-            <label class="form-label fw-semibold">Filing Date</label>
-            <input type="date" id="escFilingDate" class="form-control" value="{{ now()->format('Y-m-d') }}">
-          </div>
-          <div class="col-md-4">
-            <label class="form-label fw-semibold">Amount</label>
-            <input type="number" min="0.01" step="0.01" id="escAmount" class="form-control">
-          </div>
-          <div class="col-md-4">
-            <label class="form-label fw-semibold">Payroll Period</label>
-            <select id="escPeriod" class="form-select">
-              @foreach($payrollPeriods as $payrollPeriod)
-                <option value="{{ $payrollPeriod->id }}">{{ trim($payrollPeriod->title ?? '') }}</option>
-              @endforeach
-            </select>
-          </div>
-          <div class="col-md-6">
-            <label class="form-label fw-semibold">Payroll Month</label>
-            <select id="escMonth" class="form-select">
-              @foreach([1=>'January',2=>'February',3=>'March',4=>'April',5=>'May',6=>'June',7=>'July',8=>'August',9=>'September',10=>'October',11=>'November',12=>'December'] as $id => $name)
-                <option value="{{ $id }}" @selected($id === (int) date('n'))>{{ $name }}</option>
-              @endforeach
-            </select>
-          </div>
-          <div class="col-md-6">
-            <label class="form-label fw-semibold">Payroll Year</label>
-            <select id="escYear" class="form-select">
-              @for($year = (int) date('Y'); $year >= (int) date('Y') - 10; $year--)
-                <option value="{{ $year }}">{{ $year }}</option>
-              @endfor
-            </select>
-          </div>
-          <div class="col-md-6">
-            <label class="form-label fw-semibold">Department Approver</label>
-            <div class="department-approver-preview" data-department-approver data-department-approver-type="service_charge" data-employee-selector="#escDepartmentApproverEmployee" data-from-selector="#escFilingDate" data-to-selector="#escFilingDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
-              <input type="hidden" id="escDepartmentApproverEmployee" value="{{ $employeeId }}">
-              <div class="small text-muted" data-approver-mode></div>
-              <div class="form-control bg-light" data-approver-display>Resolving Department approver…</div>
-            </div>
-            <small class="text-muted">Automatically selected from Approver Setup for your Branch and Department.</small>
-          </div>
-          <div class="col-md-12">
-            <label class="form-label fw-semibold">Reason</label>
-            <textarea id="escReason" class="form-control" rows="3"></textarea>
+        <div class="esc-employee-summary">
+          <div class="esc-employee-summary-icon"><i class="fas fa-user" aria-hidden="true"></i></div>
+          <div>
+            <div class="esc-employee-summary-label">Employee</div>
+            <div class="esc-employee-summary-name">{{ $employeeName }}</div>
           </div>
         </div>
+
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label fw-semibold" for="escFilingDate">Filing Date</label>
+            <input type="date" id="escFilingDate" class="form-control" value="{{ now()->format('Y-m-d') }}">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold" for="escAmount">Amount</label>
+            <input type="number" min="0.01" step="0.01" id="escAmount" class="form-control" inputmode="decimal" placeholder="0.00">
+          </div>
+          <div class="col-12">
+            <div class="form-label fw-semibold mb-1">Department Approver</div>
+            <div class="department-approver-preview" data-department-approver data-department-approver-type="service_charge" data-employee-selector="#escDepartmentApproverEmployee" data-from-selector="#escFilingDate" data-to-selector="#escFilingDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
+              <input type="hidden" id="escDepartmentApproverEmployee" value="{{ $employeeId }}">
+              <div class="form-control bg-light" data-approver-display>Resolving Department approver…</div>
+            </div>
+            <small class="form-text">Assigned from the employee's branch and department approver setup.</small>
+          </div>
+          <div class="col-12">
+            <label class="form-label fw-semibold" for="escReason">Reason</label>
+            <textarea id="escReason" class="form-control" rows="3" placeholder="Explain the reason for this service charge filing."></textarea>
+          </div>
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="bi bi-x-lg me-1"></i> Close</button>
-        <button type="button" class="btn btn-primary" id="btnSaveEsc"><i class="bi bi-send me-1"></i> Submit</button>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i> Close</button>
+        <button type="button" class="btn btn-primary" id="btnSaveEsc"><i class="fas fa-paper-plane me-1" aria-hidden="true"></i> Submit</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade employee-filing-modal" id="escViewModal" tabindex="-1" aria-labelledby="escViewModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg">
+      <div class="modal-header">
+        <div class="filing-modal-title">
+          <div class="filing-modal-title-icon"><i class="fas fa-receipt" aria-hidden="true"></i></div>
+          <div>
+            <h5 class="modal-title fw-bold mb-0" id="escViewModalLabel">Service Charge Details</h5>
+            <small>Employee: {{ $employeeName }}</small>
+          </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body" id="escViewDetails"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i> Close</button>
       </div>
     </div>
   </div>

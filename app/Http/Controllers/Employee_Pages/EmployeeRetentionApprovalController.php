@@ -9,6 +9,8 @@ use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionRequestHistory;
 use App\Services\RetentionApprovalService;
+use App\Services\RetentionPrintService;
+use App\Services\RetentionScheduleCalculator;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -20,21 +22,10 @@ class EmployeeRetentionApprovalController extends Controller
     private const APPROVAL_STATEMENT = 'I confirm that I reviewed this Authorization to Deduct request and voluntarily authorize the company to deduct the specified retention amount from my salary according to the approved schedule.';
 
     public function __construct(
-        private readonly RetentionApprovalService $approvalService
+        private readonly RetentionApprovalService $approvalService,
+        private readonly RetentionScheduleCalculator $scheduleCalculator,
+        private readonly RetentionPrintService $printService
     ) {
-        $this->middleware('permission:employee retention approvals view')->only([
-            'index',
-            'list',
-            'show',
-        ]);
-
-        $this->middleware('permission:employee retention approvals approve')->only([
-            'approve',
-        ]);
-
-        $this->middleware('permission:employee retention approvals reject')->only([
-            'reject',
-        ]);
     }
 
     public function index(): View
@@ -51,9 +42,8 @@ class EmployeeRetentionApprovalController extends Controller
         ]);
 
         $query = EmployeeRetentionRequest::query()
-            ->with('requestedBy:id,fullname,username')
-            ->where('employee_id', (int) $employee->id)
-            ->where('request_origin', EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED)
+            ->with(['requestedBy:id,fullname,username', 'periodSelections', 'approvedSetting.periodSelections'])
+            ->employeeOwnedBy((int) $employee->id)
             ->where(fn ($query) => $query->where('status', '!=', EmployeeRetentionRequest::STATUS_PENDING)->orWhere('operations_manager_status', 'approved'))
             ->when(!empty($validated['status']) && $validated['status'] !== 'all', function ($query) use ($validated) {
                 $query->where('status', $validated['status']);
@@ -73,9 +63,8 @@ class EmployeeRetentionApprovalController extends Controller
         $employee = $this->currentEmployee();
 
         $request = EmployeeRetentionRequest::query()
-            ->with(['requestedBy', 'employeeApprovalUser', 'cancelledBy', 'approvedSetting', 'histories.actorUser'])
-            ->where('employee_id', (int) $employee->id)
-            ->where('request_origin', EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED)
+            ->with(['requestedBy', 'employeeApprovalUser', 'cancelledBy', 'periodSelections', 'approvedSetting.periodSelections', 'approvedSetting', 'histories.actorUser'])
+            ->employeeOwnedBy((int) $employee->id)
             ->whereKey($id)
             ->firstOrFail();
 
@@ -83,6 +72,18 @@ class EmployeeRetentionApprovalController extends Controller
             'status' => true,
             'data' => $this->payload($request, true),
         ]);
+    }
+
+    public function print(int $id): View
+    {
+        $employee = $this->currentEmployee();
+        $request = EmployeeRetentionRequest::query()
+            ->with(['employee.department', 'employee.position', 'departmentApprover', 'operationsManager', 'periodSelections', 'approvedSetting.periodSelections'])
+            ->employeeOwnedBy((int) $employee->id)
+            ->whereKey($id)
+            ->firstOrFail();
+
+        return view('pages.report.retention_atd_print', $this->printService->buildPrintablePayload($request));
     }
 
     public function approve(Request $request, int $id): JsonResponse
@@ -95,8 +96,7 @@ class EmployeeRetentionApprovalController extends Controller
         ]);
 
         $retentionRequest = EmployeeRetentionRequest::query()
-            ->where('employee_id', (int) $employee->id)
-            ->where('request_origin', EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED)
+            ->employeeActionable((int) $employee->id)
             ->whereKey($id)
             ->firstOrFail();
 
@@ -129,8 +129,7 @@ class EmployeeRetentionApprovalController extends Controller
         ]);
 
         $retentionRequest = EmployeeRetentionRequest::query()
-            ->where('employee_id', (int) $employee->id)
-            ->where('request_origin', EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED)
+            ->employeeActionable((int) $employee->id)
             ->whereKey($id)
             ->firstOrFail();
 
@@ -145,7 +144,7 @@ class EmployeeRetentionApprovalController extends Controller
 
         return response()->json([
             'status' => true,
-            'message' => 'Retention authorization rejected successfully.',
+            'message' => 'Retention authorization disapproved successfully.',
             'data' => [
                 'id' => (int) $rejected->id,
                 'status' => $rejected->status,
@@ -170,8 +169,12 @@ class EmployeeRetentionApprovalController extends Controller
             'employee_acknowledgment_status' => $request->employee_acknowledgment_status,
             'created_at' => optional($request->created_at)->format('Y-m-d H:i:s'),
             'requested_by' => $this->userName($request->requestedBy),
-            'can_approve' => $request->status === EmployeeRetentionRequest::STATUS_PENDING && $request->operations_manager_status === 'approved',
-            'can_reject' => $request->status === EmployeeRetentionRequest::STATUS_PENDING && $request->operations_manager_status === 'approved',
+            'request_origin' => $request->request_origin,
+            'request_source' => $request->request_origin === EmployeeRetentionRequest::ORIGIN_EMPLOYEE_FILED
+                ? 'Employee Filed'
+                : ($request->request_origin === EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED ? 'Admin Created' : 'Unspecified'),
+            'can_approve' => $request->isEmployeeAcknowledgmentActionable(),
+            'can_reject' => $request->isEmployeeAcknowledgmentActionable(),
         ];
 
         if (!$withDetails) {
@@ -189,8 +192,24 @@ class EmployeeRetentionApprovalController extends Controller
         $payload['end_month'] = $request->end_month;
         $payload['end_year'] = $request->end_year;
         $payload['end_pay_period'] = $request->end_pay_period;
-        $payload['deduction_start_label'] = $this->cutoffLabel($request->start_year, $request->start_month, $request->start_pay_period);
-        $payload['deduction_end_label'] = $this->cutoffLabel($request->end_year, $request->end_month, $request->end_pay_period);
+        $coverageType = $request->payroll_coverage_type ?: ($request->deduction_frequency === 'weekly' ? 'weekly' : 'cutoff');
+        $selections = $request->approvedSetting?->periodSelections?->isNotEmpty()
+            ? $request->approvedSetting->periodSelections
+            : ($request->relationLoaded('periodSelections') ? $request->periodSelections : collect());
+        $selectedLabels = $this->scheduleCalculator->selectedPeriodLabels($selections, $coverageType, $request->deduction_frequency);
+        $selectedDisplay = $coverageType === 'weekly'
+            ? implode(', ', $selectedLabels)
+            : ($coverageType === 'whole_month'
+                ? '15th & 30th of the Month'
+                : (count($selectedLabels) > 1 ? '15th & 30th of the Month' : ($selectedLabels[0] ?? '')));
+        $payload['coverage_type'] = $coverageType;
+        $payload['coverage_label'] = $this->scheduleCalculator->coverageLabel($coverageType);
+        $payload['deduction_frequency_label'] = $this->scheduleCalculator->label($request->deduction_frequency);
+        $payload['selected_period_labels'] = $selectedLabels;
+        $payload['deduction_weeks'] = $coverageType === 'weekly' ? $selectedDisplay : '';
+        $payload['deduction_period_label'] = $coverageType === 'weekly' ? '' : $selectedDisplay;
+        $payload['deduction_start_label'] = $this->cutoffLabel($request->start_year, $request->start_month, $request->start_pay_period, $coverageType);
+        $payload['deduction_end_label'] = $this->cutoffLabel($request->end_year, $request->end_month, $request->end_pay_period, $coverageType);
         $payload['purpose'] = $request->purpose;
         $payload['approval_statement'] = self::APPROVAL_STATEMENT;
 
@@ -198,7 +217,7 @@ class EmployeeRetentionApprovalController extends Controller
             'employee_name' => $request->employee_name_snapshot,
             'employee_code' => $request->employee_code_snapshot,
             'department' => $request->department_snapshot,
-            'position' => $request->position_snapshot,
+            'position' => EmployeeModel::displayPositionValue($request->position_snapshot),
             'date_hired' => $this->dateText($request->date_hired_snapshot),
             'company_name' => $request->company_name_snapshot,
             'company_address' => $request->company_address_snapshot,
@@ -238,33 +257,31 @@ class EmployeeRetentionApprovalController extends Controller
         return $payload;
     }
 
-    private function cutoffLabel(mixed $year, mixed $month, mixed $period): string
+    private function cutoffLabel(mixed $year, mixed $month, mixed $period, string $coverageType = 'cutoff'): string
     {
-        return $year && $month && in_array((int) $period, [1, 2], true)
-            ? (new \App\ValueObjects\PayrollCutoff((int) $year, (int) $month, (int) $period))->label()
-            : '';
+        if (!$year || !$month || !$period) {
+            return '';
+        }
+
+        if ($coverageType === 'whole_month') {
+            return (new \App\ValueObjects\WholeMonthPayrollPeriod((int) $year, (int) $month))->label();
+        }
+
+        return $coverageType === 'weekly'
+            ? (new \App\ValueObjects\WeeklyPayrollPeriod((int) $year, (int) $month, max(1, (int) $period - 3)))->label()
+            : (in_array((int) $period, [1, 2], true)
+                ? (new \App\ValueObjects\PayrollCutoff((int) $year, (int) $month, (int) $period))->label()
+                : '');
     }
 
     private function currentEmployee(): EmployeeModel
     {
         $user = Auth::user();
-        abort_unless($user, 401);
+        abort_unless($user && !empty($user->employee_id), 401);
 
-        if (!empty($user->employee_id)) {
-            $employee = EmployeeModel::query()->find($user->employee_id);
-            if ($employee) {
-                return $employee;
-            }
-        }
-
-        foreach (array_filter([$user->username ?? null, $user->uname ?? null, $user->fullname ?? null]) as $accountName) {
-            $employee = EmployeeModel::query()->where('accname', $accountName)->first();
-            if ($employee) {
-                return $employee;
-            }
-        }
-
-        abort(403, 'Authenticated user is not linked to an employee record.');
+        return EmployeeModel::query()
+            ->whereKey((int) $user->employee_id)
+            ->firstOrFail();
     }
 
     private function userName($user): string

@@ -36,6 +36,8 @@ $(document).ready(function () {
     announcementTable.search(this.value).draw();
   });
 
+  $('#announcementMonthFilter, #announcementYearFilter').on('change', loadAnnouncements);
+
   $('#btnCreateAnnouncement').on('click', () => openAnnouncementModal());
   $('#announcementForm').on('submit', submitAnnouncementForm);
   $(document).on('click', '#announcementAttachmentTrigger', function () {
@@ -105,6 +107,11 @@ function initAnnouncementSelect2() {
     allowClear: true,
     dropdownParent: $('#announcementEmployeePickerModal')
   });
+
+  $('#announcementMonthFilter, #announcementYearFilter').select2({
+    ...base,
+    minimumResultsForSearch: Infinity
+  });
 }
 
 function loadAnnouncementEmployees() {
@@ -143,9 +150,13 @@ function fillAnnouncementEmployeeFilters() {
 }
 
 function loadAnnouncements() {
+  const month = $('#announcementMonthFilter').val() || '';
+  const year = $('#announcementYearFilter').val() || '';
+
   ajaxRequest({
     method: 'GET',
     url: window.announcementRoutes.load,
+    data: { month, year },
     successCallback: function (response) {
       announcementRecords = response.data?.announcements || [];
       renderAnnouncementTable(announcementRecords);

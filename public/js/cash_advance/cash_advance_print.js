@@ -13,6 +13,13 @@ $(function () {
             $('#valeCompanyName').val(s.company_name || ''); $('#valeCompanyAddress').val(s.company_address || '');
             $('#valeCompanyContact').val(s.company_contact || ''); $('#valeCompanyEmail').val(s.company_email || '');
             $('#valeFooterNotes').val(s.footer_notes || ''); $('#valeShowLogo').prop('checked', !!s.show_logo); $('#valeAutoPrint').prop('checked', !!s.auto_print);
+            $('#valeVerifiedByLabel').val(s.verified_by_label || 'HR/PAYROLL-TEAM LEAD');
+            $('#valeVerifiedBySignatureLabel').val(s.verified_by_signature_label || 'Signature Over Printed Name');
+            $('#valeApprovedByLabel').val(s.approved_by_label || 'OPERATIONS MANAGER');
+            $('#valeApprovedBySignatureLabel').val(s.approved_by_signature_label || 'Signature Over Printed Name');
+            $('#valeNotedByName').val(s.noted_by_name || 'AR. ARMANDO S. TAN / EDINA L. TAN');
+            $('#valeNotedByLabel').val(s.noted_by_label || 'PRESIDENT/VICE PRESIDENT');
+            $('#valeNotedBySignatureLabel').val(s.noted_by_signature_label || 'Signature Over Printed Name');
             modal.show();
         });
     });

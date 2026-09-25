@@ -13,8 +13,8 @@ function escapeHtml(value) {
 }
 
 function badge(status) {
-    const colors = { pending: 'warning', approved: 'info', rejected: 'danger', cancelled: 'secondary', completed: 'success' };
-    const label = String(status || '').replaceAll('_', ' ');
+    const colors = { pending: 'warning', approved: 'info', rejected: 'danger', cancelled: 'secondary', completed: 'success', stopped: 'dark' };
+    const label = status === 'rejected' ? 'Disapproved' : String(status || '').replaceAll('_', ' ');
     return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(label ? label.charAt(0).toUpperCase() + label.slice(1) : '')}</span>`;
 }
 
@@ -27,8 +27,43 @@ function payPeriodLabel(period) {
     return String(period || '') === '1' ? '15th Payroll' : '30th Payroll';
 }
 
+const retentionSummaryPeriodOptions = {
+    regular: [
+        { value: '1', label: '15th of the Month' },
+        { value: '2', label: '30th of the Month' },
+        { value: '3', label: '15th and 30th of the Month' }
+    ],
+    weekly: [1, 2, 3, 4, 5].map(period => ({ value: String(period), label: `${period}${period === 1 ? 'st' : period === 2 ? 'nd' : period === 3 ? 'rd' : 'th'} Week` }))
+};
+
 function retentionSummaryParams() {
-    return new URLSearchParams({month: $('#retentionSummaryMonth').val() || '', year: $('#retentionSummaryYear').val() || '', period_id: $('#retentionSummaryPeriod').val() || '', branch_id: $('#retentionSummaryBranch').val() || '', department_id: $('#retentionSummaryDepartment').val() || ''}).toString();
+    return new URLSearchParams({month: $('#retentionSummaryMonth').val() || '', year: $('#retentionSummaryYear').val() || '', schedule_type: $('#retentionSummaryScheduleType').val() || 'regular', period_id: $('#retentionSummaryPeriod').val() || '', branch_id: $('#retentionSummaryBranch').val() || '', department_id: $('#retentionSummaryDepartment').val() || ''}).toString();
+}
+
+function syncRetentionSummaryPeriods() {
+    const scheduleType = $('#retentionSummaryScheduleType').val() || 'regular';
+    const select = $('#retentionSummaryPeriod');
+    const selected = select.val();
+    select.empty();
+    (retentionSummaryPeriodOptions[scheduleType] || retentionSummaryPeriodOptions.regular).forEach(option => {
+        select.append(new Option(option.label, option.value));
+    });
+    select.val((retentionSummaryPeriodOptions[scheduleType] || []).some(option => option.value === selected) ? selected : '1');
+    if ($.fn.select2) select.trigger('change.select2');
+}
+
+function initRetentionReportSelects() {
+    if (!$.fn.select2) return;
+
+    const select2Options = {
+        width: '100%',
+        minimumResultsForSearch: Infinity
+    };
+
+    $('#retentionReportStatus, #retentionSummaryMonth, #retentionSummaryScheduleType, #retentionSummaryPeriod').each(function () {
+        const $select = $(this);
+        if (!$select.hasClass('select2-hidden-accessible')) $select.select2(select2Options);
+    });
 }
 
 function authorizationParams() { return new URLSearchParams(filters()).toString(); }
@@ -74,82 +109,72 @@ function validationError(xhr, fallback) {
     Swal.fire('Error', xhr?.responseJSON?.message || fallback, 'error');
 }
 
-function retentionFooterHost() {
-    return document.querySelector('.dt-bottom-host[data-table-host="retentionReportTable"]');
-}
-
-function retentionFooterInfoText(info) {
-    if (!info || info.recordsDisplay === 0) {
-        return 'Showing 0 to 0 of 0 entries';
-    }
-
-    return `Showing ${info.start + 1} to ${info.end} of ${info.recordsDisplay} entries`;
-}
-
-function retentionFooterPages(currentPage, totalPages) {
-    const pages = [];
-    const start = Math.max(0, currentPage - 1);
-    const end = Math.min(totalPages - 1, currentPage + 1);
-
-    for (let page = start; page <= end; page += 1) {
-        pages.push(page);
-    }
-
-    return pages;
-}
-
 function renderRetentionFooter() {
-    const host = retentionFooterHost();
-    if (!host || !retentionReportTable) return;
+    const $lengthHost = $('[data-retention-table-length="retentionReportTable"]');
+    const $info = $('[data-retention-table-info="retentionReportTable"]');
+    const $pagination = $('[data-retention-table-pagination="retentionReportTable"]');
+    if (!$lengthHost.length || !retentionReportTable) return;
+
+    if (!$lengthHost.find('select').length) {
+        const $lengthSelect = $('<select>', {
+            class: 'form-select form-select-sm retention-table-length-select',
+            'aria-label': 'Entries per page'
+        });
+
+        [10, 25, 50, 100].forEach(value => $lengthSelect.append($('<option>', { value, text: value })));
+        $lengthHost.empty().append(
+            $('<label>', { class: 'mb-0 d-inline-flex align-items-center gap-2' })
+                .append($lengthSelect)
+                .append($('<span>', { text: 'entries per page' }))
+        );
+        $lengthSelect.on('change', function () {
+            retentionReportTable.page.len(Number(this.value)).draw();
+        });
+    }
 
     const info = retentionReportTable.page.info();
-    const currentPage = info.page;
-    const totalPages = Math.max(info.pages, 1);
-    const currentLength = retentionReportTable.page.len();
-    const pages = retentionFooterPages(currentPage, totalPages).map(page => `
-        <button type="button" class="dt-page-btn${page === currentPage ? ' is-active' : ''}" data-page="${page}">${page + 1}</button>
-    `).join('');
+    const total = Number(info.recordsDisplay || 0);
+    const start = total ? info.start + 1 : 0;
+    const end = total ? info.end : 0;
+    const currentPage = Number(info.page || 0);
+    const pageCount = Number(info.pages || 0);
+    $info.text(`Showing ${start} to ${end} of ${total} entries`);
+    $lengthHost.find('select').val(String(info.length));
+    $pagination.empty();
 
-    host.innerHTML = `
-        <div class="dt-bottom">
-            <div class="dt-footer__length">
-                <label class="dt-footer__label">
-                    <select class="dt-footer__select form-select form-select-sm" data-role="length">
-                        <option value="10" ${currentLength === 10 ? 'selected' : ''}>10</option>
-                        <option value="25" ${currentLength === 25 ? 'selected' : ''}>25</option>
-                        <option value="50" ${currentLength === 50 ? 'selected' : ''}>50</option>
-                        <option value="100" ${currentLength === 100 ? 'selected' : ''}>100</option>
-                    </select>
-                    <span>entries per page</span>
-                </label>
-            </div>
-            <div class="dt-footer__info">${retentionFooterInfoText(info)}</div>
-            <div class="dt-footer__paginate">
-                <button type="button" class="dt-page-btn${currentPage <= 0 ? ' is-disabled' : ''}" data-page="first" ${currentPage <= 0 ? 'disabled' : ''}>&laquo;</button>
-                <button type="button" class="dt-page-btn${currentPage <= 0 ? ' is-disabled' : ''}" data-page="prev" ${currentPage <= 0 ? 'disabled' : ''}>&lsaquo;</button>
-                ${pages}
-                <button type="button" class="dt-page-btn${currentPage >= totalPages - 1 ? ' is-disabled' : ''}" data-page="next" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&rsaquo;</button>
-                <button type="button" class="dt-page-btn${currentPage >= totalPages - 1 ? ' is-disabled' : ''}" data-page="last" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&raquo;</button>
-            </div>
-        </div>
-    `;
-
-    host.querySelector('[data-role="length"]').addEventListener('change', function () {
-        retentionReportTable.page.len(Number(this.value)).draw();
-    });
-
-    host.querySelectorAll('[data-page]').forEach(button => {
-        button.addEventListener('click', function () {
-            const target = this.getAttribute('data-page');
-
-            if (target === 'first') return retentionReportTable.page('first').draw('page');
-            if (target === 'prev') return retentionReportTable.page('previous').draw('page');
-            if (target === 'next') return retentionReportTable.page('next').draw('page');
-            if (target === 'last') return retentionReportTable.page('last').draw('page');
-
-            return retentionReportTable.page(Number(target)).draw('page');
+    function pageButton(label, page, disabled, active, ariaLabel) {
+        const $button = $('<button>', {
+            type: 'button',
+            class: active ? 'active' : '',
+            text: label,
+            'aria-label': ariaLabel || label,
+            disabled
         });
-    });
+        if (!disabled && !active) $button.on('click', () => retentionReportTable.page(page).draw('page'));
+        return $button;
+    }
+
+    $pagination
+        .append(pageButton('«', 0, pageCount === 0 || currentPage === 0, false, 'First page'))
+        .append(pageButton('‹', currentPage - 1, pageCount === 0 || currentPage === 0, false, 'Previous page'));
+
+    if (pageCount > 0) {
+        const pages = pageCount <= 5
+            ? Array.from({ length: pageCount }, (_, page) => page)
+            : [0, ...(currentPage > 2 ? ['ellipsis-start'] : []), ...Array.from({ length: Math.max(0, Math.min(pageCount - 2, currentPage + 1) - Math.max(1, currentPage - 1) + 1) }, (_, index) => Math.max(1, currentPage - 1) + index), ...(currentPage < pageCount - 3 ? ['ellipsis-end'] : []), pageCount - 1];
+
+        pages.forEach(page => {
+            if (typeof page !== 'number') {
+                $pagination.append($('<span>', { class: 'px-1 text-muted', text: '…' }));
+                return;
+            }
+            $pagination.append(pageButton(String(page + 1), page, false, page === currentPage, `Page ${page + 1}`));
+        });
+    }
+
+    $pagination
+        .append(pageButton('›', currentPage + 1, pageCount === 0 || currentPage >= pageCount - 1, false, 'Next page'))
+        .append(pageButton('»', pageCount - 1, pageCount === 0 || currentPage >= pageCount - 1, false, 'Last page'));
 }
 
 function initTable() {
@@ -189,15 +214,15 @@ function filters() {
 
 function actionButtons(row) {
     const buttons = [
-        `<button type="button" class="btn btn-sm btn-outline-primary btn-view-retention-request" data-id="${row.id}">View</button>`
+        `<button type="button" class="btn btn-sm btn-outline-primary retention-report-action-btn btn-view-retention-request" data-id="${row.id}" title="View authorization details" aria-label="View authorization details"><i class="fas fa-eye" aria-hidden="true"></i></button>`
     ];
 
     if (PERMISSIONS.print) {
-        buttons.push(`<a class="btn btn-sm btn-outline-secondary" href="${ROUTES.print.replace('__ID__', row.id)}" target="_blank" rel="noopener">Print</a>`);
+        buttons.push(`<a class="btn btn-sm btn-outline-secondary retention-report-action-btn" href="${ROUTES.print.replace('__ID__', row.id)}" target="_blank" rel="noopener" title="Print authorization" aria-label="Print authorization"><i class="fas fa-print" aria-hidden="true"></i></a>`);
     }
 
     return `
-        <div class="d-flex justify-content-end gap-1">
+        <div class="retention-report-actions">
             ${buttons.join('')}
         </div>
     `;
@@ -229,27 +254,39 @@ function loadRows() {
     });
 }
 
-function detailBlock(title, items) {
+function detailCard(title, subtitle, icon, items) {
     return `
-        <div class="retention-detail-panel mb-3">
-            <h6 class="fw-semibold mb-3">${escapeHtml(title)}</h6>
-            <div class="row g-3">
-                ${items.map(item => `
-                    <div class="col-md-${item.w || 4}">
-                        <small class="text-muted">${escapeHtml(item.label)}</small>
-                        <div class="fw-semibold">${item.html ? item.value : escapeHtml(item.value || '-')}</div>
-                    </div>
-                `).join('')}
+        <section class="retention-details-card">
+            <div class="retention-details-card-header">
+                <div class="retention-details-card-icon"><i class="fas ${escapeHtml(icon)}" aria-hidden="true"></i></div>
+                <div>
+                    <h6 class="retention-details-card-title">${escapeHtml(title)}</h6>
+                    <small class="retention-details-card-subtitle">${escapeHtml(subtitle)}</small>
+                </div>
             </div>
-        </div>
+            <div class="retention-details-card-body">
+                <div class="retention-details-info-grid">
+                ${items.map(item => {
+                    const rawValue = item.value === null || item.value === undefined || String(item.value).trim() === '' ? '-' : item.value;
+                    const className = item.w === 12 ? 'retention-details-info-item--wide' : '';
+                    return `
+                        <div class="retention-details-info-item ${className}">
+                            <div class="retention-details-info-label">${escapeHtml(item.label)}</div>
+                            <div class="retention-details-info-value">${item.html ? rawValue : escapeHtml(rawValue)}</div>
+                        </div>
+                    `;
+                }).join('')}
+                </div>
+            </div>
+        </section>
     `;
 }
 
 function historyTable(rows) {
     return `
-        <div class="table-responsive">
-            <table class="table table-sm table-bordered align-middle">
-                <thead class="table-light"><tr><th>Date</th><th>Action</th><th>Description</th><th>Actor</th><th>IP</th></tr></thead>
+        <div class="retention-details-table-wrap table-responsive">
+            <table class="table table-hover retention-details-table">
+                <thead><tr><th>Date</th><th>Action</th><th>Description</th><th>Actor</th><th>IP</th></tr></thead>
                 <tbody>
                     ${(rows || []).map(row => `
                         <tr>
@@ -266,7 +303,45 @@ function historyTable(rows) {
     `;
 }
 
-function showDetails(id) {
+function detailHero(row) {
+    const employee = `${row.employee_code || ''} ${row.employee_name || ''}`.trim() || '-';
+    const reference = row.reference_no || 'Authorization';
+    const employeeMeta = [row.snapshots?.department, row.snapshots?.position].filter(Boolean).join(' • ');
+
+    return `
+        <div class="retention-details-hero">
+            <div class="retention-details-hero-main">
+                <div class="retention-details-avatar"><i class="fas fa-piggy-bank" aria-hidden="true"></i></div>
+                <div>
+                    <div class="retention-details-eyebrow">Retention Authorization</div>
+                    <div class="retention-details-person-name">${escapeHtml(employee)}</div>
+                    <h3 class="retention-details-reference">${escapeHtml(reference)}</h3>
+                    <div class="retention-details-meta">${escapeHtml(employeeMeta || 'Payroll retention deduction')}</div>
+                </div>
+            </div>
+            <div class="retention-details-hero-status">
+                ${badge(row.status)}
+                <small>Current authorization status</small>
+            </div>
+        </div>
+    `;
+}
+
+function breakdownTable(title, columns, rows, emptyMessage) {
+    return `
+        <div class="retention-report-breakdown-section">
+            <h6>${escapeHtml(title)}</h6>
+            <div class="retention-report-detail-table-wrap table-responsive">
+                <table class="table table-sm align-middle retention-report-detail-table">
+                    <thead><tr>${columns.map(column => `<th>${escapeHtml(column)}</th>`).join('')}</tr></thead>
+                    <tbody>${rows || `<tr><td colspan="${columns.length}" class="text-muted">${escapeHtml(emptyMessage)}</td></tr>`}</tbody>
+                </table>
+            </div>
+        </div>
+    `;
+}
+
+function showDetailsLegacy(id) {
     request({
         method: 'GET',
         url: ROUTES.show.replace('__ID__', id),
@@ -276,7 +351,9 @@ function showDetails(id) {
             const setting = row.payroll_setting || {};
 
             $('#retentionReportDetailsBody').html(`
-                ${detailBlock('Request and Print Metadata', [
+                ${detailHero(row)}
+                <div class="retention-report-detail-grid">
+                ${detailCard('Authorization summary', 'Deduction setup and approval status.', 'fa-file-alt', [
                     { label: 'Reference No.', value: row.reference_no },
                     { label: 'Status', value: badge(row.status), html: true },
                     { label: 'Created Date', value: row.created_at },
@@ -287,7 +364,7 @@ function showDetails(id) {
                     { label: 'Payroll Setting', value: setting.id ? `#${setting.id} - ${setting.status}` : 'Not active' },
                     { label: 'Print Snapshot Company', value: snapshots.company_name }
                 ])}
-                ${detailBlock('Employee Snapshot', [
+                ${detailCard('Employee snapshot', 'Employee and approval context captured with the request.', 'fa-user-check', [
                     { label: 'Employee', value: `${row.employee_code || ''} ${row.employee_name || ''}` },
                     { label: 'Department', value: snapshots.department },
                     { label: 'Position', value: snapshots.position },
@@ -295,28 +372,134 @@ function showDetails(id) {
                     { label: 'Noted By', value: snapshots.noted_by },
                     { label: 'Operations Manager', value: snapshots.operations_manager }
                 ])}
-                ${detailBlock('Deduction Details', [
+                </div>
+                ${detailCard('Deduction details', 'Amounts and payroll schedule recorded for this authorization.', 'fa-calendar-alt', [
                     { label: 'Deduction', value: row.deduction_display || money(row.deduction_amount) },
                     { label: 'Total Amount', value: row.total_amount ? money(row.total_amount) : 'Open-ended' },
                     { label: 'Schedule', value: row.payment_schedule || 'Every payroll period' },
                     { label: 'Start Period', value: `${monthName(row.start_month)} ${row.start_year || '-'} / ${payPeriodLabel(row.start_pay_period)}` },
                     { label: 'Purpose', value: row.purpose, w: 12 },
-                    { label: 'Rejection Reason', value: row.rejection_reason, w: 6 },
+                    { label: 'Disapproval Reason', value: row.rejection_reason, w: 6 },
                     { label: 'Cancellation Reason', value: row.cancelled_reason, w: 6 }
                 ])}
-                <div class="retention-detail-panel">
-                    <h6 class="fw-semibold mb-3">Audit History</h6>
+                <section class="retention-report-detail-card">
+                    <div class="retention-report-detail-card-header">
+                        <span class="retention-report-detail-card-icon"><i class="fas fa-history" aria-hidden="true"></i></span>
+                        <div><h6>Audit history</h6><small>Actions recorded against this report entry.</small></div>
+                    </div>
+                    <div class="retention-report-detail-card-body">
                     ${historyTable(row.histories)}
-                </div>
-                <div class="retention-detail-panel"><h6 class="fw-semibold mb-3">Projected and Actual Breakdown</h6><div id="retentionBreakdownBody">Loading breakdown...</div></div>
+                    </div>
+                </section>
+                <section class="retention-report-detail-card">
+                    <div class="retention-report-detail-card-header">
+                        <span class="retention-report-detail-card-icon"><i class="fas fa-chart-line" aria-hidden="true"></i></span>
+                        <div><h6>Projected and actual breakdown</h6><small>Scheduled deductions and posted payroll activity.</small></div>
+                    </div>
+                    <div class="retention-report-detail-card-body" id="retentionBreakdownBody">Loading breakdown...</div>
+                </section>
             `);
+            $('#btnRetentionReportDetailsPrint').attr('href', ROUTES.print.replace('__ID__', id)).toggleClass('d-none', !PERMISSIONS.print);
             $('#retentionReportDetailsModal').modal('show');
             request({ method: 'GET', url: ROUTES.breakdown.replace('__ID__', id), successCallback: function (breakdownResponse) {
                 const data = breakdownResponse.data || {};
                 const balances = data.balances || {};
-                const projected = (data.projected || []).map(item => { const percentage = item.deduction_method === 'percentage'; const method = percentage ? `${item.deduction_percentage}% of Gross Income` : 'Fixed amount per cutoff'; const amount = item.actual_amount !== null && item.actual_amount !== undefined ? money(item.actual_amount) : (percentage ? 'Calculated at payroll' : money(item.amount)); return `<tr><td>${item.installment}</td><td>${escapeHtml(item.scheduled_date)}</td><td>${escapeHtml(item.payroll_cutoff)}</td><td>${escapeHtml(method)}</td><td>${escapeHtml(amount)}</td><td>${escapeHtml(item.status_display || item.status)}</td></tr>`; }).join('') || '<tr><td colspan="6">No deduction schedule is available.</td></tr>';
-                const actual = (data.actual || []).map(item => `<tr><td>${escapeHtml(item.date)}</td><td>${escapeHtml(item.type)}</td><td>${money(item.amount)}</td><td>${money(item.running_balance)}</td><td>${escapeHtml(item.payroll_run_key || item.reference_no || '')}</td></tr>`).join('') || '<tr><td colspan="5">No actual retention deductions have been posted.</td></tr>';
-                $('#retentionBreakdownBody').html(`<div class="row g-2 mb-3">${[['Authorized',balances.authorized_amount],['Actual Saved',balances.actual_saved],['Withdrawn',balances.withdrawn],['Available',balances.current_available],['Remaining Authorized',balances.remaining_authorized]].map(item => `<div class="col-md-2"><small class="text-muted">${item[0]}</small><div class="fw-semibold">${money(item[1])}</div></div>`).join('')}</div><h6>Deduction Schedule</h6><div class="table-responsive"><table class="table table-sm"><thead><tr><th>No.</th><th>Payroll Date</th><th>Cutoff</th><th>Method</th><th>Actual Amount</th><th>Status</th></tr></thead><tbody>${projected}</tbody></table></div><h6 class="mt-3">Actual Payroll Deduction History</h6><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Date</th><th>Type</th><th>Amount</th><th>Balance</th><th>Payroll Run</th></tr></thead><tbody>${actual}</tbody></table></div>`);
+                const projected = (data.projected || []).map(item => { const percentage = item.deduction_method === 'percentage'; const method = percentage ? `${item.deduction_percentage}% of Gross Income` : 'Fixed amount per cutoff'; const amount = item.actual_amount !== null && item.actual_amount !== undefined ? money(item.actual_amount) : (percentage ? 'Calculated at payroll' : money(item.amount)); return `<tr><td>${escapeHtml(item.installment)}</td><td>${escapeHtml(item.scheduled_date)}</td><td>${escapeHtml(item.payroll_cutoff)}</td><td>${escapeHtml(method)}</td><td>${escapeHtml(amount)}</td><td>${escapeHtml(item.status_display || item.status)}</td></tr>`; }).join('');
+                const actual = (data.actual || []).map(item => `<tr><td>${escapeHtml(item.date)}</td><td>${escapeHtml(item.type)}</td><td>${money(item.amount)}</td><td>${money(item.running_balance)}</td><td>${escapeHtml(item.payroll_run_key || item.reference_no || '')}</td></tr>`).join('');
+                const metrics = [['Authorized', balances.authorized_amount], ['Actual saved', balances.actual_saved], ['Withdrawn', balances.withdrawn], ['Available', balances.current_available], ['Remaining authorized', balances.remaining_authorized]].map(item => `<div class="retention-report-breakdown-metric"><span>${escapeHtml(item[0])}</span><strong>${money(item[1])}</strong></div>`).join('');
+                $('#retentionBreakdownBody').html(`<div class="retention-report-breakdown-metrics">${metrics}</div>${breakdownTable('Deduction schedule', ['No.', 'Payroll date', 'Cutoff', 'Method', 'Actual amount', 'Status'], projected, 'No deduction schedule is available.')}${breakdownTable('Actual payroll deduction history', ['Date', 'Type', 'Amount', 'Balance', 'Payroll run'], actual, 'No actual retention deductions have been posted.')}`);
+            }});
+        },
+        errorCallback: function (xhr) {
+            validationError(xhr, 'Failed to load retention request details.');
+        }
+    });
+}
+
+function reportRetentionCardHeader(title, subtitle, icon) {
+    return `
+        <div class="retention-details-card-header">
+            <div class="retention-details-card-icon"><i class="fas ${icon}" aria-hidden="true"></i></div>
+            <div>
+                <h6 class="retention-details-card-title">${escapeHtml(title)}</h6>
+                <small class="retention-details-card-subtitle">${escapeHtml(subtitle)}</small>
+            </div>
+        </div>`;
+}
+
+function showDetails(id) {
+    request({
+        method: 'GET',
+        url: ROUTES.show.replace('__ID__', id),
+        successCallback: function (response) {
+            const row = response.data || {};
+            const snapshots = row.snapshots || {};
+            const setting = row.payroll_setting || {};
+            const startPeriod = `${monthName(row.start_month)} ${row.start_year || '-'} / ${payPeriodLabel(row.start_pay_period)}`;
+
+            $('#retentionReportDetailsBody').html(`
+                ${detailHero(row)}
+                <div class="retention-details-content-grid">
+                    ${detailCard('Authorization information', 'How this payroll deduction is configured.', 'fa-file-alt', [
+                        { label: 'Reference', value: row.reference_no },
+                        { label: 'Deduction method', value: row.deduction_display || money(row.deduction_amount) },
+                        { label: 'Payroll schedule', value: row.payment_schedule || 'Every payroll period' },
+                        { label: 'Total amount', value: row.total_amount ? money(row.total_amount) : 'Open-ended' },
+                        { label: 'Start period', value: startPeriod },
+                        { label: 'Purpose', value: row.purpose, w: 12 },
+                        { label: 'Operations manager', value: snapshots.operations_manager, w: 12 }
+                    ])}
+                    ${detailCard('Payroll activity', 'Current deduction progress and approval context.', 'fa-chart-line', [
+                        { label: 'Status', value: badge(row.status), html: true },
+                        { label: 'Created date', value: row.created_at },
+                        { label: 'Created by', value: row.created_by },
+                        { label: 'Approval date', value: row.approval_date },
+                        { label: 'Approved by', value: row.approved_by },
+                        { label: 'Approval IP', value: row.approval_ip },
+                        { label: 'Payroll setting', value: setting.id ? `#${setting.id} - ${setting.status}` : 'Not active' },
+                        { label: 'Snapshot company', value: snapshots.company_name }
+                    ])}
+                </div>
+
+                <section class="retention-details-card">
+                    ${reportRetentionCardHeader('Deduction schedule', 'Scheduled payroll periods for this authorization.', 'fa-calendar-alt')}
+                    <div class="retention-details-table-wrap retention-details-table-wrap--schedule table-responsive">
+                        <table class="table table-hover retention-details-table">
+                            <thead><tr><th>No.</th><th>Month / Cut-off</th><th>Cut-off</th><th>Method</th><th>Actual / Deferred Amount</th><th>Remaining</th><th>Status</th></tr></thead>
+                            <tbody id="retentionReportScheduleBody"><tr><td colspan="7" class="retention-details-empty">Loading deduction schedule...</td></tr></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="retention-details-card">
+                    ${reportRetentionCardHeader('Actual payroll deductions', 'Posted deductions from completed payroll runs.', 'fa-money-check-alt')}
+                    <div class="retention-details-table-wrap retention-details-table-wrap--actual table-responsive">
+                        <table class="table table-hover retention-details-table" style="min-width: 620px;">
+                            <thead><tr><th>Date</th><th>Amount</th><th>Payroll run</th><th>Running balance</th></tr></thead>
+                            <tbody id="retentionReportActualBody"><tr><td colspan="4" class="retention-details-empty">Loading payroll deductions...</td></tr></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="retention-details-card">
+                    ${reportRetentionCardHeader('Audit history', 'Actions recorded against this report entry.', 'fa-history')}
+                    <div class="retention-details-card-body">${historyTable(row.histories)}</div>
+                </section>
+            `);
+            $('#btnRetentionReportDetailsPrint').attr('href', ROUTES.print.replace('__ID__', id)).toggleClass('d-none', !PERMISSIONS.print);
+            $('#retentionReportDetailsModal').modal('show');
+            request({ method: 'GET', url: ROUTES.breakdown.replace('__ID__', id), successCallback: function (breakdownResponse) {
+                const data = breakdownResponse.data || {};
+                const projected = (data.projected || []).map(item => {
+                    const percentage = item.deduction_method === 'percentage';
+                    const method = percentage ? `${item.deduction_percentage}% of Gross Income` : 'Fixed amount per Cut-off';
+                    const amount = item.actual_amount !== null && item.actual_amount !== undefined ? money(item.actual_amount) : (Number(item.deferred_amount || 0) > 0 ? money(item.deferred_amount) : (percentage ? 'Calculated at payroll' : money(item.amount)));
+                    const remaining = percentage ? 'No fixed target' : money(item.projected_remaining);
+                    return `<tr><td>${escapeHtml(item.installment)}</td><td>${escapeHtml(item.scheduled_date)}</td><td>${escapeHtml(item.payroll_cutoff)}</td><td>${escapeHtml(method)}</td><td>${escapeHtml(amount)}</td><td>${escapeHtml(remaining)}</td><td>${escapeHtml(item.status_display || item.status)}</td></tr>`;
+                }).join('') || '<tr><td colspan="7" class="retention-details-empty">No deduction schedule is available.</td></tr>';
+                const actual = (data.actual || []).map(item => `<tr><td>${escapeHtml(item.date)}</td><td>${money(item.amount)}</td><td>${escapeHtml(item.payroll_run_key || item.reference_no || '')}</td><td>${money(item.running_balance)}</td></tr>`).join('') || '<tr><td colspan="4" class="retention-details-empty">No actual payroll deductions have been posted.</td></tr>';
+                $('#retentionReportScheduleBody').html(projected);
+                $('#retentionReportActualBody').html(actual);
             }});
         },
         errorCallback: function (xhr) {
@@ -339,9 +522,15 @@ function openPrintSettings() {
             $('#printCompanyAddress').val(row.company_address || '');
             $('#printCompanyContact').val(row.company_contact || '');
             $('#printCompanyEmail').val(row.company_email || '');
-            $('#printDefaultNotedBy').val(row.default_noted_by || '');
-            $('#printEmployeeSignatureLabel').val(row.employee_signature_label || 'Employee Signature over Printed Name');
-            $('#printNotedBySignatureLabel').val(row.noted_by_signature_label || 'Signature over Printed Name');
+            $('#printAtdEmployeeLabel').val(row.atd_employee_label || 'Employee');
+            $('#printAtdEmployeeSignatureLabel').val(row.atd_employee_signature_label || 'Signature over Printed Name');
+            $('#printAtdNotedByLabel').val(row.atd_noted_by_label || 'OPERATIONS MANAGER');
+            $('#printAtdNotedBySignatureLabel').val(row.atd_noted_by_signature_label || 'Signature over Printed Name');
+            $('#printRrfApprovedByLabel').val(row.rrf_approved_by_label || 'OPERATIONS MANAGER');
+            $('#printRrfApprovedBySignatureLabel').val(row.rrf_approved_by_signature_label || 'Signature over Printed Name');
+            $('#printRrfNotedByLabel').val(row.rrf_noted_by_label || 'PRESIDENT / VICE PRESIDENT');
+            $('#printRrfNotedByName').val(row.rrf_noted_by_name || row.default_noted_by || 'AR. ARMANDO S. TAN / EDINA L. TAN');
+            $('#printRrfNotedBySignatureLabel').val(row.rrf_noted_by_signature_label || 'Signature over Printed Name');
             setCheckbox('#printShowLogo', row.show_logo);
             setCheckbox('#printAutoPrint', row.auto_print);
             setCheckbox('#printShowSignatureLines', row.show_signature_lines);
@@ -384,7 +573,13 @@ $(function () {
         window.location.href = route + '?' + activeExportParams();
     });
     $('#btnRetentionSummaryExcel, #btnRetentionSummaryPdf').on('click', function () { const route = this.id.endsWith('Excel') ? ROUTES.payrollSummaryExcel : ROUTES.payrollSummaryPdf; window.location.href = route + '?' + retentionSummaryParams(); });
+    $('#retentionSummaryScheduleType').on('change', function () {
+        syncRetentionSummaryPeriods();
+        if (!$('#retentionPayrollSummaryPanel').hasClass('d-none')) loadRetentionPayrollSummary();
+    });
     $('#retentionSummaryMonth, #retentionSummaryYear, #retentionSummaryPeriod').on('change', function () { if (!$('#retentionPayrollSummaryPanel').hasClass('d-none')) loadRetentionPayrollSummary(); });
+    syncRetentionSummaryPeriods();
+    initRetentionReportSelects();
 
     $('#retentionReportStatus, #retentionReportDateFrom, #retentionReportDateTo').on('change', loadRows);
 
@@ -401,9 +596,84 @@ $(function () {
         $('#btnRetentionReportSettings').on('click', function () {
             request({method: 'GET', url: ROUTES.reportSettings, successCallback: function (response) {
                 const s = response.data || {};
-                const signature = (prefix, label) => `<div class="col-md-6"><label class="form-label">${label} Label</label><input class="form-control mb-1" name="${prefix}_label" value="${escapeHtml(s[`${prefix}_label`] || label + ' by:')}"><input class="form-control mb-1" name="${prefix}_name" placeholder="Name" value="${escapeHtml(s[`${prefix}_name`] || '')}"><input class="form-control" name="${prefix}_position" placeholder="Position / Title" value="${escapeHtml(s[`${prefix}_position`] || '')}"></div>`;
-                const html = `<div class="modal fade" id="retentionReportSettingsModal" tabindex="-1"><div class="modal-dialog modal-lg"><form class="modal-content" id="retentionReportSettingsForm"><div class="modal-header"><h5 class="modal-title">Retention Report Settings</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div class="row g-3"><div class="col-md-6"><label class="form-label">Company Name</label><input class="form-control" name="company_name" value="${escapeHtml(s.company_name || '')}"></div><div class="col-md-6"><label class="form-label">Report Title</label><input class="form-control" name="report_title" value="${escapeHtml(s.report_title || '')}"></div><div class="col-md-12"><label class="form-label">Subtitle</label><input class="form-control" name="subtitle" value="${escapeHtml(s.subtitle || '')}"></div>${signature('prepared', 'Prepared')}${signature('checked', 'Checked')}${signature('reviewed', 'Reviewed')}${signature('approved', 'Approved')}<input type="hidden" name="settings_scope" value="global"></div></div><div class="modal-footer"><button class="btn btn-primary">Save</button></div></form></div></div>`;
-                $('#retentionReportSettingsModal').remove(); $('body').append(html); const modal = new bootstrap.Modal(document.getElementById('retentionReportSettingsModal')); modal.show(); $('#retentionReportSettingsForm').on('submit', function (event) { event.preventDefault(); request({method: 'POST', url: ROUTES.saveReportSettings, data: $(this).serialize(), successCallback: () => { modal.hide(); Swal.fire('Saved', 'Retention report settings saved.', 'success'); }, errorCallback: xhr => validationError(xhr, 'Unable to save Retention report settings.')}); });
+                const signature = (prefix, label) => `
+                    <div class="retention-settings-signatory">
+                        <div class="retention-settings-signatory-title">
+                            <span class="retention-settings-signatory-icon"><i class="fas fa-signature" aria-hidden="true"></i></span>
+                            <div><strong>${escapeHtml(label)} signatory</strong><small>Printed label, name, and position.</small></div>
+                        </div>
+                        <label class="form-label" for="retentionReportSetting${prefix}Label">${escapeHtml(label)} Label</label>
+                        <input class="form-control mb-2" id="retentionReportSetting${prefix}Label" name="${prefix}_label" value="${escapeHtml(s[`${prefix}_label`] || label + ' by:')}">
+                        <div class="row g-2">
+                            <div class="col-md-6"><label class="form-label small" for="retentionReportSetting${prefix}Name">Name</label><input class="form-control" id="retentionReportSetting${prefix}Name" name="${prefix}_name" placeholder="Name" value="${escapeHtml(s[`${prefix}_name`] || '')}"></div>
+                            <div class="col-md-6"><label class="form-label small" for="retentionReportSetting${prefix}Position">Position / Title</label><input class="form-control" id="retentionReportSetting${prefix}Position" name="${prefix}_position" placeholder="Position / Title" value="${escapeHtml(s[`${prefix}_position`] || '')}"></div>
+                        </div>
+                    </div>`;
+                const html = `
+                    <div class="modal fade" id="retentionReportSettingsModal" tabindex="-1" aria-hidden="true">
+                        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+                            <form class="modal-content" id="retentionReportSettingsForm">
+                                <div class="modal-header retention-report-modal-header">
+                                    <div class="retention-report-modal-title retention-details-modal-title">
+                                        <div class="retention-report-modal-icon retention-details-modal-icon"><i class="fas fa-sliders-h" aria-hidden="true"></i></div>
+                                        <div>
+                                            <h4 class="modal-title">Retention Report Settings</h4>
+                                            <small>Configure the title and signatories shown on generated reports.</small>
+                                        </div>
+                                    </div>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                </div>
+                                <div class="modal-body retention-settings-modal-body">
+                                    <div class="retention-settings-layout">
+                                        <section class="retention-settings-card">
+                                            <div class="retention-settings-card-header">
+                                                <div class="retention-settings-card-icon"><i class="fas fa-heading" aria-hidden="true"></i></div>
+                                                <div><h6>Report identity</h6><small>Title and wording shown at the top of generated reports.</small></div>
+                                            </div>
+                                            <div class="retention-settings-card-body">
+                                                <div class="row g-3">
+                                                    <div class="col-md-6"><label class="form-label fw-semibold" for="retentionReportSettingCompany">Company Name</label><input class="form-control" id="retentionReportSettingCompany" name="company_name" value="${escapeHtml(s.company_name || '')}"></div>
+                                                    <div class="col-md-6"><label class="form-label fw-semibold" for="retentionReportSettingTitle">Report Title</label><input class="form-control" id="retentionReportSettingTitle" name="report_title" value="${escapeHtml(s.report_title || '')}"></div>
+                                                    <div class="col-12"><label class="form-label fw-semibold" for="retentionReportSettingSubtitle">Subtitle</label><input class="form-control" id="retentionReportSettingSubtitle" name="subtitle" value="${escapeHtml(s.subtitle || '')}"></div>
+                                                </div>
+                                            </div>
+                                        </section>
+                                        <section class="retention-settings-card">
+                                            <div class="retention-settings-card-header">
+                                                <div class="retention-settings-card-icon"><i class="fas fa-users-cog" aria-hidden="true"></i></div>
+                                                <div><h6>Report signatories</h6><small>Configure the labels and names shown in the report footer.</small></div>
+                                            </div>
+                                            <div class="retention-settings-card-body">
+                                                <div class="retention-settings-signatory-grid">
+                                                    ${signature('prepared', 'Prepared')}
+                                                    ${signature('checked', 'Checked')}
+                                                    ${signature('reviewed', 'Reviewed')}
+                                                    ${signature('approved', 'Approved')}
+                                                </div>
+                                            </div>
+                                        </section>
+                                        <input type="hidden" name="settings_scope" value="global">
+                                    </div>
+                                </div>
+                                <div class="modal-footer retention-report-modal-footer">
+                                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i>Close</button>
+                                    <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1" aria-hidden="true"></i>Save Settings</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>`;
+                $('#retentionReportSettingsModal').remove();
+                $('body').append(html);
+                const modal = new bootstrap.Modal(document.getElementById('retentionReportSettingsModal'));
+                modal.show();
+                $('#retentionReportSettingsForm').on('submit', function (event) {
+                    event.preventDefault();
+                    const form = this;
+                    const button = form.querySelector('button[type="submit"]');
+                    button.disabled = true;
+                    button.innerHTML = '<i class="fas fa-spinner fa-spin me-1" aria-hidden="true"></i>Saving...';
+                    request({method: 'POST', url: ROUTES.saveReportSettings, data: $(form).serialize(), successCallback: () => { modal.hide(); Swal.fire('Saved', 'Retention report settings saved.', 'success'); }, errorCallback: xhr => validationError(xhr, 'Unable to save Retention report settings.'), complete: () => { button.disabled = false; button.innerHTML = '<i class="fas fa-save me-1" aria-hidden="true"></i>Save Settings'; }});
+                });
             }, errorCallback: function (xhr) { validationError(xhr, 'Failed to load Retention report settings.'); }});
         });
     }
@@ -411,21 +681,21 @@ $(function () {
     $('#retentionPrintSettingsForm').on('submit', function (event) {
         event.preventDefault();
         const button = $('#btnSavePrintSettings');
-        button.prop('disabled', true).text('Saving...');
+        button.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1" aria-hidden="true"></i>Saving...');
 
         request({
             method: 'POST',
             url: ROUTES.savePrintSettings,
             data: $(this).serialize(),
             successCallback: function (response) {
-                $('#retentionPrintSettingsModal').modal('hide');
-                Swal.fire('Saved', response.message || 'Print settings saved.', 'success');
+                button.prop('disabled', false).html('<i class="fas fa-save me-1" aria-hidden="true"></i>Save Settings');
+                window.location.reload();
             },
             errorCallback: function (xhr) {
                 validationError(xhr, 'Unable to save print settings.');
             },
             complete: function () {
-                button.prop('disabled', false).text('Save Settings');
+                button.prop('disabled', false).html('<i class="fas fa-save me-1" aria-hidden="true"></i>Save Settings');
             }
         });
     });

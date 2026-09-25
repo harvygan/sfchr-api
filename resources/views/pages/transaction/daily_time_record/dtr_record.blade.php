@@ -172,6 +172,31 @@
     border-color:#fca5a5;
   }
 
+  .click-pill.partially-posted{
+    background:#fffbeb;
+    color:#b45309;
+    border:1px solid #fcd34d;
+  }
+
+  .click-pill.partially-posted:hover{
+    background:#fef3c7;
+    color:#92400e;
+    border-color:#f59e0b;
+  }
+
+  .allocation-pill-summary{
+    display:inline-flex;
+    flex-direction:column;
+    align-items:center;
+    gap:2px;
+  }
+
+  .allocation-pill-summary small{
+    font-size:.72rem;
+    font-weight:600;
+    line-height:1.1;
+  }
+
   .click-pill.disabled{
     background:#f1f5f9;
     color:#64748b;
@@ -281,6 +306,14 @@
     background:#dbeafe;
     border-color:#93c5fd;
     color:#1e40af;
+  }
+
+  .dtr-late-post-shortcut{
+    width:30px;
+    height:30px;
+    padding:0;
+    font-size:1rem;
+    line-height:1;
   }
 
   #importModal .modal-content,
@@ -410,6 +443,194 @@
   .post-form-actions .form-select,
   .post-form-actions .form-control{
     height:38px;
+  }
+
+  .late-leave-panel{
+    padding:16px;
+    background:#f8fafc;
+    border:1px solid #e5e7eb;
+    border-radius:14px;
+  }
+
+  .late-leave-section-title{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:16px;
+    margin-bottom:14px;
+  }
+
+  .late-leave-stat{
+    height:100%;
+    padding:12px 14px;
+    background:#fff;
+    border:1px solid #e5e7eb;
+    border-radius:10px;
+  }
+
+  .late-leave-stat .stat-label{
+    margin-bottom:5px;
+    color:#64748b;
+    font-size:.72rem;
+    font-weight:700;
+    letter-spacing:.04em;
+    line-height:1.25;
+    text-transform:uppercase;
+  }
+
+  .late-leave-stat .stat-value{
+    min-height:38px;
+    color:#0f172a;
+    font-size:1.15rem;
+    font-weight:700;
+  }
+
+  .late-leave-stat .form-control{
+    min-height:38px;
+  }
+
+  .late-leave-selection-card{
+    height:100%;
+    padding:14px;
+    background:#fff;
+    border:1px solid #e5e7eb;
+    border-radius:10px;
+  }
+
+  .late-leave-selection-card .selection-title{
+    color:#334155;
+    font-size:.78rem;
+    font-weight:700;
+    letter-spacing:.04em;
+    text-transform:uppercase;
+  }
+
+  .late-leave-selected-bucket{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    margin-top:10px;
+    padding:10px 12px;
+    color:#1e3a8a;
+    background:#eff6ff;
+    border:1px solid #bfdbfe;
+    border-radius:8px;
+  }
+
+  .late-leave-selected-bucket .bucket-name{
+    font-weight:700;
+  }
+
+  .late-leave-selected-bucket .bucket-code{
+    padding:3px 8px;
+    color:#1d4ed8;
+    background:#dbeafe;
+    border-radius:999px;
+    font-size:.72rem;
+    font-weight:700;
+  }
+
+  .late-leave-balance-grid{
+    display:grid;
+    grid-template-columns:repeat(3, minmax(0, 1fr));
+    gap:12px;
+  }
+
+  .late-leave-bucket-card{
+    width:100%;
+    padding:13px;
+    color:#334155;
+    text-align:left;
+    background:#fff;
+    border:1px solid #e2e8f0;
+    border-radius:10px;
+    transition:border-color .15s ease, box-shadow .15s ease, background .15s ease;
+  }
+
+  .late-leave-bucket-card:hover:not(:disabled){
+    border-color:#93c5fd;
+    background:#f8fbff;
+  }
+
+  .late-leave-bucket-card.is-active{
+    color:#1e3a8a;
+    background:#eff6ff;
+    border-color:#2563eb;
+    box-shadow:0 0 0 2px rgba(37,99,235,.12);
+  }
+
+  .late-leave-bucket-card:disabled{
+    cursor:not-allowed;
+    opacity:.48;
+  }
+
+  .late-leave-bucket-card .bucket-card-header,
+  .late-leave-bucket-card .bucket-card-metric{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+  }
+
+  .late-leave-bucket-card .bucket-card-header{
+    margin-bottom:10px;
+    font-weight:700;
+  }
+
+  .late-leave-bucket-card .bucket-card-code{
+    color:#64748b;
+    font-size:.72rem;
+    font-weight:700;
+  }
+
+  .late-leave-bucket-card .bucket-card-metric{
+    color:#64748b;
+    font-size:.78rem;
+  }
+
+  .late-leave-bucket-card .bucket-card-metric + .bucket-card-metric{
+    margin-top:5px;
+  }
+
+  .late-leave-bucket-card .bucket-card-metric strong{
+    color:#0f172a;
+    font-size:.9rem;
+  }
+
+  .late-leave-bucket-card .bucket-card-after{
+    margin-top:8px;
+    padding-top:8px;
+    border-top:1px dashed #cbd5e1;
+  }
+
+  .late-leave-balance-grid .late-leave-bucket-card.is-active .bucket-card-metric strong{
+    color:#1e3a8a;
+  }
+
+  @media (max-width: 767.98px){
+    .late-leave-balance-grid{
+      grid-template-columns:1fr;
+    }
+  }
+
+  .late-leave-post-period{
+    padding:16px;
+    background:#eff6ff;
+    border:1px solid #bfdbfe;
+    border-radius:14px;
+  }
+
+  .late-leave-post-period .form-label{
+    color:#1e3a8a;
+    font-weight:600;
+  }
+
+  @media (max-width: 767.98px){
+    .late-leave-section-title{
+      align-items:stretch;
+      flex-direction:column;
+    }
   }
 
   .post-value-cell{
@@ -739,6 +960,7 @@
                 <th>Leave</th>
                 <th>Prob</th>
                 <th>OT DTR</th>
+                <th>Allocation Status</th>
               </tr>
             </thead>
             <tbody></tbody>
@@ -904,7 +1126,7 @@
                 <select class="form-select" id="lateSalaryPostYear"></select>
               </div>
               <div class="col-md-2">
-                <label class="form-label">Schedule Type</label>
+                <label class="form-label">Coverage Type</label>
                 <select class="form-select" id="lateSalaryPostSchedule">
                   <option value="regular" selected>Regular Cut-Off</option>
                   <option value="weekly">Weekly</option>
@@ -925,68 +1147,146 @@
           </div>
 
           <div class="tab-pane fade" id="lateLeavePane" role="tabpanel">
-            <div class="table-responsive">
-              <table class="table table-bordered summary-table mb-3">
-                <thead>
-                  <tr>
-                    <th>SL Rem: <span id="lateLeaveSlRem">0</span></th>
-                    <th>VL Rem: <span id="lateLeaveVlRem">0</span></th>
-                    <th colspan="3">Total Leave Remaining: <span id="lateLeaveTotalRem">0</span></th>
-                  </tr>
-                  <tr>
-                    <th class="label-cell"></th>
-                    <th>Late</th>
-                    <th>Equivalent</th>
-                    <th>SL Post</th>
-                    <th>VL Post</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td class="label-cell">Day(s)</td>
-                    <td id="lateLeaveLateDays">0</td>
-                    <td id="lateLeaveEqDays">0</td>
-                    <td class="post-value-cell"><input type="number" min="0" step="any" class="form-control form-control-sm post-mini-input" id="lateLeaveSlDays"></td>
-                    <td class="post-value-cell"><input type="number" min="0" step="any" class="form-control form-control-sm post-mini-input" id="lateLeaveVlDays"></td>
-                  </tr>
-                  <tr>
-                    <td class="label-cell">Hour(s)</td>
-                    <td id="lateLeaveLateHours">0</td>
-                    <td id="lateLeaveEqHours">0</td>
-                    <td class="post-value-cell"><input type="number" min="0" step="any" class="form-control form-control-sm post-mini-input" id="lateLeaveSlHours"></td>
-                    <td class="post-value-cell"><input type="number" min="0" step="any" class="form-control form-control-sm post-mini-input" id="lateLeaveVlHours"></td>
-                  </tr>
-                  <tr>
-                    <td class="label-cell">Minute(s)</td>
-                    <td id="lateLeaveLateMinutes">0</td>
-                    <td id="lateLeaveEqMinutes">0</td>
-                    <td class="post-value-cell"><input type="number" min="0" step="0.0001" class="form-control form-control-sm post-mini-input" id="lateLeaveSlMinutes"></td>
-                    <td class="post-value-cell"><input type="number" min="0" step="0.0001" class="form-control form-control-sm post-mini-input" id="lateLeaveVlMinutes"></td>
-                  </tr>
-                  <tr>
-                    <td colspan="3" class="text-end late-post-total">Total</td>
-                    <td class="late-post-total" id="lateLeaveSlTotal">0.000</td>
-                    <td class="late-post-total" id="lateLeaveVlTotal">0.000</td>
-                  </tr>
-                </tbody>
+            <div class="late-leave-panel mb-3">
+              <div class="late-leave-section-title">
+                <div>
+                  <div class="fw-semibold">Leave Credit Allocation</div>
+                  <div class="small text-muted">Choose the eligible minutes to convert to leave credit. The server keeps each source date's schedule basis.</div>
+                </div>
+                <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border" id="lateLeaveModeBadge">Leave Credit</span>
+              </div>
+              <div class="row g-3 align-items-stretch">
+                <div class="col-lg-7" id="lateLeaveBucketWrap">
+                  <div class="late-leave-selection-card">
+                    <div class="selection-title">Selected leave credit type</div>
+                    <div class="small text-muted mt-1">Choose the leave bucket that will receive the calculated units.</div>
+                    <div class="late-leave-selected-bucket">
+                      <span class="bucket-name" id="lateLeaveSelectedBucketLabel">Vacation Leave</span>
+                      <span class="bucket-code" id="lateLeaveSelectedBucketCode">VL</span>
+                    </div>
+                    <select class="d-none" id="lateLeaveBucket" aria-label="Leave credit type">
+                      <option value="vl">Vacation Leave (VL)</option>
+                      <option value="sl">Sick Leave (SL)</option>
+                      <option value="sil">Service Incentive Leave (SIL)</option>
+                    </select>
+                    <div class="form-text mt-2" id="lateLeaveBucketHint">Only leave types allowed by the employee's policy can be selected.</div>
+                  </div>
+                </div>
+                <div class="col-lg-5" id="lateLeaveMinutesWrap">
+                  <div class="late-leave-selection-card">
+                    <div class="selection-title">Minutes to convert</div>
+                    <label class="form-label fw-semibold mt-2 mb-1" for="lateLeaveMinutesToPost">Leave credit minutes to post</label>
+                    <input type="number" min="1" step="1" class="form-control form-control-lg" id="lateLeaveMinutesToPost" value="0">
+                    <div class="d-flex justify-content-between gap-3 mt-2 small text-muted">
+                      <span>Eligible: <strong id="lateLeaveTotalEligibleMinutes">0</strong> min</span>
+                      <span>Salary left: <strong id="lateLeaveRemainingSalaryMinutes">0</strong> min</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div id="lateLeaveModeHelp">
+                <div class="form-text mt-3">The total is server-derived. Leave Credit minutes are allocated oldest eligible source first; each source keeps its own schedule basis.</div>
+              </div>
+            </div>
+            <div class="late-leave-panel mb-3 d-none" id="lateLeaveCreditBalances">
+              <div class="late-leave-section-title mb-2">
+                <div>
+                  <div class="fw-semibold">Employee leave-credit balances</div>
+                  <div class="small text-muted">Select a card to choose the leave type. Remaining is the current balance; Available is the amount that can be posted.</div>
+                </div>
+              </div>
+              <div class="late-leave-balance-grid">
+                <button type="button" class="late-leave-bucket-card" data-bucket="vl" aria-pressed="false">
+                  <span class="bucket-card-header"><span>Vacation Leave</span><span class="bucket-card-code">VL</span></span>
+                  <span class="bucket-card-metric"><span>Remaining</span><strong id="lateLeaveCreditVlRemaining">0.000</strong></span>
+                  <span class="bucket-card-metric"><span>Available</span><strong id="lateLeaveCreditVlAvailable">0.000</strong></span>
+                  <span class="bucket-card-metric bucket-card-after"><span>After posting</span><strong id="lateLeaveCreditVlAfter">0.000</strong></span>
+                </button>
+                <button type="button" class="late-leave-bucket-card" data-bucket="sl" aria-pressed="false">
+                  <span class="bucket-card-header"><span>Sick Leave</span><span class="bucket-card-code">SL</span></span>
+                  <span class="bucket-card-metric"><span>Remaining</span><strong id="lateLeaveCreditSlRemaining">0.000</strong></span>
+                  <span class="bucket-card-metric"><span>Available</span><strong id="lateLeaveCreditSlAvailable">0.000</strong></span>
+                  <span class="bucket-card-metric bucket-card-after"><span>After posting</span><strong id="lateLeaveCreditSlAfter">0.000</strong></span>
+                </button>
+                <button type="button" class="late-leave-bucket-card" id="lateLeaveCreditSilBalance" data-bucket="sil" aria-pressed="false">
+                  <span class="bucket-card-header"><span>Service Incentive Leave</span><span class="bucket-card-code">SIL</span></span>
+                  <span class="bucket-card-metric"><span>Remaining</span><strong id="lateLeaveCreditSilRemaining">0.000</strong></span>
+                  <span class="bucket-card-metric"><span>Available</span><strong id="lateLeaveCreditSilAvailable">0.000</strong></span>
+                  <span class="bucket-card-metric bucket-card-after"><span>After posting</span><strong id="lateLeaveCreditSilAfter">0.000</strong></span>
+                </button>
+              </div>
+            </div>
+            <div class="late-leave-panel mb-3">
+              <div class="late-leave-section-title mb-2">
+                <div>
+                  <div class="fw-semibold">Source coverage</div>
+                  <div class="small text-muted">Review the DTR dates included in this allocation.</div>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="lateLeaveSourceBreakdownToggle">
+                  <i class="bi bi-list-columns-reverse me-1"></i> View source breakdown
+                </button>
+              </div>
+              <div class="row g-3 mb-0">
+                <div class="col-md-4"><div class="small text-muted">Base date frame</div><div class="fw-semibold" id="lateLeaveBaseDateFrame">—</div></div>
+                <div class="col-md-4"><div class="small text-muted">Coverage type</div><div class="fw-semibold" id="lateLeaveCoverageType">Regular Cut-Off</div></div>
+                <div class="col-md-4"><div class="small text-muted">Schedule basis</div><div class="fw-semibold">Per source date</div></div>
+              </div>
+            </div>
+            <div class="table-responsive d-none mb-3" id="lateLeaveSourceBreakdownWrap">
+              <table class="table table-sm table-bordered align-middle mb-0">
+                <thead><tr><th>Date</th><th>Source minutes</th><th>Scheduled minutes</th><th>Leave allocated</th><th>Salary allocated</th><th>Unallocated</th></tr></thead>
+                <tbody id="lateLeaveSourceBreakdown"></tbody>
               </table>
             </div>
-
-            <div class="row g-2 align-items-end post-form-actions">
-              <div class="col-md-4">
-                <label class="form-label">Post Date</label>
-                <input type="date" class="form-control" id="lateLeavePostDate">
+            <div class="late-leave-post-period mb-3">
+              <div class="late-leave-section-title">
+                <div>
+                  <div class="fw-semibold">Payroll Posting Period</div>
+                  <div class="small text-muted">Select the payroll month, year, coverage type, and period that will receive this DTR posting.</div>
+                </div>
               </div>
-              <div class="col-md-2 d-grid">
-                <button type="button" class="btn btn-success" id="btnSubmitLateLeavePost">Post</button>
+              <div class="row g-3 align-items-end post-form-actions">
+              <div class="col-md-3">
+                <label class="form-label" for="lateLeavePostMonth">Payroll month</label>
+                <select class="form-select" id="lateLeavePostMonth" aria-label="Payroll month">
+                  @foreach($months as $k => $v)
+                    <option value="{{ $k }}" {{ $k === $curM ? 'selected' : '' }}>{{ $v }}</option>
+                  @endforeach
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label" for="lateLeavePostYear">Payroll year</label>
+                <select class="form-select" id="lateLeavePostYear" aria-label="Payroll year">
+                  @for($y = $curY; $y >= 2015; $y--)
+                    <option value="{{ $y }}" {{ $y === $curY ? 'selected' : '' }}>{{ $y }}</option>
+                  @endfor
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label" for="lateLeavePostCoverageType">Coverage Type</label>
+                <select class="form-select" id="lateLeavePostCoverageType" aria-label="Coverage Type">
+                  <option value="regular" selected>Regular Cut-Off</option>
+                  <option value="weekly">Weekly</option>
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label" for="lateLeavePostCutoff">Post Period</label>
+                <select class="form-select" id="lateLeavePostCutoff" aria-label="Payroll period">
+                </select>
+              </div>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      <div class="modal-footer px-4 py-3 border-top">
-        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+      <div class="modal-footer px-4 py-3 border-top justify-content-between">
+        <div class="d-flex align-items-center gap-2 ms-auto">
+          <button type="button" class="btn btn-success d-none" id="btnSubmitLateLeavePost">
+            <i class="bi bi-check2-circle me-1"></i> Post Leave Credit
+          </button>
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1196,6 +1496,7 @@ window.pageConfig = {
     deleteOne: "{{ route('transaction.daily_time_record.dtr_record.delete_one') }}",
     monthlyList: "{{ route('transaction.daily_time_record.dtr_record.monthly.list') }}",
     dtrAll: "{{ route('transaction.daily_time_record.dtr_record.dtr_all') }}",
+    leaveCreditSourceOptions: "{{ route('transaction.daily_time_record.dtr_record.leave_credit_source_options') }}",
     adjustmentGrid: "{{ route('transaction.daily_time_record.dtr_record.adjustment_grid') }}",
     verifyAdjustPassword: "{{ route('transaction.daily_time_record.dtr_record.verify_adjust_password') }}",
     updateAdjustment: "{{ route('transaction.daily_time_record.dtr_record.update_adjustment') }}",

@@ -89,7 +89,7 @@ class OperationsManagerRetentionApprovalService
         $reason = trim($reason);
 
         if ($reason === '') {
-            throw ValidationException::withMessages(['rejection_reason' => 'Rejection reason is required.']);
+            throw ValidationException::withMessages(['rejection_reason' => 'Disapproval reason is required.']);
         }
 
         return DB::transaction(function () use ($request, $operationsManager, $reason, $actorUserId, $ipAddress, $userAgent) {
@@ -118,7 +118,7 @@ class OperationsManagerRetentionApprovalService
                 request: $fresh,
                 action: 'rejected',
                 description: sprintf(
-                    'Operations Manager rejected employee-filed retention request: reference_no=%s, reason=%s.',
+                    'Operations Manager disapproved employee-filed retention request: reference_no=%s, reason=%s.',
                     $fresh->reference_no,
                     $reason
                 ),
@@ -139,7 +139,7 @@ class OperationsManagerRetentionApprovalService
             (int) $request->operations_manager_employee_id !== (int) $operationsManager->id
         ) {
             throw ValidationException::withMessages([
-                'authorization' => 'You are not allowed to approve or reject this retention request.',
+                'authorization' => 'You are not allowed to approve or disapprove this retention request.',
             ]);
         }
     }

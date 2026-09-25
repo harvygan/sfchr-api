@@ -15,7 +15,7 @@
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Leave Credit</h5>
-        <small class="text-muted">Filter by branch, department, year, and mode. Changes save automatically.</small>
+        <small class="text-muted">Review authoritative balances by branch, department, credit year, and as-of date. Changes save automatically.</small>
       </div>
 
       <div class="d-flex align-items-center gap-3 flex-wrap justify-content-end lc-toolbar">
@@ -42,7 +42,7 @@
             </select>
           </div>
 
-          <div class="col-lg-4 col-md-6">
+          <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold mb-1">Department</label>
             <select class="form-select" id="filterDepartment">
               <option value="">All Department</option>
@@ -60,12 +60,9 @@
             </select>
           </div>
 
-          <div class="col-lg-3 col-md-6">
-            <label class="form-label fw-semibold mb-1">Mode</label>
-            <select class="form-select" id="filterMode">
-              <option value="annually" selected>Annually</option>
-              <option value="monthly">Monthly</option>
-            </select>
+          <div class="col-lg-2 col-md-6">
+            <label class="form-label fw-semibold mb-1" for="filterAsOf">As of Date</label>
+            <input type="date" class="form-control" id="filterAsOf" value="{{ date('Y-m-d') }}">
           </div>
 
         </div>
@@ -77,33 +74,16 @@
             <table class="table table-hover align-middle mb-0 leaveCreditTable" id="leaveTable">
               <thead>
                 <tr>
-                  <th class="col-no text-center">No.</th>
-                  <th class="col-name">Name</th>
-                  <th class="col-small text-center" id="thRemVL">{{ date('Y') - 1 }}<br>Rem. VL</th>
-                  <th class="col-small text-center" id="thRemSL">{{ date('Y') - 1 }}<br>Rem. SL</th>
-
-                  <th class="col-input text-center">
-                    <div class="th-flex">
-                      <span>Monthly<br>VL</span>
-                      <button class="lc-apply-btn lc-apply-btn-vl" type="button" id="btnMonthlyVL" title="Apply Vacation Leave to all rows">
-                        <i class="bi bi-plus-lg"></i>
-                      </button>
-                    </div>
-                  </th>
-
-                  <th class="col-input text-center">
-                    <div class="th-flex">
-                      <span>Monthly<br>SL</span>
-                      <button class="lc-apply-btn lc-apply-btn-sl" type="button" id="btnMonthlySL" title="Apply Sick Leave to all rows">
-                        <i class="bi bi-plus-lg"></i>
-                      </button>
-                    </div>
-                  </th>
-
-                  <th class="col-small text-center">Annually</th>
-                  <th class="col-small text-center">Total</th>
-                  <th class="col-peso text-center">Peso Equivalent</th>
+                  <th class="col-name">Employee</th>
+                  <th class="col-policy">Policy / Strategy</th>
+                  <th class="col-small text-center">Earned<br>VL / SL / SIL</th>
+                  <th class="col-small text-center">Consumed<br>VL / SL / SIL</th>
+                  <th class="col-small text-center">Adjustments<br>VL / SL / SIL</th>
+                  <th class="col-small text-center">Remaining<br>VL / SL / SIL</th>
+                  <th class="col-small text-center">Available<br>VL / SL / SIL</th>
+                  <th class="col-peso text-center">Remaining<br>Leave Value</th>
                   <th class="col-effectivity text-center">Effectivity</th>
+                  <th class="col-as-of text-center">As Of</th>
                 </tr>
               </thead>
               <tbody></tbody>
@@ -116,42 +96,6 @@
     </div>
   </div>
 
-</div>
-
-<div class="modal fade" id="monthlyLeaveModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-md modal-dialog-centered">
-    <div class="modal-content border-0 shadow-lg">
-
-      <div class="modal-header">
-        <div>
-          <h5 class="modal-title fw-semibold mb-0" id="monthlyLeaveModalLabel">Monthly Leave</h5>
-          <small id="monthlyLeaveModalSubtext">Apply value to all rows</small>
-        </div>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
-
-      <div class="modal-body">
-        <input type="hidden" id="mlTargetField" value="monthly_vl">
-
-        <div class="row g-3">
-          <div class="col-12">
-            <label class="form-label fw-semibold" id="mlSingleLabel">Vacation Leave</label>
-            <input type="number" step="0.001" min="0" class="form-control" id="mlSingleInput" value="">
-          </div>
-        </div>
-      </div>
-
-      <div class="modal-footer">
-        <button class="btn btn-primary fw-semibold" type="button" id="btnMlOk">
-          <i class="bi bi-check2-square"></i> Apply
-        </button>
-        <button class="btn btn-outline-secondary fw-semibold" type="button" data-bs-dismiss="modal">
-          Close
-        </button>
-      </div>
-
-    </div>
-  </div>
 </div>
 @endsection
 

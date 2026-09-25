@@ -6,3 +6,85 @@
   padding: 0 10px;
   white-space: nowrap;
 }
+
+/* Shared decision footer for approval detail modals. */
+.modal .modal-footer.approval-decision-footer {
+  justify-content: flex-end !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+}
+
+.modal .modal-footer.approval-decision-footer .approval-decision-btn {
+  min-height: 42px !important;
+  padding: 8px 14px !important;
+  border-width: 1px !important;
+  border-radius: 10px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  font-size: .95rem !important;
+  font-weight: 600 !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  box-shadow: none !important;
+}
+
+.modal .modal-footer.approval-decision-footer .approval-decision-disapprove {
+  border-color: #dc3545 !important;
+  background: #fff !important;
+  color: #dc3545 !important;
+}
+
+.modal .modal-footer.approval-decision-footer .approval-decision-disapprove:hover {
+  border-color: #dc3545 !important;
+  background: #dc3545 !important;
+  color: #fff !important;
+}
+
+.modal .modal-footer.approval-decision-footer .approval-decision-approve {
+  border-color: #198754 !important;
+  background: #198754 !important;
+  color: #fff !important;
+}
+
+.modal .modal-footer.approval-decision-footer .approval-decision-approve:hover {
+  border-color: #157347 !important;
+  background: #157347 !important;
+  color: #fff !important;
+}
+
+.modal .modal-footer.approval-decision-footer .approval-decision-close {
+  border-color: #77808c !important;
+  background: #fff !important;
+  color: #667085 !important;
+  font-weight: 600 !important;
+}
+
+.modal .modal-footer.approval-decision-footer .approval-decision-close:hover {
+  border-color: #667085 !important;
+  background: #f8fafc !important;
+  color: #475467 !important;
+}
+
+.modal .modal-footer.approval-decision-footer .approval-decision-btn:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 .25rem rgba(13, 110, 253, .2);
+}
+
+.modal .modal-footer.approval-decision-footer .approval-decision-help {
+  margin-right: auto;
+}
+
+@media (max-width: 575.98px) {
+  .modal .modal-footer.approval-decision-footer .approval-decision-btn {
+    min-height: 42px !important;
+    flex: 0 0 auto !important;
+  }
+
+  .modal .modal-footer.approval-decision-footer .approval-decision-help {
+    flex: 1 1 100%;
+    margin-right: 0;
+  }
+}

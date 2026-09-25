@@ -8,18 +8,22 @@ use App\Models\EmployeeModel;
 use App\Models\EmSched;
 use App\Models\SchedSpecial;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Schema;
 
 class EmployeeScheduleResolver
 {
     public function resolve(EmployeeModel $employee, string $date): array
     {
         $day = CarbonImmutable::parse($date);
-        $monthly = SchedSpecial::query()
-            ->with(['details' => fn ($query) => $query->whereDate('specdate', $day->toDateString())])
-            ->where('emid', (string) $employee->dtrid)
-            ->where('lmnth', $day->month)
-            ->where('lyr', $day->year)
-            ->first();
+        $monthly = null;
+        if (Schema::hasTable('schedspecial') && Schema::hasTable('schedspecialdet')) {
+            $monthly = SchedSpecial::query()
+                ->with(['details' => fn ($query) => $query->whereDate('specdate', $day->toDateString())])
+                ->where('emid', (string) $employee->dtrid)
+                ->where('lmnth', $day->month)
+                ->where('lyr', $day->year)
+                ->first();
+        }
 
         $detail = $monthly?->details->first();
         if ($monthly && $monthly->is_active && $detail && ($monthly->initialized_from_weekly_at !== null || $detail->day_type !== null)) {
@@ -40,6 +44,10 @@ class EmployeeScheduleResolver
     public function resolveWeekly(EmployeeModel $employee, string $date): array
     {
         $day = CarbonImmutable::parse($date);
+        if (! Schema::hasTable('emsched')) {
+            return $this->normalize(['source' => 'weekly', 'day_type' => 'rest']);
+        }
+
         $row = EmSched::effectiveWeeklySchedule((int) $employee->id, $day)
             ->first(fn (EmSched $schedule): bool => (int) $schedule->sday === $day->isoWeekday());
 
@@ -55,6 +63,23 @@ class EmployeeScheduleResolver
             'pm_in' => $row->sinpm,
             'pm_out' => $row->soutpm,
         ]);
+    }
+
+    public function hasWeeklySchedule(EmployeeModel $employee, string $date): bool
+    {
+        if (! Schema::hasTable('emsched')) {
+            return false;
+        }
+
+        $day = CarbonImmutable::parse($date);
+
+        return self::scheduleForDate($employee, $day) !== null;
+    }
+
+    private static function scheduleForDate(EmployeeModel $employee, CarbonImmutable $date): ?EmSched
+    {
+        return EmSched::effectiveWeeklySchedule((int) $employee->id, $date)
+            ->first(fn (EmSched $schedule): bool => (int) $schedule->sday === $date->isoWeekday());
     }
 
     public function monthSnapshot(EmployeeModel $employee, int $year, int $month): array

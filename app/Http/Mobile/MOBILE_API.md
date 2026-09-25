@@ -1,34 +1,59 @@
 # Flutter Mobile API
 
-The Flutter app keeps its legacy `/api/...` paths. Laravel loads `routes/api.php`, so these endpoints are served under the Laravel application URL with the normal `/api` prefix.
-
-All request bodies are JSON. Successful responses use `{"ok":true,...}`; failures use `{"ok":false,"message":"..."}` with HTTP 400/401/403/404/422/500 as applicable.
+Laravel serves these endpoints under `/api`. JSON is required. Private calls
+require `Authorization: Bearer <token>` from `/api/login`; the server derives
+employee identity from that token and rejects submitted identifiers belonging to
+another employee.
 
 | Method | Endpoint | Auth | Purpose |
 |---|---|---|---|
-| GET | `/api/health` | No | Connectivity/database health check |
+| GET | `/api/health` | No | Liveness/database health check |
 | GET | `/api/time/now` | No | Server time |
-| POST | `/api/login` | No | Compatibility login (`username`, `pin`) |
-| POST | `/api/check-device` | No | Resolve registered device (`device_id`, optional `emid`) |
-| POST | `/api/register-device` | No | Register employee device (`ecode`, `device_id`, optional platform/name) |
-| POST | `/api/device-biometrics` | No | Save lockscreen/biometric state |
-| POST | `/api/device-fcm-token` | No | Save FCM token |
-| POST | `/api/unregister-device` | No | Remove device |
-| POST | `/api/employee/profile` | No | Employee profile by `emid` |
-| POST | `/api/location/my` | No | Assigned branch/location |
-| POST | `/api/location/register` | No | Legacy no-op compatibility response |
-| POST | `/api/attendance/today` | No | DTR for employee/date |
-| POST | `/api/attendance/latest` | No | Latest DTR |
-| POST | `/api/attendance/record` | No | Record DTR field with GPS validation |
-| POST | `/api/attendance/history-my` | No | Employee DTR history (`emid`, `fromDate`, `toDate`, `limit`) |
-| POST | `/api/attendance/history-all` | No | DTR history for all employees |
-| POST | `/api/employees/status-today` | No | Present/absent list |
-| POST | `/api/overview/counts-today` | No | Present/absent/on-leave counts |
-| POST | `/api/attendance/month-status` | No | Calendar status for `emid`, `year`, `month` |
-| POST | `/api/events/my` | No | Events assigned to employee |
-| POST | `/api/events/details` | No | Assigned event details (`event_id`) |
-| POST | `/api/events/record` | No | Event attendance with date, open-state, time-window, and branch-radius checks |
-| GET | `/api/notifications/my` | No | Employee notifications (`emid`/`ecode`, `unreadOnly`, `limit`) |
-| POST | `/api/notifications/read` | No | Mark notification `id` or all for `emid` as read |
+| POST | `/api/login` | No | Hash-verified employee login; returns an expiring persisted bearer token |
+| POST | `/api/logout` | Bearer | Revoke the current token |
+| POST | `/api/employee/profile` | Bearer | Current employee profile |
+| POST | `/api/location/my` | Bearer | Current employee assigned branch |
+| POST | `/api/register-device` | Bearer | Register a device for the current employee |
+| POST | `/api/check-device` | Bearer | Check only the current employee's device |
+| POST | `/api/unregister-device` | Bearer | Remove only the current employee's device |
+| POST | `/api/device-biometrics` | Bearer | Update current employee device state |
+| POST | `/api/device-fcm-token` | Bearer | Save an FCM token for the current employee device |
+| POST | `/api/device-fcm-token/remove` | Bearer | Remove a matching current-device token |
+| POST | `/api/attendance/today` | Bearer | Current employee DTR for a date |
+| POST | `/api/attendance/latest` | Bearer | Current employee latest DTR |
+| POST | `/api/attendance/record` | Bearer | Idempotent raw attendance ingestion; canonical DTR evaluation follows |
+| POST | `/api/attendance/history-my` | Bearer | Current employee DTR history |
+| POST | `/api/attendance/month-status` | Bearer | Current employee calendar status |
+| POST | `/api/events/my` | Bearer | Events explicitly assigned to the current employee |
+| POST | `/api/events/details` | Bearer | Assigned event details |
+| POST | `/api/events/record` | Bearer | Attendance for an existing assignment only |
+| GET | `/api/notifications/my` | Bearer | Current employee notifications |
+| POST | `/api/notifications/read` | Bearer | Read current employee notification(s) |
+| POST | `/api/attendance/history-all` | Back-office bearer + DTR permission | Organization-wide DTR history |
+| POST | `/api/employees/status-today` | Back-office bearer + DTR permission | Organization-wide status |
+| POST | `/api/overview/counts-today` | Back-office bearer + DTR permission | Organization-wide counts |
 
-The current Flutter app authenticates its normal flow through device registration plus local device authentication, matching the old mobile server. Attendance calls do not send a bearer token. `/api/login` remains a compatibility endpoint for the unused legacy `AuthService`; it verifies the existing `muser` password hash but does not replace Laravel's session authentication.
+`/api/attendance/record` accepts `device_id`, `field`, `lat`, `lng`, optional
+`accuracy`, and an optional client `idempotency_key`/`request_id`. Server time,
+employee identity, assigned branch, and the DTR row are authoritative. The
+endpoint writes raw punch evidence only; it does not create Leave Credit,
+Salary allocations, Leave units, or payroll deductions. A retry with the same
+employee and idempotency key returns the original response.
+
+Coordinates are validated ranges and branch-distance evidence, not proof that a
+device cannot spoof its location. Event attendance likewise requires an
+existing employee assignment and uses server time and event coordinates.
+
+## Firebase push notifications
+
+Keep Firebase credentials outside source control under `storage/app/private`.
+Never log FCM tokens or track `firebase-debug.log`. Queue notifications with the
+normal worker and configure project credentials through environment variables.
+
+## Local Flutter connection
+
+Run Laravel on the intended development interface and configure the mobile
+client with the API base URL. Apply the additive mobile token/idempotency
+migrations in a disposable or approved environment before using private API
+routes; never assume a generated login token is valid until it is persisted and
+validated by the server.

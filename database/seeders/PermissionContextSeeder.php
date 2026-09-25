@@ -10,6 +10,14 @@ use Spatie\Permission\PermissionRegistrar;
 
 class PermissionContextSeeder extends Seeder
 {
+    public const LEAVE_CREDIT_POLICY_PERMISSIONS = [
+        'view leave credit policies',
+        'manage leave credit policies',
+        'assign leave credit policy',
+        'initialize leave credits',
+        'adjust leave credits',
+    ];
+
     /** Exact reviewed Back Office permission keys for this release. */
     public const ADMIN_PERMISSIONS = [
         'add exemption',
@@ -34,6 +42,7 @@ class PermissionContextSeeder extends Seeder
         'create company issued items transaction',
         'create deduction',
         'create deduction table',
+        'create events',
         'create department',
         'create employee',
         'create employee resign',
@@ -55,6 +64,7 @@ class PermissionContextSeeder extends Seeder
         'delete company issued items transaction',
         'delete deduction',
         'delete deduction table',
+        'delete events',
         'delete department',
         'delete employee',
         'delete memos',
@@ -243,6 +253,7 @@ class PermissionContextSeeder extends Seeder
         'update contribution deduction',
         'update deduction',
         'update deduction table',
+        'update events',
         'update department',
         'update dtr schedule',
         'update employee',
@@ -267,6 +278,7 @@ class PermissionContextSeeder extends Seeder
         'view contribution summary report',
         'view deduction',
         'view deduction array',
+        'view events',
         'view department',
         'view approver setup',
         'view dtr schedule',

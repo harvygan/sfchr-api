@@ -32,7 +32,7 @@ final class DepartmentApproverResolution
                 'employee_id' => (int) $this->approver->id,
                 'name' => $this->approver->full_name,
                 'employee_number' => $this->approver->ecode,
-                'position' => $this->approver->position?->title ?? $this->approver->designation,
+                'position' => $this->approver->displayPositionTitle(),
                 'type' => $this->approverType,
                 'priority' => $this->assignment?->priority,
                 'role_label' => $this->assignment?->role_label,

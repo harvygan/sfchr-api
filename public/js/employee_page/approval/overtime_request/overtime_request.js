@@ -184,16 +184,14 @@ let isDisapproving = false;
     }
 
     function renderActions(row) {
-        const label = 'View';
-        const buttonClass = 'btn-outline-primary';
-        const iconClass = 'bi-eye';
-
         return `
             <div class="d-flex justify-content-end gap-1">
                 <button type="button"
-                        class="btn btn-sm ${buttonClass} btn-view-ot"
-                        data-id="${escapeHtml(row.id)}">
-                    <i class="bi ${iconClass}"></i> ${escapeHtml(label)}
+                        class="btn btn-sm btn-outline-primary otra-action-btn btn-view-ot"
+                        data-id="${escapeHtml(row.id)}"
+                        title="View overtime request"
+                        aria-label="View overtime request">
+                    <i class="fas fa-eye" aria-hidden="true"></i>
                 </button>
             </div>
         `;
@@ -223,9 +221,13 @@ let isDisapproving = false;
         $('#view_existing_reason').text('');
         $('#view_status').text('');
         $('#disapprove_reason').val('');
-        $('#btnApproveOT').prop('disabled', false).show().html('<i class="bi bi-check-circle"></i> Approve');
+        $('#approvalModal [data-hide-empty]').show();
+        $('#existingDisapprovalReasonWrap').prop('hidden', true);
+        $('#reviewActionCard').hide();
+        $('#btnApproveOT').prop('disabled', false).show().html('<i class="fas fa-check" aria-hidden="true"></i> Approve');
         $('#btnDisapproveOT').prop('disabled', false).show();
         $('#disapproveReasonWrap').show();
+        $('#payableAdjustmentWrap').show();
         isApproving = false;
         isDisapproving = false;
     }
@@ -235,12 +237,13 @@ let isDisapproving = false;
 
         $('#btnApproveOT')
             .toggle(actionable)
-            .html('<i class="bi bi-check-circle"></i> ' + escapeHtml(row.action_label || 'Approve'));
+            .html('<i class="fas fa-check" aria-hidden="true"></i> ' + escapeHtml(row.action_label || 'Approve'));
 
         $('#btnDisapproveOT').toggle(actionable);
         $('#disapproveReasonWrap').toggle(actionable);
         $('#disapprove_reason').prop('disabled', !actionable);
         $('#payableAdjustmentWrap').toggle(actionable);
+        $('#reviewActionCard').toggle(actionable);
     }
 
     function fillModal(row) {
@@ -266,7 +269,15 @@ let isDisapproving = false;
         $('#view_purpose').text(row.purpose || '');
         $('#view_target_accomplishment').text(row.target_accomplishment || '');
         $('#view_status').text(row.status || '');
-        $('#view_existing_reason').text(row.disapprove_reason || '');
+        const existingReason = String(row.disapprove_reason || '').trim();
+        const hasExistingReason = existingReason !== '' && existingReason !== '0';
+        $('#view_existing_reason').text(hasExistingReason ? existingReason : '');
+        $('#existingDisapprovalReasonWrap').prop('hidden', !hasExistingReason);
+        $('#approvalModal [data-hide-empty]').each(function () {
+            const value = $(this).text().trim();
+            const isLegacyApprovalField = $(this).is('#view_legacy_hrad_item, #view_legacy_approved_by_item');
+            $(this).toggle(value !== '' && value !== '0' && (!isLegacyApprovalField || !isDepartmentWorkflow));
+        });
         $('#disapprove_reason').val('');
         setActionState(row);
     }
@@ -459,15 +470,21 @@ let isDisapproving = false;
             lengthChange: true,
             autoWidth: false,
             responsive: false,
-            dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+            layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
+            dom: "<'dt-scroll'tr>",
             pageLength: 10,
+            lengthMenu: [10, 25, 50, 100],
             language: {
-                emptyTable: 'No overtime request found.'
+                emptyTable: 'No overtime requests found.',
+                info: 'Showing _START_ to _END_ of _TOTAL_ entries',
+                infoEmpty: 'Showing 0 to 0 of 0 entries',
+                lengthMenu: '_MENU_ entries per page'
             },
             columnDefs: [
                 { targets: [6], orderable: false, searchable: false, className: 'text-end' }
             ]
         });
+        window.LeaveCreditDataTableFooter?.bind(approvalTable);
     }
 
     function initSelect2() {
@@ -488,7 +505,7 @@ let isDisapproving = false;
     }
 
     function bindEvents() {
-        $('#approvalSearch').off('keyup.overtimeRequestApproval').on('keyup.overtimeRequestApproval', function () {
+        $('#approvalSearch').off('input.overtimeRequestApproval').on('input.overtimeRequestApproval', function () {
             approvalTable.search(this.value).draw();
         });
 

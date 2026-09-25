@@ -12,7 +12,10 @@
         ->implode('') ?: 'U';
     $userPhotoUrl = null;
     $employeeAnnouncementHasUnseen = false;
+    $employeeMemoHasUnread = false;
+    $employeeFilingHasUnread = false;
     $employeeApprovalHasPending = false;
+    $employeeAtdAuthorizationHasUnread = false;
     $employeeProfile = null;
     $employeeApprovalCounts = [
         'leave' => 0,
@@ -48,23 +51,21 @@
         if ($employeeRecord) {
             $employeeProfile = $employeeRecord;
             $userPhotoUrl = $employeeRecord->eminfo?->photo_url;
-            $employeeAnnouncementHasUnseen = \App\Models\Announcement::query()
-                ->where('is_active', true)
-                ->visibleToEmployee($employeeRecord->id)
-                ->where(function ($query) use ($employeeRecord) {
-                    $query->whereDoesntHave('views', function ($viewQuery) use ($employeeRecord) {
-                        $viewQuery->where('employee_id', $employeeRecord->id);
-                    })->orWhereHas('views', function ($viewQuery) use ($employeeRecord) {
-                        $viewQuery->where('employee_id', $employeeRecord->id)
-                            ->whereColumn('seen_at', '<', 'announcements.updated_at');
-                    });
-                })
-                ->exists();
         }
 
         $employeeApprovalCounts = app(\App\Services\Employee\ApprovalNotificationService::class)
             ->pendingApprovalCounts($authUser);
         $employeeApprovalHasPending = ($employeeApprovalCounts['total'] ?? 0) > 0;
+
+        $employeeFilingNotificationState = app(\App\Services\Employee\FilingNotificationService::class)
+            ->state($authUser);
+        $employeeFilingHasUnread = (bool) ($employeeFilingNotificationState['tabs']['filling'] ?? false);
+
+        $employeeOtherNotificationState = app(\App\Services\Employee\OtherNotificationService::class)
+            ->state($authUser);
+        $employeeAnnouncementHasUnseen = (bool) ($employeeOtherNotificationState['categories']['announcements']['has_unread'] ?? false);
+        $employeeMemoHasUnread = (bool) ($employeeOtherNotificationState['categories']['memos']['has_unread'] ?? false);
+        $employeeAtdAuthorizationHasUnread = (bool) ($employeeOtherNotificationState['categories']['atd_authorization']['has_unread'] ?? false);
     }
 
     if ($isBackOfficeContext) {
@@ -101,7 +102,7 @@
         str_starts_with($path, 'employee_page/memos') => 'employee-others',
         str_starts_with($path, 'employee_page/announcements') => 'employee-others',
         str_starts_with($path, 'employee_page/approval') => 'approval',
-        str_starts_with($path, 'employee_page/retention-approvals') => 'approval',
+        str_starts_with($path, 'employee_page/retention-approvals') => 'employee-others',
         str_starts_with($path, 'employee_page/issued-items') => 'employee-others',
         str_starts_with($path, 'employee_page/employee-pay-slip') => 'employee-others',
         str_starts_with($path, 'employee_page/payables') => 'employee-others',
@@ -142,9 +143,9 @@
 
             @can('transaction')
                 <button class="rb-tab {{ $activeRibbon === 'transactions' ? 'is-active' : '' }}" type="button" data-ribbon="transactions" role="tab">
-                    <span>Transactions</span>
+                  <span>Transactions</span>
                   @if($backOfficeTransactionsHaveUnread)
-                      <span class="rb-tab-dot" aria-label="New employee filings or pending HR approvals"></span>
+                      <span class="rb-tab-dot" data-notification-tab-dot="transactions" aria-label="New employee filings or pending HR approvals"></span>
                   @endif
                 </button>
             @endcan
@@ -157,9 +158,9 @@
 
             @canany(['transaction', 'reports'])
                 <button class="rb-tab {{ $activeRibbon === 'utilities' ? 'is-active' : '' }}" type="button" data-ribbon="utilities" role="tab">
-                    <span>Utilities</span>
+                  <span>Utilities</span>
                   @if($backOfficeUtilitiesHaveUnread)
-                      <span class="rb-tab-dot" aria-label="New employee filings or pending HR approvals"></span>
+                      <span class="rb-tab-dot" data-notification-tab-dot="utilities" aria-label="New employee filings or pending HR approvals"></span>
                   @endif
                 </button>
             @endcanany
@@ -181,13 +182,16 @@
             <button class="rb-tab {{ $activeRibbon === 'filling' ? 'is-active' : '' }}" type="button" data-ribbon="filling" role="tab">
               <span class="rb-tab-label rb-tab-label--full">Filing</span>
               <span class="rb-tab-label rb-tab-label--short">File</span>
+              @if($employeeFilingHasUnread)
+                  <span class="rb-tab-dot" data-notification-tab-dot="filling" aria-label="Updated filing statuses"></span>
+              @endif
             </button>
             @can('approval')
             <button class="rb-tab {{ $activeRibbon === 'approval' ? 'is-active' : '' }}" type="button" data-ribbon="approval" role="tab">
               <span class="rb-tab-label rb-tab-label--full">Approval</span>
               <span class="rb-tab-label rb-tab-label--short">Approval</span>
               @if($employeeApprovalHasPending)
-                  <span class="rb-tab-dot" aria-label="Pending approvals"></span>
+                  <span class="rb-tab-dot" aria-label="Pending approvals" data-notification-tab-dot="approval"></span>
               @endif
             </button>
             @endcan
@@ -195,8 +199,8 @@
             <button class="rb-tab {{ $activeRibbon === 'employee-others' ? 'is-active' : '' }}" type="button" data-ribbon="employee-others" role="tab">
               <span class="rb-tab-label rb-tab-label--full">Others</span>
               <span class="rb-tab-label rb-tab-label--short">Other</span>
-              @if($employeeAnnouncementHasUnseen)
-                  <span class="rb-tab-dot" aria-label="Unread announcements"></span>
+              @if($employeeAnnouncementHasUnseen || $employeeMemoHasUnread || $employeeAtdAuthorizationHasUnread)
+                  <span class="rb-tab-dot" data-notification-tab-dot="employee-others" aria-label="New announcements, memos, or Authorization to Deduct requests"></span>
               @endif
             </button>
             @endif
@@ -292,6 +296,19 @@
     </script>
     <script src="{{ asset('js/shared/change-password.js') }}"></script>
     <script src="{{ asset('js/shared/employee-profile.js') }}"></script>
+    @if($isBackOfficeContext || $isEmployeeContext)
+        <script>
+            window.backOfficeNotificationPilotConfig = {
+                notificationStatusUrl: @json($isBackOfficeContext
+                    ? route('backoffice.notifications.status')
+                    : ($isEmployeeContext
+                        ? route('employee_page.notifications.status')
+                        : null)),
+                pollIntervalMs: 5000
+            };
+        </script>
+        <script src="{{ asset('js/shared/backoffice-notification-pilot.js') }}"></script>
+    @endif
 @endpush
 
 @if($employeeProfile)

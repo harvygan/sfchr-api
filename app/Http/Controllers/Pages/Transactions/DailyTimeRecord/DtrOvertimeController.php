@@ -252,7 +252,7 @@ class DtrOvertimeController extends Controller
             'cutoff'       => ['required', 'string', 'in:15,30,1530,1,2,3'],
             'post_month'   => ['required', 'integer', 'between:1,12'],
             'post_year'    => ['required', 'integer', 'between:2000,2100'],
-            'post_cutoff'  => ['required', 'string', 'in:15,30,1530,1,2,3'],
+            'post_cutoff'  => ['required', 'string', 'in:15,30,1530,1,2,3,4,5,6,7,8'],
             'benefit_id'   => ['nullable'],
             'rows'         => ['nullable', 'string'],
         ]);
@@ -538,6 +538,31 @@ class DtrOvertimeController extends Controller
                 sprintf('%04d-%02d-%02d', $year, $month, $daysInMonth),
                 3,
             ],
+            '4' => [
+                sprintf('%04d-%02d-01', $year, $month),
+                sprintf('%04d-%02d-07', $year, $month),
+                4,
+            ],
+            '5' => [
+                sprintf('%04d-%02d-08', $year, $month),
+                sprintf('%04d-%02d-14', $year, $month),
+                5,
+            ],
+            '6' => [
+                sprintf('%04d-%02d-15', $year, $month),
+                sprintf('%04d-%02d-21', $year, $month),
+                6,
+            ],
+            '7' => [
+                sprintf('%04d-%02d-22', $year, $month),
+                sprintf('%04d-%02d-28', $year, $month),
+                7,
+            ],
+            '8' => $daysInMonth >= 29 ? [
+                sprintf('%04d-%02d-29', $year, $month),
+                sprintf('%04d-%02d-%02d', $year, $month, $daysInMonth),
+                8,
+            ] : ['', '', 8],
             default => [
                 sprintf('%04d-%02d-01', $year, $month),
                 sprintf('%04d-%02d-15', $year, $month),

@@ -214,13 +214,14 @@
 
 .employee-filing-page table.dataTable thead th,
 .employee-filing-page table.dataTable thead td {
-    padding: .5rem .6rem;
+    padding: .65rem .75rem;
     border-bottom: 1px solid #cfd7e1;
     background: #f8fafc;
-    color: #212529;
+    color: #1f2937;
     font-size: .875rem;
     font-weight: 700;
     letter-spacing: normal;
+    line-height: 1.25;
     white-space: nowrap;
     vertical-align: middle;
 }

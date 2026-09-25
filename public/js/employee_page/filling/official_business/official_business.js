@@ -77,6 +77,53 @@ $(function () {
         return false;
     }
 
+    function validateHourSchedule() {
+        const amIn = String($('#am_in').val() || '');
+        const amOut = String($('#am_out').val() || '');
+        const pmIn = String($('#pm_in').val() || '');
+        const pmOut = String($('#pm_out').val() || '');
+        const singleDay = String($('#travel_from').val() || '') === String($('#travel_to').val() || '');
+        const amHasIn = amIn !== '';
+        const amHasOut = amOut !== '';
+        const pmHasIn = pmIn !== '';
+        const pmHasOut = pmOut !== '';
+        const amComplete = amHasIn && amHasOut;
+        const pmComplete = pmHasIn && pmHasOut;
+
+        if (amHasIn !== amHasOut || pmHasIn !== pmHasOut) {
+            Swal.fire('Invalid hour schedule', 'AM IN and AM OUT must be entered together, and PM IN and PM OUT must be entered together.', 'warning');
+            return false;
+        }
+
+        if (singleDay && !amComplete && !pmComplete) {
+            Swal.fire('Half-day OB required', 'For a single-day filing, complete either the AM pair or the PM pair.', 'warning');
+            return false;
+        }
+
+        if (!singleDay && (!amComplete || !pmComplete)) {
+            Swal.fire('Invalid hour schedule', 'Multi-day filings require AM IN, AM OUT, PM IN, and PM OUT.', 'warning');
+            return false;
+        }
+
+        const pairs = [
+            [amIn, amOut, 'AM'],
+            [pmIn, pmOut, 'PM']
+        ];
+
+        for (const [timeIn, timeOut, label] of pairs) {
+            if (!timeIn || !timeOut) {
+                continue;
+            }
+
+            if (timeOut <= timeIn) {
+                Swal.fire('Invalid hour schedule', `${label} OUT must be later than ${label} IN.`, 'warning');
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     function time12(value) {
         if (!value) {
             return '';
@@ -434,6 +481,10 @@ $(function () {
     function submitOBForm() {
         if (String($('#noted_by_id').val() || '') === String(DEFAULTS.employeeId || '')) {
             Swal.fire('Invalid Approved By', 'Please select a different employee as Approved By.', 'warning');
+            return;
+        }
+
+        if (!validateHourSchedule()) {
             return;
         }
 

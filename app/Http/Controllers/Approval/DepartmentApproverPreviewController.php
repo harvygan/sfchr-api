@@ -37,11 +37,18 @@ final class DepartmentApproverPreviewController extends Controller
             abort(403, 'Employee accounts may preview only their own Department approver.');
         }
 
+        $from = $validated['from'];
+        $to = $validated['to'] ?? $from;
+        if ($validated['filing_type'] === 'government_loan') {
+            $from = now(config('app.timezone', 'Asia/Manila'))->toDateString();
+            $to = $from;
+        }
+
         $resolution = $this->resolver->resolve(
             $employee,
             $validated['filing_type'],
-            $validated['from'],
-            $validated['to'] ?? $validated['from']
+            $from,
+            $to
         );
 
         return response()->json(['status' => true, 'data' => $resolution->toArray()]);

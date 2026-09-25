@@ -15,11 +15,24 @@
       ? $container.find('input[name="department_approver_employee_id"]')
       : form.find('input[name="department_approver_employee_id"]');
 
+    function setDisplay(value) {
+      if ($display.is('input, textarea, select')) {
+        $display.val(value);
+      } else {
+        $display.text(value);
+      }
+    }
+
     function refresh() {
       const employeeId = $(employeeSelector).val();
       const from = $(fromSelector).val();
       const to = $(toSelector).val() || from;
-      if (!employeeId || !from || !type) return;
+      if (!employeeId || !from || !type) {
+        $mode.text('');
+        setDisplay('Choose an employee to resolve the Department approver.');
+        $hidden.val('');
+        return;
+      }
 
       $.post(route, {
         _token: $('meta[name="csrf-token"]').attr('content'),
@@ -31,14 +44,14 @@
         const data = response.data || {};
         $mode.text(data.mode || '');
         const automatic = data.automatic_approver;
-        $display.text(automatic
+        setDisplay(automatic
           ? `${automatic.name}${automatic.position ? ` — ${automatic.position}` : ''} (${automatic.role_label || 'Department Approver'})`
           : (data.reason === 'NO_PRIMARY_APPROVER_CONFIGURED' ? 'No Primary Department Approver is configured for this Branch and Department.' : 'No eligible configured Department Approver is available.'));
         $hidden.val('');
       }).fail(function (xhr) {
         $hidden.val('');
         $mode.text('UNRESOLVED');
-        $display.text(xhr.responseJSON?.message || 'Unable to resolve the Department approver.');
+        setDisplay(xhr.responseJSON?.message || 'Unable to resolve the Department approver.');
       });
     }
 

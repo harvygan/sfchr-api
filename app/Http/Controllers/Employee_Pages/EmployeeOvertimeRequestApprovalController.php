@@ -62,7 +62,8 @@ class EmployeeOvertimeRequestApprovalController extends Controller
 
         $query = Ovtimereq::query()
             ->with([
-                'employee:id,fname,mname,lname,dtrid,ecode,designation,dept,branch',
+                'employee:id,fname,mname,lname,dtrid,ecode,designation,empos,dept,branch',
+                'employee.position:id,title',
                 'requestedBy:id,fname,mname,lname',
                 'notedBy:id,fname,mname,lname',
                 'hrHeadEmployee:id,fname,mname,lname',
@@ -127,7 +128,8 @@ class EmployeeOvertimeRequestApprovalController extends Controller
 
         $row = Ovtimereq::query()
             ->with([
-                'employee:id,fname,mname,lname,dtrid,ecode,designation,dept,branch',
+                'employee:id,fname,mname,lname,dtrid,ecode,designation,empos,dept,branch',
+                'employee.position:id,title',
                 'employee.department:id,name',
                 'employee.branchDetail:id,name',
                 'requestedBy:id,fname,mname,lname',
@@ -153,7 +155,7 @@ class EmployeeOvertimeRequestApprovalController extends Controller
                 'id'                    => (int) $row->id,
                 'employee_name'         => $row->employee?->full_name ?? '',
                 'employee_code'         => $row->employee?->ecode ?? '',
-                'designation'           => $row->employee?->designation ?? '',
+                'designation'           => $row->employee?->displayPositionTitle() ?? '—',
                 'department'            => $row->employee?->department?->name ?? '',
                 'branch'                => $row->employee?->branchDetail?->branchname ?? '',
                 'filling_date'          => $row->datefiling,

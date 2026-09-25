@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Pages\Report;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionRequestHistory;
+use App\Models\EmployeeRetentionSetting;
 use App\Models\EmployeeRetentionTransaction;
 use App\Services\RetentionPrintService;
 use App\Services\RetentionBreakdownService;
@@ -21,6 +22,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 class RetentionReportController extends Controller
@@ -86,6 +88,11 @@ class RetentionReportController extends Controller
                 $join->on('rt.employee_id', '=', 'rr.employee_id');
             })
             ->when($status !== 'all', function ($query) use ($status) {
+                if ($status === EmployeeRetentionSetting::STATUS_STOPPED) {
+                    $query->where('rs.status', EmployeeRetentionSetting::STATUS_STOPPED);
+                    return;
+                }
+
                 $query->where('rr.status', $status);
             })
             ->when(!empty($validated['date_from']), function ($query) use ($validated) {
@@ -119,6 +126,7 @@ class RetentionReportController extends Controller
                 'rr.employee_approved_at',
                 'rr.employee_name_snapshot',
                 'rr.employee_code_snapshot',
+                'rs.status as retention_setting_status',
                 'e.ecode',
                 'e.fname',
                 'e.mname',
@@ -129,25 +137,31 @@ class RetentionReportController extends Controller
                 DB::raw('COALESCE(rt.total_saved, 0) as total_saved'),
                 DB::raw('COALESCE(rt.total_withdrawn, 0) as total_withdrawn'),
             ])
-            ->map(fn ($row) => [
-                'id' => (int) $row->id,
-                'reference_no' => $row->reference_no,
-                'employee_id' => (int) $row->employee_id,
-                'employee_code' => $row->employee_code_snapshot ?: ($row->ecode ?? ''),
-                'employee_name' => $row->employee_name_snapshot ?: $this->employeeName($row->fname, $row->mname, $row->lname),
-                'deduction_amount' => (float) $row->deduction_amount,
-                'deduction_percentage' => $row->deduction_percentage !== null ? (float) $row->deduction_percentage : null,
-                'deduction_method' => $row->deduction_method,
-                'deduction_display' => $this->deductionDisplay($row->deduction_method, $row->deduction_percentage, $row->deduction_amount),
-                'total_amount' => $row->total_amount !== null ? (float) $row->total_amount : null,
-                'status' => $row->status,
-                'created_at' => $this->dateTimeText($row->created_at),
-                'approval_date' => $this->dateTimeText($row->employee_approved_at),
-                'created_by' => $row->created_by_fullname ?: ($row->created_by_username ?? ''),
-                'current_balance' => (float) $row->current_balance,
-                'total_saved' => (float) $row->total_saved,
-                'total_withdrawn' => abs((float) $row->total_withdrawn),
-            ])
+            ->map(function ($row) {
+                $status = $row->retention_setting_status === EmployeeRetentionSetting::STATUS_STOPPED
+                    ? EmployeeRetentionSetting::STATUS_STOPPED
+                    : $row->status;
+
+                return [
+                    'id' => (int) $row->id,
+                    'reference_no' => $row->reference_no,
+                    'employee_id' => (int) $row->employee_id,
+                    'employee_code' => $row->employee_code_snapshot ?: ($row->ecode ?? ''),
+                    'employee_name' => $row->employee_name_snapshot ?: $this->employeeName($row->fname, $row->mname, $row->lname),
+                    'deduction_amount' => (float) $row->deduction_amount,
+                    'deduction_percentage' => $row->deduction_percentage !== null ? (float) $row->deduction_percentage : null,
+                    'deduction_method' => $row->deduction_method,
+                    'deduction_display' => $this->deductionDisplay($row->deduction_method, $row->deduction_percentage, $row->deduction_amount),
+                    'total_amount' => $row->total_amount !== null ? (float) $row->total_amount : null,
+                    'status' => $status,
+                    'created_at' => $this->dateTimeText($row->created_at),
+                    'approval_date' => $this->dateTimeText($row->employee_approved_at),
+                    'created_by' => $row->created_by_fullname ?: ($row->created_by_username ?? ''),
+                    'current_balance' => (float) $row->current_balance,
+                    'total_saved' => (float) $row->total_saved,
+                    'total_withdrawn' => abs((float) $row->total_withdrawn),
+                ];
+            })
             ->values();
 
         return response()->json([
@@ -158,6 +172,7 @@ class RetentionReportController extends Controller
                 'rejected' => $rows->where('status', EmployeeRetentionRequest::STATUS_REJECTED)->count(),
                 'cancelled' => $rows->where('status', EmployeeRetentionRequest::STATUS_CANCELLED)->count(),
                 'completed' => $rows->where('status', EmployeeRetentionRequest::STATUS_COMPLETED)->count(),
+                'stopped' => $rows->where('status', EmployeeRetentionSetting::STATUS_STOPPED)->count(),
                 'total_balance' => round((float) $rows->sum('current_balance'), 2),
                 'total_saved' => round((float) $rows->sum('total_saved'), 2),
                 'total_withdrawn' => round((float) $rows->sum('total_withdrawn'), 2),
@@ -211,8 +226,19 @@ class RetentionReportController extends Controller
             'company_contact' => ['nullable', 'string', 'max:255'],
             'company_email' => ['nullable', 'email', 'max:255'],
             'default_noted_by' => ['nullable', 'string', 'max:255'],
-            'employee_signature_label' => ['required', 'string', 'max:255'],
-            'noted_by_signature_label' => ['required', 'string', 'max:255'],
+            'employee_signature_label' => ['nullable', 'string', 'max:255'],
+            'noted_by_signature_label' => ['nullable', 'string', 'max:255'],
+            'atd_employee_label' => ['nullable', 'string', 'max:255'],
+            'atd_employee_signature_label' => ['nullable', 'string', 'max:255'],
+            'atd_noted_by_label' => ['nullable', 'string', 'max:255'],
+            'atd_noted_by_signature_label' => ['nullable', 'string', 'max:255'],
+            'rrf_employee_label' => ['nullable', 'string', 'max:255'],
+            'rrf_employee_signature_label' => ['nullable', 'string', 'max:255'],
+            'rrf_approved_by_label' => ['nullable', 'string', 'max:255'],
+            'rrf_approved_by_signature_label' => ['nullable', 'string', 'max:255'],
+            'rrf_noted_by_label' => ['nullable', 'string', 'max:255'],
+            'rrf_noted_by_name' => ['nullable', 'string', 'max:255'],
+            'rrf_noted_by_signature_label' => ['nullable', 'string', 'max:255'],
             'show_logo' => ['nullable', 'boolean'],
             'auto_print' => ['nullable', 'boolean'],
             'show_signature_lines' => ['nullable', 'boolean'],
@@ -296,7 +322,18 @@ class RetentionReportController extends Controller
 
     private function summaryPayload(Request $request): array
     {
-        $filters = $request->validate(['month' => ['required', 'integer', 'between:1,12'], 'year' => ['required', 'integer', 'between:2000,2100'], 'period_id' => ['nullable', 'integer', 'in:1,2'], 'run_key' => ['nullable', 'string', 'max:150'], 'branch_id' => ['nullable', 'integer'], 'department_id' => ['nullable', 'integer']]);
+        $scheduleType = $request->input('schedule_type', 'regular');
+        $periodOptions = $scheduleType === 'weekly' ? range(1, 5) : [1, 2, 3];
+        $filters = $request->validate([
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+            'schedule_type' => ['nullable', Rule::in(['regular', 'weekly'])],
+            'period_id' => ['nullable', 'integer', Rule::in($periodOptions)],
+            'run_key' => ['nullable', 'string', 'max:150'],
+            'branch_id' => ['nullable', 'integer'],
+            'department_id' => ['nullable', 'integer'],
+        ]);
+        $filters['schedule_type'] = $filters['schedule_type'] ?? 'regular';
         return $this->summaryData->build($filters);
     }
 
@@ -346,7 +383,9 @@ class RetentionReportController extends Controller
             'deduction_method' => $request->deduction_method,
             'deduction_display' => $this->deductionDisplay($request->deduction_method, $request->deduction_percentage, $request->deduction_amount),
             'total_amount' => $request->total_amount !== null ? (float) $request->total_amount : null,
-            'status' => $request->status,
+            'status' => $request->approvedSetting?->status === EmployeeRetentionSetting::STATUS_STOPPED
+                ? EmployeeRetentionSetting::STATUS_STOPPED
+                : $request->status,
             'purpose' => $request->purpose,
             'payment_schedule' => $request->payment_schedule,
             'start_month' => $request->start_month,

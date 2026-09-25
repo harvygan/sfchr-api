@@ -9,6 +9,9 @@ use App\Models\CashAdvance;
 use App\Models\EmployeeModel;
 use App\Models\EmployeeAccountCharge;
 use App\Services\CashAdvanceAdditionalDeductionService;
+use App\Services\CashAdvanceAttachmentService;
+use App\Services\CashAdvanceFilingService;
+use App\Services\CashAdvancePurposeService;
 use App\Services\EmployeeAccountChargeService;
 use App\Services\CashAdvancePrintService;
 use App\Services\Approval\DepartmentApproverResolver;
@@ -17,7 +20,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class EmployeeCashAdvanceController extends Controller
 {
@@ -25,7 +30,10 @@ class EmployeeCashAdvanceController extends Controller
         private readonly EmployeeAccountChargeService $accountChargeService,
         private readonly CashAdvancePrintService $printService,
         private readonly CashAdvanceAdditionalDeductionService $additionalDeductionService,
-        private readonly DepartmentApproverResolver $departmentApproverResolver
+        private readonly CashAdvanceAttachmentService $attachmentService,
+        private readonly DepartmentApproverResolver $departmentApproverResolver,
+        private readonly CashAdvancePurposeService $purposeService,
+        private readonly CashAdvanceFilingService $filingService,
     ) {
         $this->middleware('permission:view employee cash advance');
     }
@@ -37,6 +45,8 @@ class EmployeeCashAdvanceController extends Controller
         return view('pages.employee_page.filling.cash_advance.index', [
             'canFileCashAdvance' => $this->isRegularEmployee($employee)
                 && (Auth::user()?->can('employee cash advance filing') ?? false),
+            'cashAdvancePurposes' => $this->purposeService->active(),
+            'cashAdvanceFilingStatus' => $this->filingService->status(),
         ]);
     }
 
@@ -49,7 +59,7 @@ class EmployeeCashAdvanceController extends Controller
         ]);
 
         $rows = CashAdvance::query()
-            ->with(['employeeAccountCharge.schedules', 'employeeAccountCharge.deductions.schedule', 'employeeAccountCharge.additionalDeductionRequests', 'operationsManager', 'approvedByEmployee'])
+            ->with($this->cashAdvanceRelations())
             ->where('employee_id', $employee->id)
             ->when(!empty($validated['status']) && $validated['status'] !== 'all', function ($query) use ($validated) {
                 $query->where('status', $validated['status']);
@@ -93,13 +103,30 @@ class EmployeeCashAdvanceController extends Controller
 
         $validated = $request->validate([
             'requested_amount' => ['required', 'numeric', 'min:1'],
-            'purpose' => ['required', 'string', 'max:4000'],
-            'preferred_terms' => ['nullable', 'string', 'max:255'],
-            'authorized_for_deduction' => ['accepted'],
+            'purpose_id' => ['required', 'integer'],
+            'purpose_specify' => ['nullable', 'string', 'max:4000'],
+            'payable_term_months' => ['required', 'integer', 'between:4,24'],
+            'cash_advance_letter' => $this->attachmentService->validationRules(),
+            'authorization_confirmed' => ['accepted'],
             'operations_manager_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
-            'employee_signature' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
+        ], [
+            'purpose_id.required' => 'Please select a Purpose / Reason.',
+            'purpose_id.integer' => 'Please select a valid Purpose / Reason.',
+            'authorization_confirmed.accepted' => 'Please authorize the salary deduction before submitting the request.',
         ]);
+
+        $purpose = $this->purposeService->resolveForFiling(
+            (int) $validated['purpose_id'],
+            $validated['purpose_specify'] ?? null,
+        );
+        $filingGateStatus = $this->filingService->isOpen() || $purpose->is_priority
+            ? CashAdvance::FILING_GATE_ACTIONABLE
+            : CashAdvance::FILING_GATE_HELD;
+        $purposeText = $purpose->name;
+        if ($purpose->requires_specify && trim((string) ($validated['purpose_specify'] ?? '')) !== '') {
+            $purposeText .= ': ' . trim((string) $validated['purpose_specify']);
+        }
 
         $resolution = $this->departmentApproverResolver->resolve($employee, 'cash_advance', now()->toDateString());
         $approver = $resolution->approver;
@@ -108,64 +135,116 @@ class EmployeeCashAdvanceController extends Controller
             throw ValidationException::withMessages(['department_approver_employee_id' => 'No eligible configured Department Approver can approve this filing. Please contact an administrator.']);
         }
 
-        $signaturePath = $request->file('employee_signature')?->store('cash-advance-signatures', 'public');
+        $storedPath = null;
 
-        $cashAdvance = CashAdvance::create([
-            'employee_id' => (int) $employee->id,
-            'requested_amount' => round((float) $validated['requested_amount'], 2),
-            'purpose' => trim($validated['purpose']),
-            'preferred_terms' => $validated['preferred_terms'] ?? null,
-            'requested_at' => now(),
-            'authorized_for_deduction' => true,
-            'authorized_at' => now(),
-            'authorized_by_user_id' => Auth::id(),
-            'requires_manager_approval' => true,
-            'operations_manager_employee_id' => null,
-            'department_approver_employee_id' => $approver->id,
-            'department_approver_source' => $source,
-            'workflow_version' => CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2,
-            'approved_by_employee_id' => null,
-            'operations_manager_status' => CashAdvance::MANAGER_STATUS_PENDING,
-            'employee_signature_path' => $signaturePath,
-            'status' => CashAdvance::STATUS_PENDING,
-        ]);
+        try {
+            $cashAdvance = DB::transaction(function () use (
+                $employee,
+                $purpose,
+                $purposeText,
+                $filingGateStatus,
+                $approver,
+                $source,
+                $validated,
+                &$storedPath,
+            ): CashAdvance {
+                $cashAdvance = CashAdvance::create([
+                    'employee_id' => (int) $employee->id,
+                    'requested_amount' => round((float) $validated['requested_amount'], 2),
+                    'purpose' => $purposeText,
+                    'preferred_terms' => $validated['payable_term_months'] . ' months',
+                    'cash_advance_purpose_id' => $purpose->id,
+                    'purpose_name_snapshot' => $purpose->name,
+                    'purpose_is_priority_snapshot' => (bool) $purpose->is_priority,
+                    'purpose_specify' => $purpose->requires_specify ? trim((string) ($validated['purpose_specify'] ?? '')) : null,
+                    'payable_term_months' => (int) $validated['payable_term_months'],
+                    'filing_gate_status' => $filingGateStatus,
+                    'held_at' => $filingGateStatus === CashAdvance::FILING_GATE_HELD ? now() : null,
+                    'hold_reason' => $filingGateStatus === CashAdvance::FILING_GATE_HELD
+                        ? 'Cash Advance filing is closed for non-priority purposes.'
+                        : null,
+                    'requested_at' => now(),
+                    'authorized_for_deduction' => true,
+                    'authorized_at' => now(),
+                    'authorized_by_user_id' => Auth::id(),
+                    'requires_manager_approval' => true,
+                    'operations_manager_employee_id' => null,
+                    'department_approver_employee_id' => $approver->id,
+                    'department_approver_source' => $source,
+                    'workflow_version' => CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2,
+                    'approved_by_employee_id' => null,
+                    'operations_manager_status' => CashAdvance::MANAGER_STATUS_PENDING,
+                    'status' => CashAdvance::STATUS_PENDING,
+                ]);
 
-        $this->accountChargeService->writeHistory(
-            charge: null,
-            cashAdvance: $cashAdvance,
-            action: 'cash_advance_submitted',
-            description: sprintf(
-                'Submitted cash advance request: cash_advance_id=%d, employee_id=%d, requested_amount=%s.',
-                (int) $cashAdvance->id,
-                (int) $employee->id,
-                number_format((float) $cashAdvance->requested_amount, 2, '.', '')
-            ),
-            oldValues: null,
-            newValues: $cashAdvance->toArray(),
-            actorUserId: Auth::id()
-        );
+                $attachment = $this->attachmentService->store($cashAdvance, $validated['cash_advance_letter']);
+                $storedPath = $attachment['path'];
+                $cashAdvance->forceFill([
+                    'cash_advance_letter_path' => $attachment['path'],
+                    'cash_advance_letter_original_name' => $attachment['original_name'],
+                    'cash_advance_letter_mime_type' => $attachment['mime_type'],
+                    'cash_advance_letter_size_bytes' => $attachment['size_bytes'],
+                    'cash_advance_letter_checksum_sha256' => $attachment['checksum_sha256'],
+                ])->save();
 
-        $this->accountChargeService->writeHistory(
-            charge: null,
-            cashAdvance: $cashAdvance,
-            action: 'deduction_authorized',
-            description: sprintf(
-                'Authorized salary deduction for cash advance request: cash_advance_id=%d, employee_id=%d.',
-                (int) $cashAdvance->id,
-                (int) $employee->id
-            ),
-            oldValues: null,
-            newValues: [
-                'authorized_for_deduction' => true,
-                'authorized_at' => $cashAdvance->authorized_at,
-                'authorized_by_user_id' => $cashAdvance->authorized_by_user_id,
-            ],
-            actorUserId: Auth::id()
-        );
+                $this->accountChargeService->writeHistory(
+                    charge: null,
+                    cashAdvance: $cashAdvance,
+                    action: 'cash_advance_submitted',
+                    description: sprintf(
+                        'Submitted cash advance request: cash_advance_id=%d, employee_id=%d, requested_amount=%s, filing_gate=%s.',
+                        (int) $cashAdvance->id,
+                        (int) $employee->id,
+                        number_format((float) $cashAdvance->requested_amount, 2, '.', ''),
+                        $filingGateStatus,
+                    ),
+                    oldValues: null,
+                    newValues: $cashAdvance->toArray(),
+                    actorUserId: Auth::id()
+                );
+
+                if ($filingGateStatus === CashAdvance::FILING_GATE_HELD) {
+                    $this->accountChargeService->writeHistory(
+                        charge: null,
+                        cashAdvance: $cashAdvance,
+                        action: 'filing_gate_held',
+                        description: 'Cash Advance request is held until Cash Advance filing reopens.',
+                        oldValues: null,
+                        newValues: ['filing_gate_status' => CashAdvance::FILING_GATE_HELD],
+                        actorUserId: Auth::id(),
+                    );
+                }
+
+                $this->accountChargeService->writeHistory(
+                    charge: null,
+                    cashAdvance: $cashAdvance,
+                    action: 'deduction_authorized',
+                    description: sprintf(
+                        'Authorized salary deduction for cash advance request: cash_advance_id=%d, employee_id=%d.',
+                        (int) $cashAdvance->id,
+                        (int) $employee->id
+                    ),
+                    oldValues: null,
+                    newValues: [
+                        'authorized_for_deduction' => true,
+                        'authorized_at' => $cashAdvance->authorized_at,
+                        'authorized_by_user_id' => $cashAdvance->authorized_by_user_id,
+                    ],
+                    actorUserId: Auth::id()
+                );
+
+                return $cashAdvance;
+            });
+        } catch (Throwable $exception) {
+            $this->attachmentService->delete($storedPath);
+            throw $exception;
+        }
 
         return response()->json([
             'status' => true,
-            'message' => 'Cash advance request submitted successfully.',
+                'message' => $filingGateStatus === CashAdvance::FILING_GATE_HELD
+                    ? 'Cash Advance request submitted and held until Cash Advance filing reopens.'
+                    : 'Cash Advance request submitted successfully.',
             'data' => $this->cashAdvancePayload($cashAdvance->fresh(['employeeAccountCharge'])),
         ]);
     }
@@ -203,13 +282,23 @@ class EmployeeCashAdvanceController extends Controller
         $employee = $this->currentEmployee();
         $validated = $request->validate([
             'requested_amount' => ['required', 'numeric', 'min:0.01'],
-            'requested_effective_date' => ['required', 'date'],
+            'requested_effective_cutoff' => ['required', 'regex:/^\d{4}-\d{2}-[12]$/'],
             'authorization_confirmed' => ['accepted'],
             'employee_reason' => ['required', 'string', 'max:4000'],
         ]);
         $charge = EmployeeAccountCharge::query()->whereKey($id)->firstOrFail();
         $created = $this->additionalDeductionService->request($charge, (int) $employee->id, $validated);
         return response()->json(['status' => true, 'message' => 'Additional deduction request submitted.', 'data' => $created]);
+    }
+
+    public function additionalDeductionCutoffs(int $id): JsonResponse
+    {
+        $charge = EmployeeAccountCharge::query()
+            ->where('employee_id', $this->currentEmployee()->id)
+            ->where('source_type', EmployeeAccountCharge::SOURCE_CASH_ADVANCE)
+            ->findOrFail($id);
+
+        return response()->json(['status' => true, 'data' => $this->additionalDeductionService->eligibleCutoffs($charge)]);
     }
 
     public function print(int $id): View
@@ -228,7 +317,7 @@ class EmployeeCashAdvanceController extends Controller
         $employee = $this->currentEmployee();
 
         $cashAdvance = CashAdvance::query()
-            ->with([
+            ->with($this->cashAdvanceRelations([
                 'employeeAccountCharge.deduction',
                 'employeeAccountCharge.schedules',
                 'employeeAccountCharge.deductions.schedule',
@@ -236,7 +325,7 @@ class EmployeeCashAdvanceController extends Controller
                 'employeeAccountCharge.histories.actorUser',
                 'operationsManager',
                 'approvedByEmployee',
-            ])
+            ]))
             ->where('employee_id', $employee->id)
             ->whereKey($id)
             ->first();
@@ -280,17 +369,47 @@ class EmployeeCashAdvanceController extends Controller
         ]);
     }
 
+    public function letter(int $id)
+    {
+        $cashAdvance = CashAdvance::query()
+            ->where('employee_id', $this->currentEmployee()->id)
+            ->whereKey($id)
+            ->firstOrFail();
+
+        return $this->attachmentService->download($cashAdvance);
+    }
+
     private function cashAdvancePayload(CashAdvance $cashAdvance, bool $withDetails = false): array
     {
         $charge = $cashAdvance->employeeAccountCharge;
+        $projectedSchedules = $charge
+            ? $this->additionalDeductionService->projectedScheduleRows($charge)
+            : collect();
 
         $payload = [
             'id' => (int) $cashAdvance->id,
+            'employee_account_charge_id' => $charge ? (int) $charge->id : null,
             'requested_amount' => (float) $cashAdvance->requested_amount,
             'approved_amount' => (float) ($cashAdvance->approved_amount ?? 0),
             'purpose' => $cashAdvance->purpose,
+            'purpose_id' => $cashAdvance->cash_advance_purpose_id ? (int) $cashAdvance->cash_advance_purpose_id : null,
+            'purpose_name_snapshot' => $cashAdvance->purpose_name_snapshot,
+            'purpose_is_priority_snapshot' => $cashAdvance->purpose_is_priority_snapshot === null ? null : (bool) $cashAdvance->purpose_is_priority_snapshot,
+            'purpose_specify' => $cashAdvance->purpose_specify,
+            'payable_term_months' => $cashAdvance->payable_term_months ? (int) $cashAdvance->payable_term_months : null,
+            'filing_gate_status' => $cashAdvance->filing_gate_status ?: CashAdvance::FILING_GATE_ACTIONABLE,
+            'filing_gate_label' => $cashAdvance->filingGateLabel(),
+            'held_at' => optional($cashAdvance->held_at)->format('Y-m-d H:i:s'),
+            'released_at' => optional($cashAdvance->released_at)->format('Y-m-d H:i:s'),
             'preferred_terms' => $cashAdvance->preferred_terms,
             'requested_at' => optional($cashAdvance->requested_at)->format('Y-m-d H:i:s'),
+            'has_cash_advance_letter' => filled($cashAdvance->cash_advance_letter_path),
+            'cash_advance_letter_original_name' => filled($cashAdvance->cash_advance_letter_path)
+                ? $cashAdvance->cash_advance_letter_original_name
+                : null,
+            'cash_advance_letter_url' => filled($cashAdvance->cash_advance_letter_path)
+                ? route('employee_page.filling.cash_advance.letter', ['id' => $cashAdvance->id])
+                : null,
             'authorized_for_deduction' => (bool) $cashAdvance->authorized_for_deduction,
             'authorized_at' => optional($cashAdvance->authorized_at)->format('Y-m-d H:i:s'),
             'status' => $cashAdvance->status,
@@ -312,10 +431,17 @@ class EmployeeCashAdvanceController extends Controller
             'deduction_interval_days' => (int) ($charge?->deduction_interval_days ?? 0),
             'deduction_frequency' => $charge?->resolvedDeductionFrequency(),
             'deduction_frequency_label' => $charge?->deductionFrequencyLabel() ?? 'Legacy',
+            'coverage_type' => $charge?->cash_advance_coverage_type,
+            'coverage_label' => $charge?->cashAdvanceCoverageLabel() ?? 'Legacy',
+            'cash_advance_payable_term_months' => $charge?->cash_advance_payable_term_months ? (int) $charge->cash_advance_payable_term_months : null,
+            'selected_periods' => Schema::hasTable('cash_advance_period_selections')
+                ? ($charge?->cashAdvancePeriodSelections?->pluck('payroll_period')->map(fn ($period) => (int) $period)->values()->all() ?? [])
+                : [],
             'effective_recurring_deduction' => round((float) ($charge?->deduction_per_payroll ?? 0) + (float) ($charge?->additional_recurring_deduction ?? 0), 2),
             'additional_deduction_effective_date' => optional($charge?->additional_deduction_effective_date)->format('Y-m-d'),
-            'projected_remaining_payment_count' => $charge?->schedules?->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->count() ?? 0,
-            'projected_completion_date' => $charge?->endCutoffLabel() ?? '',
+            'additional_deduction_effective_cutoff_label' => $this->additionalDeductionService->cutoffLabelForDate($charge?->additional_deduction_effective_date),
+            'projected_remaining_payment_count' => $projectedSchedules->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->count(),
+            'projected_completion_date' => $charge ? $this->additionalDeductionService->projectedCompletionLabel($charge) : '',
             'pending_additional_deduction_request' => (bool) $charge?->additionalDeductionRequests?->contains('status', 'pending'),
         ];
 
@@ -323,8 +449,8 @@ class EmployeeCashAdvanceController extends Controller
             return $payload;
         }
 
-        $payload['schedule'] = $charge?->schedules
-            ? $charge->schedules->map(fn ($schedule) => [
+        $payload['schedule'] = $charge
+            ? $projectedSchedules->map(fn ($schedule) => [
                 'id' => (int) $schedule->id,
                 'period' => $schedule->payrollCutoffLabel(),
                 'scheduled_date' => optional($schedule->scheduled_deduction_date)->format('Y-m-d'),
@@ -360,11 +486,31 @@ class EmployeeCashAdvanceController extends Controller
         $payload['additional_deduction_requests'] = $charge?->additionalDeductionRequests?->map(fn ($item) => [
             'id' => (int) $item->id, 'requested_amount' => (float) $item->requested_amount, 'approved_amount' => $item->approved_amount === null ? null : (float) $item->approved_amount,
             'requested_effective_date' => optional($item->requested_effective_date)->format('Y-m-d'), 'approved_effective_date' => optional($item->approved_effective_date)->format('Y-m-d'),
+            'requested_effective_cutoff_label' => $this->additionalDeductionService->cutoffLabelForDate($item->requested_effective_date),
+            'approved_effective_cutoff_label' => $this->additionalDeductionService->cutoffLabelForDate($item->approved_effective_date),
             'status' => $item->status, 'employee_reason' => $item->employee_reason, 'rejection_reason' => $item->rejection_reason, 'reviewer_remarks' => $item->reviewer_remarks,
             'reviewed_at' => optional($item->reviewed_at)->format('Y-m-d H:i:s'),
         ])->values()->all() ?? [];
 
         return $payload;
+    }
+
+    /** @param list<string> $baseRelations @return list<string> */
+    private function cashAdvanceRelations(array $baseRelations = []): array
+    {
+        $relations = $baseRelations !== []
+            ? $baseRelations
+            : ['employeeAccountCharge.schedules', 'employeeAccountCharge.deductions.schedule', 'employeeAccountCharge.additionalDeductionRequests', 'operationsManager', 'approvedByEmployee'];
+
+        if (Schema::hasTable('cash_advance_period_selections')) {
+            $relations[] = 'employeeAccountCharge.cashAdvancePeriodSelections';
+        }
+
+        if (Schema::hasTable('cash_advance_purposes')) {
+            $relations[] = 'configuredPurpose';
+        }
+
+        return $relations;
     }
 
     private function currentEmployee(): EmployeeModel

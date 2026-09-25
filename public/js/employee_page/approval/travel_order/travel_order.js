@@ -139,7 +139,7 @@ let isDisapproving = false;
         $('#view_allowance_remarks').text('');
         $('#view_allowance_approval_remarks').val('');
         $('#view_itinerary_rows').html('');
-        $('#btnApproveTravel').prop('disabled', false).show().html('<i class="bi bi-check-circle"></i> Approve');
+        $('#btnApproveTravel').prop('disabled', false).show().html('<i class="fas fa-check" aria-hidden="true"></i> Approve');
         $('#btnDisapproveTravel').prop('disabled', false).show();
         isApproving = false;
         isDisapproving = false;

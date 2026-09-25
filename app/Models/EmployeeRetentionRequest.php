@@ -42,6 +42,7 @@ class EmployeeRetentionRequest extends Model
         'start_month',
         'start_year',
         'start_pay_period',
+        'start_period_mode',
         'end_month',
         'end_year',
         'end_pay_period',
@@ -49,6 +50,12 @@ class EmployeeRetentionRequest extends Model
         'deduction_start_date',
         'deduction_end_date',
         'deduction_frequency',
+        'payroll_coverage_type',
+        'policy_branch_id',
+        'policy_department_id',
+        'policy_minimum_percentage',
+        'policy_source',
+        'policy_id',
         'operations_manager_employee_id',
         'department_approver_employee_id',
         'department_approver_source',
@@ -103,6 +110,7 @@ class EmployeeRetentionRequest extends Model
         'start_month' => 'integer',
         'start_year' => 'integer',
         'start_pay_period' => 'integer',
+        'start_period_mode' => 'string',
         'end_month' => 'integer',
         'end_year' => 'integer',
         'end_pay_period' => 'integer',
@@ -110,6 +118,11 @@ class EmployeeRetentionRequest extends Model
         'deduction_start_date' => 'date',
         'deduction_end_date' => 'date',
         'deduction_frequency' => 'string',
+        'payroll_coverage_type' => 'string',
+        'policy_branch_id' => 'integer',
+        'policy_department_id' => 'integer',
+        'policy_minimum_percentage' => 'float',
+        'policy_id' => 'integer',
         'operations_manager_approved_at' => 'datetime',
         'operations_manager_rejected_at' => 'datetime',
         'employee_approved_at' => 'datetime',
@@ -137,6 +150,11 @@ class EmployeeRetentionRequest extends Model
     public function schedules()
     {
         return $this->hasMany(EmployeeRetentionSchedule::class, 'employee_retention_request_id');
+    }
+
+    public function periodSelections()
+    {
+        return $this->hasMany(EmployeeRetentionPeriodSelection::class, 'employee_retention_request_id');
     }
 
     public function requestedBy()
@@ -173,5 +191,29 @@ class EmployeeRetentionRequest extends Model
     {
         return $this->hasMany(EmployeeRetentionRequestHistory::class, 'employee_retention_request_id', 'id')
             ->latest('created_at');
+    }
+
+    public function scopeEmployeeOwnedBy($query, int $employeeId)
+    {
+        return $query
+            ->where('employee_id', $employeeId)
+            ->where('request_origin', self::ORIGIN_ADMIN_CREATED);
+    }
+
+    public function scopeEmployeeActionable($query, int $employeeId)
+    {
+        return $query
+            ->employeeOwnedBy($employeeId)
+            ->where('status', self::STATUS_PENDING)
+            ->where('operations_manager_status', 'approved')
+            ->where('employee_acknowledgment_status', 'pending');
+    }
+
+    public function isEmployeeAcknowledgmentActionable(): bool
+    {
+        return $this->request_origin === self::ORIGIN_ADMIN_CREATED
+            && $this->status === self::STATUS_PENDING
+            && $this->operations_manager_status === 'approved'
+            && $this->employee_acknowledgment_status === 'pending';
     }
 }

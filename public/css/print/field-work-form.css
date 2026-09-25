@@ -1,7 +1,6 @@
 :root {
     --fwf-ink: #111;
     --fwf-border: #222;
-    --fwf-highlight: #bdd7ee;
 }
 
 * {
@@ -89,11 +88,6 @@ body {
     text-align: center;
     font-size: 20px;
     line-height: 1;
-}
-
-.fwf-title span {
-    background: var(--fwf-highlight);
-    padding: 1px 3px;
 }
 
 .fwf-employee-grid {

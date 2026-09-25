@@ -6,6 +6,8 @@ namespace App\Models;
 
 use App\Models\UserManagement\UserModel;
 use App\ValueObjects\PayrollCutoff;
+use App\ValueObjects\WeeklyPayrollPeriod;
+use App\ValueObjects\WholeMonthPayrollPeriod;
 use Illuminate\Database\Eloquent\Model;
 
 class EmployeeAccountCharge extends Model
@@ -13,6 +15,7 @@ class EmployeeAccountCharge extends Model
     public const FREQUENCY_SEMI_MONTHLY = 'semi_monthly';
     public const FREQUENCY_MONTHLY_FIRST_CUTOFF = 'monthly_first_cutoff';
     public const FREQUENCY_MONTHLY_MONTH_END = 'monthly_month_end';
+    public const FREQUENCY_WEEKLY = 'weekly';
     public const SOURCE_CASH_ADVANCE = 'cash_advance';
     public const SOURCE_LOAN = 'loan';
     public const SOURCE_OTHER = 'other';
@@ -69,6 +72,8 @@ class EmployeeAccountCharge extends Model
         'remarks',
         'created_by',
         'updated_by',
+        'cash_advance_coverage_type',
+        'cash_advance_payable_term_months',
     ];
 
     protected $casts = [
@@ -107,6 +112,7 @@ class EmployeeAccountCharge extends Model
         'rejected_at' => 'datetime',
         'created_by' => 'integer',
         'updated_by' => 'integer',
+        'cash_advance_payable_term_months' => 'integer',
     ];
 
     public function employee()
@@ -116,7 +122,7 @@ class EmployeeAccountCharge extends Model
 
     public function resolvedDeductionFrequency(): ?string
     {
-        if (in_array($this->deduction_frequency, [self::FREQUENCY_SEMI_MONTHLY, self::FREQUENCY_MONTHLY_FIRST_CUTOFF, self::FREQUENCY_MONTHLY_MONTH_END], true)) {
+        if (in_array($this->deduction_frequency, [self::FREQUENCY_SEMI_MONTHLY, self::FREQUENCY_MONTHLY_FIRST_CUTOFF, self::FREQUENCY_MONTHLY_MONTH_END, self::FREQUENCY_WEEKLY], true)) {
             return $this->deduction_frequency;
         }
 
@@ -129,32 +135,47 @@ class EmployeeAccountCharge extends Model
 
     public function deductionFrequencyLabel(): string
     {
+        if ($this->cash_advance_coverage_type === 'whole_month') {
+            return '15th & 30th of the Month';
+        }
+
         return match ($this->resolvedDeductionFrequency()) {
             self::FREQUENCY_SEMI_MONTHLY => 'Every Payroll — 15th and Month-End',
-            self::FREQUENCY_MONTHLY_FIRST_CUTOFF => 'Monthly — 15th Cutoff Only',
+            self::FREQUENCY_MONTHLY_FIRST_CUTOFF => 'Monthly — 15th Cut-off Only',
             self::FREQUENCY_MONTHLY_MONTH_END => 'Monthly — Month-End Only',
+            self::FREQUENCY_WEEKLY => 'Weekly — Every Payroll Period',
             default => 'Legacy',
         };
     }
 
     public function startCutoffLabel(): string
     {
-        return $this->cutoffLabel($this->start_year, $this->start_month, $this->start_pay_period)
+        return $this->periodLabel($this->start_year, $this->start_month, $this->start_pay_period)
             ?: (optional($this->start_deduction_date)->format('Y-m-d') ?? '');
     }
 
     public function endCutoffLabel(): string
     {
-        return $this->cutoffLabel($this->end_year, $this->end_month, $this->end_pay_period);
+        return $this->periodLabel($this->end_year, $this->end_month, $this->end_pay_period);
     }
 
-    private function cutoffLabel(mixed $year, mixed $month, mixed $period): string
+    private function periodLabel(mixed $year, mixed $month, mixed $period): string
     {
-        if (!$year || !$month || !in_array((int) $period, [1, 2], true)) {
+        if (!$year || !$month) {
             return '';
         }
 
-        return (new PayrollCutoff((int) $year, (int) $month, (int) $period))->label();
+        if ($this->cash_advance_coverage_type === 'whole_month' && (int) $period === WholeMonthPayrollPeriod::PAYROLL_PERIOD) {
+            return (new WholeMonthPayrollPeriod((int) $year, (int) $month))->label();
+        }
+
+        if ($this->resolvedDeductionFrequency() === self::FREQUENCY_WEEKLY && in_array((int) $period, [1, 2, 3, 4, 5], true)) {
+            return (new WeeklyPayrollPeriod((int) $year, (int) $month, (int) $period))->label();
+        }
+
+        if (!in_array((int) $period, [1, 2], true)) return '';
+
+        return str_replace('Cutoff', 'Cut-off', (new PayrollCutoff((int) $year, (int) $month, (int) $period))->label());
     }
 
     public function deduction()
@@ -203,5 +224,19 @@ class EmployeeAccountCharge extends Model
     public function additionalDeductionRequests()
     {
         return $this->hasMany(CashAdvanceAdditionalDeductionRequest::class, 'employee_account_charge_id');
+    }
+
+    public function cashAdvancePeriodSelections()
+    {
+        return $this->hasMany(CashAdvancePeriodSelection::class, 'employee_account_charge_id', 'id');
+    }
+
+    public function cashAdvanceCoverageLabel(): string
+    {
+        return match ($this->cash_advance_coverage_type) {
+            'weekly' => 'Weekly',
+            'whole_month' => '15th & 30th of the Month',
+            default => 'Regular Cut-off',
+        };
     }
 }

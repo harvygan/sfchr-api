@@ -100,6 +100,31 @@ let isDisapproving = false;
         `;
     }
 
+    function renderScheduleRows(review) {
+        const rows = Array.isArray(review?.rows) ? review.rows : [];
+        if (!rows.length) {
+            return '<tr><td colspan="6" class="text-muted">No authoritative schedule review available.</td></tr>';
+        }
+
+        return rows.map(function (day) {
+            const actual = day.current_dtr_status === 'Actual DTR Exists'
+                ? `${escapeHtml(day.actual_time_in || '—')} – ${escapeHtml(day.actual_time_out || '—')}<br><small>${escapeHtml(day.current_dtr_status)}</small>`
+                : escapeHtml(day.current_dtr_status || 'No Actual DTR Yet');
+            const late = Number(day.late_undertime_minutes || 0) > 0
+                ? `<br><small class="text-warning">Late/undertime: ${escapeHtml(day.late_undertime_minutes)} min</small>`
+                : '';
+
+            return `<tr>
+                <td>${escapeHtml(day.date || '')}</td>
+                <td>${escapeHtml(day.day || '')}</td>
+                <td>${escapeHtml(day.schedule || '')}</td>
+                <td>${escapeHtml(day.day_type || '')}</td>
+                <td>${actual}${late}</td>
+                <td>${escapeHtml(day.proposed_leave_effect || '')}</td>
+            </tr>`;
+        }).join('');
+    }
+
     function setActionState(row) {
         const actionable = canAct(row);
 
@@ -117,6 +142,7 @@ let isDisapproving = false;
         }
 
         $('#approval_leave_id').val('');
+        $('#approval_funding_version').val('0');
         $('#view_employee_name').text('');
         $('#view_employee_code').text('');
         $('#view_status').text('');
@@ -126,12 +152,17 @@ let isDisapproving = false;
         $('#view_filing_date').text('');
         $('#view_inclusive_from').text('');
         $('#view_inclusive_to').text('');
+        $('#view_duration').text('');
         $('#view_leave_type').text('');
         $('#view_nwd').text('');
         $('#view_apply_sl').text('');
         $('#view_apply_vl').text('');
         $('#view_apply_total').text('');
-        $('#view_commutation').text('');
+        $('#view_apply_sil').text('');
+        $('#view_apply_unpaid').text('');
+        $('#view_workday_preview').text('');
+        $('#view_schedule_review_rows').html('<tr><td colspan="6" class="text-muted">No schedule review available.</td></tr>');
+        $('#view_final_funding').text('Pending HR approval');
         $('#view_spentname').text('');
         $('#view_purpose').text('');
         $('#recommendation_remark').val('');
@@ -144,6 +175,7 @@ let isDisapproving = false;
 
     function fillModal(row) {
         $('#approval_leave_id').val(row.id || '');
+        $('#approval_funding_version').val(row.requested_funding?.requested_version || 0);
         $('#view_employee_name').text(row.employee_name || '');
         $('#view_employee_code').text(row.employee_code || '');
         $('#view_status').text(row.status || '');
@@ -153,14 +185,42 @@ let isDisapproving = false;
         $('#view_filing_date').text(row.filing_date || '');
         $('#view_inclusive_from').text(row.inclusive_from || '');
         $('#view_inclusive_to').text(row.inclusive_to || '');
+        $('#view_duration').text(row.duration_label || 'Whole Day');
         $('#view_leave_type').text(row.leave_type || '');
         $('#view_nwd').text(row.nwd || '');
         $('#view_apply_sl').text(row.apply_sl || '');
         $('#view_apply_vl').text(row.apply_vl || '');
         $('#view_apply_total').text(row.apply_total || '');
-        $('#view_commutation').text(row.commutation || '');
+        $('#view_apply_sil').text(row.apply_sil || '0.000');
+        $('#view_apply_unpaid').text(row.requested_unpaid || '0.000');
         $('#view_spentname').text(row.spentname || '');
         $('#view_purpose').text(row.purpose || '');
+        const review = row.schedule_review || {};
+        const workdays = Array.isArray(review.rows) ? review.rows : (Array.isArray(row.workday_breakdown) ? row.workday_breakdown : []);
+        const eligibleDays = workdays.filter(day => day.is_workday === true).map(day => day.date);
+        $('#view_workday_preview').text(
+            eligibleDays.length
+                ? `${eligibleDays.length} scheduled working day(s): ${eligibleDays.join(', ')}. No ordinary Leave DTR effect is created before final HR approval.`
+                : 'No authoritative scheduled working days in this period. No ordinary Leave DTR effect is created before final HR approval.'
+        );
+        $('#view_schedule_review_rows').html(renderScheduleRows(review));
+        const requested = row.funding_display?.requested || {};
+        $('#view_requested_vl').text(Number(requested.vl || 0).toFixed(3));
+        $('#view_requested_sl').text(Number(requested.sl || 0).toFixed(3));
+        $('#view_requested_sil').text(Number(requested.sil || 0).toFixed(3));
+        $('#view_requested_paid').text(Number(requested.paid_total || 0).toFixed(3));
+        $('#view_requested_unpaid').text(Number(requested.unpaid || 0).toFixed(3));
+        $('#view_requested_other').text(Number(requested.other || 0).toFixed(3));
+        $('#view_available_vl').text(Number(row.available_vl || 0).toFixed(3));
+        $('#view_available_sl').text(Number(row.available_sl || 0).toFixed(3));
+        $('#view_available_sil').text(Number(row.available_sil || 0).toFixed(3));
+        $('#view_reserved_vl').text(Number(row.reserved_vl || 0).toFixed(3));
+        $('#view_reserved_sl').text(Number(row.reserved_sl || 0).toFixed(3));
+        $('#view_reserved_sil').text(Number(row.reserved_sil || 0).toFixed(3));
+        const final = row.funding_display?.final;
+        $('#view_final_funding').text(final
+            ? `VL ${Number(final.vl || 0).toFixed(3)} · SL ${Number(final.sl || 0).toFixed(3)} · SIL ${Number(final.sil || 0).toFixed(3)} · Paid ${Number(final.paid_total || 0).toFixed(3)} · Unpaid ${Number(final.unpaid || 0).toFixed(3)} · Other ${Number(final.other || 0).toFixed(3)}`
+            : 'Pending HR approval');
         $('#recommendation_remark').val(row.recommendation_remark || '');
         $('#disapprove_reason').val('');
         setActionState(row);
@@ -175,6 +235,7 @@ let isDisapproving = false;
                 escapeHtml(row.employee_name || ''),
                 escapeHtml(row.filing_date || ''),
                 escapeHtml(row.inclusive_date || ''),
+                escapeHtml(row.duration_label || 'Whole Day'),
                 escapeHtml(row.nwd || ''),
                 escapeHtml(row.leave_day || ''),
                 renderStatus(row.status),
@@ -247,7 +308,8 @@ let isDisapproving = false;
             dataType: 'json',
             data: {
                 _token: CSRF,
-                recommendation_remark: $('#recommendation_remark').val()
+                recommendation_remark: $('#recommendation_remark').val(),
+                funding_version: $('#approval_funding_version').val()
             },
             success: function (response) {
                 if (response?.success) {

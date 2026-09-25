@@ -39,12 +39,8 @@
                 </div>
                 <div>
                     <h3>DURATION</h3>
-                    @if($withdrawal->withdrawal_type === 'end_retention')
-                        <p><label>EFFECTIVE RETENTION END DATE:</label><span>{{ $dates['effective_end'] }}</span></p>
-                    @else
-                        <p><label>DEDUCTION START DATE:</label><span>{{ $dates['deduction_start'] }}</span></p>
-                        <p><label>DEDUCTION END DATE:</label><span>{{ $dates['deduction_end'] }}</span></p>
-                    @endif
+                    <p><label>DEDUCTION START DATE:</label><span>{{ $dates['deduction_start'] }}</span></p>
+                    <p><label>DEDUCTION END DATE:</label><span>{{ $dates['deduction_end'] }}</span></p>
                 </div>
             </section>
             <div class="employee-signature"><label>EMPLOYEE SIGNATURE:</label><span></span></div>

@@ -37,8 +37,13 @@ class MemoController extends Controller
         return view('pages.setup.memos.index');
     }
 
-    public function load(): JsonResponse
+    public function load(Request $request): JsonResponse
     {
+        $validated = $request->validate([
+            'month' => ['nullable', 'integer', 'between:1,12'],
+            'year' => ['nullable', 'digits:4'],
+        ]);
+
         $relations = ['employee', 'assignedBy', 'offenseCategory', 'severityLevel', 'response', 'responses', 'decision.decidedBy'];
 
         if (Schema::hasTable('memo_decision_messages')) {
@@ -47,6 +52,8 @@ class MemoController extends Controller
 
         $memos = Memo::query()
             ->with($relations)
+            ->when(isset($validated['month']), fn ($query) => $query->whereMonth('assigned_at', (int) $validated['month']))
+            ->when(isset($validated['year']), fn ($query) => $query->whereYear('assigned_at', (int) $validated['year']))
             ->latest('assigned_at')
             ->latest('id')
             ->get()

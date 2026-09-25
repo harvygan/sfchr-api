@@ -11,6 +11,11 @@ use Illuminate\Validation\ValidationException;
 
 final class GovernmentLoanApprovalService
 {
+    /**
+     * Legacy department-approval handler retained for historical records and
+     * future restoration. New employee filings bypass this service and enter
+     * the HR/Admin queue directly as pending_admin.
+     */
     public function approve(int $loanId, EmployeeModel $approver): GovernmentLoan
     {
         return DB::transaction(function () use ($loanId, $approver) {

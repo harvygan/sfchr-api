@@ -8,6 +8,9 @@ use InvalidArgumentException;
 
 final readonly class PayrollDeductionArrearRequest
 {
+    /** @var list<int> Canonical Retention/protected payroll periods. */
+    public const ALLOWED_PAYROLL_PERIODS = [1, 2, 4, 5, 6, 7, 8];
+
     public function __construct(
         public int $employeeId,
         public PayrollDeductionArrearSource $source,
@@ -17,9 +20,11 @@ final readonly class PayrollDeductionArrearRequest
         public int $amountDeferredCents,
         public string $reasonCode,
         public string $payrollRunKey,
+        public bool $allowWholeMonthPeriod3 = false,
     ) {
         if ($employeeId <= 0 || $originalYear <= 0 || ! in_array($originalMonth, range(1, 12), true)
-            || ! in_array($originalCutoff, [1, 2], true) || $amountDeferredCents <= 0
+            || (! in_array($originalCutoff, self::ALLOWED_PAYROLL_PERIODS, true)
+                && ! ($originalCutoff === 3 && $allowWholeMonthPeriod3)) || $amountDeferredCents <= 0
             || $reasonCode === '' || $payrollRunKey === '') {
             throw new InvalidArgumentException('A complete positive payroll deduction arrears request is required.');
         }

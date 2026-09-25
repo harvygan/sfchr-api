@@ -17,6 +17,13 @@ class CashAdvancePrintSetting extends Model
         'show_logo',
         'auto_print',
         'footer_notes',
+        'verified_by_label',
+        'verified_by_signature_label',
+        'approved_by_label',
+        'approved_by_signature_label',
+        'noted_by_name',
+        'noted_by_label',
+        'noted_by_signature_label',
         'created_by',
         'updated_by',
     ];

@@ -52,14 +52,21 @@ final class DepartmentApproverContractTest extends TestCase
         self::assertStringNotContainsString("dropColumn('headid')", $source);
     }
 
-    public function test_cash_advance_new_print_contract_uses_department_approver_workflow(): void
+    public function test_cash_advance_new_print_contract_uses_the_simplified_signatory_layout(): void
     {
         $view = $this->read('resources/views/pages/print/cash_advance_request_print.blade.php');
 
-        self::assertStringContainsString('usesDepartmentApproverWorkflow()', $view);
         self::assertStringContainsString('APPROVED BY:', $view);
         self::assertStringContainsString('VERIFIED BY:', $view);
         self::assertStringContainsString('NOTED BY:', $view);
+        self::assertStringContainsString('{{ $verified_by }}', $view);
+        self::assertStringContainsString('{{ $approved_by }}', $view);
+        self::assertStringContainsString('$settings->verified_by_label', $view);
+        self::assertStringContainsString('$settings->approved_by_label', $view);
+        self::assertStringContainsString('$settings->noted_by_name', $view);
+        self::assertStringContainsString('$settings->noted_by_label', $view);
+        self::assertStringNotContainsString('CHECKED BY:', $view);
+        self::assertStringNotContainsString('Planned Payments:', $view);
     }
 
     public function test_preview_route_is_server_backed(): void
@@ -87,10 +94,9 @@ final class DepartmentApproverContractTest extends TestCase
             'Official Business' => 'official_business',
             'Overtime Request' => 'overtime_request',
             'Overtime Claim' => 'overtime_claim',
-            'Authorization to Deduct' => 'atd_authorization',
             'Employee Retention Requests' => 'employee_retention_requests',
             'Retention Withdrawals' => 'retention_withdrawal_requests',
-            'Employee Vale Requests' => 'cash_advance_requests',
+            'Cash Advance Request' => 'cash_advance_requests',
             'Service Charge' => 'service_charge',
         ];
 
@@ -101,8 +107,15 @@ final class DepartmentApproverContractTest extends TestCase
 
         self::assertStringNotContainsString('<span>Travel Order</span>', $approvalMenu);
         self::assertStringNotContainsString("\$employeeApprovalCounts['travel_order']", $approvalMenu);
+        self::assertStringNotContainsString('<span>Authorization to Deduct</span>', $approvalMenu);
         self::assertStringNotContainsString("'travel_order' =>", $parent);
         self::assertStringContainsString("\$employeeApprovalHasPending = (\$employeeApprovalCounts['total'] ?? 0) > 0", $parent);
         self::assertStringContainsString('class="rb-tab-dot" aria-label="Pending approvals"', $parent);
+
+        $othersMenu = substr($menu, $approvalEnd);
+        self::assertStringContainsString('<span>Authorization to Deduct</span>', $othersMenu);
+        self::assertStringContainsString('data-live-notification-category="atd_authorization"', $othersMenu);
+        self::assertStringContainsString("str_starts_with(\$path, 'employee_page/retention-approvals') => 'employee-others'", $parent);
+        self::assertStringContainsString('$employeeAtdAuthorizationHasUnread', $parent);
     }
 }

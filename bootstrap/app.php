@@ -20,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'backoffice.context' => \App\Http\Middleware\EnsureBackOfficeContext::class,
             'backoffice.notifications.read' => \App\Http\Middleware\MarkBackOfficeNotificationRead::class,
             'employee.account.access' => \App\Http\Middleware\EnsureEmployeeAccountIsActive::class,
+            'mobile.auth' => \App\Http\Mobile\Middleware\AuthenticateMobileToken::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

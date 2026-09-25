@@ -12,7 +12,8 @@ function escapeHtml(value) {
 
 function badge(status) {
     const colors = { approved: 'info', active: 'primary', ongoing: 'primary', fully_paid: 'success', rejected: 'danger', cancelled: 'secondary', pending: 'warning', reversed: 'dark' };
-    return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(String(status || '').replaceAll('_', ' '))}</span>`;
+    const label = status === 'rejected' ? 'Disapproved' : String(status || '').replaceAll('_', ' ');
+    return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(label)}</span>`;
 }
 
 function sourceLabel(sourceType) {

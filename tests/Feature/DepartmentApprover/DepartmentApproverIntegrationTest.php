@@ -7,6 +7,7 @@ namespace Tests\Feature\DepartmentApprover;
 use App\Http\Controllers\Approval\DepartmentApproverPreviewController;
 use App\Http\Controllers\Employee_Pages\EmployeeCashAdvanceController;
 use App\Models\CashAdvance;
+use App\Models\CashAdvanceAdditionalDeductionRequest;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\Permission;
@@ -483,6 +484,112 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertNull($row->department_approver_source);
     }
 
+    public function test_atd_is_available_to_an_ordinary_employee_only_after_manager_approval(): void
+    {
+        $this->revokeAtdPermissions();
+
+        Auth::login($this->backOfficeAccount);
+        $response = app(\App\Http\Controllers\Pages\Transactions\RetentionRequestController::class)
+            ->store($this->retentionBackOfficeRequest($this->filer->id, $this->head->id));
+        self::assertSame(200, $response->getStatusCode());
+        $row = \App\Models\EmployeeRetentionRequest::query()->latest('id')->firstOrFail();
+
+        Auth::login($this->filerAccount);
+        $this->withoutMiddleware(\App\Http\Middleware\EnsureEmployeeAccountIsActive::class);
+        self::assertInstanceOf(
+            \Illuminate\Contracts\View\View::class,
+            app(\App\Http\Controllers\Employee_Pages\EmployeeRetentionApprovalController::class)->index()
+        );
+        self::assertCount(0, $this->getJson(route('employee_page.retention_approvals.list'))->assertOk()->json('data'));
+        self::assertSame(0, app(\App\Services\Employee\ApprovalNotificationService::class)->pendingApprovalCounts($this->filerAccount)['atd_authorization']);
+
+        $managerAccount = UserModel::query()->where('employee_id', $this->head->id)->where('account_context', UserModel::CONTEXT_EMPLOYEE)->firstOrFail();
+        Auth::login($managerAccount);
+        app(\App\Services\OperationsManagerRetentionApprovalService::class)->approve($row->fresh(), $this->head, $managerAccount->id);
+
+        Auth::login($this->filerAccount);
+        $counts = app(\App\Services\Employee\ApprovalNotificationService::class)->pendingApprovalCounts($this->filerAccount);
+        self::assertSame(1, $counts['atd_authorization']);
+        self::assertSame(0, $counts['total']);
+        $otherState = app(\App\Services\Employee\OtherNotificationService::class)->state($this->filerAccount);
+        self::assertSame(1, $otherState['categories']['atd_authorization']['unread_count']);
+        self::assertTrue($otherState['tabs']['employee-others']);
+        $notificationStatus = $this->getJson(route('employee_page.notifications.status'))
+            ->assertOk()
+            ->json('data');
+        self::assertSame(1, $notificationStatus['categories']['atd_authorization']['unread_count']);
+        self::assertFalse($notificationStatus['tabs']['approval']);
+        self::assertTrue($notificationStatus['tabs']['employee-others']);
+
+        $list = $this->getJson(route('employee_page.retention_approvals.list'))->assertOk()->json('data');
+        self::assertCount(1, $list);
+        self::assertSame($row->id, $list[0]['id']);
+        self::assertTrue($list[0]['can_approve']);
+        self::assertTrue($list[0]['can_reject']);
+        $this->getJson(route('employee_page.retention_approvals.show', ['id' => $row->id]))
+            ->assertOk()
+            ->assertJsonPath('data.id', $row->id);
+
+        $this->postJson(route('employee_page.retention_approvals.approve', ['id' => $row->id]), [
+            'purpose' => 'Employee authorization contract test',
+            'approval_confirmed' => '1',
+        ])->assertOk();
+
+        $approved = $row->fresh();
+        self::assertSame('approved', $approved->status);
+        self::assertSame('approved', $approved->employee_acknowledgment_status);
+        self::assertNotNull($approved->approved_setting_id);
+        self::assertGreaterThan(0, $approved->schedules()->count());
+    }
+
+    public function test_atd_employee_can_reject_own_actionable_request_without_approval_permissions(): void
+    {
+        $this->revokeAtdPermissions();
+
+        Auth::login($this->backOfficeAccount);
+        app(\App\Http\Controllers\Pages\Transactions\RetentionRequestController::class)
+            ->store($this->retentionBackOfficeRequest($this->filer->id, $this->head->id));
+        $row = \App\Models\EmployeeRetentionRequest::query()->latest('id')->firstOrFail();
+        $managerAccount = UserModel::query()->where('employee_id', $this->head->id)->where('account_context', UserModel::CONTEXT_EMPLOYEE)->firstOrFail();
+        Auth::login($managerAccount);
+        app(\App\Services\OperationsManagerRetentionApprovalService::class)->approve($row->fresh(), $this->head, $managerAccount->id);
+
+        Auth::login($this->filerAccount);
+        $this->withoutMiddleware(\App\Http\Middleware\EnsureEmployeeAccountIsActive::class);
+        $this->postJson(route('employee_page.retention_approvals.reject', ['id' => $row->id]), [
+            'rejection_reason' => 'Employee rejection contract test',
+        ])->assertOk();
+
+        $rejected = $row->fresh();
+        self::assertSame('rejected', $rejected->status);
+        self::assertNull($rejected->approved_setting_id);
+        self::assertSame(0, $rejected->schedules()->count());
+    }
+
+    public function test_atd_is_owner_scoped_for_list_details_and_actions(): void
+    {
+        $this->revokeAtdPermissions();
+
+        Auth::login($this->backOfficeAccount);
+        app(\App\Http\Controllers\Pages\Transactions\RetentionRequestController::class)
+            ->store($this->retentionBackOfficeRequest($this->head->id, $this->fallbackHead->id));
+        $otherEmployeeRequest = \App\Models\EmployeeRetentionRequest::query()->latest('id')->firstOrFail();
+
+        Auth::login($this->filerAccount);
+        $this->withoutMiddleware(\App\Http\Middleware\EnsureEmployeeAccountIsActive::class);
+        $this->getJson(route('employee_page.retention_approvals.list'))
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+        $this->getJson(route('employee_page.retention_approvals.show', ['id' => $otherEmployeeRequest->id]))->assertNotFound();
+        $this->postJson(route('employee_page.retention_approvals.approve', ['id' => $otherEmployeeRequest->id]), [
+            'purpose' => 'Cross-owner attempt',
+            'approval_confirmed' => '1',
+        ])->assertNotFound();
+        $this->postJson(route('employee_page.retention_approvals.reject', ['id' => $otherEmployeeRequest->id]), [
+            'rejection_reason' => 'Cross-owner attempt',
+        ])->assertNotFound();
+    }
+
     public function test_withdrawal_pending_disapproved_and_backup_self_filing_paths(): void
     {
         $this->ensureRetentionBalance($this->filer);
@@ -761,7 +868,10 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $dedicated = $this->employee('DedicatedApprover', 1);
         $dedicated->update(['dept' => $this->department->id, 'branch' => $this->filer->branch]);
         $role = Role::create(['name' => 'dedicated-approver', 'guard_name' => 'web', 'is_employee_role' => true]);
-        $required = array_values(array_unique(array_merge(...array_values(DepartmentApproverResolver::PERMISSIONS))));
+        $required = array_values(array_unique(array_merge(
+            [DepartmentApproverResolver::MENU_PERMISSION],
+            ...array_values(DepartmentApproverResolver::PERMISSIONS)
+        )));
         $role->givePermissionTo(Permission::query()->whereIn('name', $required)->get());
         $account = UserModel::create([
             'employee_id' => $dedicated->id,
@@ -836,8 +946,8 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $role->revokePermissionTo('employee approval leave');
         $health = app(\App\Http\Controllers\Pages\Setup\ApproverSetupController::class)->data()->getData(true)['data']['health']['scopes'];
         $scope = collect($health)->first(fn (array $row) => (int) $row['branch_id'] === (int) $this->filer->branch && (int) $row['department_id'] === (int) $this->department->id);
-        self::assertSame('primary_unavailable', $scope['status']);
-        self::assertSame('Permission problem', $scope['issue']);
+        self::assertSame('healthy', $scope['status']);
+        self::assertNull($scope['issue']);
     }
 
     public function test_notification_counts_follow_stored_snapshot_owners_for_migrated_and_historical_pages(): void
@@ -876,7 +986,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
     public function test_notification_counts_keep_overtime_claim_vale_atd_and_service_charge_on_their_own_pages(): void
     {
         DB::table('ovtimereq')->insert(['emid' => $this->filer->id, 'notedby' => $this->head->id, 'department_approver_source' => DepartmentApproverResolver::SOURCE_ASSIGNMENT, 'appnoted' => 0, 'apphead' => 0, 'appreq' => 0, 'appreqclaim' => 0, 'hrrecclaim' => 0, 'delclaim' => 0]);
-        DB::table('employee_retention_requests')->insert(['employee_id' => $this->head->id, 'request_origin' => 'admin_created', 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('employee_retention_requests')->insert(['employee_id' => $this->head->id, 'request_origin' => 'admin_created', 'status' => 'pending', 'operations_manager_status' => 'approved', 'employee_acknowledgment_status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
         CashAdvance::create(['employee_id' => $this->filer->id, 'requested_amount' => 10, 'workflow_version' => 'department_head_substitute_v1', 'department_approver_employee_id' => $this->head->id, 'operations_manager_status' => 'pending', 'status' => 'pending']);
         DB::table('service_charge_filings')->insert(['employee_id' => $this->filer->id, 'filing_date' => now()->toDateString(), 'service_charge_amount' => 100, 'status' => 'pending', 'approved_by' => $this->head->id, 'applied_to_payroll' => false, 'created_at' => now(), 'updated_at' => now()]);
         $headAccount = UserModel::query()->where('employee_id', $this->head->id)->where('account_context', UserModel::CONTEXT_EMPLOYEE)->firstOrFail();
@@ -1367,6 +1477,306 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertSame(1, $charge->fresh()->successful_deduction_count);
     }
 
+    public function test_run_aware_cash_advance_projection_materializes_once_and_stays_pending_during_regeneration(): void
+    {
+        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
+        DB::table('salarygrade')->update(['sgamount' => 8000, 'sghalf' => 4000, 'dayamt' => 200]);
+        $cashAdvance = CashAdvance::create([
+            'employee_id' => $this->filer->id, 'requested_amount' => 300, 'approved_amount' => 300,
+            'authorized_for_deduction' => true, 'operations_manager_status' => 'approved', 'status' => 'approved',
+        ]);
+        $deductionId = (int) DB::table('deduction')->where('code', 'CASH_ADVANCE')->value('id');
+        $charge = \App\Models\EmployeeAccountCharge::query()->create([
+            'employee_id' => $this->filer->id, 'source_type' => 'cash_advance', 'source_id' => $cashAdvance->id,
+            'deduction_id' => $deductionId, 'original_amount' => 300, 'approved_amount' => 300,
+            'paid_amount' => 0, 'remaining_balance' => 300, 'deduction_per_payroll' => 100,
+            'number_of_payments' => 3, 'deduction_frequency' => 'semi_monthly', 'schedule_mode' => 'run_aware',
+            'start_deduction_date' => '2026-08-01', 'status' => 'approved', 'authorized_for_deduction' => true,
+            'approved_at' => '2026-08-01 08:00:00',
+        ]);
+        $filters = [
+            'month' => 8, 'year' => 2026, 'cutoff' => 2, 'employee_id' => $this->filer->id,
+            'on_hold' => 0, 'payroll_coverage_type' => 'cutoff',
+        ];
+        $generator = app(\App\Services\Payroll\PayrollSalaryGenerationService::class);
+
+        foreach ([1, 2, 3] as $generation) {
+            $generator->generate($filters);
+            $schedules = $charge->schedules()->whereNotNull('installment_sequence')->orderBy('installment_sequence')->get();
+            self::assertCount(3, $schedules, "Generation {$generation} must not duplicate the projected schedule.");
+            self::assertSame(300.0, round((float) $schedules->sum('scheduled_amount'), 2));
+            self::assertSame(0.0, round((float) $schedules->sum('deducted_amount'), 2));
+            self::assertSame(3, $schedules->where('status', 'pending')->count());
+            self::assertSame(300.0, (float) $charge->fresh()->remaining_balance);
+            self::assertSame(0.0, (float) $charge->fresh()->paid_amount);
+            self::assertSame('approved', $charge->fresh()->status);
+            self::assertSame(0, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $charge->id)->where('status', 'posted')->count());
+        }
+    }
+
+    public function test_cash_advance_additional_cutoffs_drive_projection_payroll_replacement_and_regeneration(): void
+    {
+        $cashAdvance = CashAdvance::create([
+            'employee_id' => $this->filer->id, 'requested_amount' => 4000, 'approved_amount' => 4000,
+            'authorized_for_deduction' => true, 'operations_manager_status' => 'approved', 'status' => 'approved',
+        ]);
+        $deductionId = (int) DB::table('deduction')->where('code', 'CASH_ADVANCE')->value('id');
+        $charge = \App\Models\EmployeeAccountCharge::query()->create([
+            'employee_id' => $this->filer->id, 'source_type' => 'cash_advance', 'source_id' => $cashAdvance->id,
+            'deduction_id' => $deductionId, 'original_amount' => 4000, 'approved_amount' => 4000,
+            'remaining_balance' => 4000, 'deduction_per_payroll' => 1333.33, 'number_of_payments' => 3,
+            'deduction_frequency' => 'semi_monthly', 'schedule_mode' => 'canonical_cutoff',
+            'status' => 'approved', 'authorized_for_deduction' => true, 'approved_at' => now(),
+        ]);
+        foreach ([[2026, 9, 1, 1333.33], [2026, 9, 2, 1333.33], [2026, 10, 1, 1333.34]] as $index => [$year, $month, $period, $amount]) {
+            $charge->schedules()->create([
+                'installment_sequence' => $index + 1, 'payroll_year' => $year, 'payroll_month' => $month,
+                'payroll_period' => $period, 'scheduled_amount' => $amount, 'normal_amount' => $amount,
+                'remaining_after' => max(0, 4000 - (($index + 1) * 1333.33)), 'status' => 'pending',
+            ]);
+        }
+        \App\Models\CashAdvanceAdditionalDeductionRequest::query()->create([
+            'employee_account_charge_id' => $charge->id, 'employee_id' => $this->filer->id,
+            'requested_amount' => 166.67, 'approved_amount' => 166.67,
+            'requested_effective_date' => '2026-09-15', 'approved_effective_date' => '2026-09-15',
+            'authorization_confirmed' => true, 'status' => 'approved',
+        ]);
+
+        $additional = app(\App\Services\CashAdvanceAdditionalDeductionService::class);
+        self::assertSame(['2026-09-1', '2026-09-2', '2026-10-1'], collect($additional->eligibleCutoffs($charge))->pluck('key')->all());
+        $additional->recalculateProjectedSchedule($charge->fresh(['additionalDeductionRequests']));
+        self::assertSame([1500.0, 1500.0, 1000.0], $charge->schedules()->orderBy('installment_sequence')->pluck('projected_total_amount')->map(fn ($value) => (float) $value)->all());
+
+        $payroll = app(\App\Services\Payroll\EmployeeAccountChargeDeductionService::class);
+        $first = $payroll->dueRowsForEmployee($this->filer->id, 9, 2026, 1)->sole();
+        self::assertSame(1500.0, (float) $first->amount);
+        $payroll->postDeduction($this->filer->id, 9, 2026, 1, $deductionId, 1500, $charge->id, $first->employee_account_charge_schedule_id, 'phase-a-regen', actorUserId: $this->backOfficeAccount->id);
+        self::assertSame(166.67, (float) DB::table('employee_account_charge_deductions')->where('payroll_run_key', 'phase-a-regen')->value('additional_due_amount'));
+        self::assertSame(['2026-09-2', '2026-10-1'], collect($additional->eligibleCutoffs($charge->fresh()))->pluck('key')->all());
+
+        $payroll->reverseForPayrollScope([$this->filer->id], 9, 2026, 1, $this->backOfficeAccount->id);
+        $regenerated = $payroll->dueRowsForEmployee($this->filer->id, 9, 2026, 1)->sole();
+        self::assertSame(1500.0, (float) $regenerated->amount);
+        $payroll->postDeduction($this->filer->id, 9, 2026, 1, $deductionId, 1500, $charge->id, $regenerated->employee_account_charge_schedule_id, 'phase-a-regen', actorUserId: $this->backOfficeAccount->id);
+        self::assertSame(1, DB::table('employee_account_charge_deductions')->where('payroll_run_key', 'phase-a-regen')->where('status', 'posted')->count());
+
+        \App\Models\CashAdvanceAdditionalDeductionRequest::query()->create([
+            'employee_account_charge_id' => $charge->id, 'employee_id' => $this->filer->id,
+            'requested_amount' => 100, 'approved_amount' => 100,
+            'requested_effective_date' => '2026-10-15', 'approved_effective_date' => '2026-10-15',
+            'authorization_confirmed' => true, 'status' => 'approved',
+        ]);
+        $second = $payroll->dueRowsForEmployee($this->filer->id, 9, 2026, 2)->sole();
+        self::assertSame(1500.0, (float) $second->amount);
+        $payroll->postDeduction($this->filer->id, 9, 2026, 2, $deductionId, 1500, $charge->id, $second->employee_account_charge_schedule_id, 'phase-a-second', actorUserId: $this->backOfficeAccount->id);
+        self::assertSame(1000.0, (float) $payroll->dueRowsForEmployee($this->filer->id, 10, 2026, 1)->sole()->amount);
+    }
+
+    public function test_cash_advance_additional_cutoff_validation_rejects_fabricated_and_stale_cutoffs(): void
+    {
+        $ids = $this->seedProtectedDeductionScenario(0, 500, 'PHASE-A-VALIDATION');
+        $charge = \App\Models\EmployeeAccountCharge::query()->findOrFail($ids['charge_id']);
+        $service = app(\App\Services\CashAdvanceAdditionalDeductionService::class);
+
+        try {
+            $service->request($charge, $this->filer->id, [
+                'requested_amount' => 50, 'requested_effective_cutoff' => '2026-08-1',
+                'authorization_confirmed' => true, 'employee_reason' => 'Fabricated cutoff',
+            ]);
+            self::fail('A fabricated cutoff must be rejected.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            self::assertArrayHasKey('requested_effective_cutoff', $exception->errors());
+        }
+
+        $pending = $service->request($charge, $this->filer->id, [
+            'requested_amount' => 50, 'requested_effective_cutoff' => '2026-08-2',
+            'authorization_confirmed' => true, 'employee_reason' => 'Valid when filed',
+        ]);
+        $schedule = $charge->schedules()->firstOrFail();
+        DB::table('employee_account_charge_deductions')->insert([
+            'employee_account_charge_id' => $charge->id, 'employee_account_charge_schedule_id' => $schedule->id,
+            'employee_id' => $this->filer->id, 'payroll_month' => 8, 'payroll_year' => 2026,
+            'payroll_period' => 2, 'amount' => 500, 'status' => 'posted', 'posted_at' => now(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $service->review($pending, true, 50, null, '2026-08-2');
+    }
+
+    public function test_generated_cash_advance_draft_locks_cutoff_before_additional_approval(): void
+    {
+        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
+        DB::table('salarygrade')->update(['sgamount' => 4000, 'sghalf' => 2000, 'dayamt' => 200]);
+        $ids = $this->seedProtectedDeductionScenario(0, 500, 'PHASE-A-DRAFT-REGEN');
+        DB::table('employee_account_charges')->where('id', $ids['charge_id'])->update([
+            'original_amount' => 700, 'approved_amount' => 700, 'remaining_balance' => 700,
+        ]);
+        $charge = \App\Models\EmployeeAccountCharge::query()->findOrFail($ids['charge_id']);
+        $additional = app(\App\Services\CashAdvanceAdditionalDeductionService::class);
+        $pending = $additional->request($charge, $this->filer->id, [
+            'requested_amount' => 200, 'requested_effective_cutoff' => '2026-08-2',
+            'authorization_confirmed' => true, 'employee_reason' => 'Apply to regenerable draft',
+        ]);
+        $filters = [
+            'month' => 8, 'year' => 2026, 'cutoff' => 2, 'employee_id' => $this->filer->id,
+            'on_hold' => 0, 'payroll_coverage_type' => 'cutoff',
+        ];
+        $payroll = app(\App\Services\Payroll\PayrollSalaryGenerationService::class);
+        $payroll->generate($filters);
+
+        self::assertSame(500.0, (float) DB::table('payrelease')->where('employee_account_charge_id', $charge->id)->sum('eeamt'));
+        self::assertSame([], collect($additional->eligibleCutoffs($charge->fresh()))->pluck('key')->all());
+
+        try {
+            $additional->review($pending, true, 200, null, '2026-08-2');
+            self::fail('A generated payroll cutoff must remain locked even when unreleased.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            self::assertSame(
+                'The selected cutoff is no longer available because payroll has already been generated. Select another eligible scheduled Cut-off.',
+                $exception->errors()['approved_effective_cutoff'][0] ?? null
+            );
+        }
+    }
+
+    public function test_generated_cutoff_is_rejected_when_a_stale_additional_request_is_submitted(): void
+    {
+        $ids = $this->seedProtectedDeductionScenario(0, 500, 'PHASE-A-STALE-GENERATED');
+        $charge = \App\Models\EmployeeAccountCharge::query()->findOrFail($ids['charge_id']);
+        $scheduleId = (int) DB::table('employee_account_charge_schedules')
+            ->where('employee_account_charge_id', $charge->id)
+            ->value('id');
+
+        DB::table('payrelease')->insert([
+            'emid' => $this->filer->id, 'payid' => $ids['cash_deduction_id'], 'paytype' => 5,
+            'lmnth' => 8, 'lyr' => 2026, 'payprd' => 2, 'payrel' => 0, 'eeamt' => 500,
+            'employee_account_charge_id' => $charge->id,
+            'employee_account_charge_schedule_id' => $scheduleId,
+            'payroll_run_key' => 'phase-a-stale-generated',
+        ]);
+
+        try {
+            app(\App\Services\CashAdvanceAdditionalDeductionService::class)->request($charge, $this->filer->id, [
+                'requested_amount' => 50, 'requested_effective_cutoff' => '2026-08-2',
+                'authorization_confirmed' => true, 'employee_reason' => 'Stale generated cutoff',
+            ]);
+            self::fail('A stale generated cutoff must be rejected during submission.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            self::assertSame(
+                'The selected cutoff is no longer available because payroll has already been generated. Select another eligible scheduled Cut-off.',
+                $exception->errors()['requested_effective_cutoff'][0] ?? null
+            );
+        }
+    }
+
+    public function test_cash_advance_additional_amount_starts_only_at_its_selected_later_cutoff(): void
+    {
+        $cashAdvance = CashAdvance::create([
+            'employee_id' => $this->filer->id, 'requested_amount' => 3000, 'approved_amount' => 3000,
+            'authorized_for_deduction' => true, 'operations_manager_status' => 'approved', 'status' => 'approved',
+        ]);
+        $deductionId = (int) DB::table('deduction')->where('code', 'CASH_ADVANCE')->value('id');
+        $charge = \App\Models\EmployeeAccountCharge::query()->create([
+            'employee_id' => $this->filer->id, 'source_type' => 'cash_advance', 'source_id' => $cashAdvance->id,
+            'deduction_id' => $deductionId, 'original_amount' => 3000, 'approved_amount' => 3000,
+            'remaining_balance' => 3000, 'deduction_per_payroll' => 1000, 'number_of_payments' => 3,
+            'deduction_frequency' => 'semi_monthly', 'schedule_mode' => 'canonical_cutoff',
+            'status' => 'approved', 'authorized_for_deduction' => true, 'approved_at' => now(),
+        ]);
+        foreach ([[9, 1], [9, 2], [10, 1]] as $index => [$month, $period]) {
+            $charge->schedules()->create([
+                'installment_sequence' => $index + 1, 'payroll_year' => 2026, 'payroll_month' => $month,
+                'payroll_period' => $period, 'scheduled_amount' => 1000, 'normal_amount' => 1000,
+                'remaining_after' => 2000 - ($index * 1000), 'status' => 'pending',
+            ]);
+        }
+        \App\Models\CashAdvanceAdditionalDeductionRequest::query()->create([
+            'employee_account_charge_id' => $charge->id, 'employee_id' => $this->filer->id,
+            'requested_amount' => 200, 'approved_amount' => 200,
+            'requested_effective_date' => '2026-09-30', 'approved_effective_date' => '2026-09-30',
+            'authorization_confirmed' => true, 'status' => 'approved',
+        ]);
+
+        $payroll = app(\App\Services\Payroll\EmployeeAccountChargeDeductionService::class);
+        self::assertSame(1000.0, (float) $payroll->dueRowsForEmployee($this->filer->id, 9, 2026, 1)->sole()->amount);
+        self::assertSame(1200.0, (float) $payroll->dueRowsForEmployee($this->filer->id, 9, 2026, 2)->sole()->amount);
+        self::assertSame(1200.0, (float) $payroll->dueRowsForEmployee($this->filer->id, 10, 2026, 1)->sole()->amount);
+    }
+
+    public function test_cash_advance_projection_stops_at_zero_and_completion_uses_final_payoff_cutoff(): void
+    {
+        $cashAdvance = CashAdvance::create([
+            'employee_id' => $this->filer->id, 'requested_amount' => 500, 'approved_amount' => 500,
+            'authorized_for_deduction' => true, 'operations_manager_status' => 'approved', 'status' => 'approved',
+        ]);
+        $deductionId = (int) DB::table('deduction')->where('code', 'CASH_ADVANCE')->value('id');
+        $charge = \App\Models\EmployeeAccountCharge::query()->create([
+            'employee_id' => $this->filer->id, 'source_type' => 'cash_advance', 'source_id' => $cashAdvance->id,
+            'deduction_id' => $deductionId, 'original_amount' => 500, 'approved_amount' => 500,
+            'remaining_balance' => 500, 'deduction_per_payroll' => 62.50, 'number_of_payments' => 8,
+            'deduction_frequency' => 'semi_monthly', 'schedule_mode' => 'canonical_term',
+            'status' => 'approved', 'authorized_for_deduction' => true, 'approved_at' => now(),
+            'start_year' => 2026, 'start_month' => 9, 'start_pay_period' => 2,
+            'end_year' => 2027, 'end_month' => 1, 'end_pay_period' => 1,
+        ]);
+        foreach ([[2026, 9, 2], [2026, 10, 1], [2026, 10, 2], [2026, 11, 1], [2026, 11, 2], [2026, 12, 1], [2026, 12, 2], [2027, 1, 1]] as $index => [$year, $month, $period]) {
+            $charge->schedules()->create([
+                'installment_sequence' => $index + 1, 'payroll_year' => $year, 'payroll_month' => $month,
+                'payroll_period' => $period, 'scheduled_amount' => 62.50, 'normal_amount' => 62.50,
+                'remaining_after' => max(0, 500 - (($index + 1) * 62.50)), 'status' => 'pending',
+            ]);
+        }
+        CashAdvanceAdditionalDeductionRequest::query()->create([
+            'employee_account_charge_id' => $charge->id, 'employee_id' => $this->filer->id,
+            'requested_amount' => 100, 'approved_amount' => 100,
+            'requested_effective_date' => '2026-10-15', 'approved_effective_date' => '2026-10-15',
+            'authorization_confirmed' => true, 'status' => 'approved',
+        ]);
+
+        $service = app(\App\Services\CashAdvanceAdditionalDeductionService::class);
+        $service->recalculateProjectedSchedule($charge->fresh(['additionalDeductionRequests']));
+        $freshCharge = $charge->fresh(['schedules', 'additionalDeductionRequests']);
+        $projected = $service->projectedScheduleRows($freshCharge);
+
+        self::assertCount(8, $freshCharge->schedules);
+        self::assertCount(4, $projected);
+        self::assertSame(0.0, (float) $projected->last()->remaining_after);
+        self::assertSame('November 2026 — 15th Cut-off', $service->projectedCompletionLabel($freshCharge));
+        self::assertSame([62.5, 162.5, 162.5, 112.5], $projected->pluck('projected_total_amount')->map(fn ($amount) => (float) $amount)->all());
+    }
+
+    public function test_low_level_cash_advance_posting_caps_amount_at_current_remaining_balance(): void
+    {
+        $ids = $this->seedProtectedDeductionScenario(0, 500, 'PHASE-A-CAP');
+        $deductions = app(\App\Services\Payroll\EmployeeAccountChargeDeductionService::class);
+
+        $deductions->postDeduction(
+            $this->filer->id, 8, 2026, 2, $ids['cash_deduction_id'], 800,
+            $ids['charge_id'], (int) DB::table('employee_account_charge_schedules')->where('employee_account_charge_id', $ids['charge_id'])->value('id'),
+            'phase-a-cap', 'cutoff', '1900-01-01', '2099-01-01', $this->backOfficeAccount->id
+        );
+
+        self::assertSame(500.0, (float) DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $ids['charge_id'])->value('amount'));
+        self::assertSame(0.0, (float) DB::table('employee_account_charges')->where('id', $ids['charge_id'])->value('remaining_balance'));
+    }
+
+    public function test_released_cutoff_cannot_be_activated_by_later_approval(): void
+    {
+        $ids = $this->seedProtectedDeductionScenario(0, 500, 'PHASE-A-RELEASED');
+        $charge = \App\Models\EmployeeAccountCharge::query()->findOrFail($ids['charge_id']);
+        $service = app(\App\Services\CashAdvanceAdditionalDeductionService::class);
+        $pending = $service->request($charge, $this->filer->id, [
+            'requested_amount' => 50, 'requested_effective_cutoff' => '2026-08-2',
+            'authorization_confirmed' => true, 'employee_reason' => 'Released before review',
+        ]);
+        DB::table('payrelease')->insert([
+            'emid' => $this->filer->id, 'payid' => 1, 'paytype' => 1,
+            'lmnth' => 8, 'lyr' => 2026, 'payprd' => 2, 'payrel' => 1,
+        ]);
+
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $service->review($pending, true, 50, null, '2026-08-2');
+    }
+
     public function test_custom_coverage_payroll_uses_canonical_retention_and_cash_advance_post_period_with_metadata(): void
     {
         $this->filer->update(['employee_type' => 'key_personnel']);
@@ -1456,7 +1866,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertSame('custom', $retentionRelease->payroll_coverage_type);
         self::assertSame('2026-08-12', (string) $retentionRelease->payroll_coverage_from);
         self::assertSame('2026-08-27', (string) $retentionRelease->payroll_coverage_to);
-        self::assertNotNull($retentionRelease->employee_retention_transaction_id);
+        self::assertNull($retentionRelease->employee_retention_transaction_id);
         self::assertNotEmpty($retentionRelease->payroll_run_key);
 
         self::assertSame(0, DB::table('payrelease')->where('emid', $this->filer->id)->where('payid', $retentionDeductionId)->where('eeamt', 1000)->count());
@@ -1468,8 +1878,15 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertSame('custom', $cashRelease->payroll_coverage_type);
         self::assertSame('2026-08-12', (string) $cashRelease->payroll_coverage_from);
         self::assertSame('2026-08-27', (string) $cashRelease->payroll_coverage_to);
+        self::assertSame(0, \App\Models\EmployeeRetentionTransaction::query()->where('transaction_type', 'payroll_deduction')->count());
+        self::assertSame('pending', DB::table('employee_retention_schedules')->where('id', $retentionScheduleId)->value('status'));
 
-        $transaction = \App\Models\EmployeeRetentionTransaction::query()->whereKey($retentionRelease->employee_retention_transaction_id)->firstOrFail();
+        $this->releasePayroll($filters);
+        $transaction = \App\Models\EmployeeRetentionTransaction::query()
+            ->where('employee_retention_schedule_id', $retentionScheduleId)
+            ->where('transaction_type', 'payroll_deduction')->firstOrFail();
+        self::assertSame($transaction->id, DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('employee_retention_schedule_id', $retentionScheduleId)->value('employee_retention_transaction_id'));
         self::assertSame($settingId, (int) $transaction->retention_setting_id);
         self::assertSame($retentionScheduleId, (int) $transaction->employee_retention_schedule_id);
         self::assertSame(200.0, (float) $transaction->amount);
@@ -1484,7 +1901,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertSame(8, $transactionPayload['payroll_month']);
         self::assertSame(2026, $transactionPayload['payroll_year']);
         self::assertSame(2, $transactionPayload['payroll_period']);
-        self::assertSame('August 2026 / 30th Cutoff', $transactionPayload['payroll_period_label']);
+        self::assertSame('August 2026 / 30th Cut-off', $transactionPayload['payroll_period_label']);
 
         $breakdown = app(\App\Services\RetentionBreakdownService::class)
             ->forSetting(\App\Models\EmployeeRetentionSetting::findOrFail($settingId));
@@ -1514,20 +1931,12 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertStringContainsString('Cash Advance/Bale Deduction', $sheetHtml);
         self::assertStringContainsString('1,275.00', $sheetHtml);
 
-        app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate($filters);
         self::assertSame(200.0, app(\App\Services\Report\RetentionPayrollSummaryReportDataService::class)
             ->build(['month' => 8, 'year' => 2026, 'period_id' => 2])['total']);
         self::assertSame(1, DB::table('payrelease')->where('emid', $this->filer->id)
             ->where('retention_source_type', 'payroll_deduction')->where('lmnth', 8)->where('lyr', 2026)->where('payprd', 2)->count());
         self::assertSame(1, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $chargeId)->where('status', 'posted')->count());
 
-        Auth::login($this->backOfficeAccount);
-        $releaseRequest = Request::create('/transaction/payroll-sheet/release', 'POST', $filters + [
-            'employee_id' => $this->filer->id,
-        ]);
-        $releaseRequest->setUserResolver(fn () => $this->backOfficeAccount);
-        app(\App\Http\Controllers\Pages\Transactions\Payroll\PayrollSheetController::class)
-            ->release($releaseRequest);
         self::assertSame(0, DB::table('payrelease')->where('emid', $this->filer->id)
             ->where('lmnth', 8)->where('lyr', 2026)->where('payprd', 2)->where('payrel', 0)->count());
 
@@ -1583,17 +1992,22 @@ final class DepartmentApproverIntegrationTest extends TestCase
             'remaining_after' => 0, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
         ]);
 
-        app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate([
+        $augustFilters = [
             'month' => 8, 'year' => 2026, 'cutoff' => 2, 'employee_id' => $this->filer->id, 'on_hold' => 0,
             'payroll_coverage_type' => 'cutoff',
-        ]);
+        ];
+        app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate($augustFilters);
 
         self::assertSame(1000.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)->whereIn('paytype', [1, 2, 3])->sum('eeamt'));
         self::assertSame(500.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)->where('paytype', 5)->where('payid', $cashAdvanceDeductionId)->sum('eeamt'));
         self::assertSame(0.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)->where('paytype', 6)->where('payid', $retentionDeductionId)->sum('eeamt'));
-        self::assertSame(500.0, (float) DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->where('status', 'open')->value('remaining_amount'));
+        self::assertSame(0, DB::table('payroll_deduction_arrears')->where('status', 'open')->count());
         self::assertSame(500.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)->whereIn('paytype', [1, 2, 3])->sum('eeamt')
             - (float) DB::table('payrelease')->where('emid', $this->filer->id)->whereIn('paytype', [4, 5, 6, 7])->sum('eeamt'));
+        self::assertSame(500.0, (float) DB::table('employee_account_charges')->where('id', $chargeId)->value('remaining_balance'));
+
+        $this->releasePayroll($augustFilters);
+        self::assertSame(500.0, (float) DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->where('status', 'open')->value('remaining_amount'));
         $deferredBreakdown = app(\App\Services\RetentionBreakdownService::class)
             ->forSetting(\App\Models\EmployeeRetentionSetting::query()->findOrFail($settingId));
         self::assertSame('Deferred — Minimum Take-Home', $deferredBreakdown['projected'][0]['status_display']);
@@ -1608,13 +2022,18 @@ final class DepartmentApproverIntegrationTest extends TestCase
             'eeamt' => 1000, 'source_type' => 'per_employee', 'status' => 'active',
         ]);
         DB::table('salarygrade')->update(['sgamount' => 3000, 'sghalf' => 1500, 'dayamt' => 150]);
-        app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate([
+        $septemberFilters = [
             'month' => 9, 'year' => 2026, 'cutoff' => 1, 'employee_id' => $this->filer->id, 'on_hold' => 0,
             'payroll_coverage_type' => 'cutoff',
-        ]);
+        ];
+        app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate($septemberFilters);
         self::assertSame(500.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)
             ->where('lmnth', 9)->where('lyr', 2026)->where('payprd', 1)->where('paytype', 6)
             ->where('payid', $retentionDeductionId)->sum('eeamt'));
+        self::assertSame(1, DB::table('payroll_deduction_arrears')->where('status', 'open')->count());
+        self::assertSame(0.0, (float) DB::table('employee_account_charges')->where('id', $chargeId)->value('remaining_balance'));
+
+        $this->releasePayroll($septemberFilters);
         self::assertSame(0, DB::table('payroll_deduction_arrears')->where('status', 'open')->count());
         self::assertSame(0.0, (float) DB::table('employee_account_charges')->where('id', $chargeId)->value('remaining_balance'));
         $resolvedBreakdown = app(\App\Services\RetentionBreakdownService::class)
@@ -1628,6 +2047,15 @@ final class DepartmentApproverIntegrationTest extends TestCase
         DB::table('salarygrade')->update(['sgamount' => 1800, 'sghalf' => 900, 'dayamt' => 90]);
         DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
         $ids = $this->seedProtectedDeductionScenario(200, 500, 'ATD-PROTECTED-STRICT');
+        DB::table('employee_account_charges')->where('id', $ids['charge_id'])->update([
+            'original_amount' => 1500, 'approved_amount' => 1500, 'remaining_balance' => 1500,
+        ]);
+        DB::table('cash_advance_additional_deduction_requests')->insert([
+            'employee_account_charge_id' => $ids['charge_id'], 'employee_id' => $this->filer->id,
+            'requested_amount' => 1000, 'approved_amount' => 1000,
+            'requested_effective_date' => '2026-08-31', 'approved_effective_date' => '2026-08-31',
+            'authorization_confirmed' => true, 'status' => 'approved', 'created_at' => now(), 'updated_at' => now(),
+        ]);
 
         app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate([
             'month' => 8, 'year' => 2026, 'cutoff' => 2, 'employee_id' => $this->filer->id, 'on_hold' => 0,
@@ -1636,14 +2064,8 @@ final class DepartmentApproverIntegrationTest extends TestCase
 
         self::assertSame(900.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)->whereIn('paytype', [1, 2, 3])->sum('eeamt'));
         self::assertSame(0.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)->where('paytype', 5)->whereIn('payid', [$ids['cash_deduction_id'], $ids['retention_deduction_id']])->sum('eeamt'));
-        self::assertSame(500.0, (float) DB::table('payroll_deduction_arrears')->where('source_type', 'cash_advance')->where('status', 'open')->value('remaining_amount'));
-        self::assertSame('minimum_take_home', DB::table('payroll_deduction_arrears')->where('source_type', 'cash_advance')->value('reason_code'));
-        self::assertSame(200.0, (float) DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->where('status', 'open')->value('remaining_amount'));
-        self::assertSame('blocked_by_higher_priority', DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->value('reason_code'));
-        $blockedBreakdown = app(\App\Services\RetentionBreakdownService::class)
-            ->forSetting(\App\Models\EmployeeRetentionSetting::query()->findOrFail($ids['retention_setting_id']));
-        self::assertSame('Deferred — Minimum Take-Home', $blockedBreakdown['projected'][0]['status_display']);
-        self::assertSame(['blocked_by_higher_priority'], $blockedBreakdown['projected'][0]['arrears_reason']);
+        self::assertSame(0, DB::table('payroll_deduction_arrears')->count());
+        self::assertSame(1500.0, (float) DB::table('employee_account_charges')->where('id', $ids['charge_id'])->value('remaining_balance'));
 
         // Repeating an unreleased payroll replaces its transient arrears
         // state instead of accumulating duplicate obligations.
@@ -1651,18 +2073,190 @@ final class DepartmentApproverIntegrationTest extends TestCase
             'month' => 8, 'year' => 2026, 'cutoff' => 2, 'employee_id' => $this->filer->id, 'on_hold' => 0,
             'payroll_coverage_type' => 'cutoff',
         ]);
-        self::assertSame(2, DB::table('payroll_deduction_arrears')->where('status', 'open')->count());
+        self::assertSame(0, DB::table('payroll_deduction_arrears')->where('status', 'open')->count());
 
         // A changed draft with capacity reverses the old deferred state,
         // posts each obligation once, and leaves no open arrear.
-        DB::table('salarygrade')->update(['sgamount' => 3000, 'sghalf' => 1500, 'dayamt' => 150]);
+        DB::table('salarygrade')->update(['sgamount' => 4400, 'sghalf' => 2200, 'dayamt' => 220]);
         app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate([
             'month' => 8, 'year' => 2026, 'cutoff' => 2, 'employee_id' => $this->filer->id, 'on_hold' => 0,
             'payroll_coverage_type' => 'cutoff',
         ]);
-        self::assertSame(500.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)->where('paytype', 5)->where('payid', $ids['cash_deduction_id'])->sum('eeamt'));
+        self::assertSame(1500.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)->where('paytype', 5)->where('payid', $ids['cash_deduction_id'])->sum('eeamt'));
         self::assertSame(200.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)->where('paytype', 6)->where('payid', $ids['retention_deduction_id'])->sum('eeamt'));
         self::assertSame(0, DB::table('payroll_deduction_arrears')->where('status', 'open')->count());
+        self::assertSame(1500.0, (float) DB::table('employee_account_charges')->where('id', $ids['charge_id'])->value('remaining_balance'));
+        self::assertSame(0, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $ids['charge_id'])->where('status', 'posted')->count());
+    }
+
+    public function test_weekly_retention_defers_without_failing_and_regenerates_once_after_capacity_returns(): void
+    {
+        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
+        DB::table('salarygrade')->update(['sgamount' => 1000, 'sghalf' => 500, 'dayamt' => 50]);
+        $retentionDeductionId = (int) DB::table('deduction')->where('code', 'RETENTION_SAVINGS')->value('id');
+
+        $requestId = DB::table('employee_retention_requests')->insertGetId([
+            'reference_no' => 'ATD-WEEKLY-DEFER', 'employee_id' => $this->filer->id,
+            'request_origin' => 'admin_created', 'retention_type' => 'mandatory',
+            'deduction_amount' => 200, 'deduction_method' => 'fixed_amount', 'deduction_frequency' => 'weekly',
+            'payroll_coverage_type' => 'weekly', 'total_amount' => 200,
+            'start_year' => 2026, 'start_month' => 9, 'start_pay_period' => 3,
+            'end_year' => 2026, 'end_month' => 9, 'end_pay_period' => 3,
+            'status' => 'approved', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $settingId = DB::table('employee_retention_settings')->insertGetId([
+            'employee_id' => $this->filer->id, 'retention_request_id' => $requestId,
+            'deduction_amount' => 200, 'deduction_method' => 'fixed_amount', 'deduction_frequency' => 'weekly',
+            'payroll_coverage_type' => 'weekly', 'status' => 'active',
+            'start_year' => 2026, 'start_month' => 9, 'start_pay_period' => 3,
+            'end_year' => 2026, 'end_month' => 9, 'end_pay_period' => 3,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('employee_retention_requests')->where('id', $requestId)->update(['approved_setting_id' => $settingId]);
+        DB::table('employee_retention_period_selections')->insert([
+            'employee_retention_request_id' => $requestId, 'employee_retention_setting_id' => $settingId,
+            'payroll_coverage_type' => 'weekly', 'payroll_period' => 6,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $scheduleId = DB::table('employee_retention_schedules')->insertGetId([
+            'employee_retention_setting_id' => $settingId, 'employee_retention_request_id' => $requestId,
+            'installment_sequence' => 1, 'payroll_year' => 2026, 'payroll_month' => 9, 'payroll_period' => 6,
+            'payroll_coverage_type' => 'weekly', 'deduction_method' => 'fixed_amount', 'scheduled_amount' => 200,
+            'deducted_amount' => 0, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $service = app(\App\Services\Payroll\PayrollSalaryGenerationService::class);
+        $filters = [
+            'month' => 9, 'year' => 2026, 'cutoff' => 3, 'employee_id' => $this->filer->id,
+            'on_hold' => 0, 'payroll_coverage_type' => 'weekly',
+            'base_date_from' => '2026-09-15', 'base_date_to' => '2026-09-21',
+        ];
+        $service->generate($filters);
+
+        self::assertSame(0.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('lmnth', 9)->where('lyr', 2026)->where('payprd', 3)->where('paytype', 6)
+            ->where('payid', $retentionDeductionId)->sum('eeamt'));
+        self::assertSame('pending', DB::table('employee_retention_schedules')->where('id', $scheduleId)->value('status'));
+        self::assertSame(0, DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->where('status', 'open')->count());
+        self::assertSame(0, DB::table('employee_retention_transactions')->where('employee_retention_schedule_id', $scheduleId)->where('transaction_type', 'payroll_deduction')->count());
+
+        DB::table('salarygrade')->update(['sgamount' => 4400, 'sghalf' => 2200, 'dayamt' => 220]);
+        $service->generate($filters);
+
+        self::assertSame(200.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('lmnth', 9)->where('lyr', 2026)->where('payprd', 3)->where('paytype', 6)
+            ->where('payid', $retentionDeductionId)->sum('eeamt'));
+        self::assertSame('pending', DB::table('employee_retention_schedules')->where('id', $scheduleId)->value('status'));
+        self::assertSame(0, DB::table('employee_retention_transactions')->where('employee_retention_schedule_id', $scheduleId)->where('transaction_type', 'payroll_deduction')->count());
+        self::assertSame(0, DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->where('status', 'open')->count());
+
+        $this->releasePayroll($filters);
+        self::assertSame('deducted', DB::table('employee_retention_schedules')->where('id', $scheduleId)->value('status'));
+        self::assertSame(1, DB::table('employee_retention_transactions')->where('employee_retention_schedule_id', $scheduleId)->where('transaction_type', 'payroll_deduction')->count());
+    }
+
+    public function test_weekly_percentage_retention_defers_without_failing_when_protected_capacity_is_insufficient(): void
+    {
+        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
+        DB::table('salarygrade')->update(['sgamount' => 1000, 'sghalf' => 500, 'dayamt' => 50]);
+        $retentionDeductionId = (int) DB::table('deduction')->where('code', 'RETENTION_SAVINGS')->value('id');
+
+        $requestId = DB::table('employee_retention_requests')->insertGetId([
+            'reference_no' => 'ATD-WEEKLY-PERCENTAGE-DEFER', 'employee_id' => $this->filer->id,
+            'request_origin' => 'admin_created', 'retention_type' => 'mandatory',
+            'deduction_method' => 'percentage', 'deduction_percentage' => 5, 'deduction_frequency' => 'weekly',
+            'payroll_coverage_type' => 'weekly',
+            'start_year' => 2026, 'start_month' => 9, 'start_pay_period' => 3,
+            'end_year' => 2026, 'end_month' => 9, 'end_pay_period' => 3,
+            'status' => 'approved', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $settingId = DB::table('employee_retention_settings')->insertGetId([
+            'employee_id' => $this->filer->id, 'retention_request_id' => $requestId,
+            'deduction_method' => 'percentage', 'deduction_percentage' => 5, 'deduction_frequency' => 'weekly',
+            'payroll_coverage_type' => 'weekly', 'status' => 'active',
+            'start_year' => 2026, 'start_month' => 9, 'start_pay_period' => 3,
+            'end_year' => 2026, 'end_month' => 9, 'end_pay_period' => 3,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('employee_retention_requests')->where('id', $requestId)->update(['approved_setting_id' => $settingId]);
+        DB::table('employee_retention_period_selections')->insert([
+            'employee_retention_request_id' => $requestId, 'employee_retention_setting_id' => $settingId,
+            'payroll_coverage_type' => 'weekly', 'payroll_period' => 6,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $scheduleId = DB::table('employee_retention_schedules')->insertGetId([
+            'employee_retention_setting_id' => $settingId, 'employee_retention_request_id' => $requestId,
+            'installment_sequence' => 1, 'payroll_year' => 2026, 'payroll_month' => 9, 'payroll_period' => 6,
+            'payroll_coverage_type' => 'weekly', 'deduction_method' => 'percentage', 'scheduled_amount' => null,
+            'deducted_amount' => 0, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $weeklyFilters = [
+            'month' => 9, 'year' => 2026, 'cutoff' => 3, 'employee_id' => $this->filer->id,
+            'on_hold' => 0, 'payroll_coverage_type' => 'weekly',
+            'base_date_from' => '2026-09-15', 'base_date_to' => '2026-09-21',
+        ];
+        app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate($weeklyFilters);
+
+        self::assertSame(0.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('lmnth', 9)->where('lyr', 2026)->where('payprd', 3)->where('paytype', 6)
+            ->where('payid', $retentionDeductionId)->sum('eeamt'));
+        self::assertSame('pending', DB::table('employee_retention_schedules')->where('id', $scheduleId)->value('status'));
+        self::assertSame(0, DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->where('status', 'open')->count());
+        self::assertSame(0, DB::table('employee_retention_transactions')->where('employee_retention_schedule_id', $scheduleId)->where('transaction_type', 'payroll_deduction')->count());
+
+        $this->releasePayroll($weeklyFilters);
+        self::assertGreaterThan(0.0, (float) DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->where('status', 'open')->value('remaining_amount'));
+        self::assertSame(0, DB::table('employee_retention_transactions')->where('employee_retention_schedule_id', $scheduleId)->where('transaction_type', 'payroll_deduction')->count());
+    }
+
+    public function test_unselected_week_does_not_create_retention_due_row_or_deferred_artifact(): void
+    {
+        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
+        DB::table('salarygrade')->update(['sgamount' => 1000, 'sghalf' => 500, 'dayamt' => 50]);
+        $retentionDeductionId = (int) DB::table('deduction')->where('code', 'RETENTION_SAVINGS')->value('id');
+
+        $requestId = DB::table('employee_retention_requests')->insertGetId([
+            'reference_no' => 'ATD-WEEKLY-UNSELECTED', 'employee_id' => $this->filer->id,
+            'request_origin' => 'admin_created', 'retention_type' => 'mandatory',
+            'deduction_amount' => 200, 'deduction_method' => 'fixed_amount', 'deduction_frequency' => 'weekly',
+            'payroll_coverage_type' => 'weekly', 'total_amount' => 200,
+            'start_year' => 2026, 'start_month' => 9, 'start_pay_period' => 4,
+            'end_year' => 2026, 'end_month' => 9, 'end_pay_period' => 4,
+            'status' => 'approved', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $settingId = DB::table('employee_retention_settings')->insertGetId([
+            'employee_id' => $this->filer->id, 'retention_request_id' => $requestId,
+            'deduction_amount' => 200, 'deduction_method' => 'fixed_amount', 'deduction_frequency' => 'weekly',
+            'payroll_coverage_type' => 'weekly', 'status' => 'active',
+            'start_year' => 2026, 'start_month' => 9, 'start_pay_period' => 4,
+            'end_year' => 2026, 'end_month' => 9, 'end_pay_period' => 4,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('employee_retention_requests')->where('id', $requestId)->update(['approved_setting_id' => $settingId]);
+        DB::table('employee_retention_period_selections')->insert([
+            'employee_retention_request_id' => $requestId, 'employee_retention_setting_id' => $settingId,
+            'payroll_coverage_type' => 'weekly', 'payroll_period' => 4,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $scheduleId = DB::table('employee_retention_schedules')->insertGetId([
+            'employee_retention_setting_id' => $settingId, 'employee_retention_request_id' => $requestId,
+            'installment_sequence' => 1, 'payroll_year' => 2026, 'payroll_month' => 9, 'payroll_period' => 4,
+            'payroll_coverage_type' => 'weekly', 'deduction_method' => 'fixed_amount', 'scheduled_amount' => 200,
+            'deducted_amount' => 0, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate([
+            'month' => 9, 'year' => 2026, 'cutoff' => 3, 'employee_id' => $this->filer->id,
+            'on_hold' => 0, 'payroll_coverage_type' => 'weekly',
+        ]);
+
+        self::assertSame(0.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('lmnth', 9)->where('lyr', 2026)->where('payprd', 3)->where('paytype', 6)
+            ->where('payid', $retentionDeductionId)->sum('eeamt'));
+        self::assertSame('pending', DB::table('employee_retention_schedules')->where('id', $scheduleId)->value('status'));
+        self::assertSame(0, DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->count());
+        self::assertSame(0, DB::table('employee_retention_transactions')->where('employee_retention_schedule_id', $scheduleId)->count());
     }
 
     public function test_protected_draft_regeneration_replaces_custom_low_pay_decisions_before_high_pay_cutoff_run(): void
@@ -1699,7 +2293,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertSame(0.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)
             ->where('lyr', 2026)->where('lmnth', 10)->where('payprd', 1)->where('payroll_coverage_type', 'custom')
             ->whereIn('paytype', [5, 6])->sum('eeamt'));
-        self::assertSame(2, DB::table('payroll_deduction_arrears')->where('status', 'open')->count());
+        self::assertSame(0, DB::table('payroll_deduction_arrears')->where('status', 'open')->count());
 
         DB::table('salarygrade')->update(['sgamount' => 2117.48, 'sghalf' => 1058.74, 'dayamt' => 308.74]);
         $service->generate([
@@ -1717,9 +2311,10 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertSame(0.0, (float) (clone $current)->where('paytype', 6)->where('payid', $ids['retention_deduction_id'])->sum('eeamt'));
         self::assertSame(558.74, round($gross - $deductions, 2));
         self::assertSame(0, DB::table('payroll_deduction_arrears')->where('source_type', 'cash_advance')->where('status', 'open')->count());
-        self::assertSame(500.0, (float) DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->where('status', 'open')->value('remaining_amount'));
-        self::assertSame(1, DB::table('payroll_deduction_arrears')->where('status', 'open')->count());
-        self::assertSame(500.0, (float) DB::table('employee_account_charges')->where('id', $ids['charge_id'])->value('paid_amount'));
+        self::assertSame(0, DB::table('payroll_deduction_arrears')->where('status', 'open')->count());
+        self::assertSame(0.0, (float) DB::table('employee_account_charges')->where('id', $ids['charge_id'])->value('paid_amount'));
+        self::assertSame(500.0, (float) DB::table('employee_account_charges')->where('id', $ids['charge_id'])->value('remaining_balance'));
+        self::assertSame(0, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $ids['charge_id'])->where('status', 'posted')->count());
     }
 
     public function test_percentage_retention_arrear_is_frozen_then_combined_with_the_next_actual_gross(): void
@@ -1749,21 +2344,35 @@ final class DepartmentApproverIntegrationTest extends TestCase
         app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate([
             'month' => 8, 'year' => 2026, 'cutoff' => 2, 'employee_id' => $this->filer->id, 'on_hold' => 0, 'payroll_coverage_type' => 'cutoff',
         ]);
+        self::assertSame(0, DB::table('payroll_deduction_arrears')->where('status', 'open')->count());
+        $this->releasePayroll(['month' => 8, 'year' => 2026, 'cutoff' => 2, 'employee_id' => $this->filer->id, 'on_hold' => 0, 'payroll_coverage_type' => 'cutoff']);
         self::assertSame(25.0, (float) DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->where('status', 'open')->value('remaining_amount'));
 
         DB::table('salarygrade')->update(['sgamount' => 2000, 'sghalf' => 1000, 'dayamt' => 100]);
-        app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate([
+        $nextFilters = [
             'month' => 9, 'year' => 2026, 'cutoff' => 1, 'employee_id' => $this->filer->id, 'on_hold' => 0, 'payroll_coverage_type' => 'cutoff',
-        ]);
+        ];
+        app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate($nextFilters);
         self::assertSame(75.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)->where('lmnth', 9)->where('lyr', 2026)->where('payprd', 1)->where('paytype', 6)->where('payid', $deductionId)->sum('eeamt'));
+        self::assertSame(1, DB::table('payroll_deduction_arrears')->where('status', 'open')->count());
+        $this->releasePayroll($nextFilters);
         self::assertSame(0, DB::table('payroll_deduction_arrears')->where('status', 'open')->count());
     }
 
     public function test_phase_four_posts_government_loan_before_cash_advance_and_defers_retention_at_the_floor(): void
     {
         DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
-        DB::table('salarygrade')->update(['sgamount' => 3000, 'sghalf' => 1500, 'dayamt' => 150]);
+        DB::table('salarygrade')->update(['sgamount' => 3500, 'sghalf' => 1750, 'dayamt' => 175]);
         $protected = $this->seedProtectedDeductionScenario(500, 500, 'PHASE4-PRIORITY-B');
+        DB::table('employee_account_charges')->where('id', $protected['charge_id'])->update([
+            'original_amount' => 750, 'approved_amount' => 750, 'remaining_balance' => 750,
+        ]);
+        DB::table('cash_advance_additional_deduction_requests')->insert([
+            'employee_account_charge_id' => $protected['charge_id'], 'employee_id' => $this->filer->id,
+            'requested_amount' => 250, 'approved_amount' => 250,
+            'requested_effective_date' => '2026-08-31', 'approved_effective_date' => '2026-08-31',
+            'authorization_confirmed' => true, 'status' => 'approved', 'created_at' => now(), 'updated_at' => now(),
+        ]);
         $loan = $this->seedActiveGovernmentLoan('PHASE4-SSS-PRIORITY', 500, [
             [2026, 8, 2, 500],
         ]);
@@ -1779,11 +2388,16 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $gross = (float) (clone $period)->whereIn('paytype', [1, 2, 3])->sum('eeamt');
         $deductions = (float) (clone $period)->whereIn('paytype', [4, 5, 6, 7])->sum('eeamt');
 
-        self::assertSame(1500.0, $gross);
+        self::assertSame(1750.0, $gross);
         self::assertSame(500.0, (float) (clone $period)->where('government_loan_id', $loan['loan_id'])->sum('eeamt'));
-        self::assertSame(500.0, (float) (clone $period)->where('paytype', 5)->where('payid', $protected['cash_deduction_id'])->sum('eeamt'));
+        self::assertSame(750.0, (float) (clone $period)->where('paytype', 5)->where('payid', $protected['cash_deduction_id'])->sum('eeamt'));
         self::assertSame(0.0, (float) (clone $period)->where('paytype', 6)->where('payid', $protected['retention_deduction_id'])->sum('eeamt'));
         self::assertSame(500.0, round($gross - $deductions, 2));
+        self::assertSame(0, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'deduction')->count());
+        self::assertSame(0, DB::table('payroll_deduction_arrears')->count());
+        self::assertSame('scheduled', DB::table('government_loan_schedules')->where('government_loan_id', $loan['loan_id'])->value('status'));
+
+        $this->releasePayroll($filters);
         self::assertSame(500.0, (float) DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'deduction')->sum('amount'));
         self::assertNotNull((clone $period)->where('government_loan_id', $loan['loan_id'])->value('government_loan_transaction_id'));
         self::assertSame(500.0, (float) DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->where('status', 'open')->value('remaining_amount'));
@@ -1799,6 +2413,328 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $sheet = $sheetMethod->invoke($sheetController, $filters + ['branch_id' => null, 'department_id' => null], false);
         self::assertContains('Government Loan', collect($sheet['columns'])->pluck('label')->all());
         self::assertStringContainsString('Government Loan', view('pages.transaction.payroll.payroll_sheet_print', $sheet)->render());
+    }
+
+    public function test_protected_payroll_drafts_are_provisional_and_release_finalizes_all_domains_atomically_once(): void
+    {
+        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
+        DB::table('salarygrade')->update(['sgamount' => 8000, 'sghalf' => 4000, 'dayamt' => 200]);
+        $protected = $this->seedProtectedDeductionScenario(200, 500, 'PROVISIONAL-THREE-DOMAINS');
+        $loan = $this->seedActiveGovernmentLoan('PROVISIONAL-LOAN', 700, [[2026, 8, 2, 700]]);
+        $service = app(\App\Services\Payroll\PayrollSalaryGenerationService::class);
+        $wrongRange = [
+            'month' => 8, 'year' => 2026, 'cutoff' => 2, 'employee_id' => $this->filer->id,
+            'on_hold' => 0, 'payroll_coverage_type' => 'cutoff',
+            'base_date_from' => '2026-08-01', 'base_date_to' => '2026-08-15',
+        ];
+        $correctRange = $wrongRange + [];
+        $correctRange['base_date_from'] = '2026-08-16';
+        $correctRange['base_date_to'] = '2026-08-31';
+
+        $service->generate($wrongRange);
+        $service->generate($correctRange);
+        $service->generate($correctRange);
+
+        $period = DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('lyr', 2026)->where('lmnth', 8)->where('payprd', 2);
+        self::assertSame(200.0, (float) (clone $period)->where('retention_source_type', 'payroll_deduction')->sum('eeamt'));
+        self::assertSame(500.0, (float) (clone $period)->where('employee_account_charge_id', $protected['charge_id'])->sum('eeamt'));
+        self::assertSame(700.0, (float) (clone $period)->where('government_loan_id', $loan['loan_id'])->sum('eeamt'));
+        self::assertSame(1, (clone $period)->where('payrel', 0)->distinct()->count('emid'));
+        self::assertSame(0, \App\Models\EmployeeRetentionTransaction::query()->where('transaction_type', 'payroll_deduction')->count());
+        self::assertSame(0, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $protected['charge_id'])->where('status', 'posted')->count());
+        self::assertSame(0, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'deduction')->count());
+        self::assertSame('pending', DB::table('employee_retention_schedules')->where('employee_retention_setting_id', $protected['retention_setting_id'])->value('status'));
+        self::assertSame('pending', DB::table('employee_account_charge_schedules')->where('employee_account_charge_id', $protected['charge_id'])->value('status'));
+        self::assertSame('scheduled', DB::table('government_loan_schedules')->where('government_loan_id', $loan['loan_id'])->value('status'));
+        self::assertSame(500.0, (float) DB::table('employee_account_charges')->where('id', $protected['charge_id'])->value('remaining_balance'));
+
+        $releaseFilters = $correctRange + ['branch_id' => null, 'department_id' => null];
+        $makeReleaseRequest = function () use ($releaseFilters) {
+            $request = Request::create('/transaction/payroll-sheet/release', 'POST', $releaseFilters + [
+                'employee_id' => $this->filer->id,
+            ]);
+            $request->setUserResolver(fn () => $this->backOfficeAccount);
+            return $request;
+        };
+
+        DB::unprepared("CREATE TRIGGER protected_payroll_fail_gl_finalize BEFORE INSERT ON government_loan_transactions FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'simulated finalization failure'");
+        try {
+            $failedResponse = app(\App\Http\Controllers\Pages\Transactions\Payroll\PayrollSheetController::class)->release($makeReleaseRequest());
+        } finally {
+            DB::unprepared('DROP TRIGGER IF EXISTS protected_payroll_fail_gl_finalize');
+        }
+        self::assertSame(409, $failedResponse->getStatusCode());
+        self::assertSame(0, \App\Models\EmployeeRetentionTransaction::query()->where('transaction_type', 'payroll_deduction')->count());
+        self::assertSame(0, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $protected['charge_id'])->where('status', 'posted')->count());
+        self::assertSame(0, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'deduction')->count());
+        self::assertSame('pending', DB::table('employee_retention_schedules')->where('employee_retention_setting_id', $protected['retention_setting_id'])->value('status'));
+        self::assertSame('pending', DB::table('employee_account_charge_schedules')->where('employee_account_charge_id', $protected['charge_id'])->value('status'));
+        self::assertSame('scheduled', DB::table('government_loan_schedules')->where('government_loan_id', $loan['loan_id'])->value('status'));
+        self::assertSame(500.0, (float) DB::table('employee_account_charges')->where('id', $protected['charge_id'])->value('remaining_balance'));
+        self::assertSame(0, DB::table('payroll_deduction_arrears')->count());
+        self::assertSame(0, DB::table('payrelease')->where('emid', $this->filer->id)->where('lmnth', 8)->where('lyr', 2026)->where('payprd', 2)->where('payrel', 1)->count());
+
+        $controller = app(\App\Http\Controllers\Pages\Transactions\Payroll\PayrollSheetController::class);
+        $released = $controller->release($makeReleaseRequest());
+        self::assertSame(200, $released->getStatusCode());
+        self::assertSame(1, \App\Models\EmployeeRetentionTransaction::query()->where('transaction_type', 'payroll_deduction')->count());
+        self::assertSame(1, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $protected['charge_id'])->where('status', 'posted')->count());
+        self::assertSame(1, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'deduction')->count());
+        $retentionScheduleId = (int) DB::table('employee_retention_schedules')
+            ->where('employee_retention_setting_id', $protected['retention_setting_id'])->value('id');
+        self::assertNotNull(DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('employee_retention_schedule_id', $retentionScheduleId)->value('employee_retention_transaction_id'));
+        self::assertNotNull(DB::table('payrelease')->where('emid', $this->filer->id)->where('government_loan_id', $loan['loan_id'])->value('government_loan_transaction_id'));
+        self::assertSame('deducted', DB::table('employee_retention_schedules')->where('employee_retention_setting_id', $protected['retention_setting_id'])->value('status'));
+        self::assertSame('deducted', DB::table('employee_account_charge_schedules')->where('employee_account_charge_id', $protected['charge_id'])->value('status'));
+        self::assertSame('deducted', DB::table('government_loan_schedules')->where('government_loan_id', $loan['loan_id'])->value('status'));
+        self::assertSame(0.0, (float) DB::table('employee_account_charges')->where('id', $protected['charge_id'])->value('remaining_balance'));
+
+        $retry = $controller->release($makeReleaseRequest());
+        self::assertSame(200, $retry->getStatusCode());
+        self::assertSame(1, \App\Models\EmployeeRetentionTransaction::query()->where('transaction_type', 'payroll_deduction')->count());
+        self::assertSame(1, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $protected['charge_id'])->where('status', 'posted')->count());
+        self::assertSame(1, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'deduction')->count());
+        self::assertGreaterThan(0, DB::table('payrelease')->where('emid', $this->filer->id)->where('payrel', 1)->where('lmnth', 8)->where('lyr', 2026)->where('payprd', 2)->where('onhold', 0)->count());
+        try {
+            app(\App\Services\Payroll\PayrollProtectedDeductionFinalizationService::class)
+                ->unreleaseEmployeeScope((int) $this->filer->id, $releaseFilters);
+            self::fail('Protected released payroll must not be toggled back to draft.');
+        } catch (\LogicException $exception) {
+            self::assertStringContainsString('cannot be unreleased', $exception->getMessage());
+        }
+
+        $unreleaseRequest = Request::create('/transaction/payroll-sheet/unrelease-all', 'POST', $releaseFilters);
+        $unreleaseRequest->setUserResolver(fn () => $this->backOfficeAccount);
+        $unreleased = $controller->unreleaseAll($unreleaseRequest);
+        $unreleasePayload = $unreleased->getData(true);
+        self::assertFalse((bool) $unreleasePayload['status'], json_encode($unreleasePayload));
+        self::assertSame(0, DB::table('payrelease')->where('emid', $this->filer->id)->where('lmnth', 8)->where('lyr', 2026)->where('payprd', 2)->where('payrel', 0)->count());
+
+        try {
+            $service->generate($correctRange);
+            self::fail('Generation after protected payroll release should have been rejected.');
+        } catch (\App\Exceptions\ReleasedPayrollLockedException) {
+            self::assertSame(1, \App\Models\EmployeeRetentionTransaction::query()->where('transaction_type', 'payroll_deduction')->count());
+            self::assertSame(1, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $protected['charge_id'])->where('status', 'posted')->count());
+            self::assertSame(1, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'deduction')->count());
+        }
+    }
+
+    public function test_release_all_finalizes_generated_protected_scope_and_retries_idempotently(): void
+    {
+        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
+        DB::table('salarygrade')->update(['sgamount' => 8000, 'sghalf' => 4000, 'dayamt' => 200]);
+        $protected = $this->seedProtectedDeductionScenario(200, 500, 'RELEASE-ALL-PROVISIONAL');
+        $loan = $this->seedActiveGovernmentLoan('RELEASE-ALL-LOAN', 700, [[2026, 8, 2, 700]]);
+        $filters = [
+            'month' => 8, 'year' => 2026, 'cutoff' => 2, 'on_hold' => 0,
+            'payroll_coverage_type' => 'cutoff',
+        ];
+
+        app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate($filters + [
+            'employee_id' => $this->filer->id,
+        ]);
+        self::assertSame(0, \App\Models\EmployeeRetentionTransaction::query()->where('transaction_type', 'payroll_deduction')->count());
+        self::assertSame(0, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $protected['charge_id'])->where('status', 'posted')->count());
+        self::assertSame(0, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'deduction')->count());
+
+        $request = Request::create('/transaction/payroll-sheet/release-all', 'POST', $filters);
+        $request->setUserResolver(fn () => $this->backOfficeAccount);
+        Auth::login($this->backOfficeAccount);
+        $controller = app(\App\Http\Controllers\Pages\Transactions\Payroll\PayrollSheetController::class);
+        $response = $controller->releaseAll($request);
+        self::assertSame(200, $response->getStatusCode());
+        self::assertTrue((bool) $response->getData(true)['status']);
+        self::assertSame('released', $response->getData(true)['employees'][0]['status']);
+        self::assertSame(1, \App\Models\EmployeeRetentionTransaction::query()->where('transaction_type', 'payroll_deduction')->count());
+        self::assertSame(1, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $protected['charge_id'])->where('status', 'posted')->count());
+        self::assertSame(1, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'deduction')->count());
+
+        $retryRequest = Request::create('/transaction/payroll-sheet/release-all', 'POST', $filters);
+        $retryRequest->setUserResolver(fn () => $this->backOfficeAccount);
+        $retry = $controller->releaseAll($retryRequest)->getData(true);
+        self::assertTrue((bool) $retry['status']);
+        self::assertSame('already_released', $retry['employees'][0]['status']);
+        self::assertSame(1, \App\Models\EmployeeRetentionTransaction::query()->where('transaction_type', 'payroll_deduction')->count());
+        self::assertSame(1, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $protected['charge_id'])->where('status', 'posted')->count());
+        self::assertSame(1, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'deduction')->count());
+    }
+
+    public function test_release_all_commits_successful_employees_around_one_employee_failure(): void
+    {
+        DB::table('salarygrade')->update(['sgamount' => 8000, 'sghalf' => 4000, 'dayamt' => 200]);
+        $salary = DB::table('emsalary')->where('emid', $this->filer->id)->first();
+        $employeeA = $this->employee('Release A', 1);
+        $employeeB = $this->employee('Release B', 1);
+        $employeeC = $this->employee('Release C', 1);
+        foreach ([$employeeA, $employeeB, $employeeC] as $employee) {
+            $employee->update(['employee_type' => 'key_personnel']);
+            DB::table('emsalary')->insert([
+                'emid' => $employee->id, 'salid' => $salary->salid, 'emstat' => 0, 'salary' => 20000,
+            ]);
+        }
+
+        $protected = $this->seedProtectedDeductionScenario(200, 500, 'RELEASE-ALL-EMPLOYEE-ISOLATION', (int) $employeeB->id);
+        $loan = $this->seedActiveGovernmentLoan(
+            'RELEASE-ALL-EMPLOYEE-ISOLATION-LOAN',
+            700,
+            [[2026, 8, 2, 700]],
+            '2026-08-01 08:00:00',
+            (int) $employeeB->id,
+        );
+        $filters = [
+            'month' => 8, 'year' => 2026, 'cutoff' => 2, 'on_hold' => 0,
+            'payroll_coverage_type' => 'cutoff',
+        ];
+        $generator = app(\App\Services\Payroll\PayrollSalaryGenerationService::class);
+        foreach ([$employeeA, $employeeB, $employeeC] as $employee) {
+            $generator->generate($filters + ['employee_id' => $employee->id]);
+        }
+
+        DB::unprepared("CREATE TRIGGER release_all_employee_isolation_fail_gl BEFORE INSERT ON government_loan_transactions FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'synthetic employee release failure'");
+        try {
+            Auth::login($this->backOfficeAccount);
+            $request = Request::create('/transaction/payroll-sheet/release-all', 'POST', $filters);
+            $request->setUserResolver(fn () => $this->backOfficeAccount);
+            $response = app(\App\Http\Controllers\Pages\Transactions\Payroll\PayrollSheetController::class)->releaseAll($request);
+        } finally {
+            DB::unprepared('DROP TRIGGER IF EXISTS release_all_employee_isolation_fail_gl');
+        }
+
+        $payload = $response->getData(true);
+        self::assertFalse((bool) $payload['status']);
+        $outcomes = collect($payload['employees'])->keyBy('employee_id');
+        self::assertSame('released', $outcomes[$employeeA->id]['status']);
+        self::assertSame('failed', $outcomes[$employeeB->id]['status']);
+        self::assertSame('released', $outcomes[$employeeC->id]['status']);
+        self::assertNotEmpty($outcomes[$employeeB->id]['message']);
+        self::assertGreaterThan(0, DB::table('payrelease')->where('emid', $employeeA->id)->where('lmnth', 8)->where('lyr', 2026)->where('payprd', 2)->where('payrel', 1)->count());
+        self::assertSame(0, DB::table('payrelease')->where('emid', $employeeB->id)->where('lmnth', 8)->where('lyr', 2026)->where('payprd', 2)->where('payrel', 1)->count());
+        self::assertGreaterThan(0, DB::table('payrelease')->where('emid', $employeeC->id)->where('lmnth', 8)->where('lyr', 2026)->where('payprd', 2)->where('payrel', 1)->count());
+        self::assertSame(0, DB::table('employee_retention_transactions')->where('employee_id', $employeeB->id)->where('transaction_type', 'payroll_deduction')->count());
+        self::assertSame(0, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $protected['charge_id'])->where('status', 'posted')->count());
+        self::assertSame(0, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'deduction')->count());
+        self::assertSame(500.0, (float) DB::table('employee_account_charges')->where('id', $protected['charge_id'])->value('remaining_balance'));
+    }
+
+    public function test_protected_source_ineligibility_after_generation_rolls_back_release(): void
+    {
+        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
+        DB::table('salarygrade')->update(['sgamount' => 8000, 'sghalf' => 4000, 'dayamt' => 200]);
+        $protected = $this->seedProtectedDeductionScenario(200, 500, 'SOURCE-CHANGED-BEFORE-RELEASE');
+        $loan = $this->seedActiveGovernmentLoan('SOURCE-CHANGED-BEFORE-RELEASE-LOAN', 700, [[2026, 8, 2, 700]]);
+        $filters = [
+            'month' => 8, 'year' => 2026, 'cutoff' => 2, 'employee_id' => $this->filer->id,
+            'on_hold' => 0, 'payroll_coverage_type' => 'cutoff',
+        ];
+        app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate($filters);
+
+        DB::table('employee_retention_settings')->where('id', $protected['retention_setting_id'])->update([
+            'status' => 'ended', 'ended_at' => '2026-08-15 00:00:00',
+        ]);
+        $retentionFailure = $this->releasePayroll($filters);
+        self::assertSame(409, $retentionFailure->getStatusCode());
+        self::assertSame(0, DB::table('employee_retention_transactions')->where('employee_id', $this->filer->id)->where('transaction_type', 'payroll_deduction')->count());
+        self::assertSame(0, DB::table('payrelease')->where('emid', $this->filer->id)->where('payrel', 1)->count());
+
+        DB::table('employee_retention_settings')->where('id', $protected['retention_setting_id'])->update([
+            'status' => 'active', 'ended_at' => null,
+        ]);
+        DB::table('employee_account_charges')->where('id', $protected['charge_id'])->update(['status' => 'cancelled']);
+        $cashAdvanceFailure = $this->releasePayroll($filters);
+        self::assertSame(409, $cashAdvanceFailure->getStatusCode());
+        self::assertSame(0, DB::table('employee_retention_transactions')->where('employee_id', $this->filer->id)->where('transaction_type', 'payroll_deduction')->count());
+        self::assertSame(0, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $protected['charge_id'])->where('status', 'posted')->count());
+        self::assertSame(0, DB::table('payrelease')->where('emid', $this->filer->id)->where('payrel', 1)->count());
+
+        DB::table('employee_account_charges')->where('id', $protected['charge_id'])->update(['status' => 'approved']);
+        DB::table('government_loans')->where('id', $loan['loan_id'])->update(['status' => 'cancelled']);
+        $governmentLoanFailure = $this->releasePayroll($filters);
+        self::assertSame(409, $governmentLoanFailure->getStatusCode());
+        self::assertSame(0, DB::table('employee_retention_transactions')->where('employee_id', $this->filer->id)->where('transaction_type', 'payroll_deduction')->count());
+        self::assertSame(0, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $protected['charge_id'])->where('status', 'posted')->count());
+        self::assertSame(0, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'deduction')->count());
+        self::assertSame(0, DB::table('payrelease')->where('emid', $this->filer->id)->where('payrel', 1)->count());
+        self::assertSame(500.0, (float) DB::table('employee_account_charges')->where('id', $protected['charge_id'])->value('remaining_balance'));
+    }
+
+    public function test_legacy_unreleased_protected_draft_release_verifies_existing_postings_without_duplicates(): void
+    {
+        $legacy = $this->seedLegacyProtectedPayrollDraft('LEGACY-POSTED-RELEASE');
+        self::assertSame(1, \App\Models\EmployeeRetentionTransaction::query()->where('transaction_type', 'payroll_deduction')->count());
+        self::assertSame(1, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $legacy['protected']['charge_id'])->where('status', 'posted')->count());
+        self::assertSame(1, DB::table('government_loan_transactions')->where('government_loan_id', $legacy['loan']['loan_id'])->where('transaction_type', 'deduction')->count());
+
+        $this->releasePayroll($legacy['filters']);
+
+        self::assertSame(1, DB::table('payrelease')->where('emid', $this->filer->id)->where('lmnth', 8)->where('lyr', 2026)
+            ->where('payprd', 2)->where('employee_account_charge_id', $legacy['protected']['charge_id'])->where('payrel', 1)->count());
+        self::assertSame(1, \App\Models\EmployeeRetentionTransaction::query()->where('transaction_type', 'payroll_deduction')->count());
+        self::assertSame(1, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $legacy['protected']['charge_id'])->where('status', 'posted')->count());
+        self::assertSame(1, DB::table('government_loan_transactions')->where('government_loan_id', $legacy['loan']['loan_id'])->where('transaction_type', 'deduction')->count());
+
+        $retry = $this->releasePayroll($legacy['filters']);
+        self::assertSame(200, $retry->getStatusCode());
+        self::assertSame(1, \App\Models\EmployeeRetentionTransaction::query()->where('transaction_type', 'payroll_deduction')->count());
+        self::assertSame(1, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $legacy['protected']['charge_id'])->where('status', 'posted')->count());
+        self::assertSame(1, DB::table('government_loan_transactions')->where('government_loan_id', $legacy['loan']['loan_id'])->where('transaction_type', 'deduction')->count());
+    }
+
+    public function test_legacy_unreleased_protected_draft_deletion_reverses_postings_before_removing_rows(): void
+    {
+        $legacy = $this->seedLegacyProtectedPayrollDraft('LEGACY-POSTED-DELETE');
+        $deleted = app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->deleteGenerated($legacy['filters']);
+
+        self::assertGreaterThan(0, $deleted);
+        self::assertSame(0, DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('lmnth', 8)->where('lyr', 2026)->where('payprd', 2)->count());
+        self::assertSame(1, DB::table('employee_retention_transactions')->where('transaction_type', 'reversal')
+            ->where('reference_no', 'reversal:'.$legacy['retention_transaction_id'])->count());
+        self::assertSame(1, DB::table('employee_account_charge_deductions')
+            ->where('employee_account_charge_id', $legacy['protected']['charge_id'])->where('status', 'reversed')->count());
+        self::assertSame(500.0, (float) DB::table('employee_account_charges')
+            ->where('id', $legacy['protected']['charge_id'])->value('remaining_balance'));
+        self::assertSame(1, DB::table('government_loan_transactions')
+            ->where('government_loan_id', $legacy['loan']['loan_id'])->where('transaction_type', 'reversal')->count());
+        self::assertSame('active', DB::table('government_loans')->where('id', $legacy['loan']['loan_id'])->value('status'));
+    }
+
+    public function test_legacy_unreleased_protected_draft_regeneration_reverses_old_postings_then_releases_new_snapshot(): void
+    {
+        $legacy = $this->seedLegacyProtectedPayrollDraft('LEGACY-POSTED-REGEN');
+        $service = app(\App\Services\Payroll\PayrollSalaryGenerationService::class);
+        $service->generate($legacy['filters']);
+
+        self::assertSame(1, \App\Models\EmployeeRetentionTransaction::query()->where('transaction_type', \App\Models\EmployeeRetentionTransaction::TYPE_REVERSAL)->count());
+        self::assertSame(1, DB::table('employee_retention_transactions')->where('transaction_type', 'reversal')
+            ->where('reference_no', 'reversal:'.$legacy['retention_transaction_id'])->count());
+        self::assertSame(1, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $legacy['protected']['charge_id'])->where('status', 'reversed')->count());
+        self::assertSame(500.0, (float) DB::table('employee_account_charges')->where('id', $legacy['protected']['charge_id'])->value('remaining_balance'));
+        self::assertSame(1, DB::table('government_loan_transactions')->where('government_loan_id', $legacy['loan']['loan_id'])->where('transaction_type', 'reversal')->count());
+        self::assertSame('active', DB::table('government_loans')->where('id', $legacy['loan']['loan_id'])->value('status'));
+
+        $draft = DB::table('payrelease')->where('emid', $this->filer->id)->where('lmnth', 8)->where('lyr', 2026)->where('payprd', 2);
+        self::assertSame(200.0, (float) (clone $draft)->where('retention_source_type', 'payroll_deduction')->sum('eeamt'));
+        self::assertSame(500.0, (float) (clone $draft)->where('employee_account_charge_id', $legacy['protected']['charge_id'])->sum('eeamt'));
+        self::assertSame(700.0, (float) (clone $draft)->where('government_loan_id', $legacy['loan']['loan_id'])->sum('eeamt'));
+        self::assertSame(0, (clone $draft)->where('employee_account_charge_id', $legacy['protected']['charge_id'])
+            ->whereNull('protected_deduction_snapshot')->count());
+        self::assertSame(0, (clone $draft)->where('employee_retention_schedule_id', $legacy['protected']['retention_schedule_id'])
+            ->whereNull('protected_deduction_snapshot')->count());
+        self::assertSame(0, (clone $draft)->where('government_loan_id', $legacy['loan']['loan_id'])
+            ->whereNull('protected_deduction_snapshot')->count());
+
+        $this->releasePayroll($legacy['filters']);
+
+        self::assertSame(2, \App\Models\EmployeeRetentionTransaction::query()->where('transaction_type', 'payroll_deduction')->count());
+        self::assertSame(1, DB::table('employee_retention_transactions')->where('transaction_type', 'reversal')
+            ->where('reference_no', 'reversal:'.$legacy['retention_transaction_id'])->count());
+        self::assertSame(1, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $legacy['protected']['charge_id'])->where('status', 'posted')->count());
+        self::assertSame(1, \App\Models\GovernmentLoanTransaction::query()->where('government_loan_id', $legacy['loan']['loan_id'])
+            ->where('transaction_type', 'deduction')->whereDoesntHave('reversals')->count());
+        self::assertSame(1, (clone $draft)->where('employee_account_charge_id', $legacy['protected']['charge_id'])->where('payrel', 1)->count());
     }
 
     public function test_phase_four_reserves_multiple_government_loans_before_lower_tiers(): void
@@ -1818,10 +2754,9 @@ final class DepartmentApproverIntegrationTest extends TestCase
             ->where('lyr', 2026)->where('lmnth', 8)->where('payprd', 2);
         self::assertSame(600.0, (float) (clone $period)->where('government_loan_id', $loanA['loan_id'])->sum('eeamt'));
         self::assertSame(700.0, (float) (clone $period)->where('government_loan_id', $loanB['loan_id'])->sum('eeamt'));
-        self::assertSame([$loanA['loan_id'], $loanB['loan_id']], DB::table('government_loan_transactions')->where('transaction_type', 'deduction')->orderBy('id')->pluck('government_loan_id')->map(fn ($id): int => (int) $id)->all());
+        self::assertSame(0, DB::table('government_loan_transactions')->where('transaction_type', 'deduction')->count());
         self::assertSame(0.0, (float) (clone $period)->where('paytype', 5)->where('payid', $protected['cash_deduction_id'])->sum('eeamt'));
-        self::assertSame('minimum_take_home', DB::table('payroll_deduction_arrears')->where('source_type', 'cash_advance')->value('reason_code'));
-        self::assertSame('blocked_by_higher_priority', DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->value('reason_code'));
+        self::assertSame(0, DB::table('payroll_deduction_arrears')->count());
         self::assertSame(700.0, (float) (clone $period)->whereIn('paytype', [1, 2, 3])->sum('eeamt')
             - (float) (clone $period)->whereIn('paytype', [4, 5, 6, 7])->sum('eeamt'));
 
@@ -1835,6 +2770,14 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertSame(1300.0, $sheetRow['cells']['government_loan']);
         self::assertSame(1300.0, $sheetRow['deduction_total']);
         self::assertSame(700.0, $sheetRow['total']);
+
+        $this->releasePayroll([
+            'month' => 8, 'year' => 2026, 'cutoff' => 2, 'employee_id' => $this->filer->id,
+            'on_hold' => 0, 'payroll_coverage_type' => 'cutoff',
+        ]);
+        self::assertSame([$loanA['loan_id'], $loanB['loan_id']], DB::table('government_loan_transactions')->where('transaction_type', 'deduction')->orderBy('id')->pluck('government_loan_id')->map(fn ($id): int => (int) $id)->all());
+        self::assertSame('minimum_take_home', DB::table('payroll_deduction_arrears')->where('source_type', 'cash_advance')->value('reason_code'));
+        self::assertSame('blocked_by_higher_priority', DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->value('reason_code'));
     }
 
     public function test_phase_four_failed_government_loan_blocks_cash_advance_and_retention(): void
@@ -1844,13 +2787,19 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $this->seedProtectedDeductionScenario(200, 500, 'PHASE4-STRICT');
         $loan = $this->seedActiveGovernmentLoan('PHASE4-TOO-LARGE', 600, [[2026, 8, 2, 600]]);
 
-        app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate([
+        $filters = [
             'month' => 8, 'year' => 2026, 'cutoff' => 2, 'employee_id' => $this->filer->id,
             'on_hold' => 0, 'payroll_coverage_type' => 'cutoff',
-        ]);
+        ];
+        app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate($filters);
 
         self::assertSame(0, DB::table('government_loan_transactions')->count());
         self::assertSame(0.0, (float) DB::table('payrelease')->where('government_loan_id', $loan['loan_id'])->sum('eeamt'));
+        self::assertSame(0, DB::table('payroll_deduction_arrears')->count());
+        self::assertSame(1000.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)->whereIn('paytype', [1, 2, 3])->sum('eeamt')
+            - (float) DB::table('payrelease')->where('emid', $this->filer->id)->whereIn('paytype', [4, 5, 6, 7])->sum('eeamt'));
+
+        $this->releasePayroll($filters);
         self::assertSame('minimum_take_home', DB::table('payroll_deduction_arrears')->where('source_type', 'government_loan')->value('reason_code'));
         self::assertSame('blocked_by_higher_priority', DB::table('payroll_deduction_arrears')->where('source_type', 'cash_advance')->value('reason_code'));
         self::assertSame('blocked_by_higher_priority', DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->value('reason_code'));
@@ -1873,6 +2822,9 @@ final class DepartmentApproverIntegrationTest extends TestCase
         ];
         $service->generate($custom);
         $service->generate($custom);
+        self::assertSame(0, DB::table('payroll_deduction_arrears')->count());
+        self::assertSame(0, DB::table('government_loan_transactions')->where('transaction_type', 'deduction')->count());
+        $this->releasePayroll($custom);
         self::assertSame(1, DB::table('payroll_deduction_arrears')->where('source_type', 'government_loan')->where('status', 'open')->count());
         self::assertSame(500.0, (float) DB::table('payroll_deduction_arrears')->where('source_type', 'government_loan')->where('status', 'open')->sum('remaining_amount'));
 
@@ -1883,11 +2835,13 @@ final class DepartmentApproverIntegrationTest extends TestCase
         ];
         $service->generate($september);
         self::assertSame(0, DB::table('government_loan_transactions')->where('transaction_type', 'deduction')->count());
-        self::assertSame(2, DB::table('payroll_deduction_arrears')->where('source_type', 'government_loan')->where('status', 'open')->count());
-        self::assertSame(1000.0, (float) DB::table('payroll_deduction_arrears')->where('source_type', 'government_loan')->where('status', 'open')->sum('remaining_amount'));
+        self::assertSame(1, DB::table('payroll_deduction_arrears')->where('source_type', 'government_loan')->where('status', 'open')->count());
+        self::assertSame(500.0, (float) DB::table('payroll_deduction_arrears')->where('source_type', 'government_loan')->where('status', 'open')->sum('remaining_amount'));
 
         DB::table('salarygrade')->update(['sgamount' => 3000, 'sghalf' => 1500, 'dayamt' => 150]);
         $service->generate($september);
+        self::assertSame(1, DB::table('payroll_deduction_arrears')->where('source_type', 'government_loan')->where('status', 'open')->count());
+        $this->releasePayroll($september);
         self::assertSame(0, DB::table('payroll_deduction_arrears')->where('source_type', 'government_loan')->where('status', 'open')->count());
         self::assertSame(2, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'deduction')->count());
         self::assertSame(1, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'deduction')->whereNotNull('payroll_deduction_arrear_resolution_id')->count());
@@ -1899,7 +2853,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
             - (float) DB::table('payrelease')->where('emid', $this->filer->id)->where('lmnth', 9)->whereIn('paytype', [4, 5, 6, 7])->sum('eeamt'));
     }
 
-    public function test_phase_four_draft_completion_reverses_and_reopens_when_salary_falls(): void
+    public function test_phase_four_draft_regeneration_is_provisional_until_release(): void
     {
         DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
         DB::table('salarygrade')->update(['sgamount' => 2000, 'sghalf' => 1000, 'dayamt' => 100]);
@@ -1910,18 +2864,28 @@ final class DepartmentApproverIntegrationTest extends TestCase
             'on_hold' => 0, 'payroll_coverage_type' => 'cutoff',
         ];
         $service->generate($filters);
-        self::assertSame('completed', DB::table('government_loans')->where('id', $loan['loan_id'])->value('status'));
-        self::assertSame('deducted', DB::table('government_loan_schedules')->where('id', $loan['schedule_ids'][0])->value('status'));
+        self::assertSame('active', DB::table('government_loans')->where('id', $loan['loan_id'])->value('status'));
+        self::assertSame('scheduled', DB::table('government_loan_schedules')->where('id', $loan['schedule_ids'][0])->value('status'));
+        self::assertSame(0, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->count());
 
         DB::table('salarygrade')->update(['sgamount' => 800, 'sghalf' => 400, 'dayamt' => 40]);
         $service->generate($filters);
 
-        self::assertSame(1, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'reversal')->count());
         self::assertSame('active', DB::table('government_loans')->where('id', $loan['loan_id'])->value('status'));
         self::assertNull(DB::table('government_loans')->where('id', $loan['loan_id'])->value('completed_at'));
         self::assertSame('scheduled', DB::table('government_loan_schedules')->where('id', $loan['schedule_ids'][0])->value('status'));
-        self::assertSame(500.0, (float) DB::table('payroll_deduction_arrears')->where('government_loan_id', $loan['loan_id'])->where('status', 'open')->value('remaining_amount'));
-        self::assertSame(400.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)->whereIn('paytype', [1, 2, 3])->sum('eeamt')
+        self::assertSame(0, DB::table('payroll_deduction_arrears')->where('government_loan_id', $loan['loan_id'])->count());
+        self::assertSame(0, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->count());
+
+        DB::table('salarygrade')->update(['sgamount' => 2000, 'sghalf' => 1000, 'dayamt' => 100]);
+        $service->generate($filters);
+        $this->releasePayroll($filters);
+
+        self::assertSame('completed', DB::table('government_loans')->where('id', $loan['loan_id'])->value('status'));
+        self::assertSame('deducted', DB::table('government_loan_schedules')->where('id', $loan['schedule_ids'][0])->value('status'));
+        self::assertSame(1, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'deduction')->count());
+        self::assertSame(0, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'reversal')->count());
+        self::assertSame(500.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)->whereIn('paytype', [1, 2, 3])->sum('eeamt')
             - (float) DB::table('payrelease')->where('emid', $this->filer->id)->whereIn('paytype', [4, 5, 6, 7])->sum('eeamt'));
     }
 
@@ -1936,7 +2900,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
         ];
         $service = app(\App\Services\Payroll\PayrollSalaryGenerationService::class);
         $service->generate($filters);
-        DB::table('payrelease')->where('emid', $this->filer->id)->where('lyr', 2026)->where('lmnth', 8)->where('payprd', 2)->update(['payrel' => 1]);
+        $this->releasePayroll($filters);
 
         try {
             $service->generate($filters);
@@ -1968,13 +2932,126 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertSame(0, DB::table('payrelease')->where('government_loan_id', $loan['loan_id'])->count());
     }
 
-    /** @param list<array{0:int,1:int,2:int,3:float|int}> $schedules @return array{loan_id:int,schedule_ids:list<int>} */
-    private function seedActiveGovernmentLoan(string $reference, float $officialTotal, array $schedules, string $activatedAt = '2026-08-01 08:00:00'): array
+    /** @param array<string, mixed> $filters */
+    private function releasePayroll(array $filters): \Illuminate\Http\JsonResponse
     {
+        Auth::login($this->backOfficeAccount);
+        $request = Request::create('/transaction/payroll-sheet/release', 'POST', $filters + [
+            'employee_id' => $this->filer->id,
+        ]);
+        $request->setUserResolver(fn () => $this->backOfficeAccount);
+
+        return app(\App\Http\Controllers\Pages\Transactions\Payroll\PayrollSheetController::class)
+            ->release($request);
+    }
+
+    /** @return array{filters:array<string,mixed>,protected:array<string,int>,loan:array{loan_id:int,schedule_ids:list<int>}} */
+    private function seedLegacyProtectedPayrollDraft(string $reference): array
+    {
+        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
+        DB::table('salarygrade')->update(['sgamount' => 8000, 'sghalf' => 4000, 'dayamt' => 400]);
+
+        $protected = $this->seedProtectedDeductionScenario(200, 500, $reference.'-RET-CA');
+        $loan = $this->seedActiveGovernmentLoan($reference.'-GL', 700, [[2026, 8, 2, 700]]);
+        $filters = [
+            'month' => 8, 'year' => 2026, 'cutoff' => 2, 'employee_id' => $this->filer->id,
+            'on_hold' => 0, 'payroll_coverage_type' => 'cutoff',
+        ];
+
+        app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate($filters);
+
+        $retentionScheduleId = (int) DB::table('employee_retention_schedules')
+            ->where('employee_retention_setting_id', $protected['retention_setting_id'])->value('id');
+        $cashScheduleId = (int) DB::table('employee_account_charge_schedules')
+            ->where('employee_account_charge_id', $protected['charge_id'])->value('id');
+        $runKey = (string) DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('lyr', 2026)->where('lmnth', 8)->where('payprd', 2)
+            ->where('employee_account_charge_id', $protected['charge_id'])->value('payroll_run_key');
+        self::assertNotSame('', $runKey, 'The synthetic payroll draft should have a canonical run key.');
+
+        $retentionRow = DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('lyr', 2026)->where('lmnth', 8)->where('payprd', 2)
+            ->where('employee_retention_schedule_id', $retentionScheduleId)->first();
+        $cashRow = DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('lyr', 2026)->where('lmnth', 8)->where('payprd', 2)
+            ->where('employee_account_charge_id', $protected['charge_id'])->first();
+        $loanRow = DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('lyr', 2026)->where('lmnth', 8)->where('payprd', 2)
+            ->where('government_loan_id', $loan['loan_id'])->first();
+        self::assertNotNull($retentionRow);
+        self::assertNotNull($cashRow);
+        self::assertNotNull($loanRow);
+
+        Auth::login($this->backOfficeAccount);
+        $retentionTransaction = app(\App\Services\Payroll\EmployeeRetentionDeductionService::class)->postPayrollDeduction(
+            employeeId: $this->filer->id,
+            month: 8,
+            year: 2026,
+            period: 2,
+            amount: (float) $retentionRow->eeamt,
+            actorUserId: $this->backOfficeAccount->id,
+            reverseExisting: false,
+            coverageType: (string) $retentionRow->payroll_coverage_type,
+            coverageFrom: $retentionRow->payroll_coverage_from,
+            coverageTo: $retentionRow->payroll_coverage_to,
+            payrollRunKey: $runKey,
+            retentionSettingId: $protected['retention_setting_id'],
+            retentionScheduleId: $retentionScheduleId,
+        );
+        app(\App\Services\Payroll\EmployeeAccountChargeDeductionService::class)->postDeduction(
+            employeeId: $this->filer->id,
+            month: 8,
+            year: 2026,
+            period: 2,
+            deductionId: $protected['cash_deduction_id'],
+            amount: (float) $cashRow->eeamt,
+            chargeId: $protected['charge_id'],
+            scheduleId: $cashScheduleId,
+            payrollRunKey: $runKey,
+            coverageType: (string) $cashRow->payroll_coverage_type,
+            coverageFrom: $cashRow->payroll_coverage_from,
+            coverageTo: $cashRow->payroll_coverage_to,
+            actorUserId: $this->backOfficeAccount->id,
+            frozenBreakdown: ['base' => (float) $cashRow->eeamt, 'additional' => 0, 'carryover' => 0],
+        );
+        $loanTransaction = app(\App\Services\Payroll\GovernmentLoanDeductionService::class)->postDeduction(
+            loanId: $loan['loan_id'],
+            scheduleId: $loan['schedule_ids'][0],
+            employeeId: $this->filer->id,
+            year: 2026,
+            month: 8,
+            cutoff: 2,
+            amountCents: (int) round((float) $loanRow->eeamt * 100),
+            payrollRunKey: $runKey,
+            coverageType: (string) $loanRow->payroll_coverage_type,
+            coverageFrom: $loanRow->payroll_coverage_from,
+            coverageTo: $loanRow->payroll_coverage_to,
+        );
+
+        DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('lyr', 2026)->where('lmnth', 8)->where('payprd', 2)
+            ->update(['protected_deduction_snapshot' => null]);
+        DB::table('payrelease')->where('id', $retentionRow->id)
+            ->update(['employee_retention_transaction_id' => $retentionTransaction->id]);
+        DB::table('payrelease')->where('id', $loanRow->id)
+            ->update(['government_loan_transaction_id' => $loanTransaction->id]);
+
+        return [
+            'filters' => $filters,
+            'protected' => $protected + ['retention_schedule_id' => $retentionScheduleId],
+            'loan' => $loan,
+            'retention_transaction_id' => (int) $retentionTransaction->id,
+        ];
+    }
+
+    /** @param list<array{0:int,1:int,2:int,3:float|int}> $schedules @return array{loan_id:int,schedule_ids:list<int>} */
+    private function seedActiveGovernmentLoan(string $reference, float $officialTotal, array $schedules, string $activatedAt = '2026-08-01 08:00:00', ?int $employeeId = null): array
+    {
+        $employeeId ??= (int) $this->filer->id;
         $agencyId = (int) DB::table('government_loan_agencies')->where('code', 'SSS')->value('id');
         $typeId = (int) DB::table('government_loan_types')->where('government_loan_agency_id', $agencyId)->value('id');
         $loanId = DB::table('government_loans')->insertGetId([
-            'employee_id' => $this->filer->id, 'government_loan_agency_id' => $agencyId,
+            'employee_id' => $employeeId, 'government_loan_agency_id' => $agencyId,
             'government_loan_type_id' => $typeId, 'application_reference' => $reference,
             'application_date' => '2026-08-01', 'requested_principal' => $officialTotal,
             'filed_at' => '2026-08-01 08:00:00', 'status' => 'active', 'agency_status' => 'approved',
@@ -1998,19 +3075,20 @@ final class DepartmentApproverIntegrationTest extends TestCase
     }
 
     /** @return array{cash_deduction_id:int,retention_deduction_id:int,retention_setting_id:int,charge_id:int} */
-    private function seedProtectedDeductionScenario(float $retentionAmount, float $cashAdvanceAmount, string $referenceNo): array
+    private function seedProtectedDeductionScenario(float $retentionAmount, float $cashAdvanceAmount, string $referenceNo, ?int $employeeId = null): array
     {
+        $employeeId ??= (int) $this->filer->id;
         $retentionDeductionId = (int) DB::table('deduction')->where('code', 'RETENTION_SAVINGS')->value('id');
         $cashAdvanceDeductionId = (int) DB::table('deduction')->where('code', 'CASH_ADVANCE')->value('id');
         $requestId = DB::table('employee_retention_requests')->insertGetId([
-            'reference_no' => $referenceNo, 'employee_id' => $this->filer->id, 'request_origin' => 'admin_created',
+            'reference_no' => $referenceNo, 'employee_id' => $employeeId, 'request_origin' => 'admin_created',
             'retention_type' => 'mandatory', 'deduction_amount' => $retentionAmount, 'deduction_method' => 'fixed_amount',
             'deduction_frequency' => 'semi_monthly', 'total_amount' => $retentionAmount,
             'start_year' => 2026, 'start_month' => 8, 'start_pay_period' => 2, 'end_year' => 2026, 'end_month' => 8,
             'end_pay_period' => 2, 'status' => 'approved', 'created_at' => now(), 'updated_at' => now(),
         ]);
         $settingId = DB::table('employee_retention_settings')->insertGetId([
-            'employee_id' => $this->filer->id, 'retention_request_id' => $requestId, 'deduction_amount' => $retentionAmount,
+            'employee_id' => $employeeId, 'retention_request_id' => $requestId, 'deduction_amount' => $retentionAmount,
             'deduction_method' => 'fixed_amount', 'deduction_frequency' => 'semi_monthly', 'status' => 'active',
             'start_year' => 2026, 'start_month' => 8, 'start_pay_period' => 2, 'end_year' => 2026, 'end_month' => 8,
             'end_pay_period' => 2, 'created_at' => now(), 'updated_at' => now(),
@@ -2023,12 +3101,12 @@ final class DepartmentApproverIntegrationTest extends TestCase
             'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
         ]);
         $cashAdvanceId = DB::table('cash_advances')->insertGetId([
-            'employee_id' => $this->filer->id, 'requested_amount' => $cashAdvanceAmount, 'approved_amount' => $cashAdvanceAmount,
+            'employee_id' => $employeeId, 'requested_amount' => $cashAdvanceAmount, 'approved_amount' => $cashAdvanceAmount,
             'authorized_for_deduction' => true, 'operations_manager_status' => 'approved', 'status' => 'approved',
             'created_at' => now(), 'updated_at' => now(),
         ]);
         $chargeId = DB::table('employee_account_charges')->insertGetId([
-            'employee_id' => $this->filer->id, 'source_type' => 'cash_advance', 'source_id' => $cashAdvanceId,
+            'employee_id' => $employeeId, 'source_type' => 'cash_advance', 'source_id' => $cashAdvanceId,
             'deduction_id' => $cashAdvanceDeductionId, 'original_amount' => $cashAdvanceAmount, 'approved_amount' => $cashAdvanceAmount,
             'remaining_balance' => $cashAdvanceAmount, 'deduction_per_payroll' => $cashAdvanceAmount, 'number_of_payments' => 1,
             'deduction_frequency' => 'semi_monthly', 'schedule_mode' => 'canonical_cutoff', 'status' => 'approved',
@@ -2049,7 +3127,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
         ];
     }
 
-    public function test_government_loan_employee_filing_snapshots_department_approver_and_red_dot(): void
+    public function test_government_loan_employee_filing_routes_directly_to_hr_admin(): void
     {
         Auth::login($this->filerAccount);
         $agency = \App\Models\GovernmentLoanAgency::query()->where('code', 'SSS')->firstOrFail();
@@ -2065,13 +3143,14 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $response = app(\App\Http\Controllers\Employee_Pages\EmployeeGovernmentLoanController::class)->store($request);
         $loan = \App\Models\GovernmentLoan::query()->firstOrFail();
         self::assertSame(200, $response->getStatusCode());
-        self::assertSame(\App\Models\GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL, $loan->status);
-        self::assertSame($this->head->id, $loan->department_approver_employee_id);
-        self::assertSame(DepartmentApproverResolver::SOURCE_ASSIGNMENT, $loan->department_approver_source);
+        self::assertSame(\App\Models\GovernmentLoan::STATUS_PENDING_ADMIN, $loan->status);
+        self::assertNull($loan->department_approver_employee_id);
+        self::assertNull($loan->department_approver_source);
+        self::assertNull($loan->department_approved_at);
         self::assertSame(0, $loan->transactions()->count());
 
         $headAccount = UserModel::query()->where('employee_id', $this->head->id)->firstOrFail();
-        self::assertSame(1, app(\App\Services\Employee\ApprovalNotificationService::class)->pendingApprovalCounts($headAccount)['government_loan_requests']);
+        self::assertSame(0, app(\App\Services\Employee\ApprovalNotificationService::class)->pendingApprovalCounts($headAccount)['government_loan_requests']);
     }
 
     public function test_government_loan_department_approval_and_admin_activation_create_exact_schedule_without_employee_acknowledgment(): void
@@ -2095,6 +3174,12 @@ final class DepartmentApproverIntegrationTest extends TestCase
             'start_year'=>2026,'start_month'=>10,'start_cutoff'=>1,'fees'=>'0.00','penalties'=>'0.00','prior_balance'=>'0.00',
         ], $this->backOfficeAccount->id);
         self::assertSame(\App\Models\GovernmentLoan::STATUS_ACTIVE, $activated->status);
+        self::assertSame($this->backOfficeAccount->id, $activated->activated_by_user_id);
+        self::assertSame($this->backOfficeAccount->id, $activated->activatedByUser->id);
+        self::assertNull($activated->employer_certified_by_user_id);
+        $detailPayload = app(\App\Services\GovernmentLoanQueryService::class)->payload($activated, true);
+        self::assertSame($this->backOfficeAccount->fullname, $detailPayload['activated_by_user']);
+        self::assertSame($activated->activated_at->format('Y-m-d H:i:s'), $detailPayload['activated_at']);
         self::assertCount(48, $activated->schedules);
         self::assertSame(24000.0, (float) $activated->schedules->sum('scheduled_amount'));
         self::assertSame(500.0, (float) $activated->schedules->first()->scheduled_amount);
@@ -2179,7 +3264,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
 
         $payload = app(\App\Services\GovernmentLoanQueryService::class)->payload($loan, true);
         self::assertSame(500.0, $payload['schedules'][0]['scheduled_amount']);
-        self::assertSame('October 2026 — 30th Cutoff', $payload['schedules'][0]['period']);
+        self::assertSame('October 2026 - 30th Cut-off', $payload['schedules'][0]['period']);
         self::assertSame(24000.0, $payload['schedule_summary']['total_scheduled']);
         self::assertSame(0.0, $payload['schedule_summary']['difference']);
         self::assertSame(0.0, $payload['amount_paid']);
@@ -2220,7 +3305,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
             $service->assertAvailableForEmployee($this->filer->id,new \App\ValueObjects\PayrollCutoff(2026,9,1),'semi_monthly');
             self::fail('Both released cutoffs were accepted.');
         } catch (\Illuminate\Validation\ValidationException $e) {
-            self::assertStringContainsString('Both payroll cutoffs', $e->errors()['start_cutoff'][0]);
+            self::assertStringContainsString('Both payroll Cut-offs', $e->errors()['start_cutoff'][0]);
         }
 
         DB::table('payrelease')->where('emid',$this->filer->id)->where('lyr',2026)->where('lmnth',9)->where('payprd',1)->delete();
@@ -2429,8 +3514,12 @@ final class DepartmentApproverIntegrationTest extends TestCase
         }
         app(\App\Services\GovernmentLoanActivationService::class)->activate($loan->id, ['agency_status'=>'approved']+$base, $this->backOfficeAccount->id);
         self::assertSame(1, $loan->schedules()->count());
+        $originalActivation = $loan->refresh()->only(['activated_at', 'activated_by_user_id']);
         try { app(\App\Services\GovernmentLoanActivationService::class)->activate($loan->id, ['agency_status'=>'approved']+$base, $this->backOfficeAccount->id); self::fail('Duplicate activation succeeded.'); }
         catch (\Illuminate\Validation\ValidationException) { self::assertSame(1, $loan->schedules()->count()); }
+        $afterDuplicate = $loan->refresh();
+        self::assertSame($originalActivation['activated_at']->toDateTimeString(), $afterDuplicate->activated_at->toDateTimeString());
+        self::assertSame($originalActivation['activated_by_user_id'], $afterDuplicate->activated_by_user_id);
     }
 
     public function test_run_aware_account_charge_remains_eligible_for_its_custom_payroll_coverage(): void
@@ -2725,7 +3814,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
         ]);
         $request->setUserResolver(fn () => $this->filerAccount);
         $payload = $controller->preview($request)->getData(true)['data'];
-        self::assertSame(['year' => 2026, 'month' => 8, 'cutoff' => 1, 'label' => 'August 2026 — 15th Cutoff'], $payload['start']);
+        self::assertSame(['year' => 2026, 'month' => 8, 'cutoff' => 1, 'label' => 'August 2026 — 15th Cut-off'], $payload['start']);
         self::assertSame(10, $payload['schedule_count']);
     }
 
@@ -2741,6 +3830,26 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $this->filer->update(['dept' => $this->department->id, 'branch' => $branchId]);
         $this->head->update(['dept' => $this->department->id, 'branch' => $branchId]);
         $this->substitute->update(['dept' => $this->department->id, 'branch' => $branchId]);
+        foreach (range(1, 7) as $day) {
+            DB::table('emsched')->insert([
+                'emid' => $this->filer->id,
+                'sday' => $day,
+                'sinam' => '08:00',
+                'soutam' => '12:00',
+                'sinpm' => '13:00',
+                'soutpm' => '17:00',
+                'effective_date' => '2020-01-01',
+            ]);
+        }
+        DB::table('emleaverec')->insert([
+            'emid' => $this->filer->dtrid,
+            'yrleave' => now()->year,
+            'remvleave' => 10,
+            'remsleave' => 10,
+            'vacleave' => 0,
+            'sickleave' => 0,
+            'montheffect' => 1,
+        ]);
         $this->fallbackHead->update(['dept' => $this->department->id, 'branch' => $branchId]);
         $this->roleAndPermissions();
         $this->filerAccount = $this->account($this->filer);
@@ -2764,6 +3873,23 @@ final class DepartmentApproverIntegrationTest extends TestCase
             ['code' => 'CASH_ADVANCE', 'name' => 'Cash Advance/Bale Deduction'],
             ['code' => 'RETENTION_SAVINGS', 'name' => 'Retention / Employee Savings'],
         ]);
+    }
+
+    private function revokeAtdPermissions(): void
+    {
+        $role = Role::query()->where('name', 'employee')->firstOrFail();
+
+        foreach ([
+            'employee retention approvals view',
+            'employee retention approvals approve',
+            'employee retention approvals reject',
+        ] as $permissionName) {
+            $permission = Permission::query()->where('name', $permissionName)->first();
+
+            if ($permission) {
+                $role->revokePermissionTo($permission);
+            }
+        }
     }
 
     private function employee(string $name, int $active): EmployeeModel
@@ -2792,6 +3918,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
     {
         $role = Role::create(['name' => 'employee', 'guard_name' => 'web', 'is_employee_role' => true]);
         foreach ([
+            'approval',
             'operations manager cash advance approvals approve',
             'operations manager cash advance approvals view',
             'employee government loan filing',
@@ -2825,6 +3952,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
             'operations manager retention approvals approve',
             'operations manager retention withdrawal approvals view',
             'operations manager retention withdrawal approvals approve',
+            'employee service charge approval approve',
             'employee service charge approval view',
             'create department',
             'update department',
@@ -3081,7 +4209,45 @@ final class DepartmentApproverIntegrationTest extends TestCase
         Schema::create('emposition', fn (Blueprint $t) => [$t->increments('id'), $t->string('title')->nullable()]);
         Schema::create('combranch', fn (Blueprint $t) => [$t->increments('id'), $t->string('code')->nullable(), $t->string('name')->nullable(), $t->string('address')->nullable(), $t->string('telno')->nullable(), $t->integer('headid')->nullable()]);
         Schema::create('comoffice', fn (Blueprint $t) => [$t->increments('id'), $t->string('code')->nullable(), $t->string('name')->nullable(), $t->integer('headid')->nullable(), $t->unsignedInteger('department_head_employee_id')->nullable(), $t->unsignedInteger('substitute_head_employee_id')->nullable()]);
-        Schema::create('muser', fn (Blueprint $t) => [$t->increments('id'), $t->integer('employee_id')->nullable(), $t->string('account_context')->nullable(), $t->string('username')->unique(), $t->string('uname')->nullable(), $t->string('fullname')->nullable(), $t->string('position')->nullable(), $t->string('spassword')->nullable()]);
+        Schema::create('muser', fn (Blueprint $t) => [$t->integer('id')->autoIncrement()->primary(), $t->integer('employee_id')->nullable(), $t->string('account_context')->nullable(), $t->string('username')->unique(), $t->string('uname')->nullable(), $t->string('fullname')->nullable(), $t->string('position')->nullable(), $t->string('spassword')->nullable()]);
+        // Login checks the Memo restriction boundary for every employee context.
+        // Keep the canonical Memo read graph available without seeding Memo data;
+        // this focused fixture does not exercise Memo CRUD.
+        Schema::create('memos', function (Blueprint $t): void {
+            $t->id();
+            $t->uuid('batch_key')->nullable()->index();
+            $t->integer('employee_id')->index();
+            $t->integer('assigned_by')->nullable()->index();
+            $t->string('title', 180);
+            $t->text('description');
+            $t->enum('severity', ['info', 'warning', 'violation'])->default('info');
+            $t->string('attachment_path')->nullable();
+            $t->timestamp('assigned_at')->nullable();
+            $t->timestamp('acknowledged_at')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('memo_responses', function (Blueprint $t): void {
+            $t->id();
+            $t->unsignedBigInteger('memo_id')->unique();
+            $t->integer('employee_id')->index();
+            $t->longText('response_text');
+            $t->enum('status', ['pending', 'responded'])->default('responded');
+            $t->timestamp('responded_at')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('memo_decisions', function (Blueprint $t): void {
+            $t->id();
+            $t->unsignedBigInteger('memo_id')->unique();
+            $t->integer('employee_id')->index();
+            $t->unsignedBigInteger('memo_response_id')->nullable()->index();
+            $t->integer('decided_by')->nullable()->index();
+            $t->enum('decision_type', ['approved', 'under_review', 'suspended', 'rejected']);
+            $t->text('remarks')->nullable();
+            $t->date('suspension_start_date')->nullable()->index();
+            $t->date('suspension_end_date')->nullable()->index();
+            $t->timestamp('decided_at')->nullable();
+            $t->timestamps();
+        });
         Schema::create('department_approver_assignments', fn (Blueprint $t) => [$t->id(), $t->integer('branch_id'), $t->integer('department_id'), $t->integer('approver_employee_id'), $t->unsignedSmallInteger('priority'), $t->date('effective_from'), $t->date('effective_to')->nullable(), $t->timestamp('deactivated_at')->nullable(), $t->integer('created_by_user_id')->nullable(), $t->integer('updated_by_user_id')->nullable(), $t->timestamps()]);
         Schema::create('department_approver_reassignments', fn (Blueprint $t) => [$t->id(), $t->string('workflow_type'), $t->unsignedBigInteger('request_id'), $t->integer('branch_id'), $t->integer('department_id'), $t->integer('previous_approver_employee_id'), $t->integer('new_approver_employee_id'), $t->text('reason'), $t->integer('reassigned_by_user_id')->nullable(), $t->timestamp('created_at')->nullable()]);
         Schema::create('roles', fn (Blueprint $t) => [$t->id(), $t->string('name'), $t->string('guard_name'), $t->boolean('is_employee_role')->default(false), $t->timestamps(), $t->unique(['name', 'guard_name'])]);
@@ -3092,12 +4258,12 @@ final class DepartmentApproverIntegrationTest extends TestCase
         Schema::create('leavefile', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid'), $t->unsignedInteger('emdtrid')->nullable(), $t->date('filingdate')->nullable(), $t->string('modleave')->nullable(), $t->string('modname')->nullable(), $t->integer('spentleave')->nullable(), $t->string('spentname')->nullable(), $t->decimal('noworkday', 10, 2)->nullable(), $t->date('dincfdate')->nullable(), $t->date('dinctdate')->nullable(), $t->decimal('slnoday', 10, 2)->nullable(), $t->decimal('vlnoday', 10, 2)->nullable(), $t->decimal('leavenoday', 10, 2)->nullable(), $t->text('purpose')->nullable(), $t->integer('commu')->nullable(), $t->decimal('appday', 10, 2)->nullable(), $t->decimal('appwpay', 10, 2)->nullable(), $t->string('appdayname')->nullable(), $t->decimal('appother', 10, 2)->nullable(), $t->integer('apprec')->nullable(), $t->string('apprecname')->nullable(), $t->integer('hrapp')->nullable(), $t->integer('headapp')->nullable(), $t->decimal('remslnoday', 10, 2)->nullable(), $t->decimal('remvlnoday', 10, 2)->nullable(), $t->integer('hrrev')->nullable(), $t->string('department_approver_source')->nullable()]);
         Schema::create('leavehrapp', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('leavefile'), $t->integer('rem')->nullable()]);
         Schema::create('leavesuperapp', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('leavefile'), $t->integer('rem')->nullable()]);
-        Schema::create('emleaverec', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid'), $t->decimal('remvleave', 10, 2)->default(10), $t->decimal('remsleave', 10, 2)->default(10)]);
-        Schema::create('leaveconsume', fn (Blueprint $t) => [$t->increments('int'), $t->unsignedInteger('leavefile')->nullable(), $t->date('dateeffect')->nullable(), $t->decimal('sl', 10, 2)->default(0), $t->decimal('vl', 10, 2)->default(0), $t->unsignedInteger('emid')->nullable()]);
+        Schema::create('emleaverec', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid'), $t->decimal('remvleave', 10, 3)->default(10), $t->decimal('remsleave', 10, 3)->default(10), $t->decimal('vacleave', 10, 3)->default(0), $t->decimal('sickleave', 10, 3)->default(0), $t->integer('yrleave'), $t->integer('montheffect')->nullable()]);
+        Schema::create('leaveconsume', fn (Blueprint $t) => [$t->increments('int'), $t->unsignedInteger('leavefile')->nullable(), $t->date('datefile')->nullable(), $t->date('dateeffect')->nullable(), $t->decimal('sl', 10, 3)->default(0), $t->decimal('vl', 10, 3)->default(0), $t->unsignedInteger('emid')->nullable()]);
         Schema::create('ulog', fn (Blueprint $t) => [$t->increments('logid'), $t->text('activity')->nullable(), $t->string('module_key')->nullable(), $t->string('action_key')->nullable(), $t->unsignedInteger('actor_user_id')->nullable(), $t->unsignedInteger('employee_id')->nullable(), $t->timestamp('logged_at')->nullable()]);
         Schema::create('salarygrade', fn (Blueprint $t) => [$t->increments('id'), $t->decimal('sgamount', 12, 2)->default(0), $t->decimal('sghalf', 12, 2)->default(0), $t->decimal('dayamt', 12, 2)->default(0)]);
         Schema::create('emsalary', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid'), $t->unsignedInteger('salid')->nullable(), $t->integer('emstat')->default(0), $t->integer('ohs')->default(0), $t->decimal('salary', 12, 2)->default(0)]);
-        Schema::create('payrelease', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid'), $t->unsignedInteger('payid')->default(1), $t->unsignedInteger('paytype')->default(1), $t->unsignedTinyInteger('lmnth'), $t->unsignedSmallInteger('lyr'), $t->unsignedTinyInteger('payprd'), $t->boolean('payrel')->default(false), $t->boolean('onhold')->default(false), $t->decimal('eeamt', 12, 2)->default(0), $t->decimal('eramt', 12, 2)->default(0), $t->decimal('amount', 12, 2)->default(0), $t->unsignedInteger('lnid')->default(0), $t->unsignedInteger('empro')->default(0), $t->string('payroll_coverage_type', 30)->nullable(), $t->date('payroll_coverage_from')->nullable(), $t->date('payroll_coverage_to')->nullable(), $t->unsignedInteger('employee_account_charge_id')->nullable(), $t->unsignedInteger('employee_account_charge_schedule_id')->nullable(), $t->string('charge_source_type')->nullable(), $t->string('payroll_run_key')->nullable(), $t->unsignedInteger('employee_retention_transaction_id')->nullable(), $t->string('retention_source_type')->nullable()]);
+        Schema::create('payrelease', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid'), $t->unsignedInteger('payid')->default(1), $t->unsignedInteger('paytype')->default(1), $t->unsignedTinyInteger('lmnth'), $t->unsignedSmallInteger('lyr'), $t->unsignedTinyInteger('payprd'), $t->boolean('payrel')->default(false), $t->boolean('onhold')->default(false), $t->decimal('eeamt', 12, 2)->default(0), $t->decimal('eramt', 12, 2)->default(0), $t->decimal('amount', 12, 2)->default(0), $t->unsignedInteger('lnid')->default(0), $t->unsignedInteger('empro')->default(0), $t->string('payroll_coverage_type', 30)->nullable(), $t->date('payroll_coverage_from')->nullable(), $t->date('payroll_coverage_to')->nullable(), $t->unsignedInteger('employee_account_charge_id')->nullable(), $t->unsignedInteger('employee_account_charge_schedule_id')->nullable(), $t->string('charge_source_type')->nullable(), $t->string('payroll_run_key')->nullable(), $t->unsignedInteger('employee_retention_transaction_id')->nullable(), $t->unsignedBigInteger('employee_retention_schedule_id')->nullable(), $t->json('protected_deduction_snapshot')->nullable(), $t->string('retention_source_type')->nullable()]);
         Schema::create('deduction', fn (Blueprint $t) => [$t->increments('id'), $t->string('code')->nullable(), $t->string('name')->nullable(), $t->string('obliga')->nullable(), $t->string('deductype')->nullable(), $t->string('contritype')->nullable(), $t->string('groupto')->nullable(), $t->string('taxable')->nullable(), $t->decimal('ssscon', 12, 2)->default(0)]);
         Schema::create('emdeduc', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid'), $t->unsignedInteger('deducid'), $t->unsignedTinyInteger('dperiod')->default(3), $t->decimal('eeamt', 12, 2)->default(0), $t->decimal('eramt', 12, 2)->default(0), $t->decimal('dextra', 12, 2)->default(0), $t->string('deduction_mode', 30)->default('every_cutoff'), $t->date('start_date')->nullable(), $t->date('end_date')->nullable(), $t->unsignedInteger('number_of_payments')->nullable(), $t->unsignedInteger('remaining_payments')->nullable(), $t->decimal('remaining_balance', 12, 2)->nullable(), $t->string('status', 30)->default('active'), $t->text('remarks')->nullable(), $t->string('source_type', 40)->nullable()]);
         Schema::create('employee_deduction_payments', fn (Blueprint $t) => [$t->id(), $t->unsignedBigInteger('employee_deduction_id'), $t->unsignedInteger('employee_id'), $t->unsignedInteger('deduction_id'), $t->unsignedTinyInteger('payroll_month'), $t->unsignedSmallInteger('payroll_year'), $t->unsignedTinyInteger('payroll_period'), $t->decimal('amount', 12, 2), $t->date('payment_date')->nullable(), $t->string('remarks')->nullable(), $t->string('payroll_coverage_type', 30)->nullable(), $t->date('payroll_coverage_from')->nullable(), $t->date('payroll_coverage_to')->nullable(), $t->timestamps(), $t->unique(['employee_deduction_id', 'payroll_month', 'payroll_year', 'payroll_period'], 'edp_unique_period')]);
@@ -3114,7 +4280,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
             $t->increments('id'); $t->unsignedInteger('employee_account_charge_id'); $t->unsignedInteger('installment_sequence')->nullable(); $t->date('scheduled_deduction_date')->nullable(); $t->unsignedTinyInteger('payroll_month')->nullable(); $t->unsignedSmallInteger('payroll_year')->nullable(); $t->unsignedTinyInteger('payroll_period')->nullable(); $t->string('payroll_run_key', 180)->nullable(); $t->string('payroll_coverage_type', 30)->nullable(); $t->date('payroll_coverage_from')->nullable(); $t->date('payroll_coverage_to')->nullable(); $t->decimal('scheduled_amount', 12, 2)->default(0); $t->decimal('normal_amount', 12, 2)->default(0); $t->decimal('projected_additional_amount', 12, 2)->default(0); $t->decimal('projected_total_amount', 12, 2)->default(0); $t->decimal('carryover_before', 12, 2)->default(0); $t->decimal('deducted_amount', 12, 2)->default(0); $t->decimal('remaining_after', 12, 2)->default(0); $t->string('status', 30)->default('pending'); $t->string('skip_reason', 40)->nullable(); $t->date('due_date')->nullable(); $t->timestamps(); $t->unique(['employee_account_charge_id', 'installment_sequence'], 'eac_schedule_installment_unique');
         });
         Schema::create('employee_account_charge_deductions', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_account_charge_id'), $t->unsignedInteger('employee_account_charge_schedule_id')->nullable(), $t->unsignedInteger('employee_id'), $t->unsignedTinyInteger('payroll_month'), $t->unsignedSmallInteger('payroll_year'), $t->unsignedTinyInteger('payroll_period'), $t->unsignedInteger('deduction_id')->nullable(), $t->decimal('amount', 12, 2)->default(0), $t->decimal('base_due_amount', 12, 2)->default(0), $t->decimal('additional_due_amount', 12, 2)->default(0), $t->decimal('carryover_amount', 12, 2)->default(0), $t->decimal('attempted_amount', 12, 2)->default(0), $t->unsignedInteger('payrelease_emid')->nullable(), $t->unsignedInteger('payrelease_payid')->nullable(), $t->unsignedTinyInteger('payrelease_paytype')->nullable(), $t->string('payroll_run_key', 180)->nullable(), $t->string('payroll_coverage_type', 30)->nullable(), $t->date('payroll_coverage_from')->nullable(), $t->date('payroll_coverage_to')->nullable(), $t->string('status', 30)->default('posted'), $t->dateTime('posted_at')->nullable(), $t->dateTime('reversed_at')->nullable(), $t->unsignedInteger('created_by')->nullable(), $t->timestamps(), $t->unique(['employee_account_charge_id', 'employee_account_charge_schedule_id', 'payroll_run_key'], 'eac_deduction_schedule_run_unique')]);
-        Schema::create('cash_advance_additional_deduction_requests', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_account_charge_id'), $t->unsignedInteger('employee_id'), $t->decimal('requested_amount', 12, 2), $t->decimal('approved_amount', 12, 2)->nullable(), $t->date('requested_effective_date'), $t->date('approved_effective_date')->nullable(), $t->boolean('authorization_confirmed')->default(false), $t->text('employee_reason')->nullable(), $t->string('status', 30)->default('pending'), $t->text('rejection_reason')->nullable(), $t->unsignedInteger('reviewed_by_user_id')->nullable(), $t->dateTime('reviewed_at')->nullable(), $t->timestamps()]);
+        Schema::create('cash_advance_additional_deduction_requests', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_account_charge_id'), $t->unsignedInteger('employee_id'), $t->decimal('requested_amount', 12, 2), $t->decimal('approved_amount', 12, 2)->nullable(), $t->date('requested_effective_date'), $t->date('approved_effective_date')->nullable(), $t->boolean('authorization_confirmed')->default(false), $t->text('employee_reason')->nullable(), $t->string('status', 30)->default('pending'), $t->text('rejection_reason')->nullable(), $t->text('reviewer_remarks')->nullable(), $t->unsignedInteger('reviewed_by_user_id')->nullable(), $t->dateTime('reviewed_at')->nullable(), $t->timestamps()]);
         Schema::create('employee_account_charge_histories', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_account_charge_id')->nullable(), $t->unsignedInteger('cash_advance_id')->nullable(), $t->unsignedInteger('employee_id')->nullable(), $t->string('action'), $t->text('description')->nullable(), $t->json('old_values')->nullable(), $t->json('new_values')->nullable(), $t->unsignedInteger('actor_user_id')->nullable(), $t->timestamp('created_at')->nullable()]);
         Schema::create('cash_advance_print_settings', fn (Blueprint $t) => [$t->increments('id'), $t->string('company_name')->nullable(), $t->string('company_address')->nullable(), $t->string('company_contact')->nullable(), $t->string('company_email')->nullable(), $t->boolean('show_logo')->default(false), $t->boolean('auto_print')->default(false), $t->text('footer_notes')->nullable(), $t->unsignedInteger('created_by')->nullable(), $t->unsignedInteger('updated_by')->nullable(), $t->timestamps()]);
         Schema::create('travel_pass_print_settings', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('branch_id'), $t->string('template_type')->nullable(), $t->string('company_name')->nullable(), $t->string('company_address')->nullable(), $t->string('company_contact')->nullable(), $t->string('company_email')->nullable(), $t->boolean('show_logo')->default(true), $t->string('verified_by_name')->nullable(), $t->string('verified_by_position')->nullable(), $t->string('approved_by_name')->nullable(), $t->string('approved_by_position')->nullable(), $t->string('noted_by_name')->nullable(), $t->string('noted_by_position')->nullable(), $t->unsignedInteger('created_by')->nullable(), $t->unsignedInteger('updated_by')->nullable(), $t->timestamps()]);
@@ -3209,6 +4375,8 @@ final class DepartmentApproverIntegrationTest extends TestCase
         });
         Schema::create('travel_pass_passengers', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('travel_pass_id'), $t->unsignedInteger('employee_id')->nullable(), $t->unsignedInteger('sort_order')->nullable(), $t->string('name')->nullable(), $t->string('position')->nullable(), $t->string('signature')->nullable(), $t->timestamps()]);
         Schema::create('emsched', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid'), $t->integer('sday')->nullable(), $t->string('sinam')->nullable(), $t->string('soutam')->nullable(), $t->string('sinpm')->nullable(), $t->string('soutpm')->nullable(), $t->string('sinot')->nullable(), $t->string('soutot')->nullable(), $t->date('effective_date')->nullable(), $t->date('end_date')->nullable()]);
+        Schema::create('schedspecial', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid'), $t->unsignedTinyInteger('lmnth'), $t->unsignedSmallInteger('lyr'), $t->timestamp('initialized_from_weekly_at')->nullable(), $t->boolean('is_active')->default(true)]);
+        Schema::create('schedspecialdet', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('schedspec'), $t->date('specdate'), $t->string('day_type', 20)->nullable(), $t->boolean('is_overnight')->default(false), $t->string('amintime')->nullable(), $t->string('amouttime')->nullable(), $t->string('pmintime')->nullable(), $t->string('pmouttime')->nullable(), $t->string('aminottime')->nullable(), $t->string('amoutottime')->nullable(), $t->string('pminottime')->nullable(), $t->string('pmoutottime')->nullable()]);
         Schema::create('evaluatorleave', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid')->nullable()]);
         Schema::create('ovtimereq', function (Blueprint $t): void {
             $t->increments('id');
@@ -3265,9 +4433,39 @@ final class DepartmentApproverIntegrationTest extends TestCase
         Schema::create('employee_retention_stop_requests', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('retention_request_id')->nullable(), $t->unsignedInteger('retention_setting_id')->nullable(), $t->unsignedInteger('employee_id')->nullable(), $t->unsignedInteger('operations_manager_employee_id')->nullable(), $t->string('reference_no')->nullable(), $t->text('stop_reason')->nullable(), $t->string('status')->default('pending_manager'), $t->string('manager_status')->nullable(), $t->unsignedInteger('manager_action_user_id')->nullable(), $t->dateTime('manager_decided_at')->nullable(), $t->text('manager_rejection_reason')->nullable(), $t->string('hr_status')->nullable(), $t->unsignedInteger('hr_action_user_id')->nullable(), $t->dateTime('hr_decided_at')->nullable(), $t->text('hr_rejection_reason')->nullable(), $t->dateTime('approved_at')->nullable(), $t->dateTime('effective_at')->nullable(), $t->text('employee_snapshot')->nullable(), $t->text('operations_manager_snapshot')->nullable(), $t->timestamps()]);
         Schema::create('employee_retention_transactions', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_id'), $t->unsignedInteger('retention_setting_id')->nullable(), $t->unsignedInteger('retention_request_id')->nullable(), $t->unsignedInteger('withdrawal_request_id')->nullable(), $t->decimal('amount',12,2)->default(0), $t->string('transaction_type')->nullable(), $t->decimal('running_balance',12,2)->default(0), $t->string('payroll_month')->nullable(), $t->string('payroll_year')->nullable(), $t->string('payroll_period')->nullable(), $t->string('payroll_run_key')->nullable(), $t->string('payroll_coverage_type')->nullable(), $t->date('payroll_coverage_from')->nullable(), $t->date('payroll_coverage_to')->nullable(), $t->text('remarks')->nullable(), $t->string('source_type')->nullable(), $t->string('reference_no')->nullable(), $t->unsignedInteger('created_by')->nullable(), $t->date('transaction_date')->nullable(), $t->text('description')->nullable(), $t->timestamps()]);
         Schema::create('employee_retention_withdrawal_requests', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_id'), $t->decimal('requested_amount',12,2), $t->decimal('current_balance_at_request',12,2)->default(0), $t->string('withdrawal_type')->nullable(), $t->date('effective_retention_end_date')->nullable(), $t->unsignedInteger('operations_manager_employee_id')->nullable(), $t->unsignedInteger('department_approver_employee_id')->nullable(), $t->string('department_approver_source')->nullable(), $t->string('operations_manager_status')->nullable(), $t->dateTime('operations_manager_approved_at')->nullable(), $t->dateTime('operations_manager_rejected_at')->nullable(), $t->text('operations_manager_rejection_reason')->nullable(), $t->unsignedInteger('operations_manager_action_user_id')->nullable(), $t->string('operations_manager_action_ip')->nullable(), $t->string('operations_manager_action_user_agent')->nullable(), $t->date('snapshot_deduction_start_date')->nullable(), $t->date('snapshot_deduction_end_date')->nullable(), $t->string('employee_signature_path')->nullable(), $t->string('status')->nullable(), $t->text('request_reason')->nullable(), $t->text('rejection_reason')->nullable(), $t->unsignedInteger('approved_by')->nullable(), $t->dateTime('approved_at')->nullable(), $t->unsignedInteger('released_by')->nullable(), $t->dateTime('released_at')->nullable(), $t->timestamps()]);
-
+        Schema::create('retention_percentage_policies', function (Blueprint $t): void {
+            $t->increments('id');
+            $t->string('scope_type');
+            $t->string('scope_key')->unique();
+            $t->unsignedInteger('branch_id')->nullable();
+            $t->unsignedInteger('department_id')->nullable();
+            $t->decimal('minimum_percentage', 7, 4);
+            $t->boolean('enabled')->default(true);
+            $t->timestamps();
+        });
+        DB::table('retention_percentage_policies')->insert([
+            'scope_type' => 'fallback',
+            'scope_key' => 'fallback',
+            'minimum_percentage' => 1.0000,
+            'enabled' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        Schema::create('employee_retention_period_selections', function (Blueprint $t): void {
+            $t->increments('id');
+            $t->unsignedInteger('employee_retention_request_id');
+            $t->unsignedInteger('employee_retention_setting_id')->nullable();
+            $t->string('payroll_coverage_type', 20)->default('weekly');
+            $t->unsignedTinyInteger('payroll_period');
+            $t->timestamps();
+            $t->unique(['employee_retention_request_id', 'payroll_coverage_type', 'payroll_period'], 'erps_request_coverage_period_unique');
+            $t->unique(['employee_retention_setting_id', 'payroll_coverage_type', 'payroll_period'], 'erps_setting_coverage_period_unique');
+        });
         (require database_path('migrations/2026_08_24_000014_make_travel_pass_operations_manager_nullable.php'))->up();
         (require database_path('migrations/2026_08_25_000003_add_canonical_cutoff_scheduling_to_retention.php'))->up();
+        // Keep this disposable fixture aligned with the applied production
+        // schema so weekly coverage and canonical snapshot columns are tested.
+        (require database_path('migrations/2026_09_19_000001_create_retention_percentage_policies_and_snapshots.php'))->up();
         (require database_path('migrations/2026_08_26_000004_normalize_muser_positions.php'))->up();
         // The feature fixture is intentionally minimal; the production-key
         // compatibility of these two migrations is covered separately by the
@@ -3281,6 +4479,10 @@ final class DepartmentApproverIntegrationTest extends TestCase
             $t->id(); $t->integer('employee_id'); $t->unsignedBigInteger('government_loan_agency_id'); $t->unsignedBigInteger('government_loan_type_id'); $t->string('application_reference')->nullable(); $t->date('application_date'); $t->decimal('requested_principal',14,2); $t->text('employee_remarks')->nullable(); $t->timestamp('filed_at'); $t->string('status'); $t->string('agency_status')->default('pending'); $t->timestamp('department_approved_at')->nullable(); $t->timestamp('rejected_at')->nullable(); $t->text('rejection_reason')->nullable(); $t->timestamp('cancelled_at')->nullable(); $t->text('cancellation_reason')->nullable(); $t->integer('department_approver_employee_id')->nullable(); $t->string('department_approver_source')->nullable(); $t->string('employee_name_snapshot')->nullable(); $t->string('department_snapshot')->nullable(); $t->unsignedInteger('employer_certified_by_user_id')->nullable(); $t->timestamp('employer_certified_at')->nullable(); $t->string('certification_reference')->nullable(); $t->text('certification_remarks')->nullable(); $t->timestamp('agency_approved_at')->nullable(); $t->string('official_loan_reference')->nullable(); $t->decimal('approved_principal',14,2)->nullable(); $t->decimal('interest_rate_percent',9,4)->nullable(); $t->decimal('interest_amount',14,2)->nullable(); $t->decimal('fees',14,2)->default(0); $t->decimal('penalties',14,2)->default(0); $t->decimal('prior_balance',14,2)->default(0); $t->decimal('official_total_payable',14,2)->nullable(); $t->decimal('official_monthly_amortization',14,2)->nullable(); $t->string('frequency')->nullable(); $t->unsignedSmallInteger('start_year')->nullable(); $t->unsignedTinyInteger('start_month')->nullable(); $t->unsignedTinyInteger('start_cutoff')->nullable(); $t->unsignedSmallInteger('planned_end_year')->nullable(); $t->unsignedTinyInteger('planned_end_month')->nullable(); $t->unsignedTinyInteger('planned_end_cutoff')->nullable(); $t->unsignedInteger('original_month_count')->nullable(); $t->unsignedInteger('original_cutoff_count')->nullable(); $t->timestamp('activated_at')->nullable(); $t->timestamp('completed_at')->nullable(); $t->timestamps();
         });
         Schema::create('government_loan_schedules', fn (Blueprint $t) => [$t->id(), $t->unsignedBigInteger('government_loan_id'), $t->unsignedSmallInteger('year'), $t->unsignedTinyInteger('month'), $t->unsignedTinyInteger('cutoff'), $t->decimal('scheduled_amount',14,2), $t->unsignedInteger('monthly_sequence'), $t->unsignedInteger('cutoff_sequence'), $t->string('status')->default('scheduled'), $t->timestamps(), $t->unique(['government_loan_id','year','month','cutoff'], 'gls_fixture_period_unique')]);
+        (require database_path('migrations/2026_09_19_000003_add_government_loan_enhancement.php'))->up();
+        (require database_path('migrations/2026_09_20_000001_add_government_loan_planned_end_mode.php'))->up();
+        (require database_path('migrations/2026_09_20_000002_add_whole_month_protected_deduction_frequency.php'))->up();
+        (require database_path('migrations/2026_09_23_000002_add_activation_processor_to_government_loans.php'))->up();
         Schema::create('government_loan_transactions', fn (Blueprint $t) => [$t->id(), $t->unsignedBigInteger('government_loan_id'), $t->unsignedBigInteger('government_loan_schedule_id')->nullable(), $t->integer('employee_id'), $t->unsignedSmallInteger('year'), $t->unsignedTinyInteger('month'), $t->unsignedTinyInteger('cutoff'), $t->decimal('amount',14,2), $t->string('transaction_type'), $t->string('payroll_run_key')->nullable(), $t->string('coverage_type')->nullable(), $t->date('coverage_from')->nullable(), $t->date('coverage_to')->nullable(), $t->unsignedBigInteger('reversal_of_id')->nullable(), $t->decimal('balance_after',14,2)->nullable(), $t->text('remarks')->nullable(), $t->string('idempotency_key')->unique(), $t->timestamps()]);
         Schema::create('government_loan_attachments', fn (Blueprint $t) => [$t->id(), $t->unsignedBigInteger('government_loan_id'), $t->string('category'), $t->string('storage_path'), $t->string('original_filename'), $t->string('mime_type'), $t->unsignedBigInteger('size_bytes'), $t->string('checksum_sha256'), $t->unsignedInteger('uploaded_by_user_id')->nullable(), $t->timestamps()]);
         (require database_path('migrations/2026_08_30_000001_add_government_loans_to_protected_payroll.php'))->up();

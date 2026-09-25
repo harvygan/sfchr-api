@@ -84,12 +84,20 @@
             </select>
           </div>
 
+          <div class="col-lg-2 col-md-4">
+            <label class="form-label fw-semibold mb-1">Schedule Type</label>
+            <select class="form-select" id="filterScheduleType">
+              <option value="regular">Regular Cut-Off</option>
+              <option value="weekly">Weekly</option>
+            </select>
+          </div>
+
           <div class="col-lg-3 col-md-8">
-            <label class="form-label fw-semibold mb-1">Cutoff</label>
+            <label class="form-label fw-semibold mb-1">Post Period</label>
             <select class="form-select" id="filterCutoff">
               <option value="1" selected>15th of the Month</option>
               <option value="2">30th of the Month</option>
-              <option value="3">15th &amp; 30th of the Month</option>
+              <option value="3">15th and 30th of the Month</option>
             </select>
           </div>
 

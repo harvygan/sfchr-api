@@ -25,7 +25,8 @@
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
                 <h5 class="mb-0 fw-semibold">Leave Credit Monthly</h5>
-                <small class="text-muted">Monthly leave credits • Vacation Leave / Sick Leave</small>
+                <div class="small text-muted">This is Monthly Leave Credit Usage / Posted Consumption. Zero means no Leave Credit was consumed or posted in the selected period.</div>
+                <small class="text-muted">Monthly leave credits • Vacation Leave / Sick Leave / Service Incentive Leave</small>
             </div>
 
             <div class="d-flex align-items-center gap-2">
@@ -116,6 +117,7 @@
                                 <th>Name</th>
                                 <th width="220" class="text-end">Vacation Leave</th>
                                 <th width="220" class="text-end">Sick Leave</th>
+                                <th width="220" class="text-end">Service Incentive Leave</th>
                             </tr>
                         </thead>
                         <tbody></tbody>

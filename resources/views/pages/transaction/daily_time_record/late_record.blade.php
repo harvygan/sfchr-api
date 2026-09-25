@@ -31,6 +31,8 @@
   .post-form-actions .form-select, .post-form-actions .form-control{ height:38px; }
   .post-value-cell{ background:#fff; }
   .posted-delete-btn{ width:28px; height:28px; padding:0; display:inline-flex; align-items:center; justify-content:center; border-radius:6px; }
+  .allocation-posted-full{ color:#dc2626; font-weight:700; }
+  .allocation-posted-partial{ color:#b45309; font-weight:700; }
 </style>
 @endpush
 
@@ -112,8 +114,8 @@
               <th width="120">Em ID</th>
               <th>Name</th>
               <th width="140" class="text-center">Evaluated Late</th>
-              <th width="140" class="text-center"># post Late</th>
-              <th width="160" class="text-center"># of Acc Late</th>
+              <th width="140" class="text-center">Posted</th>
+              <th width="160" class="text-center">Remaining</th>
               <th width="110" class="text-center">Action</th>
             </tr>
           </thead>
@@ -205,9 +207,18 @@
               <div class="col-md-3">
                 <label class="form-label">&nbsp;</label>
                 <select class="form-select" id="lateSalaryPostCutoff">
-                  <option value="1">15th of the Month</option>
-                  <option value="2">30th of the Month</option>
-                  <option value="3">15th and 30th of the Month</option>
+                  <optgroup label="Regular Cut-Off">
+                    <option value="1">15th of the Month</option>
+                    <option value="2">30th of the Month</option>
+                    <option value="3">15th and 30th of the Month</option>
+                  </optgroup>
+                  <optgroup label="Weekly">
+                    <option value="4">1st Week</option>
+                    <option value="5">2nd Week</option>
+                    <option value="6">3rd Week</option>
+                    <option value="7">4th Week</option>
+                    <option value="8">5th Week</option>
+                  </optgroup>
                 </select>
               </div>
               <div class="col-md-2">
@@ -221,53 +232,84 @@
           </div>
 
           <div class="tab-pane fade" id="lateLeavePane" role="tabpanel">
-            <div class="table-responsive">
-              <table class="table table-bordered summary-table mb-3">
-                <thead>
-                  <tr>
-                    <th>SL Rem: <span id="lateLeaveSlRem">0</span></th>
-                    <th>VL Rem: <span id="lateLeaveVlRem">0</span></th>
-                    <th colspan="2">Total Leave Remaining: <span id="lateLeaveTotalRem">0</span></th>
-                  </tr>
-                  <tr>
-                    <th class="label-cell"></th>
-                    <th>Late</th>
-                    <th>SL Post</th>
-                    <th>VL Post</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td class="label-cell">Day(s)</td>
-                    <td id="lateLeaveLateDays">0</td>
-                    <td class="post-value-cell"><input type="number" min="0" step="any" class="form-control form-control-sm post-mini-input" id="lateLeaveSlDays"></td>
-                    <td class="post-value-cell"><input type="number" min="0" step="any" class="form-control form-control-sm post-mini-input" id="lateLeaveVlDays"></td>
-                  </tr>
-                  <tr>
-                    <td class="label-cell">Hour(s)</td>
-                    <td id="lateLeaveLateHours">0</td>
-                    <td class="post-value-cell"><input type="number" min="0" step="any" class="form-control form-control-sm post-mini-input" id="lateLeaveSlHours"></td>
-                    <td class="post-value-cell"><input type="number" min="0" step="any" class="form-control form-control-sm post-mini-input" id="lateLeaveVlHours"></td>
-                  </tr>
-                  <tr>
-                    <td class="label-cell">Minute(s)</td>
-                    <td id="lateLeaveLateMinutes">0</td>
-                    <td class="post-value-cell"><input type="number" min="0" step="any" class="form-control form-control-sm post-mini-input" id="lateLeaveSlMinutes"></td>
-                    <td class="post-value-cell"><input type="number" min="0" step="any" class="form-control form-control-sm post-mini-input" id="lateLeaveVlMinutes"></td>
-                  </tr>
-                  <tr>
-                    <td colspan="2" class="text-end late-post-total">Total</td>
-                    <td class="late-post-total" id="lateLeaveSlTotal">0.000</td>
-                    <td class="late-post-total" id="lateLeaveVlTotal">0.000</td>
-                  </tr>
-                </tbody>
+            <div class="row g-2 align-items-end mb-3">
+              <div class="col-md-3" id="lateLeaveBucketWrap">
+                <label class="form-label" for="lateLeaveBucket">Bucket</label>
+                <select class="form-select" id="lateLeaveBucket">
+                  <option value="vl">VL</option>
+                  <option value="sl">SL</option>
+                  <option value="sil">SIL</option>
+                </select>
+              </div>
+              <div class="col-md-3" id="lateLeaveMinutesWrap">
+                <label class="form-label">Total Eligible Late / Undertime Minutes</label>
+                <div class="form-control bg-light" id="lateLeaveTotalEligibleMinutes" aria-readonly="true">0</div>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Leave Credit Minutes to Post</label>
+                <input type="number" min="1" step="1" class="form-control" id="lateLeaveMinutesToPost" value="0">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Remaining Minutes for Salary</label>
+                <div class="form-control bg-light" id="lateLeaveRemainingSalaryMinutes" aria-readonly="true">0</div>
+              </div>
+              <div class="col-md-3" id="lateLeaveModeHelp">
+                <div class="form-text">The total is server-derived. Leave Credit minutes are allocated oldest eligible source first; each source keeps its own schedule basis.</div>
+              </div>
+            </div>
+            <div class="row g-2 mb-3">
+              <div class="col-md-4"><div class="small text-muted">Base Date Frame</div><div class="fw-semibold" id="lateLeaveBaseDateFrame">—</div></div>
+              <div class="col-md-4"><div class="small text-muted">Schedule Basis</div><div class="fw-semibold">Per source date</div></div>
+              <div class="col-md-4"><button type="button" class="btn btn-sm btn-outline-secondary" id="lateLeaveSourceBreakdownToggle">View Source Breakdown</button></div>
+            </div>
+            <div class="table-responsive d-none mb-3" id="lateLeaveSourceBreakdownWrap">
+              <table class="table table-sm table-bordered align-middle mb-0">
+                <thead><tr><th>Date</th><th>Source minutes</th><th>Scheduled minutes</th><th>Leave allocated</th><th>Salary allocated</th><th>Unallocated</th></tr></thead>
+                <tbody id="lateLeaveSourceBreakdown"></tbody>
               </table>
             </div>
-
+            <div class="row g-2 mb-3" id="lateLeavePolicySummary">
+              <div class="col-md-3"><div class="small text-muted">Posting Method</div><div class="fw-semibold">Leave Credit</div></div>
+              <div class="col-md-3"><div class="small text-muted">Allowed bucket</div><div class="fw-semibold" id="lateLeaveAllowedBucket">Not configured</div></div>
+              <div class="col-md-3"><div class="small text-muted">Scheduled workday minutes</div><div class="fw-semibold" id="lateLeaveScheduledMinutes">—</div></div>
+              <div class="col-md-3"><div class="small text-muted">Leave Credit units</div><div class="fw-semibold" id="lateLeaveUnitsPreview">0.000</div></div>
+              <div class="col-md-3"><div class="small text-muted">Selected bucket Remaining</div><div class="fw-semibold" id="lateLeaveSelectedRemaining">0.000</div></div>
+              <div class="col-md-3"><div class="small text-muted">Available Before</div><div class="fw-semibold" id="lateLeaveSelectedAvailable">0.000</div></div>
+              <div class="col-md-3"><div class="small text-muted">Available After</div><div class="fw-semibold" id="lateLeaveSelectedAvailableAfter">0.000</div></div>
+            </div>
+            <div class="row g-2 mb-3" id="lateLeaveCreditBalances">
+              <div class="col-md-4"><div class="small text-muted">VL Remaining / Available</div><div class="fw-semibold"><span id="lateLeaveCreditVlRemaining">0.000</span> / <span id="lateLeaveCreditVlAvailable">0.000</span></div></div>
+              <div class="col-md-4"><div class="small text-muted">SL Remaining / Available</div><div class="fw-semibold"><span id="lateLeaveCreditSlRemaining">0.000</span> / <span id="lateLeaveCreditSlAvailable">0.000</span></div></div>
+              <div class="col-md-4" id="lateLeaveCreditSilBalance"><div class="small text-muted">SIL Remaining / Available</div><div class="fw-semibold"><span id="lateLeaveCreditSilRemaining">0.000</span> / <span id="lateLeaveCreditSilAvailable">0.000</span></div></div>
+            </div>
             <div class="row g-2 align-items-end post-form-actions">
-              <div class="col-md-4">
-                <label class="form-label">Post Date</label>
-                <input type="date" class="form-control" id="lateLeavePostDate">
+              <div class="col-md-2">
+                <label class="form-label">Post Period</label>
+                <select class="form-select" id="lateLeavePostMonth">
+                  @foreach($months as $k => $v)
+                    <option value="{{ $k }}" {{ $k === $curM ? 'selected' : '' }}>{{ $v }}</option>
+                  @endforeach
+                </select>
+              </div>
+              <div class="col-md-2">
+                <label class="form-label">Year</label>
+                <select class="form-select" id="lateLeavePostYear">
+                  @for($y = $curY; $y >= 2015; $y--)
+                    <option value="{{ $y }}" {{ $y === $curY ? 'selected' : '' }}>{{ $y }}</option>
+                  @endfor
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Cutoff</label>
+                <select class="form-select" id="lateLeavePostCutoff">
+                  <option value="1">15th of the Month</option>
+                  <option value="2">30th of the Month</option>
+                  <option value="3">15th and 30th of the Month</option>
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">DTR Source Date</label>
+                <div class="form-control bg-light" id="lateLeaveSourceDate" aria-readonly="true"></div>
               </div>
               <div class="col-md-2 d-grid">
                 <button type="button" class="btn btn-success" id="btnLateLeavePost">Post</button>
@@ -299,8 +341,11 @@
               <tr>
                 <th width="70">No.</th>
                 <th>Period</th>
-                <th width="150">No of Late</th>
-                <th width="150">Remark</th>
+                <th width="120">Mode</th>
+                <th width="150">Allocated Minutes</th>
+                <th width="120">Bucket</th>
+                <th width="120">Leave Units</th>
+                <th width="120">Status</th>
                 <th width="70" class="text-center"></th>
               </tr>
             </thead>
@@ -324,6 +369,7 @@ window.pageConfig = {
         load: @json(route('transaction.daily_time_record.late_record.load')),
         deductions: @json(route('transaction.daily_time_record.late_record.deductions')),
         postForm: @json(route('transaction.daily_time_record.late_record.post_form')),
+        leaveCreditSourceOptions: @json(route('transaction.daily_time_record.late_record.leave_credit_source_options')),
         postSalary: @json(route('transaction.daily_time_record.late_record.post_salary')),
         postLeave: @json(route('transaction.daily_time_record.late_record.post_leave')),
         postedList: @json(route('transaction.daily_time_record.late_record.posted_list')),

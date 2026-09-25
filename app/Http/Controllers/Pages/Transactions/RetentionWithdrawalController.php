@@ -6,9 +6,11 @@ namespace App\Http\Controllers\Pages\Transactions;
 
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeRetentionTransaction;
+use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Services\EmployeeRetentionService;
 use App\Services\RetentionWithdrawalPrintService;
+use App\Services\RetentionScheduleCalculator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,7 +20,8 @@ class RetentionWithdrawalController extends Controller
 {
     public function __construct(
         private readonly EmployeeRetentionService $retentionService,
-        private readonly RetentionWithdrawalPrintService $printService
+        private readonly RetentionWithdrawalPrintService $printService,
+        private readonly RetentionScheduleCalculator $scheduleCalculator
     ) {
         $this->middleware('permission:transaction retention withdrawals')->only(['index', 'list', 'show']);
         $this->middleware('permission:transaction retention withdrawals approve')->only(['approve']);
@@ -45,7 +48,11 @@ class RetentionWithdrawalController extends Controller
         $keyword = trim((string) ($validated['employee'] ?? ''));
 
         $query = EmployeeRetentionWithdrawalRequest::query()
-            ->with('employee:id,ecode,fname,mname,lname')
+            ->with([
+                'employee:id,ecode,fname,mname,lname',
+                'retentionSetting.retentionRequest',
+                'retentionSetting.withdrawalRequests',
+            ])
             ->where(function ($query) {
                 $query->whereNull('operations_manager_employee_id')
                     ->orWhere('operations_manager_status', EmployeeRetentionWithdrawalRequest::MANAGER_STATUS_APPROVED)
@@ -87,7 +94,18 @@ class RetentionWithdrawalController extends Controller
     public function show(int $id): JsonResponse
     {
         $request = EmployeeRetentionWithdrawalRequest::query()
-            ->with(['employee.branchDetail', 'employee.department', 'transactions', 'approver', 'releaser', 'operationsManager'])
+            ->with([
+                'employee.branchDetail',
+                'employee.department',
+                'transactions',
+                'approver',
+                'releaser',
+                'departmentApprover',
+                'operationsManager',
+                'retentionSetting.retentionRequest.periodSelections',
+                'retentionSetting.periodSelections',
+                'retentionSetting.schedules',
+            ])
             ->findOrFail($id);
 
         return response()->json([
@@ -119,7 +137,7 @@ class RetentionWithdrawalController extends Controller
 
         return response()->json([
             'status' => true,
-            'message' => 'Retention withdrawal request rejected successfully.',
+            'message' => 'Retention withdrawal request disapproved successfully.',
         ]);
     }
 
@@ -176,7 +194,23 @@ class RetentionWithdrawalController extends Controller
             'employee_name' => $employee?->full_name ?? '',
             'requested_amount' => (float) $request->requested_amount,
             'current_balance_at_request' => (float) $request->current_balance_at_request,
+            'selected_retention_balance' => (float) $request->current_balance_at_request,
+            'balance_after_approval' => max(0, round(
+                (float) $request->current_balance_at_request - (float) $request->requested_amount,
+                2
+            )),
             'current_balance' => $this->retentionService->currentBalance((int) $request->employee_id),
+            'source_balance' => $request->retentionSetting
+                ? $this->retentionService->sourceBalance($request->retentionSetting)
+                : (float) $request->current_balance_at_request,
+            'source_status' => $request->retentionSetting
+                ? ($this->retentionService->isExplicitlyEnded($request->retentionSetting)
+                    ? \App\Models\EmployeeRetentionSetting::STATUS_ENDED
+                    : $request->retentionSetting->status)
+                : null,
+            'explicitly_ended' => $request->retentionSetting
+                ? $this->retentionService->isExplicitlyEnded($request->retentionSetting)
+                : false,
             'status' => $request->status,
             'request_reason' => $request->request_reason,
             'rejection_reason' => $request->rejection_reason,
@@ -194,8 +228,13 @@ class RetentionWithdrawalController extends Controller
         $payload['department'] = $employee?->department?->name ?? '';
         $payload['branch'] = $employee?->branchDetail?->name ?? '';
         $payload['approved_by'] = $request->approver?->fullname ?? $request->approver?->username ?? '';
-        $payload['operations_manager'] = $request->operationsManager?->full_name ?? '';
+        $payload['department_approver_name'] = $request->departmentApprover?->full_name
+            ?? $request->operationsManager?->full_name
+            ?? '';
+        $payload['department_approver_status'] = $request->operations_manager_status;
         $payload['released_by'] = $request->releaser?->fullname ?? $request->releaser?->username ?? '';
+        $payload['retention'] = $this->retentionDetails($request);
+        $payload['effective_retention_end_date'] = optional($request->effective_retention_end_date)->format('Y-m-d');
         $payload['transactions'] = EmployeeRetentionTransaction::query()
             ->where('employee_id', (int) $request->employee_id)
             ->orderByDesc('id')
@@ -210,5 +249,91 @@ class RetentionWithdrawalController extends Controller
             ]);
 
         return $payload;
+    }
+
+    private function retentionDetails(EmployeeRetentionWithdrawalRequest $withdrawal): array
+    {
+        $setting = $withdrawal->retentionSetting;
+        $request = $setting?->retentionRequest;
+        $coverageType = (string) ($request?->payroll_coverage_type
+            ?: ($setting?->payroll_coverage_type
+                ?: ($setting?->deduction_frequency === 'weekly' ? 'weekly' : 'cutoff')));
+        $periodSelections = $setting?->periodSelections?->isNotEmpty()
+            ? $setting->periodSelections
+            : ($request?->periodSelections ?? collect());
+        $selectedPeriods = $this->scheduleCalculator->selectedPeriodLabels(
+            $periodSelections,
+            $coverageType,
+            $setting?->deduction_frequency
+        );
+        $schedules = $setting?->schedules?->sortBy('installment_sequence')->values() ?? collect();
+        $firstSchedule = $schedules->first();
+        $lastSchedule = $schedules->last();
+        $deductionStart = $firstSchedule
+            ? $this->schedulePeriodLabel($firstSchedule, $coverageType)
+            : $this->cutoffLabel($withdrawal->snapshot_start_year, $withdrawal->snapshot_start_month, $withdrawal->snapshot_start_pay_period);
+        $deductionEnd = $lastSchedule
+            ? $this->schedulePeriodLabel($lastSchedule, $coverageType)
+            : $this->cutoffLabel($withdrawal->snapshot_end_year, $withdrawal->snapshot_end_month, $withdrawal->snapshot_end_pay_period);
+        $deductionMethod = $setting?->deduction_method ?: $setting?->deduction_type;
+
+        return [
+            'reference' => $request?->reference_no ?? ($setting ? 'Retention #' . $setting->id : 'Legacy retention record'),
+            'deduction' => $deductionMethod === EmployeeRetentionRequest::TYPE_PERCENTAGE
+                ? number_format((float) $setting?->deduction_percentage, 2) . '% of Gross Income'
+                : ($setting ? 'PHP ' . number_format((float) $setting->deduction_amount, 2) : '-'),
+            'coverage' => $this->scheduleCalculator->coverageLabel($coverageType),
+            'periods' => $coverageType === 'whole_month'
+                ? '15th & 30th of the Month'
+                : implode(', ', $selectedPeriods),
+            'deduction_start' => $deductionStart ?: '-',
+            'deduction_end' => $deductionEnd ?: '-',
+            'effective_end' => $this->effectiveEndLabel($withdrawal->effective_retention_end_date, $coverageType),
+        ];
+    }
+
+    private function schedulePeriodLabel(object $schedule, string $fallbackCoverage): string
+    {
+        $coverageType = (string) ($schedule->payroll_coverage_type ?: $fallbackCoverage);
+
+        return $this->scheduleCalculator->periodLabel(
+            (int) $schedule->payroll_year,
+            (int) $schedule->payroll_month,
+            (int) $schedule->payroll_period,
+            $coverageType
+        );
+    }
+
+    private function effectiveEndLabel(mixed $value, string $coverageType): string
+    {
+        if (blank($value)) {
+            return '';
+        }
+
+        try {
+            $date = \Carbon\Carbon::parse((string) $value);
+            $monthYear = $date->format('F Y');
+
+            if ($coverageType === 'weekly') {
+                $day = (int) $date->day;
+                $week = $day === $date->daysInMonth && $day >= 28 ? 5 : min(4, (int) ceil($day / 7));
+                $ordinal = match ($week) {
+                    1 => '1st',
+                    2 => '2nd',
+                    3 => '3rd',
+                    default => '4th',
+                };
+
+                return $monthYear . ' — ' . $ordinal . ' Week';
+            }
+
+            if ($coverageType === 'whole_month') {
+                return $monthYear . ' — 15th & 30th of the Month';
+            }
+
+            return $monthYear . ' — ' . ((int) $date->day <= 15 ? '15th' : '30th') . ' Cut-off';
+        } catch (\Throwable) {
+            return (string) $value;
+        }
     }
 }

@@ -37,7 +37,7 @@ final class PayrollProtectedDeductionOrchestrator
     /**
      * @param iterable<object> $currentCashAdvanceRows
      * @param iterable<object> $currentRetentionRows
-     * @return list<array<string, mixed>> Payroll-release deduction rows.
+     * @return array{rows: list<array<string, mixed>>, deferred: list<array<string, mixed>>}
      */
     public function process(
         int $employeeId,
@@ -53,8 +53,8 @@ final class PayrollProtectedDeductionOrchestrator
         iterable $currentRetentionRows,
     ): array {
         $protectedRunKey = self::protectedRunKey($payrollRunKey, $employeeId);
-        $groups = $this->governmentLoanDeductions->groupsForEmployee($employeeId, $year, $month, $period);
-        $groups += $this->cashAdvanceGroups($employeeId, $currentCashAdvanceRows);
+        $groups = $this->governmentLoanDeductions->groupsForEmployee($employeeId, $year, $month, $period, $coverageType);
+        $groups += $this->cashAdvanceGroups($employeeId, $currentCashAdvanceRows, $period, $coverageType);
         $groups += $this->retentionGroups($employeeId, $currentRetentionRows);
 
         $candidates = [];
@@ -72,7 +72,7 @@ final class PayrollProtectedDeductionOrchestrator
         }
 
         if ($candidates === []) {
-            return [];
+            return ['rows' => [], 'deferred' => []];
         }
 
         $result = $this->capacityService->evaluate(new PayrollDeductionCapacityInput(
@@ -83,6 +83,7 @@ final class PayrollProtectedDeductionOrchestrator
         ));
 
         $releaseRows = [];
+        $deferredActions = [];
         foreach ($groups as $key => $group) {
             $decision = $result->decisionFor($key);
             if (! $decision) {
@@ -90,7 +91,7 @@ final class PayrollProtectedDeductionOrchestrator
             }
 
             if ($decision->status === ProtectedDeductionDecision::STATUS_DEDUCTED) {
-                $releaseRows = array_merge($releaseRows, $this->postApprovedGroup(
+                $releaseRows = array_merge($releaseRows, $this->planApprovedGroup(
                     group: $group,
                     employeeId: $employeeId,
                     month: $month,
@@ -109,19 +110,23 @@ final class PayrollProtectedDeductionOrchestrator
                 ProtectedDeductionDecision::STATUS_DEFERRED_MINIMUM_TAKE_HOME,
                 ProtectedDeductionDecision::STATUS_BLOCKED_BY_HIGHER_PRIORITY,
             ], true)) {
-                $this->deferCurrentRows(
+                $deferredActions = array_merge($deferredActions, $this->planDeferredCurrentRows(
                     group: $group,
                     employeeId: $employeeId,
                     month: $month,
                     year: $year,
                     period: $period,
+                    coverageType: $coverageType,
                     protectedRunKey: $protectedRunKey,
                     reasonCode: $decision->reasonCode ?? 'minimum_take_home',
-                );
+                    payrollRunKey: $payrollRunKey,
+                    coverageFrom: $coverageFrom,
+                    coverageTo: $coverageTo,
+                ));
             }
         }
 
-        return $releaseRows;
+        return ['rows' => $releaseRows, 'deferred' => $deferredActions];
     }
 
     public function reverseForPayrollRun(string $payrollRunKey, int $employeeId): void
@@ -136,9 +141,10 @@ final class PayrollProtectedDeductionOrchestrator
     }
 
     /** @param iterable<object> $currentRows @return array<string, array<string, mixed>> */
-    private function cashAdvanceGroups(int $employeeId, iterable $currentRows): array
+    private function cashAdvanceGroups(int $employeeId, iterable $currentRows, int $period, string $coverageType): array
     {
         $groups = [];
+        $combinedRegular = $coverageType === 'cutoff' && $period === 3;
         foreach ($currentRows as $row) {
             if (($row->charge_source_type ?? '') !== EmployeeAccountCharge::SOURCE_CASH_ADVANCE) {
                 continue;
@@ -148,12 +154,18 @@ final class PayrollProtectedDeductionOrchestrator
             if (! $chargeId) {
                 continue;
             }
-            $key = 'cash_advance:'.$chargeId;
+            $atomicPeriod = $combinedRegular ? (int) ($row->atomic_payroll_period ?? 0) : 0;
+            $key = $combinedRegular && in_array($atomicPeriod, [1, 2], true)
+                ? 'cash_advance:'.$chargeId.':atomic:'.$atomicPeriod
+                : 'cash_advance:'.$chargeId;
             $groups[$key] ??= $this->newGroup(
                 type: ProtectedDeductionCandidate::TYPE_CASH_ADVANCE,
                 sourceId: $chargeId,
                 label: 'Cash Advance',
                 scheduleKey: 'employee_account_charge_schedule_id',
+                sequence: $combinedRegular && in_array($atomicPeriod, [1, 2], true)
+                    ? $atomicPeriod
+                    : $chargeId,
             );
             $groups[$key]['current_rows']->push($row);
             $groups[$key]['current_cents'] += MoneyCents::fromDecimal((string) ($row->amount ?? '0'));
@@ -161,15 +173,31 @@ final class PayrollProtectedDeductionOrchestrator
 
         foreach ($this->arrearsService->openCashAdvanceForEmployee($employeeId)->groupBy('employee_account_charge_id') as $chargeId => $arrears) {
             $chargeId = (int) $chargeId;
-            $key = 'cash_advance:'.$chargeId;
-            $groups[$key] ??= $this->newGroup(
-                type: ProtectedDeductionCandidate::TYPE_CASH_ADVANCE,
-                sourceId: $chargeId,
-                label: 'Cash Advance',
-                scheduleKey: 'employee_account_charge_schedule_id',
-            );
-            $groups[$key]['arrears'] = $arrears->values();
-            $groups[$key]['arrears_cents'] = $arrears->sum(fn (PayrollDeductionArrear $arrear): int => MoneyCents::fromDecimal((string) $arrear->remaining_amount));
+            $arrearGroups = $combinedRegular
+                ? $arrears->groupBy(function (PayrollDeductionArrear $arrear): int {
+                    $originalCutoff = (int) $arrear->original_cutoff;
+
+                    return in_array($originalCutoff, [1, 2], true) ? $originalCutoff : 0;
+                })
+                : collect([0 => $arrears]);
+
+            foreach ($arrearGroups as $atomicPeriod => $atomicArrears) {
+                $atomicPeriod = (int) $atomicPeriod;
+                $key = $combinedRegular && in_array($atomicPeriod, [1, 2], true)
+                    ? 'cash_advance:'.$chargeId.':atomic:'.$atomicPeriod
+                    : 'cash_advance:'.$chargeId;
+                $groups[$key] ??= $this->newGroup(
+                    type: ProtectedDeductionCandidate::TYPE_CASH_ADVANCE,
+                    sourceId: $chargeId,
+                    label: 'Cash Advance',
+                    scheduleKey: 'employee_account_charge_schedule_id',
+                    sequence: $combinedRegular && in_array($atomicPeriod, [1, 2], true)
+                        ? $atomicPeriod
+                        : $chargeId,
+                );
+                $groups[$key]['arrears'] = $atomicArrears->values();
+                $groups[$key]['arrears_cents'] = $atomicArrears->sum(fn (PayrollDeductionArrear $arrear): int => MoneyCents::fromDecimal((string) $arrear->remaining_amount));
+            }
         }
 
         return $groups;
@@ -196,7 +224,13 @@ final class PayrollProtectedDeductionOrchestrator
         }
 
         foreach ($this->arrearsService->openRetentionForEmployee($employeeId) as $arrear) {
-            $settingId = (int) ($arrear->retentionSchedule?->employee_retention_setting_id ?? 0);
+            $schedule = $arrear->retentionSchedule;
+            $setting = $schedule?->setting;
+            if (!$schedule || !$setting || !$this->retentionDeductions->isArrearCollectible($setting, $schedule)) {
+                continue;
+            }
+
+            $settingId = (int) ($schedule->employee_retention_setting_id ?? 0);
             if (! $settingId) {
                 continue;
             }
@@ -215,13 +249,14 @@ final class PayrollProtectedDeductionOrchestrator
     }
 
     /** @return array<string, mixed> */
-    private function newGroup(string $type, int $sourceId, string $label, string $scheduleKey): array
+    private function newGroup(string $type, int $sourceId, string $label, string $scheduleKey, ?int $sequence = null): array
     {
         return [
             'type' => $type,
             'source_id' => $sourceId,
             'label' => $label,
             'schedule_key' => $scheduleKey,
+            'sequence' => $sequence ?? $sourceId,
             'current_rows' => collect(),
             'current_cents' => 0,
             'arrears' => collect(),
@@ -230,7 +265,7 @@ final class PayrollProtectedDeductionOrchestrator
     }
 
     /** @param array<string, mixed> $group @return list<array<string, mixed>> */
-    private function postApprovedGroup(
+    private function planApprovedGroup(
         array $group,
         int $employeeId,
         int $month,
@@ -246,28 +281,22 @@ final class PayrollProtectedDeductionOrchestrator
         /** @var Collection<int, PayrollDeductionArrear> $arrears */
         $arrears = $group['arrears'];
         if ($arrears->isNotEmpty()) {
-            $resolved = $this->arrearsService->resolveFifoArrears($arrears, (int) $group['arrears_cents'], $protectedRunKey);
-            $resolutions = PayrollDeductionArrearResolution::query()
-                ->with(
-                    'arrear.retentionSchedule.setting',
-                    'arrear.accountCharge',
-                    'arrear.accountChargeSchedule',
-                    'arrear.governmentLoan.agency',
-                    'arrear.governmentLoan.loanType',
-                    'arrear.governmentLoanSchedule',
-                )
-                ->whereIn('id', $resolved->pluck('id')->all())
-                ->orderBy('id')
-                ->get();
-            foreach ($resolutions as $resolution) {
-                $rows[] = $this->postArrearResolution(
+            $arrearsById = $arrears->keyBy(fn (PayrollDeductionArrear $arrear): int => (int) $arrear->id);
+            foreach ($this->arrearsService->planFifoAllocations($arrears, (int) $group['arrears_cents']) as $allocation) {
+                $arrear = $arrearsById->get($allocation['arrear_id']);
+                if (! $arrear) {
+                    throw new \LogicException('A planned protected arrears allocation has no matching source row.');
+                }
+                $rows[] = $this->plannedArrearRow(
                     groupType: $group['type'],
-                    resolution: $resolution,
+                    arrear: $arrear,
                     employeeId: $employeeId,
                     month: $month,
                     year: $year,
                     period: $period,
+                    amountCents: $allocation['amount_cents'],
                     payrollRunKey: $payrollRunKey,
+                    protectedRunKey: $protectedRunKey,
                     coverageType: $coverageType,
                     coverageFrom: $coverageFrom,
                     coverageTo: $coverageTo,
@@ -276,7 +305,7 @@ final class PayrollProtectedDeductionOrchestrator
         }
 
         foreach ($group['current_rows'] as $row) {
-            $rows[] = $this->postCurrentRow(
+            $rows[] = $this->plannedCurrentRow(
                 groupType: $group['type'],
                 row: $row,
                 employeeId: $employeeId,
@@ -284,6 +313,7 @@ final class PayrollProtectedDeductionOrchestrator
                 year: $year,
                 period: $period,
                 payrollRunKey: $payrollRunKey,
+                protectedRunKey: $protectedRunKey,
                 coverageType: $coverageType,
                 coverageFrom: $coverageFrom,
                 coverageTo: $coverageTo,
@@ -294,8 +324,21 @@ final class PayrollProtectedDeductionOrchestrator
     }
 
     /** @param array<string, mixed> $group */
-    private function deferCurrentRows(array $group, int $employeeId, int $month, int $year, int $period, string $protectedRunKey, string $reasonCode): void
+    private function planDeferredCurrentRows(
+        array $group,
+        int $employeeId,
+        int $month,
+        int $year,
+        int $period,
+        string $coverageType,
+        string $protectedRunKey,
+        string $reasonCode,
+        string $payrollRunKey,
+        ?string $coverageFrom,
+        ?string $coverageTo
+    ): array
     {
+        $actions = [];
         foreach ($group['current_rows'] as $row) {
             $amountCents = MoneyCents::fromDecimal((string) ($row->amount ?? '0'));
             if ($amountCents <= 0) {
@@ -319,17 +362,249 @@ final class PayrollProtectedDeductionOrchestrator
                 ),
             };
 
-            $this->arrearsService->recordDeferred(new PayrollDeductionArrearRequest(
-                employeeId: $employeeId,
-                source: $source,
-                originalYear: $year,
-                originalMonth: $month,
-                originalCutoff: $period,
-                amountDeferredCents: $amountCents,
-                reasonCode: $reasonCode,
-                payrollRunKey: $protectedRunKey,
-            ));
+            $originalPeriod = $group['type'] === ProtectedDeductionCandidate::TYPE_RETENTION
+                ? (int) ($row->retention_period ?? $period)
+                : ($coverageType === 'weekly'
+                    ? $period + 3
+                : (int) ($row->atomic_payroll_period ?? $period));
+
+            $allowWholeMonthPeriod3 = $originalPeriod === 3
+                && (($row->feature_coverage_type ?? null) === 'whole_month');
+
+            $actions[] = [
+                'version' => 1,
+                'kind' => 'deferred_current',
+                'domain' => $group['type'],
+                'employee_id' => $employeeId,
+                'source_type' => $source->sourceType,
+                'retention_schedule_id' => $source->retentionScheduleId,
+                'account_charge_id' => $source->accountChargeId,
+                'account_charge_schedule_id' => $source->accountChargeScheduleId,
+                'government_loan_id' => $source->governmentLoanId,
+                'government_loan_schedule_id' => $source->governmentLoanScheduleId,
+                'amount_cents' => $amountCents,
+                'original_year' => $year,
+                'original_month' => $month,
+                'original_cutoff' => $originalPeriod,
+                'reason_code' => $reasonCode,
+                'protected_run_key' => $protectedRunKey,
+                'payroll_run_key' => $payrollRunKey,
+                'coverage_type' => $coverageType,
+                'coverage_from' => $coverageFrom,
+                'coverage_to' => $coverageTo,
+                'allow_whole_month_period_three' => $allowWholeMonthPeriod3,
+            ];
         }
+
+        return $actions;
+    }
+
+    /** @return array<string, mixed> */
+    private function plannedArrearRow(
+        string $groupType,
+        PayrollDeductionArrear $arrear,
+        int $employeeId,
+        int $month,
+        int $year,
+        int $period,
+        int $amountCents,
+        string $payrollRunKey,
+        string $protectedRunKey,
+        string $coverageType,
+        ?string $coverageFrom,
+        ?string $coverageTo,
+    ): array {
+        $amount = MoneyCents::toDecimal($amountCents);
+        $action = [
+            'version' => 1,
+            'kind' => 'arrear_resolution',
+            'domain' => $groupType,
+            'arrear_id' => (int) $arrear->id,
+            'amount_cents' => $amountCents,
+            'employee_id' => $employeeId,
+            'month' => $month,
+            'year' => $year,
+            'payroll_run_key' => $payrollRunKey,
+            'protected_run_key' => $protectedRunKey,
+            'coverage_type' => $coverageType,
+            'coverage_from' => $coverageFrom,
+            'coverage_to' => $coverageTo,
+        ];
+
+        if ($groupType === ProtectedDeductionCandidate::TYPE_RETENTION) {
+            $schedule = $arrear->retentionSchedule;
+            $setting = $schedule?->setting;
+            $action += [
+                'setting_id' => (int) ($setting?->id ?? 0),
+                'schedule_id' => (int) ($schedule?->id ?? 0),
+                'month' => $month,
+                'year' => $year,
+                'period' => (int) ($schedule?->payroll_period ?? $period),
+                'allow_ended_arrear' => true,
+            ];
+
+            return [
+                'paytype' => EmployeeRetentionDeductionService::PAYTYPE_RETENTION,
+                'payid' => $this->retentionDeductions->retentionDeductionId() ?? 0,
+                'amount' => (float) $amount,
+                'retention_source_type' => 'payroll_deduction',
+                'retention_setting_id' => (int) ($setting?->id ?? 0),
+                'retention_schedule_id' => (int) ($schedule?->id ?? 0),
+                'payroll_run_key' => $payrollRunKey,
+                'protected_snapshot_actions' => [$action],
+            ];
+        }
+
+        if ($groupType === ProtectedDeductionCandidate::TYPE_GOVERNMENT_LOAN) {
+            $loan = $arrear->governmentLoan;
+            $schedule = $arrear->governmentLoanSchedule;
+            $action += [
+                'loan_id' => (int) ($loan?->id ?? $arrear->government_loan_id),
+                'schedule_id' => (int) ($schedule?->id ?? $arrear->government_loan_schedule_id),
+                'month' => $month,
+                'year' => $year,
+                'period' => (int) ($schedule?->cutoff ?? $period),
+            ];
+
+            return [
+                'paytype' => GovernmentLoanDeductionService::PAYTYPE_GOVERNMENT_LOAN,
+                'payid' => 0,
+                'amount' => (float) $amount,
+                'government_loan_id' => (int) ($loan?->id ?? $arrear->government_loan_id),
+                'government_loan_schedule_id' => (int) ($schedule?->id ?? $arrear->government_loan_schedule_id),
+                'payroll_run_key' => $payrollRunKey,
+                'protected_snapshot_actions' => [$action],
+            ];
+        }
+
+        $charge = $arrear->accountCharge;
+        $schedule = $arrear->accountChargeSchedule;
+        $atomicPeriod = $coverageType === 'weekly'
+            ? $period
+            : ((int) $arrear->original_cutoff > 0 && (int) $arrear->original_cutoff !== 3
+                ? (int) $arrear->original_cutoff
+                : $period);
+        $action += [
+            'charge_id' => (int) ($charge?->id ?? $arrear->employee_account_charge_id),
+            'schedule_id' => (int) ($schedule?->id ?? $arrear->employee_account_charge_schedule_id),
+            'deduction_id' => (int) ($charge?->deduction_id ?? 0),
+            'month' => $month,
+            'year' => $year,
+            'period' => $atomicPeriod,
+            'breakdown_cents' => ['base' => 0, 'additional' => 0, 'carryover' => $amountCents],
+        ];
+
+        return [
+            'paytype' => EmployeeAccountChargeDeductionService::PAYTYPE_ACCOUNT_CHARGE,
+            'payid' => (int) ($charge?->deduction_id ?? 0),
+            'amount' => (float) $amount,
+            'employee_account_charge_id' => (int) ($charge?->id ?? $arrear->employee_account_charge_id),
+            'employee_account_charge_schedule_id' => (int) ($schedule?->id ?? $arrear->employee_account_charge_schedule_id),
+            'charge_source_type' => EmployeeAccountCharge::SOURCE_CASH_ADVANCE,
+            'payroll_run_key' => $payrollRunKey,
+            'atomic_payroll_period' => $atomicPeriod,
+            'protected_snapshot_actions' => [$action],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function plannedCurrentRow(
+        string $groupType,
+        object $row,
+        int $employeeId,
+        int $month,
+        int $year,
+        int $period,
+        string $payrollRunKey,
+        string $protectedRunKey,
+        string $coverageType,
+        ?string $coverageFrom,
+        ?string $coverageTo,
+    ): array {
+        $amountCents = MoneyCents::fromDecimal((string) $row->amount);
+        $common = [
+            'version' => 1,
+            'kind' => 'current',
+            'domain' => $groupType,
+            'employee_id' => $employeeId,
+            'amount_cents' => $amountCents,
+            'month' => $month,
+            'year' => $year,
+            'payroll_run_key' => $payrollRunKey,
+            'protected_run_key' => $protectedRunKey,
+            'coverage_type' => $coverageType,
+            'coverage_from' => $coverageFrom,
+            'coverage_to' => $coverageTo,
+        ];
+
+        if ($groupType === ProtectedDeductionCandidate::TYPE_RETENTION) {
+            $settingId = (int) $row->setting_id;
+            $scheduleId = (int) $row->schedule_id;
+            $action = $common + [
+                'setting_id' => $settingId,
+                'schedule_id' => $scheduleId,
+                'period' => (int) ($row->retention_period ?? $period),
+            ];
+
+            return [
+                'paytype' => EmployeeRetentionDeductionService::PAYTYPE_RETENTION,
+                'payid' => (int) $row->payid,
+                'amount' => (float) $row->amount,
+                'retention_source_type' => (string) $row->retention_source_type,
+                'retention_setting_id' => $settingId,
+                'retention_schedule_id' => $scheduleId,
+                'payroll_run_key' => $payrollRunKey,
+                'protected_snapshot_actions' => [$action],
+            ];
+        }
+
+        if ($groupType === ProtectedDeductionCandidate::TYPE_GOVERNMENT_LOAN) {
+            $loanId = (int) $row->government_loan_id;
+            $scheduleId = (int) $row->government_loan_schedule_id;
+            $atomicPeriod = (int) ($row->atomic_payroll_period ?? ($coverageType === 'weekly' ? $period + 3 : $period));
+            $action = $common + [
+                'loan_id' => $loanId,
+                'schedule_id' => $scheduleId,
+                'period' => $atomicPeriod,
+            ];
+
+            return [
+                'paytype' => GovernmentLoanDeductionService::PAYTYPE_GOVERNMENT_LOAN,
+                'payid' => 0,
+                'amount' => (float) $row->amount,
+                'government_loan_id' => $loanId,
+                'government_loan_schedule_id' => $scheduleId,
+                'payroll_run_key' => $payrollRunKey,
+                'protected_snapshot_actions' => [$action],
+            ];
+        }
+
+        $chargeId = (int) $row->employee_account_charge_id;
+        $scheduleId = (int) $row->employee_account_charge_schedule_id;
+        $atomicPeriod = $coverageType === 'weekly' ? $period : (int) ($row->atomic_payroll_period ?? $period);
+        $action = $common + [
+            'charge_id' => $chargeId,
+            'schedule_id' => $scheduleId,
+            'deduction_id' => (int) $row->payid,
+            'period' => $atomicPeriod,
+            'breakdown_cents' => [
+                'base' => MoneyCents::fromDecimal((string) ($row->base_due_amount ?? 0)),
+                'additional' => MoneyCents::fromDecimal((string) ($row->additional_due_amount ?? 0)),
+                'carryover' => MoneyCents::fromDecimal((string) ($row->carryover_due_amount ?? 0)),
+            ],
+        ];
+
+        return [
+            'paytype' => EmployeeAccountChargeDeductionService::PAYTYPE_ACCOUNT_CHARGE,
+            'payid' => (int) $row->payid,
+            'amount' => (float) $row->amount,
+            'employee_account_charge_id' => $chargeId,
+            'employee_account_charge_schedule_id' => $scheduleId,
+            'charge_source_type' => (string) $row->charge_source_type,
+            'payroll_run_key' => $payrollRunKey,
+            'atomic_payroll_period' => $atomicPeriod,
+            'protected_snapshot_actions' => [$action],
+        ];
     }
 
     /** @return array<string, mixed> */
@@ -346,7 +621,7 @@ final class PayrollProtectedDeductionOrchestrator
                 employeeId: $employeeId,
                 year: $year,
                 month: $month,
-                cutoff: $period,
+                cutoff: (int) ($schedule?->cutoff ?? $period),
                 amountCents: MoneyCents::fromDecimal($amount),
                 payrollRunKey: $payrollRunKey,
                 coverageType: $coverageType,
@@ -362,10 +637,11 @@ final class PayrollProtectedDeductionOrchestrator
             $schedule = $arrear->retentionSchedule;
             $setting = $schedule?->setting;
             $transaction = $this->retentionDeductions->postPayrollDeduction(
-                employeeId: $employeeId, month: $month, year: $year, period: $period, amount: (float) $amount,
+                employeeId: $employeeId, month: $month, year: $year, period: (int) ($schedule?->payroll_period ?? $period), amount: (float) $amount,
                 reverseExisting: false, coverageType: $coverageType, coverageFrom: $coverageFrom, coverageTo: $coverageTo,
                 payrollRunKey: $payrollRunKey, retentionSettingId: (int) ($setting?->id ?? 0) ?: null,
                 retentionScheduleId: (int) ($schedule?->id ?? 0) ?: null,
+                allowEndedArrear: true,
             );
 
             return [
@@ -382,8 +658,14 @@ final class PayrollProtectedDeductionOrchestrator
 
         $charge = $arrear->accountCharge;
         $schedule = $arrear->accountChargeSchedule;
+        $atomicPeriod = $coverageType === 'weekly'
+            ? $period
+            : ((int) ($arrear->original_cutoff ?? 0) > 0 && (int) ($arrear->original_cutoff ?? 0) !== 3
+                ? (int) $arrear->original_cutoff
+                : $period);
+
         $this->accountChargeDeductions->postDeduction(
-            employeeId: $employeeId, month: $month, year: $year, period: $period,
+            employeeId: $employeeId, month: $month, year: $year, period: $atomicPeriod,
             deductionId: (int) ($charge?->deduction_id ?? 0), amount: (float) $amount,
             chargeId: (int) ($charge?->id ?? 0), scheduleId: (int) ($schedule?->id ?? 0),
             payrollRunKey: $payrollRunKey, coverageType: $coverageType, coverageFrom: $coverageFrom, coverageTo: $coverageTo,
@@ -397,6 +679,7 @@ final class PayrollProtectedDeductionOrchestrator
             'employee_account_charge_schedule_id' => (int) ($schedule?->id ?? 0),
             'charge_source_type' => EmployeeAccountCharge::SOURCE_CASH_ADVANCE,
             'payroll_run_key' => $payrollRunKey,
+            'atomic_payroll_period' => $atomicPeriod,
         ];
     }
 
@@ -410,7 +693,7 @@ final class PayrollProtectedDeductionOrchestrator
                 employeeId: $employeeId,
                 year: $year,
                 month: $month,
-                cutoff: $period,
+                cutoff: (int) ($row->atomic_payroll_period ?? ($coverageType === 'weekly' ? $period + 3 : $period)),
                 amountCents: MoneyCents::fromDecimal((string) $row->amount),
                 payrollRunKey: $payrollRunKey,
                 coverageType: $coverageType,
@@ -425,7 +708,7 @@ final class PayrollProtectedDeductionOrchestrator
 
         if ($groupType === ProtectedDeductionCandidate::TYPE_RETENTION) {
             $transaction = $this->retentionDeductions->postPayrollDeduction(
-                employeeId: $employeeId, month: $month, year: $year, period: $period, amount: (float) $row->amount,
+                employeeId: $employeeId, month: $month, year: $year, period: (int) ($row->retention_period ?? $period), amount: (float) $row->amount,
                 reverseExisting: false, coverageType: $coverageType, coverageFrom: $coverageFrom, coverageTo: $coverageTo,
                 payrollRunKey: $payrollRunKey, retentionSettingId: (int) $row->setting_id,
                 retentionScheduleId: (int) $row->schedule_id,
@@ -443,8 +726,12 @@ final class PayrollProtectedDeductionOrchestrator
             ];
         }
 
+        $atomicPeriod = $coverageType === 'weekly'
+            ? $period
+            : (int) ($row->atomic_payroll_period ?? $period);
+
         $this->accountChargeDeductions->postDeduction(
-            employeeId: $employeeId, month: $month, year: $year, period: $period,
+            employeeId: $employeeId, month: $month, year: $year, period: $atomicPeriod,
             deductionId: (int) $row->payid, amount: (float) $row->amount,
             chargeId: (int) $row->employee_account_charge_id,
             scheduleId: (int) $row->employee_account_charge_schedule_id,
@@ -459,6 +746,7 @@ final class PayrollProtectedDeductionOrchestrator
             'employee_account_charge_schedule_id' => (int) $row->employee_account_charge_schedule_id,
             'charge_source_type' => (string) $row->charge_source_type,
             'payroll_run_key' => $payrollRunKey,
+            'atomic_payroll_period' => $atomicPeriod,
         ];
     }
 

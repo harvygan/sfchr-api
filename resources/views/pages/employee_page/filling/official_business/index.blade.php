@@ -156,23 +156,26 @@
                   <span class="ob-pill">24-hour format</span>
                   <span class="ob-note">Entered time will reflect to your DTR</span>
                 </div>
+                <div class="small text-muted mb-3">
+                  For a single-day filing, complete either the AM pair or the PM pair for half-day OB. Multi-day filings require all four time entries.
+                </div>
 
                 <div class="ob-hour-grid">
                   <div class="ob-time-box">
                     <label class="form-label">AM IN</label>
-                    <input type="time" class="form-control" name="am_in" id="am_in" value="08:00" required>
+                    <input type="time" class="form-control" name="am_in" id="am_in" value="08:00">
                   </div>
                   <div class="ob-time-box">
                     <label class="form-label">AM OUT</label>
-                    <input type="time" class="form-control" name="am_out" id="am_out" value="12:00" required>
+                    <input type="time" class="form-control" name="am_out" id="am_out" value="12:00">
                   </div>
                   <div class="ob-time-box">
                     <label class="form-label">PM IN</label>
-                    <input type="time" class="form-control" name="pm_in" id="pm_in" value="13:00" required>
+                    <input type="time" class="form-control" name="pm_in" id="pm_in" value="13:00">
                   </div>
                   <div class="ob-time-box">
                     <label class="form-label">PM OUT</label>
-                    <input type="time" class="form-control" name="pm_out" id="pm_out" value="17:00" required>
+                    <input type="time" class="form-control" name="pm_out" id="pm_out" value="17:00">
                   </div>
                 </div>
               </div>

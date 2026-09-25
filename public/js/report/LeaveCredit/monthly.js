@@ -33,7 +33,7 @@ function initializeTable() {
             "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
         columnDefs: [
             {
-                targets: [2, 3],
+                targets: [2, 3, 4],
                 className: 'text-end lcm-num',
                 render: function (data) {
                     return numFmt(data);
@@ -199,7 +199,8 @@ function render(rows) {
             index + 1,
             row.employee_name ?? '',
             toNum(row.vacation_leave ?? 0),
-            toNum(row.sick_leave ?? 0)
+            toNum(row.sick_leave ?? 0),
+            toNum(row.sil_leave ?? 0)
         ]);
     });
 

@@ -21,11 +21,21 @@ final class EmployeeGovernmentLoanApprovalController extends Controller
     public function __construct(private readonly GovernmentLoanApprovalService $approval, private readonly GovernmentLoanQueryService $query, private readonly GovernmentLoanAttachmentService $attachments) {}
     public function index(): View { return view('pages.employee_page.approval.government_loans.index'); }
 
-    public function list(): JsonResponse
+    public function list(Request $request): JsonResponse
     {
         $employee = $this->currentEmployee();
-        $rows = GovernmentLoan::query()->with(['agency', 'loanType', 'employee'])->where('department_approver_employee_id', $employee->id)
-            ->where('status', GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL)->latest('id')->get();
+        $status = $request->validate([
+            'status' => ['nullable', 'in:pending,all,approved,rejected'],
+        ])['status'] ?? 'pending';
+
+        $rows = GovernmentLoan::query()
+            ->with(['agency', 'loanType', 'employee'])
+            ->where('department_approver_employee_id', $employee->id)
+            ->when($status === 'pending', fn ($query) => $query->where('status', GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL))
+            ->when($status === 'approved', fn ($query) => $query->where('status', GovernmentLoan::STATUS_PENDING_ADMIN))
+            ->when($status === 'rejected', fn ($query) => $query->where('status', GovernmentLoan::STATUS_REJECTED))
+            ->latest('id')
+            ->get();
         return response()->json(['status' => true, 'data' => $rows->map(fn ($loan) => $this->query->payload($loan))->values()]);
     }
     public function show(int $id): JsonResponse { return response()->json(['status' => true, 'data' => $this->query->payload($this->owned($id), true)]); }
@@ -39,7 +49,7 @@ final class EmployeeGovernmentLoanApprovalController extends Controller
     public function reject(Request $request, int $id): JsonResponse
     {
         $reason = $request->validate(['rejection_reason' => ['required', 'string', 'max:2000']])['rejection_reason'];
-        return response()->json(['status' => true, 'message' => 'Government Loan request rejected.', 'data' => $this->query->payload($this->approval->reject($id, $this->currentEmployee(), $reason))]);
+        return response()->json(['status' => true, 'message' => 'Government Loan request disapproved.', 'data' => $this->query->payload($this->approval->reject($id, $this->currentEmployee(), $reason))]);
     }
     private function owned(int $id): GovernmentLoan { return GovernmentLoan::query()->where('department_approver_employee_id', $this->currentEmployee()->id)->findOrFail($id); }
     private function currentEmployee(): EmployeeModel

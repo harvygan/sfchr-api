@@ -3,18 +3,19 @@
 @section('title', 'Retention Withdrawal Requests')
 
 @push('styles')
-<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('css/transaction/retention_withdrawals.css') }}?v={{ filemtime(public_path('css/transaction/retention_withdrawals.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="retentionWithdrawalsPage">
-    <div class="card border-0 shadow-sm mb-3">
+<div class="page-section retention-withdrawal-page" id="retentionWithdrawalsPage">
+    <div class="card border-0 shadow-sm retention-withdrawal-page-card">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
                 <h5 class="mb-0 fw-semibold">Retention Withdrawal Requests</h5>
                 <small class="text-muted">Verify, process, release, and print employee retention withdrawal requests.</small>
             </div>
-            <div class="d-flex gap-2">
+            <div class="retention-withdrawal-header-tools">
+                <input type="text" class="form-control form-control-sm" id="retentionEmployeeSearch" placeholder="Search employee..." aria-label="Search employee">
                 @can('retention withdrawal print settings manage')
                 <button class="btn btn-outline-primary btn-sm" id="btnRetentionWithdrawalPrintSettings"><i class="bi bi-printer"></i> Print Settings</button>
                 @endcan
@@ -24,45 +25,34 @@
             </div>
         </div>
         <div class="card-body">
-            <div class="row g-3 mb-4">
-                <div class="col-md-3"><div class="border rounded-3 p-3"><small class="text-muted">Pending Requests</small><h4 id="retentionPendingCount" class="mb-0">0</h4></div></div>
-                <div class="col-md-3"><div class="border rounded-3 p-3"><small class="text-muted">Approved Requests</small><h4 id="retentionApprovedCount" class="mb-0">0</h4></div></div>
-                <div class="col-md-3"><div class="border rounded-3 p-3"><small class="text-muted">Released Claims</small><h4 id="retentionReleasedCount" class="mb-0">0</h4></div></div>
-                <div class="col-md-3"><div class="border rounded-3 p-3"><small class="text-muted">Total Withdrawn</small><h4 id="retentionWithdrawnTotal" class="mb-0">0.00</h4></div></div>
-            </div>
-
-            <div class="row g-3 align-items-end mb-3">
-                <div class="col-md-2">
+            <div class="retention-withdrawal-filter-panel" aria-label="Retention withdrawal filters">
+                <div class="retention-withdrawal-filter-field">
                     <label class="form-label fw-semibold mb-1">Date From</label>
                     <input type="date" class="form-control" id="retentionDateFrom" value="{{ now()->subMonth()->format('Y-m-d') }}">
                 </div>
-                <div class="col-md-2">
+                <div class="retention-withdrawal-filter-field">
                     <label class="form-label fw-semibold mb-1">Date To</label>
                     <input type="date" class="form-control" id="retentionDateTo" value="{{ now()->format('Y-m-d') }}">
                 </div>
-                <div class="col-md-2">
+                <div class="retention-withdrawal-filter-field">
                     <label class="form-label fw-semibold mb-1">Status</label>
-                    <select class="form-select" id="retentionStatus">
+                    <select class="form-select retention-withdrawal-filter-select2" id="retentionStatus">
                         <option value="all">All</option>
                         <option value="pending">Pending</option>
                         <option value="approved">Approved</option>
-                        <option value="rejected">Rejected</option>
+                        <option value="rejected">Disapproved</option>
                         <option value="released">Released</option>
                     </select>
                 </div>
-                <div class="col-md-4">
-                    <label class="form-label fw-semibold mb-1">Employee</label>
-                    <input type="text" class="form-control" id="retentionEmployeeSearch" placeholder="Search employee...">
-                </div>
             </div>
 
-            <div class="table-responsive">
-                <table class="table table-hover align-middle w-100" id="retentionWithdrawalsTable">
+            <div class="retention-withdrawal-table-shell">
+                <table class="table table-hover align-middle mb-0 w-100" id="retentionWithdrawalsTable">
                     <thead class="table-light text-uppercase small">
                         <tr>
                             <th>Employee</th>
-                            <th>Requested Amount</th>
-                            <th>Current Balance</th>
+                            <th class="text-end">Requested Amount</th>
+                            <th class="text-end">Current Balance</th>
                             <th>Request Date</th>
                             <th>Status</th>
                             <th class="text-end">Actions</th>
@@ -70,16 +60,23 @@
                     </thead>
                     <tbody></tbody>
                 </table>
+                <div class="dt-bottom-host" data-table-host="retentionWithdrawalsTable"></div>
             </div>
         </div>
     </div>
 </div>
 
 <div class="modal fade" id="retentionDetailsModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable retention-details-dialog">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title fw-semibold">Retention Withdrawal Details</h5>
+                <div class="retention-details-modal-title">
+                    <div class="retention-details-modal-icon"><i class="bi bi-wallet2"></i></div>
+                    <div>
+                        <h5 class="modal-title fw-semibold mb-0">Retention Withdrawal Details</h5>
+                        <small>Review the request information before taking action.</small>
+                    </div>
+                </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body" id="retentionDetailsBody"></div>
@@ -96,15 +93,15 @@
             @csrf
             <input type="hidden" id="rejectRequestId">
             <div class="modal-header">
-                <h5 class="modal-title fw-semibold">Reject Retention Withdrawal</h5>
+                <h5 class="modal-title fw-semibold">Disapprove Retention Withdrawal</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <label class="form-label fw-semibold">Rejection Reason</label>
+                <label class="form-label fw-semibold">Disapproval Reason</label>
                 <textarea class="form-control" name="rejection_reason" rows="4" required></textarea>
             </div>
             <div class="modal-footer">
-                <button type="submit" class="btn btn-danger">Reject Request</button>
+                <button type="submit" class="btn btn-danger">Disapprove Request</button>
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
             </div>
         </form>
@@ -137,6 +134,7 @@ window.pageConfig = {
     csrfToken: @json(csrf_token())
 };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
 <script src="{{ asset('js/transaction/retention_withdrawals.js') }}"></script>
 <script src="{{ asset('js/transaction/retention_withdrawal_print.js') }}"></script>
 @endpush

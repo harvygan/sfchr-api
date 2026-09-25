@@ -175,14 +175,17 @@ final class ApproverSetupRedesignIntegrationTest extends TestCase
         self::assertTrue($permissionContext->incompatible($role, [$unrelatedAdminPermission])->contains('id', $unrelatedAdminPermission->id));
     }
 
-    public function test_dedicated_role_missing_one_required_permission_is_ineligible(): void
+    public function test_dedicated_role_missing_one_workflow_permission_remains_visible_but_not_usable_for_that_workflow(): void
     {
         $partial = $this->employee('DedicatedPartial', $this->branch2, $this->hr);
-        $permissions = array_values(array_diff($this->requiredPermissionNames(), ['employee approval leave']));
+        $permissions = array_merge(
+            array_values(array_diff($this->requiredPermissionNames(), ['employee approval leave'])),
+            ['approval']
+        );
         $account = $this->dedicatedAccount($partial, 'dedicated-partial', $permissions);
 
         self::assertFalse($this->resolver->isUsableDepartmentApproverAccount($account));
-        self::assertFalse($this->resolver->departmentSetupCandidates()->contains('id', $partial->id));
+        self::assertTrue($this->resolver->departmentSetupCandidates()->contains('id', $partial->id));
         self::assertContains('leave', $this->resolver->missingWorkflowPermissions($partial));
     }
 
@@ -405,7 +408,7 @@ final class ApproverSetupRedesignIntegrationTest extends TestCase
         $this->hr = DB::table('comoffice')->insertGetId(['name' => 'HR']);
         $this->alice = $this->employee('Alice', $this->main, $this->hr); $this->bob = $this->employee('Bob', $this->branch2, $this->hr); $this->david = $this->employee('David', $this->main, $this->hr); $this->filer = $this->employee('Filer', $this->main, $this->hr);
         $role = Role::create(['name' => 'employee', 'guard_name' => 'web', 'is_employee_role' => true]);
-        foreach (array_unique(array_merge(...array_values(DepartmentApproverResolver::PERMISSIONS))) as $name) { $permission = Permission::create(['name' => $name, 'guard_name' => 'web', 'permission_context' => 'employee']); $role->givePermissionTo($permission); }
+        foreach (array_unique(array_merge([DepartmentApproverResolver::MENU_PERMISSION], ...array_values(DepartmentApproverResolver::PERMISSIONS))) as $name) { $permission = Permission::create(['name' => $name, 'guard_name' => 'web', 'permission_context' => 'employee']); $role->givePermissionTo($permission); }
         foreach ([$this->alice, $this->bob, $this->david, $this->filer] as $employee) $this->account($employee);
     }
 
@@ -437,7 +440,7 @@ final class ApproverSetupRedesignIntegrationTest extends TestCase
 
     private function requiredPermissionNames(): array
     {
-        return array_values(array_unique(array_merge(...array_values(DepartmentApproverResolver::PERMISSIONS))));
+        return array_values(array_unique(array_merge([DepartmentApproverResolver::MENU_PERMISSION], ...array_values(DepartmentApproverResolver::PERMISSIONS))));
     }
 
     private function schema(): void

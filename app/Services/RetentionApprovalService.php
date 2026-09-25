@@ -46,16 +46,8 @@ class RetentionApprovalService
                 ->firstOrFail();
 
             $this->assertEmployeeOwnsRequest($locked, $employee);
+            $this->assertEmployeeActionable($locked);
             $this->requestService->assertTransition((string) $locked->status, EmployeeRetentionRequest::STATUS_APPROVED);
-
-            if (
-                $locked->request_origin === EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED
-                && $locked->operations_manager_status !== 'approved'
-            ) {
-                throw ValidationException::withMessages([
-                    'approval' => 'Operations Manager approval is required before employee acknowledgment.',
-                ]);
-            }
 
             $old = $locked->getOriginal();
             $locked->update([
@@ -112,7 +104,7 @@ class RetentionApprovalService
         $reason = trim($reason);
 
         if ($reason === '') {
-            throw ValidationException::withMessages(['rejection_reason' => 'Rejection reason is required.']);
+            throw ValidationException::withMessages(['rejection_reason' => 'Disapproval reason is required.']);
         }
 
         return DB::transaction(function () use ($request, $employee, $reason, $actorUserId, $ipAddress, $userAgent) {
@@ -122,6 +114,7 @@ class RetentionApprovalService
                 ->firstOrFail();
 
             $this->assertEmployeeOwnsRequest($locked, $employee);
+            $this->assertEmployeeActionable($locked);
             $this->requestService->assertTransition((string) $locked->status, EmployeeRetentionRequest::STATUS_REJECTED);
 
             $old = $locked->getOriginal();
@@ -139,7 +132,7 @@ class RetentionApprovalService
             $this->requestService->writeHistory(
                 request: $fresh,
                 action: 'rejected',
-                description: sprintf('Employee rejected retention request: reference_no=%s, reason=%s.', $fresh->reference_no, $reason),
+                description: sprintf('Employee disapproved retention request: reference_no=%s, reason=%s.', $fresh->reference_no, $reason),
                 oldValues: $old,
                 newValues: $fresh->toArray(),
                 actorUserId: $actorUserId,
@@ -155,8 +148,19 @@ class RetentionApprovalService
     {
         if ((int) $request->employee_id !== (int) $employee->id) {
             throw ValidationException::withMessages([
-                'authorization' => 'You are not allowed to approve or reject this retention request.',
+                'authorization' => 'You are not allowed to approve or disapprove this retention request.',
             ]);
         }
+    }
+
+    private function assertEmployeeActionable(EmployeeRetentionRequest $request): void
+    {
+        if ($request->isEmployeeAcknowledgmentActionable()) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'authorization' => 'This Retention authorization is not currently actionable by the employee.',
+        ]);
     }
 }

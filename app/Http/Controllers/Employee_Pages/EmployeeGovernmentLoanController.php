@@ -16,6 +16,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Carbon\CarbonImmutable;
 
 final class EmployeeGovernmentLoanController extends Controller
 {
@@ -29,6 +30,7 @@ final class EmployeeGovernmentLoanController extends Controller
     {
         return view('pages.employee_page.filling.government_loan.index', [
             'agencies' => GovernmentLoanAgency::query()->with(['loanTypes' => fn ($q) => $q->where('active', true)->orderBy('display_order')])->where('active', true)->orderBy('display_order')->get(),
+            'applicationDate' => CarbonImmutable::now(config('app.timezone', 'Asia/Manila'))->toDateString(),
         ]);
     }
 
@@ -46,13 +48,17 @@ final class EmployeeGovernmentLoanController extends Controller
         $validated = $request->validate([
             'government_loan_agency_id' => ['required', 'integer', 'exists:government_loan_agencies,id'],
             'government_loan_type_id' => ['required', 'integer', 'exists:government_loan_types,id'],
-            'application_reference' => ['nullable', 'string', 'max:100'], 'application_date' => ['required', 'date'],
-            'requested_principal' => ['required', 'numeric', 'gt:0'], 'employee_remarks' => ['nullable', 'string', 'max:2000'],
-            'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
+            'application_date' => ['required', 'date_format:Y-m-d'],
+            'requested_principal' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
+            // Legacy department-routing input intentionally disabled. Keep this
+            // commented for future restoration if the workflow is reintroduced:
+            // 'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'attachment' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
         ]);
         $loan = $this->filing->file($this->currentEmployee(), $validated, $request->file('attachment'), Auth::id());
-        return response()->json(['status' => true, 'message' => 'Government Loan request submitted for Department approval.', 'data' => $this->query->payload($loan, true)]);
+        // Legacy response retained for future restoration:
+        // 'message' => 'Government Loan request submitted for Department approval.',
+        return response()->json(['status' => true, 'message' => 'Government Loan request submitted to HR/Admin for approval.', 'data' => $this->query->payload($loan, true)]);
     }
 
     public function show(int $id): JsonResponse

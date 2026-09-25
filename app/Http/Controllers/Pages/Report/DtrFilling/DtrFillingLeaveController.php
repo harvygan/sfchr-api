@@ -10,6 +10,7 @@ use App\Models\DepartmentModel;
 use App\Models\LeaveFile;
 use App\Models\OBTime;
 use App\Services\LeavePrintService;
+use App\Services\Leave\LeaveDurationService;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -79,6 +80,9 @@ class DtrFillingLeaveController extends Controller
                     'date_from'     => optional($row->dfdate)->format('Y-m-d') ?: $row->dfdate,
                     'date_to'       => optional($row->dtdate)->format('Y-m-d') ?: $row->dtdate,
                     'no_of_days'    => $row->noday ?? 0,
+                    ...app(LeaveDurationService::class)->displayForLeave(
+                        $row->leavefile ? LeaveFile::query()->find((int) $row->leavefile) : null
+                    ),
                 ];
             });
 
@@ -125,10 +129,11 @@ class DtrFillingLeaveController extends Controller
             'company_email' => ['nullable', 'email', 'max:255'],
             'show_logo' => ['nullable', 'boolean'],
             'auto_print' => ['nullable', 'boolean'],
-            'approved_by_name' => ['nullable', 'string', 'max:255'],
-            'approved_by_position' => ['nullable', 'string', 'max:255'],
+            'approved_by_label' => ['nullable', 'string', 'max:255'],
+            'approved_by_signature_label' => ['nullable', 'string', 'max:255'],
             'president_name' => ['nullable', 'string', 'max:255'],
-            'president_position' => ['nullable', 'string', 'max:255'],
+            'president_label' => ['nullable', 'string', 'max:255'],
+            'president_signature_label' => ['nullable', 'string', 'max:255'],
             'footer_notes' => ['nullable', 'string', 'max:2000'],
         ]);
 

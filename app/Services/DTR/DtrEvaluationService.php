@@ -75,9 +75,22 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             $special = $this->resolveApprovedSpecialRecord($dtrid, $date);
 
             if ($special !== null) {
-                $this->persistSpecialRow($dtrid, $date, $special);
+                if ((int) ($special['typerec'] ?? 0) === 1 && ($special['ob_half'] ?? null) !== null) {
+                    $this->persistPartialOfficialBusinessRow($employee, $dtrid, $date, $special);
+                } else {
+                    $this->persistSpecialRow($dtrid, $date, $special);
+                }
                 $dtrRow = $this->resolveCurrentDtrRow($dtrid, $date);
-                $eval = $this->buildEvalPayload($employee, $date, $dtrRow, $schedule, (int) $special['typerec']);
+                $eval = $this->buildEvalPayload(
+                    $employee,
+                    $date,
+                    $dtrRow,
+                    $schedule,
+                    (int) $special['typerec'],
+                    $special['duration_type'] ?? null,
+                    $special['ob_half'] ?? null,
+                    (float) ($special['unpaid_leave_days'] ?? 0),
+                );
                 $this->persistEvalRow($dtrid, $date, $eval);
                 continue;
             }
@@ -95,7 +108,7 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             if ($logs->isEmpty()) {
                 $existingRow = $this->resolveCurrentDtrRow($dtrid, $date);
 
-                if ($existingRow && $this->rowHasAnyTime($existingRow)) {
+                if ($existingRow && $this->rowHasAnyTime($existingRow) && (int) ($existingRow->olev ?? 0) !== 1) {
                     $eval = $this->buildEvalPayload($employee, $date, $existingRow, $schedule, null);
                     $this->persistEvalRow($dtrid, $date, $eval);
                 } else {
@@ -169,7 +182,16 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
         $schedule = $this->scheduleResolver->resolve($employee, $date);
         $special = $this->resolveApprovedSpecialRecord($dtrid, $date);
         $specialType = $special !== null ? (int) ($special['typerec'] ?? 0) : null;
-        $payload = $this->buildEvalPayload($employee, $date, $row, $schedule, $specialType);
+        $payload = $this->buildEvalPayload(
+            $employee,
+            $date,
+            $row,
+            $schedule,
+            $specialType,
+            $special['duration_type'] ?? null,
+            $special['ob_half'] ?? null,
+            (float) ($special['unpaid_leave_days'] ?? 0),
+        );
 
         $this->persistEvalRow($dtrid, $date, $payload);
     }
@@ -186,8 +208,15 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
 
         $hasObtimeLink = Schema::hasTable('obtime');
         $hasTravelPassLink = $hasObtimeLink && Schema::hasColumn('obtime', 'travel_pass_id');
+        $hasLeaveLink = $hasObtimeLink
+            && Schema::hasTable('leavefile')
+            && Schema::hasColumn('obtime', 'leavefile');
+        $hasLeaveDuration = $hasLeaveLink && Schema::hasColumn('leavefile', 'duration_type');
         if ($hasObtimeLink) {
             $query->leftJoin('obtime as ob', 'ob.id', '=', 'obr.obtimeid');
+            if ($hasLeaveLink) {
+                $query->leftJoin('leavefile as lf', 'lf.id', '=', 'ob.leavefile');
+            }
             $query->where(function ($subQuery) {
                 $subQuery->where('obr.obtype', 1)->orWhere('ob.obtype', 1);
             });
@@ -205,6 +234,17 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
         if ($hasTravelPassLink) {
             $selects[] = 'ob.travel_pass_id';
         }
+        if ($hasLeaveLink) {
+            $selects[] = 'ob.id as leave_obtime_id';
+            foreach (['appday', 'appwpay', 'appother', 'noworkday'] as $column) {
+                if (Schema::hasColumn('leavefile', $column)) {
+                    $selects[] = 'lf.' . $column . ' as leave_' . $column;
+                }
+            }
+        }
+        if ($hasLeaveDuration) {
+            $selects[] = 'lf.duration_type';
+        }
 
         $row = $query
             ->orderBy('obr.id')
@@ -214,6 +254,10 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             return null;
         }
 
+        $unpaidLeaveDays = (int) ($row->typerec ?? 0) === 2
+            ? $this->approvedUnpaidLeaveDaysForDate($row, $date)
+            : 0.0;
+
         return [
             'typerec' => (int) ($row->typerec ?? 0),
             'label' => !empty($row->travel_pass_id) ? 'TP' : null,
@@ -221,21 +265,204 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             'toutam' => $this->normalizeNullableTime($row->toutam ?? null),
             'tinpm' => $this->normalizeNullableTime($row->tinpm ?? null),
             'toutpm' => $this->normalizeNullableTime($row->toutpm ?? null),
+            'duration_type' => $row->duration_type ?? null,
+            'unpaid_leave_days' => $unpaidLeaveDays,
+            'ob_half' => (int) ($row->typerec ?? 0) === 1
+                ? $this->resolveOfficialBusinessHalf(
+                    $this->normalizeNullableTime($row->tinam ?? null),
+                    $this->normalizeNullableTime($row->toutam ?? null),
+                    $this->normalizeNullableTime($row->tinpm ?? null),
+                    $this->normalizeNullableTime($row->toutpm ?? null),
+                )
+                : null,
         ];
+    }
+
+    private function approvedUnpaidLeaveDaysForDate(object $leaveRow, string $date): float
+    {
+        $unpaidRemaining = max(0.0, (float) ($leaveRow->leave_appwpay ?? 0))
+            + max(0.0, (float) ($leaveRow->leave_appother ?? 0));
+        if ($unpaidRemaining <= 0) {
+            return 0.0;
+        }
+
+        $obtimeId = (int) ($leaveRow->leave_obtime_id ?? 0);
+        if ($obtimeId <= 0) {
+            return round($unpaidRemaining, 3);
+        }
+
+        $leaveDates = DB::table('obtimerec')
+            ->where('obtimeid', $obtimeId)
+            ->where('typerec', 2)
+            ->orderBy('ddate')
+            ->pluck('ddate')
+            ->map(fn ($leaveDate): string => date('Y-m-d', strtotime((string) $leaveDate)))
+            ->values();
+        if ($leaveDates->isEmpty()) {
+            return round($unpaidRemaining, 3);
+        }
+
+        $durationType = (string) ($leaveRow->duration_type ?? 'whole_day');
+        $fixedHalf = in_array($durationType, ['first_half', 'second_half'], true);
+        $requestedDays = max(0.0, (float) ($leaveRow->leave_noworkday ?? 0));
+        $capacityPerDate = $fixedHalf
+            ? 0.5
+            : ($requestedDays > 0 ? $requestedDays / $leaveDates->count() : 1.0);
+        $paidRemaining = max(0.0, (float) ($leaveRow->leave_appday ?? 0));
+
+        foreach ($leaveDates as $leaveDate) {
+            $capacity = min(1.0, $capacityPerDate);
+            $paidForDate = min($capacity, $paidRemaining);
+            $paidRemaining = max(0.0, $paidRemaining - $paidForDate);
+            $unpaidForDate = min(max(0.0, $capacity - $paidForDate), $unpaidRemaining);
+            $unpaidRemaining = max(0.0, $unpaidRemaining - $unpaidForDate);
+
+            if ($leaveDate === $date) {
+                return round($unpaidForDate, 3);
+            }
+        }
+
+        return 0.0;
+    }
+
+    private function resolveOfficialBusinessHalf(?string $amIn, ?string $amOut, ?string $pmIn, ?string $pmOut): ?string
+    {
+        $hasAm = $amIn !== null && $amOut !== null;
+        $hasPm = $pmIn !== null && $pmOut !== null;
+
+        if ($hasAm xor $hasPm) {
+            return $hasAm ? 'am' : 'pm';
+        }
+
+        return null;
+    }
+
+    private function persistPartialOfficialBusinessRow(
+        EmployeeModel $employee,
+        string $dtrid,
+        string $date,
+        array $special
+    ): void {
+        $existing = $this->resolveCurrentDtrRow($dtrid, $date);
+        $attendance = $this->resolvePartialObAttendance($employee, $date, $existing);
+        $obHalf = $special['ob_half'];
+
+        $dtr = $existing ?? new DtrRec(['emid' => $dtrid, 'dtrdate' => $date]);
+        if ($obHalf === 'am') {
+            $dtr->amin = $special['tinam'];
+            $dtr->amout = $special['toutam'];
+            $dtr->pmin = $attendance['pmin'] ?? null;
+            $dtr->pmout = $attendance['pmout'] ?? null;
+        } else {
+            $dtr->amin = $attendance['amin'] ?? null;
+            $dtr->amout = $attendance['amout'] ?? null;
+            $dtr->pmin = $special['tinpm'];
+            $dtr->pmout = $special['toutpm'];
+        }
+        $dtr->otin = null;
+        $dtr->otout = null;
+        $dtr->olev = 0;
+        $dtr->cntprob = 1;
+        $dtr->otdtr = 0;
+        $dtr->save();
+
+        $print = DtrRecPrint::query()->firstOrNew([
+            'emid' => $dtrid,
+            'dtrdate' => $date,
+        ]);
+        if ($obHalf === 'am') {
+            $print->amin = 'OB';
+            $print->amout = 'OB';
+            $print->pmin = $attendance['pmin'] ?? 'Half Day';
+            $print->pmout = $attendance['pmout'] ?? 'Half Day';
+        } else {
+            $print->amin = $attendance['amin'] ?? 'Half Day';
+            $print->amout = $attendance['amout'] ?? 'Half Day';
+            $print->pmin = 'OB';
+            $print->pmout = 'OB';
+        }
+        $print->otin = '0';
+        $print->otout = '0';
+        $print->olev = 0;
+        $print->cntprob = 1;
+        $print->save();
+    }
+
+    private function resolvePartialObAttendance(
+        EmployeeModel $employee,
+        string $date,
+        ?DtrRec $existing
+    ): array {
+        $existingPrint = DtrRecPrint::query()
+            ->where('emid', $employee->dtrid)
+            ->where('dtrdate', $date)
+            ->first();
+        $attendance = [
+            'amin' => $this->isUsableExistingDtrPunch($existing?->amin ?? null, $existingPrint?->amin ?? null)
+                ? $this->normalizeNullableTime($existing?->amin) : null,
+            'amout' => $this->isUsableExistingDtrPunch($existing?->amout ?? null, $existingPrint?->amout ?? null)
+                ? $this->normalizeNullableTime($existing?->amout) : null,
+            'pmin' => $this->isUsableExistingDtrPunch($existing?->pmin ?? null, $existingPrint?->pmin ?? null)
+                ? $this->normalizeNullableTime($existing?->pmin) : null,
+            'pmout' => $this->isUsableExistingDtrPunch($existing?->pmout ?? null, $existingPrint?->pmout ?? null)
+                ? $this->normalizeNullableTime($existing?->pmout) : null,
+        ];
+
+        $schedule = $this->scheduleResolver->resolve($employee, $date);
+        $logs = $this->resolveMachineLogsForDate($employee, $date, $schedule);
+        if ($logs->isNotEmpty()) {
+            $machineRow = $this->buildRegularRowFromLogs($logs, $schedule);
+            foreach (array_keys($attendance) as $field) {
+                if ($attendance[$field] === null && $this->isActualPunch($machineRow[$field] ?? null)) {
+                    $attendance[$field] = $this->normalizeNullableTime($machineRow[$field]);
+                }
+            }
+        }
+
+        return $attendance;
+    }
+
+    private function isUsableExistingDtrPunch(mixed $dtrValue, mixed $printValue): bool
+    {
+        if (!$this->isActualPunch($dtrValue)) {
+            return false;
+        }
+
+        $print = strtoupper(trim((string) $printValue));
+
+        return !in_array($print, ['OB', 'LEAVE', 'TO', 'TP', 'HOLIDAY', 'HALF DAY', '0', '00:00', '00:00:00'], true);
     }
 
     private function persistSpecialRow(string $dtrid, string $date, array $special): void
     {
         $cntProb = (int) ($special['typerec'] === 2 ? 0 : 1);
 
-        $dtr = DtrRec::query()->firstOrNew([
+        $dtr = DtrRec::query()->where([
             'emid' => $dtrid,
             'dtrdate' => $date,
-        ]);
-        $dtr->amin = $special['tinam'];
-        $dtr->amout = $special['toutam'];
-        $dtr->pmin = $special['tinpm'];
-        $dtr->pmout = $special['toutpm'];
+        ])->first() ?? new DtrRec(['emid' => $dtrid, 'dtrdate' => $date]);
+        $priorLeaveRow = (int) ($dtr->olev ?? 0) === 1;
+        $existing = $priorLeaveRow ? null : $dtr;
+        $oppositeAttendance = $existing ?? ($priorLeaveRow ? $dtr : null);
+        $durationType = $special['duration_type'] ?? null;
+        if ((int) $special['typerec'] === 2 && in_array($durationType, ['first_half', 'second_half'], true)) {
+            if ($durationType === 'first_half') {
+                $dtr->amin = $special['tinam'];
+                $dtr->amout = $special['toutam'];
+                $dtr->pmin = $oppositeAttendance?->pmin;
+                $dtr->pmout = $oppositeAttendance?->pmout;
+            } else {
+                $dtr->amin = $oppositeAttendance?->amin;
+                $dtr->amout = $oppositeAttendance?->amout;
+                $dtr->pmin = $special['tinpm'];
+                $dtr->pmout = $special['toutpm'];
+            }
+        } else {
+            $dtr->amin = $special['tinam'];
+            $dtr->amout = $special['toutam'];
+            $dtr->pmin = $special['tinpm'];
+            $dtr->pmout = $special['toutpm'];
+        }
         $dtr->otin = null;
         $dtr->otout = null;
         $dtr->olev = $special['typerec'] === 2 ? 1 : 0;
@@ -253,6 +480,29 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             $print->amout = $special['toutam'] ?: '0';
             $print->pmin = $special['tinpm'] ?: '0';
             $print->pmout = $special['toutpm'] ?: '0';
+        } elseif ((int) $special['typerec'] === 2 && in_array($durationType, ['first_half', 'second_half'], true)) {
+            $unpaidLeave = (float) ($special['unpaid_leave_days'] ?? 0) > 0;
+            if ($durationType === 'first_half') {
+                $oppositeAbsent = ! $this->isActualPunch($oppositeAttendance?->pmin ?? null)
+                    && ! $this->isActualPunch($oppositeAttendance?->pmout ?? null);
+                $otherHalfMarker = $unpaidLeave && $oppositeAbsent ? 'Half Day' : '0';
+                $print->amin = 'Leave';
+                $print->amout = 'Leave';
+                $print->pmin = $this->isActualPunch($oppositeAttendance?->pmin ?? null)
+                    ? $oppositeAttendance->pmin : $otherHalfMarker;
+                $print->pmout = $this->isActualPunch($oppositeAttendance?->pmout ?? null)
+                    ? $oppositeAttendance->pmout : $otherHalfMarker;
+            } else {
+                $oppositeAbsent = ! $this->isActualPunch($oppositeAttendance?->amin ?? null)
+                    && ! $this->isActualPunch($oppositeAttendance?->amout ?? null);
+                $otherHalfMarker = $unpaidLeave && $oppositeAbsent ? 'Half Day' : '0';
+                $print->amin = $this->isActualPunch($oppositeAttendance?->amin ?? null)
+                    ? $oppositeAttendance->amin : $otherHalfMarker;
+                $print->amout = $this->isActualPunch($oppositeAttendance?->amout ?? null)
+                    ? $oppositeAttendance->amout : $otherHalfMarker;
+                $print->pmin = 'Leave';
+                $print->pmout = 'Leave';
+            }
         } else {
             $label = $special['label'] ?? match ((int) $special['typerec']) {
                 1 => 'OB',
@@ -941,19 +1191,53 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             ->first();
     }
 
-    private function buildEvalPayload(EmployeeModel $employee, string $date, ?DtrRec $row, array $schedule, ?int $specialType): array
+    private function buildEvalPayload(
+        EmployeeModel $employee,
+        string $date,
+        ?DtrRec $row,
+        array $schedule,
+        ?int $specialType,
+        ?string $specialDurationType = null,
+        ?string $officialBusinessHalf = null,
+        float $unpaidLeaveDays = 0.0
+    ): array
     {
         $dayCode = date('D', strtotime($date));
 
         if ($specialType === 2) {
+            if (in_array($specialDurationType, ['first_half', 'second_half'], true)) {
+                return $this->buildHalfLeaveEvalPayload(
+                    $employee,
+                    $date,
+                    $row,
+                    $schedule,
+                    $specialDurationType,
+                    $unpaidLeaveDays,
+                );
+            }
+
+            $unpaidMinutes = (int) round(min(1.0, max(0.0, $unpaidLeaveDays)) * 480);
+            $unpaidAm = min(240, $unpaidMinutes);
+            $unpaidPm = min(240, max(0, $unpaidMinutes - $unpaidAm));
+
             return [
                 'nlateam' => 0,
-                'nlateoutam' => 0,
+                'nlateoutam' => $unpaidAm,
                 'nlatepm' => 0,
-                'nlateoutpm' => 0,
+                'nlateoutpm' => $unpaidPm,
                 'otime' => 0,
                 'nday' => $dayCode,
             ];
+        }
+
+        if ($specialType === 1 && in_array($officialBusinessHalf, ['am', 'pm'], true)) {
+            return $this->buildPartialOfficialBusinessEvalPayload(
+                $employee,
+                $date,
+                $row,
+                $schedule,
+                $officialBusinessHalf,
+            );
         }
 
         $holiday = $this->isHolidayPayEligible($employee) && $this->isHoliday($date, (int) ($employee->branch ?? 0));
@@ -1049,6 +1333,95 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             'nlateoutpm' => $pmOut,
             'otime' => $this->computeApprovedOtMinutes($employee, $date, $row, $holiday),
             'nday' => $dayCode,
+        ];
+    }
+
+    private function buildPartialOfficialBusinessEvalPayload(
+        EmployeeModel $employee,
+        string $date,
+        ?DtrRec $row,
+        array $schedule,
+        string $officialBusinessHalf
+    ): array {
+        if (($schedule['is_rest_day'] ?? false) || !$row) {
+            return [
+                'nlateam' => 0,
+                'nlateoutam' => 0,
+                'nlatepm' => 0,
+                'nlateoutpm' => 0,
+                'otime' => 0,
+                'nday' => date('D', strtotime($date)),
+            ];
+        }
+
+        $amIn = $this->normalizeNullableTime($row->amin ?? null);
+        $amOut = $this->normalizeNullableTime($row->amout ?? null);
+        $pmIn = $this->normalizeNullableTime($row->pmin ?? null);
+        $pmOut = $this->normalizeNullableTime($row->pmout ?? null);
+        $amComplete = $amIn !== null && $amOut !== null;
+        $pmComplete = $pmIn !== null && $pmOut !== null;
+        $otherHalfAbsent = $officialBusinessHalf === 'am'
+            ? ! $this->isActualPunch($pmIn) && ! $this->isActualPunch($pmOut)
+            : ! $this->isActualPunch($amIn) && ! $this->isActualPunch($amOut);
+        $absenceUndertime = $otherHalfAbsent ? 240 : 0;
+
+        // OB covers one half. Evaluate punches on the other half; if the
+        // employee is absent for that whole half, record its four hours as UT.
+        // Never assess late or undertime against the OB-covered half.
+        return [
+            'nlateam' => $officialBusinessHalf === 'pm' && $amComplete
+                ? $this->lateFromIn($amIn, $schedule['am_in']) : 0,
+            'nlateoutam' => $officialBusinessHalf === 'pm'
+                ? ($amComplete ? $this->lateFromOut($amOut, $schedule['am_out']) : $absenceUndertime)
+                : 0,
+            'nlatepm' => $officialBusinessHalf === 'am' && $pmComplete
+                ? $this->lateFromIn($pmIn, $schedule['pm_in']) : 0,
+            'nlateoutpm' => $officialBusinessHalf === 'am'
+                ? ($pmComplete ? $this->lateFromOut($pmOut, $schedule['pm_out']) : $absenceUndertime)
+                : 0,
+            'otime' => 0,
+            'nday' => date('D', strtotime($date)),
+        ];
+    }
+
+    private function buildHalfLeaveEvalPayload(
+        EmployeeModel $employee,
+        string $date,
+        ?DtrRec $row,
+        array $schedule,
+        string $durationType,
+        float $unpaidLeaveDays = 0.0
+    ): array
+    {
+        if (($schedule['is_rest_day'] ?? false) || ! $row) {
+            return ['nlateam' => 0, 'nlateoutam' => 0, 'nlatepm' => 0, 'nlateoutpm' => 0, 'otime' => 0, 'nday' => date('D', strtotime($date))];
+        }
+
+        $amIn = $this->normalizeNullableTime($row->amin ?? null);
+        $amOut = $this->normalizeNullableTime($row->amout ?? null);
+        $pmIn = $this->normalizeNullableTime($row->pmin ?? null);
+        $pmOut = $this->normalizeNullableTime($row->pmout ?? null);
+        $amComplete = $amIn !== null && $amOut !== null;
+        $pmComplete = $pmIn !== null && $pmOut !== null;
+
+        $isUnpaidLeave = $unpaidLeaveDays > 0;
+        $leaveUndertime = (int) round(min(0.5, max(0.0, $unpaidLeaveDays)) * 480);
+        $otherHalfAbsent = $durationType === 'first_half'
+            ? ! $this->isActualPunch($pmIn) && ! $this->isActualPunch($pmOut)
+            : ! $this->isActualPunch($amIn) && ! $this->isActualPunch($amOut);
+        $absenceUndertime = $isUnpaidLeave && $otherHalfAbsent ? 240 : 0;
+
+        return [
+            'nlateam' => $durationType === 'second_half' && $amComplete ? $this->lateFromIn($amIn, $schedule['am_in']) : 0,
+            'nlateoutam' => $durationType === 'second_half'
+                ? ($amComplete ? $this->lateFromOut($amOut, $schedule['am_out']) : $absenceUndertime)
+                : $leaveUndertime,
+            'nlatepm' => $durationType === 'first_half' && $pmComplete ? $this->lateFromIn($pmIn, $schedule['pm_in']) : 0,
+            'nlateoutpm' => $durationType === 'first_half'
+                ? ($pmComplete ? $this->lateFromOut($pmOut, $schedule['pm_out']) : $absenceUndertime)
+                : $leaveUndertime,
+            'otime' => 0,
+            'nday' => date('D', strtotime($date)),
         ];
     }
 
@@ -1667,6 +2040,14 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
         }
 
         return date('H:i:s', $ts);
+    }
+
+    private function isActualPunch(mixed $value): bool
+    {
+        $normalized = strtoupper(trim((string) $value));
+
+        return $normalized !== ''
+            && !in_array($normalized, ['0', '00:00', '00:00:00', 'OB', 'LEAVE', 'TO', 'TP', 'HOLIDAY', 'HALF DAY'], true);
     }
 
     private function normalizeNullableTime($value): ?string

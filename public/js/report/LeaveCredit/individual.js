@@ -6,6 +6,7 @@ const LEAVE_CREDIT_INDIVIDUAL_CSRF = LEAVE_CREDIT_INDIVIDUAL_CFG.csrfToken || ''
 let summaryTable = null;
 let sickTable = null;
 let vacationTable = null;
+let silTable = null;
 let employeeTable = null;
 let employeeModalInstance = null;
 
@@ -17,8 +18,8 @@ $(document).ready(function () {
 
     const numFmt = (value) => {
         return toNum(value).toLocaleString(undefined, {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2
+            minimumFractionDigits: 3,
+            maximumFractionDigits: 3
         });
     };
 
@@ -64,11 +65,8 @@ $(document).ready(function () {
             dom: dtDom,
             columnDefs: [
                 {
-                    targets: [2, 3, 4, 5, 6, 7, 8, 9, 10],
-                    className: 'text-end',
-                    render: function (data) {
-                        return numFmt(data);
-                    }
+                    targets: [3, 4, 5, 6, 7, 8, 9, 10],
+                    className: 'text-end'
                 }
             ]
         });
@@ -95,6 +93,27 @@ $(document).ready(function () {
         });
 
         vacationTable = $('#vacationTable').DataTable({
+            processing: true,
+            paging: true,
+            searching: true,
+            ordering: false,
+            lengthChange: true,
+            autoWidth: false,
+            responsive: false,
+            scrollX: false,
+            dom: dtDom,
+            columnDefs: [
+                {
+                    targets: [2],
+                    className: 'text-end',
+                    render: function (data) {
+                        return numFmt(data);
+                    }
+                }
+            ]
+        });
+
+        silTable = $('#silTable').DataTable({
             processing: true,
             paging: true,
             searching: true,
@@ -199,17 +218,12 @@ $(document).ready(function () {
         });
     }
 
-    function updateSummaryHeaders() {
-        const year = parseInt($('#filterYear').val(), 10) || new Date().getFullYear();
-        $('#hdrPrevVl').text((year - 1) + ' Rem. VL');
-        $('#hdrPrevSl').text((year - 1) + ' Rem. SL');
-    }
-
     function getActiveTabKey() {
         const id = document.querySelector('#lciTabs .nav-link.active')?.id;
 
         if (id === 'tab-sl') return 'sl';
         if (id === 'tab-vl') return 'vl';
+        if (id === 'tab-sil') return 'sil';
         return 'summary';
     }
 
@@ -218,6 +232,7 @@ $(document).ready(function () {
 
         if (activeTab === 'sl') return sickTable;
         if (activeTab === 'vl') return vacationTable;
+        if (activeTab === 'sil') return silTable;
         return summaryTable;
     }
 
@@ -227,20 +242,36 @@ $(document).ready(function () {
         rows.forEach((row, index) => {
             summaryTable.row.add([
                 index + 1,
-                row.employee_name ?? '',
-                toNum(row.prev_rem_vl ?? 0),
-                toNum(row.prev_rem_sl ?? 0),
-                toNum(row.monthly_vl ?? 0),
-                toNum(row.monthly_sl ?? 0),
-                toNum(row.annually ?? 0),
-                toNum(row.total ?? 0),
-                toNum(row.used_vl ?? 0),
-                toNum(row.used_sl ?? 0),
-                toNum(row.rem_leave ?? 0)
+                escapeHtml(row.employee_name ?? ''),
+                `<div class="fw-semibold">${escapeHtml(row.status ?? 'Not Initialized')}</div>
+                 <small class="text-muted">${escapeHtml(row.source_display ?? row.source_label ?? row.policy_name_snapshot ?? '—')}</small>`,
+                bucketCell(row.opening_vl, row.opening_sl, row.opening_sil, row.is_sil_aware),
+                bucketCell(row.accrued_vl, row.accrued_sl, row.accrued_sil, row.is_sil_aware),
+                bucketCell(row.adjustment_vl, row.adjustment_sl, row.adjustment_sil, row.is_sil_aware),
+                bucketCell(row.earned_vl, row.earned_sl, row.earned_sil, row.is_sil_aware),
+                bucketCell(row.consumed_vl, row.consumed_sl, row.consumed_sil, row.is_sil_aware),
+                bucketCell(row.monetized_vl, row.monetized_sl, row.monetized_sil, row.is_sil_aware),
+                bucketCell(row.remaining_vl, row.remaining_sl, row.remaining_sil, row.is_sil_aware),
+                bucketCell(row.available_vl, row.available_sl, row.available_sil, row.is_sil_aware),
+                `PHP ${toNum(row.remaining_leave_value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                escapeHtml(row.as_of_date ?? '—')
             ]);
         });
 
         summaryTable.draw();
+    }
+
+    function displayNum(value) {
+        return value === null || value === undefined || value === '' ? '—' : numFmt(value);
+    }
+
+    function pairCell(vl, sl) {
+        return `<div>VL: ${displayNum(vl)}</div><div>SL: ${displayNum(sl)}</div>`;
+    }
+
+    function bucketCell(vl, sl, sil, isSilAware) {
+        const legacy = pairCell(vl, sl);
+        return isSilAware ? `${legacy}<div>SIL: ${displayNum(sil)}</div>` : legacy;
     }
 
     function renderSick(rows) {
@@ -269,6 +300,20 @@ $(document).ready(function () {
         });
 
         vacationTable.draw();
+    }
+
+    function renderSil(rows) {
+        silTable.clear();
+
+        rows.forEach((row, index) => {
+            silTable.row.add([
+                index + 1,
+                row.employee_name ?? '',
+                toNum(row.sil_leave ?? 0)
+            ]);
+        });
+
+        silTable.draw();
     }
 
     function renderEmployees(rows) {
@@ -352,6 +397,23 @@ $(document).ready(function () {
         });
     }
 
+    function loadSil() {
+        ajaxSend({
+            method: 'GET',
+            url: LEAVE_CREDIT_INDIVIDUAL_ROUTES.sil,
+            data: {
+                employee_id: $('#employeeId').val(),
+                year: $('#filterYear').val()
+            },
+            success: function (res) {
+                renderSil((res && res.data) ? res.data : []);
+            },
+            error: function () {
+                renderSil([]);
+            }
+        });
+    }
+
     function loadEmployees() {
         ajaxSend({
             method: 'GET',
@@ -379,6 +441,11 @@ $(document).ready(function () {
 
         if (activeTab === 'sl') {
             loadSick();
+            return;
+        }
+
+        if (activeTab === 'sil') {
+            loadSil();
             return;
         }
 
@@ -460,8 +527,6 @@ $(document).ready(function () {
         });
 
         $('#filterYear').on('change', function () {
-            updateSummaryHeaders();
-
             if ($('#employeeId').val()) {
                 loadActiveTab();
             }
@@ -512,6 +577,5 @@ $(document).ready(function () {
     initTables();
     initSelect2();
     initModal();
-    updateSummaryHeaders();
     bindEvents();
 });

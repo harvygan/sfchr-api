@@ -9,6 +9,7 @@ let obModalInstance = null;
 let employeeModalInstance = null;
 let pickerTarget = null;
 let employeeRows = [];
+let obRows = [];
 
 const TABLE_IDS = ['obTable'];
 const stickySyncFrames = {};
@@ -97,20 +98,44 @@ function initSelect2() {
         return;
     }
 
-    const s2 = {
+    const pageS2 = {
+        width: '100%',
+        dropdownAutoWidth: false,
+        dropdownParent: $('#obtime')
+    };
+
+    $('#obStatus').select2({
+        ...pageS2,
+        placeholder: 'All Status',
+        allowClear: true
+    });
+
+    $('#obBranch').select2({
+        ...pageS2,
+        placeholder: 'All Branches',
+        allowClear: true
+    });
+
+    $('#obDepartment').select2({
+        ...pageS2,
+        placeholder: 'All Departments',
+        allowClear: true
+    });
+
+    const modalS2 = {
         width: '100%',
         dropdownAutoWidth: false,
         dropdownParent: $('#employeeModal')
     };
 
     $('#employeeFilterBranch').select2({
-        ...s2,
+        ...modalS2,
         placeholder: 'All Branch',
         allowClear: true
     });
 
     $('#employeeFilterDepartment').select2({
-        ...s2,
+        ...modalS2,
         placeholder: 'All Department',
         allowClear: true
     });
@@ -131,6 +156,10 @@ function bindEvents() {
 
     $('#obFrom, #obTo').on('change', function () {
         loadObTime();
+    });
+
+    $('#obStatus, #obBranch, #obDepartment').on('change', function () {
+        renderObRows(applyObFilters(obRows));
     });
 
 
@@ -453,8 +482,61 @@ function loadObTime() {
             to: $('#obTo').val()
         },
         successCallback: function (res) {
-            const list = res.data?.list || [];
-            const rows = list.map(function (row, index) {
+            obRows = res.data?.list || [];
+            hydrateObFilters(obRows);
+            renderObRows(applyObFilters(obRows));
+        },
+        errorCallback: function (xhr) {
+            obRows = [];
+            hydrateObFilters([]);
+            obTable.clear().draw(false);
+            renderFooter('#obTable');
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load official business list.', 'error');
+        }
+    });
+}
+
+function hydrateObFilters(rows) {
+    hydrateObSelect('#obBranch', 'All Branches', rows.map(row => row.branch));
+    hydrateObSelect('#obDepartment', 'All Departments', rows.map(row => row.department));
+}
+
+function hydrateObSelect(selector, placeholder, values) {
+    const $select = $(selector);
+    const current = String($select.val() || '');
+    const uniqueValues = [...new Set(values.map(value => String(value || '').trim()).filter(Boolean))]
+        .sort((left, right) => left.localeCompare(right));
+
+    $select.empty().append(new Option(placeholder, ''));
+    uniqueValues.forEach(function (value) {
+        $select.append(new Option(value, value));
+    });
+
+    if (current && uniqueValues.includes(current)) {
+        $select.val(current);
+    } else {
+        $select.val('');
+    }
+
+    if ($select.hasClass('select2-hidden-accessible')) {
+        $select.trigger('change.select2');
+    }
+}
+
+function applyObFilters(rows) {
+    const status = String($('#obStatus').val() || '');
+    const branch = String($('#obBranch').val() || '');
+    const department = String($('#obDepartment').val() || '');
+
+    return rows.filter(function (row) {
+        return (!status || String(row.status || '') === status)
+            && (!branch || String(row.branch || '') === branch)
+            && (!department || String(row.department || '') === department);
+    });
+}
+
+function renderObRows(list) {
+    const rows = list.map(function (row, index) {
                 let actionHtml = '<div class="d-flex justify-content-end gap-1">';
 
                 if (PERMISSIONS.edit && row.can_edit) {
@@ -500,21 +582,14 @@ function loadObTime() {
                     renderStatus(row.status),
                     actionHtml
                 ];
-            });
-
-            obTable.clear().rows.add(rows).draw(false);
-            obTable.columns.adjust().draw(false);
-            if ($('#obSearch').val()) {
-                obTable.search($('#obSearch').val()).draw();
-            }
-            queueTableSync('obTable');
-        },
-        errorCallback: function (xhr) {
-            obTable.clear().draw(false);
-            renderFooter('#obTable');
-            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load official business list.', 'error');
-        }
     });
+
+    obTable.clear().rows.add(rows).draw(false);
+    obTable.columns.adjust().draw(false);
+    if ($('#obSearch').val()) {
+        obTable.search($('#obSearch').val()).draw();
+    }
+    queueTableSync('obTable');
 }
 
 function editOb(id) {
@@ -556,6 +631,10 @@ function editOb(id) {
 }
 
 function saveObTime() {
+    if (!validateHourSchedule()) {
+        return;
+    }
+
     requestAjax({
         method: 'POST',
         url: ROUTES.store,
@@ -588,6 +667,53 @@ function saveObTime() {
             Swal.fire('Error', xhr.responseJSON?.message || 'Save failed.', 'error');
         }
     });
+}
+
+function validateHourSchedule() {
+    const amIn = String($('#ob_am_in').val() || '');
+    const amOut = String($('#ob_am_out').val() || '');
+    const pmIn = String($('#ob_pm_in').val() || '');
+    const pmOut = String($('#ob_pm_out').val() || '');
+    const singleDay = String($('#ob_date_from').val() || '') === String($('#ob_date_to').val() || '');
+    const amHasIn = amIn !== '';
+    const amHasOut = amOut !== '';
+    const pmHasIn = pmIn !== '';
+    const pmHasOut = pmOut !== '';
+    const amComplete = amHasIn && amHasOut;
+    const pmComplete = pmHasIn && pmHasOut;
+
+    if (amHasIn !== amHasOut || pmHasIn !== pmHasOut) {
+        Swal.fire('Invalid hour schedule', 'AM IN and AM OUT must be entered together, and PM IN and PM OUT must be entered together.', 'warning');
+        return false;
+    }
+
+    if (singleDay && !amComplete && !pmComplete) {
+        Swal.fire('Half-day OB required', 'For a single-day filing, complete either the AM pair or the PM pair.', 'warning');
+        return false;
+    }
+
+    if (!singleDay && (!amComplete || !pmComplete)) {
+        Swal.fire('Invalid hour schedule', 'Multi-day filings require AM IN, AM OUT, PM IN, and PM OUT.', 'warning');
+        return false;
+    }
+
+    const pairs = [
+        [amIn, amOut, 'AM'],
+        [pmIn, pmOut, 'PM']
+    ];
+
+    for (const [timeIn, timeOut, label] of pairs) {
+        if (!timeIn || !timeOut) {
+            continue;
+        }
+
+        if (timeOut <= timeIn) {
+            Swal.fire('Invalid hour schedule', `${label} OUT must be later than ${label} IN.`, 'warning');
+            return false;
+        }
+    }
+
+    return true;
 }
 
 function deleteOb(id) {

@@ -4,20 +4,36 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
 use Carbon\Carbon;
 
 class EmployeeRetentionFilingPrintService
 {
-    private const FIXED_NOTED_BY = 'AR. ARMANDO S. TAN / EDINA L. TAN';
-    private const FIXED_NOTED_BY_POSITION = 'PRESIDENT / VICE PRESIDENT';
+    public function __construct(
+        private readonly RetentionPrintService $retentionPrintService
+    ) {
+    }
 
     public function buildPayload(EmployeeRetentionRequest $request): array
     {
-        $request->loadMissing(['employee.branchDetail', 'employee.position', 'operationsManager', 'departmentApprover']);
+        $request->loadMissing(['employee.branchDetail', 'employee.position', 'operationsManager', 'departmentApprover', 'periodSelections', 'approvedSetting.periodSelections']);
+        $settings = $this->retentionPrintService->settings();
+        $coverageType = $request->payroll_coverage_type ?: ($request->deduction_frequency === 'weekly' ? 'weekly' : 'cutoff');
+        $calculator = app(RetentionScheduleCalculator::class);
+        $selections = $request->approvedSetting?->periodSelections?->isNotEmpty()
+            ? $request->approvedSetting->periodSelections
+            : ($request->periodSelections ?? collect());
+        $selectedLabels = $calculator->selectedPeriodLabels($selections, $coverageType, $request->deduction_frequency);
+        $selectedDisplay = $coverageType === 'weekly'
+            ? implode(', ', $selectedLabels)
+            : ($coverageType === 'whole_month'
+                ? '15th & 30th of the Month'
+                : (count($selectedLabels) > 1 ? '15th & 30th of the Month' : ($selectedLabels[0] ?? '')));
 
         return [
             'request' => $request,
+            'settings' => $settings,
             'logo_exists' => file_exists(public_path('images/company-logo/dgi logo.png')),
             'company' => [
                 'name' => $request->company_name_snapshot ?: (string) config('app.company_name', 'A&D GROUP INC.'),
@@ -28,25 +44,36 @@ class EmployeeRetentionFilingPrintService
             'employee' => [
                 'name' => $request->employee_name_snapshot ?: $request->employee?->full_name,
                 'company' => $request->employee?->branchDetail?->name ?: $request->company_name_snapshot,
-                'position' => $request->position_snapshot ?: ($request->employee?->position?->title ?? $request->employee?->designation),
+                'position' => EmployeeModel::displayPositionValue(
+                    $request->position_snapshot,
+                    $request->employee?->displayPositionTitle()
+                ),
             ],
             'retention' => [
                 'amount' => (float) $request->deduction_amount,
                 'percentage' => $request->deduction_percentage,
                 'method' => $request->deduction_method,
                 'type' => $request->retention_type,
-                'start_date' => $this->cutoffText($request->start_year, $request->start_month, $request->start_pay_period),
-                'end_date' => $this->cutoffText($request->end_year, $request->end_month, $request->end_pay_period),
-                'frequency' => app(RetentionScheduleCalculator::class)->label($request->deduction_frequency),
+                'start_date' => $this->cutoffText($request->start_year, $request->start_month, $request->start_pay_period, $coverageType),
+                'end_date' => $this->cutoffText($request->end_year, $request->end_month, $request->end_pay_period, $coverageType),
+                'frequency' => $calculator->label($request->deduction_frequency),
+                'coverage' => $calculator->coverageLabel($coverageType),
+                'selected_period_labels' => $selectedLabels,
+                'deduction_weeks' => $coverageType === 'weekly' ? $selectedDisplay : '',
+                'deduction_period_label' => $coverageType === 'weekly' ? '' : $selectedDisplay,
                 'manager_status' => $request->operations_manager_status,
                 'employee_acknowledgment_status' => $request->employee_acknowledgment_status,
                 'requested_at' => $this->dateText($request->created_at),
             ],
             'signatories' => [
-                'operations_manager' => $request->operations_manager_status === 'approved' ? ($request->operations_manager_snapshot ?: $request->departmentApprover?->full_name ?: $request->operationsManager?->full_name) : 'Pending Department Approver Approval',
+                'approved_by' => $request->departmentApprover?->full_name ?: ($request->operations_manager_snapshot ?: ($request->operationsManager?->full_name ?: 'Department Approver')),
+                'approved_by_label' => $settings->rrf_approved_by_label ?: 'OPERATIONS MANAGER',
+                'approved_by_signature_label' => $settings->rrf_approved_by_signature_label ?: ($settings->noted_by_signature_label ?: 'Signature over Printed Name'),
+                'operations_manager' => $request->departmentApprover?->full_name ?: ($request->operations_manager_snapshot ?: ($request->operationsManager?->full_name ?: 'Department Approver')),
                 'operations_manager_status' => $request->operations_manager_status,
-                'noted_by' => self::FIXED_NOTED_BY,
-                'noted_by_position' => self::FIXED_NOTED_BY_POSITION,
+                'noted_by' => $settings->rrf_noted_by_name ?: ($request->noted_by_snapshot ?: $settings->default_noted_by ?: ''),
+                'noted_by_label' => $settings->rrf_noted_by_label ?: 'PRESIDENT / VICE PRESIDENT',
+                'noted_by_signature_label' => $settings->rrf_noted_by_signature_label ?: ($settings->noted_by_signature_label ?: 'Signature over Printed Name'),
             ],
         ];
     }
@@ -64,9 +91,17 @@ class EmployeeRetentionFilingPrintService
         }
     }
 
-    private function cutoffText($year, $month, $cutoff): string
+    private function cutoffText($year, $month, $cutoff, string $coverageType = 'cutoff'): string
     {
-        if (!$year || !$month || !in_array((int) $cutoff, [1, 2], true)) return '';
-        return (new \App\ValueObjects\PayrollCutoff((int) $year, (int) $month, (int) $cutoff))->label();
+        if (!$year || !$month || !$cutoff) {
+            return '';
+        }
+
+        return app(RetentionScheduleCalculator::class)->periodLabel(
+            (int) $year,
+            (int) $month,
+            (int) $cutoff,
+            $coverageType
+        );
     }
 }

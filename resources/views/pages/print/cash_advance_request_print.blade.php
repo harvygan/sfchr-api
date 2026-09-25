@@ -12,6 +12,7 @@
             <button type="button" onclick="window.print()">Print Vale Request Form</button>
         </div>
     @endunless
+
     <main class="vale-page">
         <section class="vale-form">
             <header class="vale-header">
@@ -24,7 +25,9 @@
                     <p>Contact: {{ $company['contact'] }} <span>Email: <u>{{ $company['email'] }}</u></span></p>
                 </div>
             </header>
+
             <h2>VALE REQUEST FORM</h2>
+
             <section class="vale-details">
                 <div><label>EMPLOYEE NAME:</label><strong>{{ $employee['name'] }}</strong></div>
                 <div><label>DATE REQUESTED:</label><strong>{{ optional($cashAdvance->requested_at)->format('F d, Y') }}</strong></div>
@@ -33,10 +36,12 @@
                 <div><label>POSITION:</label><strong>{{ $employee['position'] }}</strong></div>
                 <div><label>VALE AMOUNT:</label><strong>{{ number_format((float) $cashAdvance->requested_amount, 2) }}</strong></div>
             </section>
+
             <div class="vale-employee-signature">
                 <label>EMPLOYEE SIGNATURE:</label>
-                <strong>@if($employee_signature_url)<img src="{{ $employee_signature_url }}" alt="Employee Signature">@else{{ $employee['name'] }}@endif</strong>
+                <strong>@if($employee_signature_url)<img src="{{ $employee_signature_url }}" alt="Employee Signature">@endif</strong>
             </div>
+
             <section class="vale-payroll">
                 <h3>This Portion is for HR/Payroll Use Only</h3>
                 <div class="vale-payroll-grid">
@@ -48,30 +53,41 @@
                     <div>
                         <div class="vale-payroll-value"><label>Approved VALE Amount:</label><span class="line">{{ $cashAdvance->approved_amount !== null ? number_format((float) $cashAdvance->approved_amount, 2) : '' }}</span></div>
                         <div class="vale-payroll-value"><label>Deduction Amount:</label><span class="line">{{ $cashAdvance->employeeAccountCharge ? number_format((float) $cashAdvance->employeeAccountCharge->deduction_per_payroll, 2) : '' }}</span></div>
-                        <div class="vale-payroll-value"><label>Planned Payments:</label><span class="line">{{ $charge?->number_of_payments ?: '' }}</span></div>
-                        <div class="vale-payroll-value"><label>Additional Deduction:</label><span class="line">{{ $charge && $charge->additional_recurring_deduction > 0 ? number_format((float) $charge->additional_recurring_deduction, 2) : '' }}</span></div>
-                        <div class="vale-payroll-value"><label>Effective Recurring Deduction:</label><span class="line">{{ $charge ? number_format((float) $charge->deduction_per_payroll + (float) $charge->additional_recurring_deduction, 2) : '' }}</span></div>
-                        <div class="vale-payroll-value"><label>Additional Effective Date:</label><span class="line">{{ optional($charge?->additional_deduction_effective_date)->format('F d, Y') }}</span></div>
-                        <div class="vale-payroll-value"><label>Start Deduction:</label><span class="line">{{ $charge?->start_year && $charge?->start_month && $charge?->start_pay_period ? (new \App\ValueObjects\PayrollCutoff((int) $charge->start_year, (int) $charge->start_month, (int) $charge->start_pay_period))->label() : '' }}</span></div>
-                        <div class="vale-payroll-value"><label>End Deduction:</label><span class="line">{{ $charge?->end_year && $charge?->end_month && $charge?->end_pay_period ? (new \App\ValueObjects\PayrollCutoff((int) $charge->end_year, (int) $charge->end_month, (int) $charge->end_pay_period))->label() : '' }}</span></div>
-                        <div class="vale-payroll-value"><label>Deduction Frequency:</label><span class="line">{{ $charge?->deductionFrequencyLabel() }}</span></div>
-                        <div class="vale-payroll-value"><label>Protected Take-Home:</label><span class="line">₱500.00 minimum; full deduction or skip</span></div>
                     </div>
                 </div>
             </section>
+
             <section class="vale-signatories">
-                <div><h3>VERIFIED BY:</h3><strong>{{ $verified_by }}</strong><span></span><p>HR/PAYROLL-TEAM LEAD</p><p>Signature Over Printed Name</p></div>
-                @if($cashAdvance->usesDepartmentApproverWorkflow())
-                    <div><h3>APPROVED BY:</h3><strong>{{ $approved_by_department }}</strong><span></span><p>DEPARTMENT APPROVER</p><p>Signature Over Printed Name</p></div>
-                @else
-                    <div><h3>CHECKED BY:</h3><strong>{{ $checked_by ?: $operations_manager }}</strong><span></span><p>DEPARTMENT APPROVER</p><p>Signature Over Printed Name</p></div>
-                    <div><h3>APPROVED BY:</h3><strong>{{ $approved_by_manager_gm }}</strong><span></span><p>MANAGER / GM</p><p>Signature Over Printed Name</p></div>
-                @endif
-                <div><h3>NOTED BY:</h3><strong>{{ $noted_by }}</strong><span></span><p>PRESIDENT/VICE PRESIDENT</p><p>Signature Over Printed Name</p></div>
+                <div>
+                    <h3>VERIFIED BY:</h3>
+                    <strong>{{ $verified_by }}</strong>
+                    <span class="vale-signature-line"></span>
+                    <p>{{ $settings->verified_by_label ?: 'HR/PAYROLL-TEAM LEAD' }}</p>
+                    <p>{{ $settings->verified_by_signature_label ?: 'Signature Over Printed Name' }}</p>
+                </div>
+                <div>
+                    <h3>APPROVED BY:</h3>
+                    <strong>{{ $approved_by }}</strong>
+                    <span class="vale-signature-line"></span>
+                    <p>{{ $settings->approved_by_label ?: 'OPERATIONS MANAGER' }}</p>
+                    <p>{{ $settings->approved_by_signature_label ?: 'Signature Over Printed Name' }}</p>
+                </div>
+                <div>
+                    <h3>NOTED BY:</h3>
+                    <strong class="vale-signature-line">{{ $settings->noted_by_name ?: 'AR. ARMANDO S. TAN / EDINA L. TAN' }}</strong>
+                    <p>{{ $settings->noted_by_label ?: 'PRESIDENT/VICE PRESIDENT' }}</p>
+                    <p>{{ $settings->noted_by_signature_label ?: 'Signature Over Printed Name' }}</p>
+                </div>
             </section>
-            @if($settings->footer_notes)<footer>{{ $settings->footer_notes }}</footer>@endif
+
+            @if($settings->footer_notes)
+                <footer>{{ $settings->footer_notes }}</footer>
+            @endif
         </section>
     </main>
-    @if($settings->auto_print && !request()->boolean('preview'))<script>window.addEventListener('load', () => window.print());</script>@endif
+
+    @if($settings->auto_print && !request()->boolean('preview'))
+        <script>window.addEventListener('load', () => window.print());</script>
+    @endif
 </body>
 </html>

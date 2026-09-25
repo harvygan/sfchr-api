@@ -30,14 +30,204 @@
     overflow: visible !important;
   }
 
+  .employee-table-shell{
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 10px;
+    background: #fff;
+  }
+
+  .employee-table-shell .employee-table-responsive{
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .employee-table-shell .employee-table-scroll{
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    max-height: 70vh;
+    overflow: auto;
+    background: #fff;
+    scrollbar-gutter: stable;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .employee-table-shell .dataTables_wrapper{
+    display: flex;
+    flex-direction: column;
+    width: max-content;
+    min-width: 100%;
+    overflow: visible;
+  }
+
+  .employee-table-shell .dt-scroll{
+    display: block;
+    width: max-content;
+    min-width: 100%;
+    overflow: visible;
+  }
+
+  .employee-table-shell .employee-dt-bottom-host{
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    border-top: 1px solid rgba(15, 23, 42, .08);
+    background: #fff;
+    overflow: hidden;
+  }
+
+  .employee-table-shell .employee-dt-bottom{
+    display: grid;
+    grid-template-columns: max-content 1fr max-content;
+    align-items: center;
+    column-gap: 16px;
+    row-gap: 8px;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+  }
+
+  .employee-table-shell .employee-dt-footer__label{
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: #374151;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .employee-table-shell .employee-dt-footer__select{
+    width: 70px;
+    min-width: 70px;
+    height: 38px;
+    padding: 0 30px 0 12px;
+    border: 1px solid rgba(15, 23, 42, .14);
+    border-radius: 8px;
+    background-color: #fff;
+    box-shadow: none !important;
+    font-size: 14px;
+  }
+
+  .employee-table-shell .employee-dt-footer__info{
+    color: #374151;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .employee-table-shell .employee-dt-footer__paginate{
+    display: flex;
+    align-items: center;
+    justify-self: end;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .employee-table-shell .employee-dt-page-btn{
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 34px;
+    height: 38px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: #fff;
+    color: #475569;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1;
+  }
+
+  .employee-table-shell .employee-dt-page-btn:hover:not(:disabled):not(.is-active){
+    border-color: rgba(15, 23, 42, .10);
+    background: #f8fafc;
+    color: #111827;
+  }
+
+  .employee-table-shell .employee-dt-page-btn.is-active{
+    border-color: rgba(15, 23, 42, .14);
+    background: #fff;
+    color: #111827;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .06);
+  }
+
+  .employee-table-shell .employee-dt-page-btn:disabled{
+    cursor: not-allowed;
+    opacity: .45;
+  }
+
   #employeeTable{
-    width: 100% !important;
+    table-layout: auto;
+    border-collapse: separate;
+    border-spacing: 0;
+    width: max-content !important;
+    min-width: 1900px !important;
     margin: 0 !important;
-    height: 90%;
   }
   #employeeTable th, #employeeTable td{
     white-space: nowrap;
     vertical-align: middle;
+  }
+
+  #employeeTable thead th{
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: #f8fafc;
+    background-clip: padding-box;
+    color: #111827;
+    font-size: .8rem;
+    font-weight: 700;
+    letter-spacing: .02em;
+    padding: .75rem .7rem;
+    line-height: 1.2;
+    box-shadow: inset 0 -1px 0 rgba(15, 23, 42, .08);
+  }
+
+  #employeeTable tbody td{
+    background: #fff;
+    font-size: .9rem;
+    padding: .65rem .7rem;
+    line-height: 1.3;
+  }
+
+  #employeeTable tbody tr:nth-child(even) td{
+    background: #fcfcfd;
+  }
+
+  #employeeTable tbody tr:hover td{
+    background: #f8fafc;
+  }
+
+  @media (max-width: 767.98px){
+    .employee-table-shell .employee-dt-bottom{
+      grid-template-columns: 1fr;
+      justify-items: center;
+      gap: .65rem;
+    }
+
+    .employee-table-shell .employee-dt-footer__paginate{
+      justify-self: center;
+    }
   }
 
   #employeeTab{ margin-bottom:0 !important; }
@@ -368,30 +558,33 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-        <div class="table-scroll">
-          <table class="table table-hover align-middle mb-0 w-100" id="employeeTable">
-            <thead class="table-light text-uppercase small">
-              <tr>
-                <th width="70">#</th>
-                <th width="110">DTR ID</th>
-                <th width="110">Em ID</th>
-                <th width="90" class="text-center">Active</th>
-                <th>Name</th>
-                <th width="150">Employee Type</th>
-                <th width="140">Work Category</th>
-                <th>Designation</th>
-                <th>Department</th>
-                <th>Branch</th>
-                <th width="150">Employment Status</th>
-                <th width="150">Resignation Status</th>
-                <th width="140">Effective Date</th>
-                <th width="140" class="text-end">Action</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+      <div class="employee-table-shell">
+        <div class="employee-table-responsive">
+          <div class="employee-table-scroll">
+            <table class="table table-hover align-middle mb-0 employeeDataTable" id="employeeTable">
+              <thead>
+                <tr>
+                  <th width="70">#</th>
+                  <th width="110">DTR ID</th>
+                  <th width="110">Em ID</th>
+                  <th width="90" class="text-center">Active</th>
+                  <th>Name</th>
+                  <th width="150">Employee Type</th>
+                  <th width="140">Work Category</th>
+                  <th>Designation</th>
+                  <th>Department</th>
+                  <th>Branch</th>
+                  <th width="150">Employment Status</th>
+                  <th width="150">Resignation Status</th>
+                  <th width="140">Effective Date</th>
+                  <th width="140" class="text-end">Action</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
+        <div class="employee-dt-bottom-host" data-table-host="employeeTable"></div>
       </div>
 
     </div>

@@ -154,6 +154,21 @@
   overflow:visible;
 }
 
+/* DataTables moves the real header into dt-scroll-head when horizontal
+   scrolling is enabled. Keep that header attached to the table viewport. */
+#leave_credit .dt-scroll-head{
+  position:sticky !important;
+  top:0 !important;
+  z-index:40;
+  background:#f8fafc;
+}
+
+#leave_credit .dt-scroll-headInner,
+#leave_credit .dt-scroll-headInner table,
+#leave_credit .dt-scroll-headInner thead{
+  background:#f8fafc;
+}
+
 /* =========================================
    EXTERNAL FOOTER HOST
 ========================================= */
@@ -287,7 +302,7 @@
   border-collapse:separate;
   border-spacing:0;
   width:max-content !important;
-  min-width:100% !important;
+  min-width:1280px !important;
   margin:0 !important;
 }
 
@@ -336,6 +351,10 @@
   min-width:240px;
 }
 
+.leaveCreditTable .col-policy{
+  min-width:270px;
+}
+
 .leaveCreditTable .col-small{
   min-width:140px;
 }
@@ -350,6 +369,52 @@
 
 .leaveCreditTable .col-effectivity{
   min-width:170px;
+}
+
+.leaveCreditTable .col-as-of{
+  min-width:130px;
+}
+
+.leaveCreditTable .cell-title{
+  font-weight:700;
+}
+
+.leaveCreditTable .cell-secondary{
+  color:#64748b;
+  font-size:.82rem;
+  line-height:1.35;
+}
+
+.leaveCreditTable .lc-pair{
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  font-variant-numeric:tabular-nums;
+}
+
+.leaveCreditTable .lc-policy-cell,
+.leaveCreditTable .lc-effectivity-cell{
+  white-space:normal;
+}
+
+.leaveCreditTable .lc-legacy-editor{
+  border-top:1px dashed rgba(15,23,42,.14);
+  padding-top:.35rem;
+}
+
+.leaveCreditTable .lc-legacy-editor summary{
+  color:#475569;
+  cursor:pointer;
+  font-size:.78rem;
+  font-weight:700;
+}
+
+.leaveCreditTable .lc-legacy-editor label{
+  display:block;
+  color:#64748b;
+  font-size:.72rem;
+  font-weight:600;
+  margin-bottom:2px;
 }
 
 #leaveTable .select2-container{

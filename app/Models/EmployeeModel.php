@@ -64,6 +64,8 @@ use App\Models\EmployeeRetentionTransaction;
 use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Models\TravelPass;
 use App\Models\GovernmentLoan;
+use App\Models\EmployeeLeaveCreditPolicyAssignment;
+use App\Models\LeaveCreditYearSnapshot;
 
 class EmployeeModel extends Model
 {
@@ -136,6 +138,24 @@ class EmployeeModel extends Model
     public function getFullNameAttribute(): string
     {
         return trim(collect([$this->fname, $this->mname, $this->lname])->filter()->implode(' '));
+    }
+
+    public function displayPositionTitle(): string
+    {
+        return self::displayPositionValue($this->position?->title, $this->designation);
+    }
+
+    public static function displayPositionValue(string|int|null $preferredTitle, string|int|null $legacyDesignation = null): string
+    {
+        foreach ([$preferredTitle, $legacyDesignation] as $candidate) {
+            $candidate = trim((string) $candidate);
+
+            if ($candidate !== '' && !is_numeric($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return '—';
     }
 
     public function getEmployeeTypeLabelAttribute(): string
@@ -296,6 +316,16 @@ class EmployeeModel extends Model
         return $this->hasOne(Emleaverec::class, 'emid', 'dtrid');
     }
 
+    public function leaveCreditPolicyAssignment()
+    {
+        return $this->hasOne(EmployeeLeaveCreditPolicyAssignment::class, 'employee_id', 'id');
+    }
+
+    public function leaveCreditYearSnapshots()
+    {
+        return $this->hasMany(LeaveCreditYearSnapshot::class, 'employee_id', 'id');
+    }
+
     public function leaveCreditRecords()
     {
         return $this->hasMany(LeaveCreditRecord::class, 'emdtrid', 'dtrid');
@@ -420,6 +450,27 @@ class EmployeeModel extends Model
     public function userAccounts()
     {
         return $this->hasMany(UserModel::class, 'employee_id', 'id');
+    }
+
+    public function events()
+    {
+        return $this->belongsToMany(
+            Event::class,
+            'event_assignments',
+            'employee_id',
+            'event_id',
+        )->withPivot([
+            'employee_code',
+            'employee_name',
+            'time_in',
+            'time_out',
+            'time_in_latitude',
+            'time_in_longitude',
+            'time_out_latitude',
+            'time_out_longitude',
+            'distance_at_time_in',
+            'distance_at_time_out',
+        ])->withTimestamps();
     }
 
     public function employeeAccount()

@@ -18,6 +18,7 @@ final class EmployeeRetentionSchedule extends Model
     protected $fillable = [
         'employee_retention_setting_id', 'employee_retention_request_id', 'installment_sequence',
         'payroll_year', 'payroll_month', 'payroll_period', 'deduction_method',
+        'payroll_coverage_type',
         'scheduled_amount', 'deducted_amount', 'status', 'payroll_run_key', 'posted_at',
     ];
 
@@ -25,6 +26,7 @@ final class EmployeeRetentionSchedule extends Model
         'employee_retention_setting_id' => 'integer', 'employee_retention_request_id' => 'integer',
         'installment_sequence' => 'integer', 'payroll_year' => 'integer', 'payroll_month' => 'integer',
         'payroll_period' => 'integer', 'scheduled_amount' => 'float', 'deducted_amount' => 'float',
+        'payroll_coverage_type' => 'string',
         'posted_at' => 'datetime',
     ];
 

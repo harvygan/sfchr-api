@@ -341,7 +341,6 @@ class AuthorizationDeploymentSqlMariaDbTest extends TestCase
     {
         $arguments = [
             $this->client,
-            '--abort-source-on-error',
             '--batch',
             '--raw',
             '--skip-column-names',
@@ -350,6 +349,9 @@ class AuthorizationDeploymentSqlMariaDbTest extends TestCase
             '--port='.$this->port,
             '--user='.$this->user,
         ];
+        if (strtolower(pathinfo($this->client, PATHINFO_FILENAME)) !== 'mysql') {
+            array_splice($arguments, 1, 0, '--abort-source-on-error');
+        }
         if ($database !== null) {
             $this->assertDisposableDatabaseName($database);
             $arguments[] = '--database='.$database;

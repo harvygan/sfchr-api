@@ -38,6 +38,7 @@ try {
 
     $environment = array_merge($_ENV, [
         'APP_ENV' => 'testing',
+        'APP_KEY' => getenv('APP_KEY') ?: 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
         'APP_CONFIG_CACHE' => $root.'/bootstrap/cache/auth_ctx_test_config_'.bin2hex(random_bytes(6)).'.php',
         'DB_CONNECTION' => 'mariadb',
         'DB_URL' => '',
@@ -47,6 +48,7 @@ try {
         'DB_USERNAME' => $user,
         'DB_PASSWORD' => $password,
         'AUTH_CTX_MARIADB_TEST' => '1',
+        'AUTH_CTX_MARIADB_CLIENT' => getenv('AUTH_CTX_MARIADB_CLIENT') ?: 'mariadb',
         'AUTH_CTX_MARIADB_HOST' => $host,
         'AUTH_CTX_MARIADB_PORT' => (string) $port,
         'AUTH_CTX_MARIADB_USER' => $user,

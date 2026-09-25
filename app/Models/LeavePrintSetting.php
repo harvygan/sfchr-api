@@ -18,10 +18,11 @@ class LeavePrintSetting extends Model
         'company_email',
         'show_logo',
         'auto_print',
-        'approved_by_name',
-        'approved_by_position',
+        'approved_by_label',
+        'approved_by_signature_label',
         'president_name',
-        'president_position',
+        'president_label',
+        'president_signature_label',
         'footer_notes',
         'created_by',
         'updated_by',
@@ -32,6 +33,13 @@ class LeavePrintSetting extends Model
         'auto_print' => 'boolean',
         'created_by' => 'integer',
         'updated_by' => 'integer',
+    ];
+
+    protected $hidden = [
+        // Legacy columns remain in the table for compatibility but are no longer print settings.
+        'approved_by_name',
+        'approved_by_position',
+        'president_position',
     ];
 
     public function createdBy()

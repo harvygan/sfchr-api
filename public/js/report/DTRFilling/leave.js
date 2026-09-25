@@ -385,6 +385,7 @@
                 `<div class="purpose-text">${row.purpose ?? ''}</div>`,
                 `<div class="cell-value">${row.date_from ?? ''}</div>`,
                 `<div class="cell-value">${row.date_to ?? ''}</div>`,
+                `<div class="cell-value">${row.duration_label ?? 'Whole Day'}</div>`,
                 `<div class="cell-value">${row.no_of_days ?? ''}</div>`,
                 `<div class="d-flex justify-content-end">${printAction}</div>`
             ]);

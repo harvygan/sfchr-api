@@ -15,6 +15,7 @@ use App\Services\RetentionScheduleCalculator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class EmployeeRetentionDeductionService
 {
@@ -27,25 +28,61 @@ class EmployeeRetentionDeductionService
     ) {
     }
 
-    public function dueRowsForEmployee(int $employeeId, int $month, int $year, int $period, ?string $coverageTo = null, string $coverageType = 'cutoff', ?float $actualGross = null): array
+    public function dueRowsForEmployee(int $employeeId, int $month, int $year, int $period, ?string $coverageTo = null, string $coverageType = 'cutoff', ?float $actualGross = null, array $actualGrossByPeriod = []): array
     {
-        // Coverage dates describe how a payroll run was prepared; they are not
-        // the identity of a canonical Retention installment. A custom run still
-        // consumes the installment selected by year + month + cutoff.
-        if (!in_array($period, [1, 2], true)) return [];
+        $scheduleCoverageType = $coverageType === 'weekly' ? 'weekly' : ($coverageType === 'whole_month' ? 'whole_month' : 'cutoff');
+        $combinedRegular = $coverageType === 'cutoff' && $period === 3;
+        $schedulePeriods = $coverageType === 'weekly'
+            ? (($period >= 1 && $period <= 5) ? [$period + 3] : [])
+            : ($coverageType === 'whole_month' && $period === 3 ? [3]
+            : ($combinedRegular ? [1, 2, 3] : (in_array($period, [1, 2], true) ? [$period] : [])));
+        if ($schedulePeriods === []) return [];
         $deductionId = $this->retentionDeductionId();
         if (!$deductionId) return [];
-        return EmployeeRetentionSchedule::query()
-            ->with(['setting.retentionRequest'])
-            ->whereHas('setting', fn ($query) => $query->where('employee_id', $employeeId)->where('status', EmployeeRetentionSetting::STATUS_ACTIVE))
-            ->where('payroll_year', $year)->where('payroll_month', $month)->where('payroll_period', $period)
+        $query = EmployeeRetentionSchedule::query()
+            ->with(['setting.retentionRequest', 'setting.schedules'])
+            ->whereHas('setting', fn ($query) => $query
+                ->where('employee_id', $employeeId)
+                ->whereIn('status', [
+                    EmployeeRetentionSetting::STATUS_ACTIVE,
+                    EmployeeRetentionSetting::STATUS_ENDED,
+                ]))
+            ->where('payroll_year', $year)->where('payroll_month', $month)
             ->whereIn('status', [EmployeeRetentionSchedule::STATUS_PENDING, EmployeeRetentionSchedule::STATUS_REVERSED])
-            ->get()
-            ->map(function (EmployeeRetentionSchedule $schedule) use ($deductionId, $employeeId, $month, $year, $period, $coverageType, $coverageTo, $actualGross) {
+            ->whereIn('payroll_period', $schedulePeriods);
+        if (Schema::hasColumn('employee_retention_schedules', 'payroll_coverage_type')) {
+            $query->where(function ($scope) use ($scheduleCoverageType, $combinedRegular) {
+                if ($combinedRegular) {
+                    $scope->where(function ($atomic) {
+                        $atomic->whereIn('payroll_period', [1, 2])
+                            ->where(function ($legacy) {
+                                $legacy->where('payroll_coverage_type', 'cutoff')
+                                    ->orWhereNull('payroll_coverage_type');
+                            });
+                    })->orWhere(function ($whole) {
+                        $whole->where('payroll_period', 3)
+                            ->where('payroll_coverage_type', 'whole_month');
+                    });
+                    return;
+                }
+
+                $scope->where('payroll_coverage_type', $scheduleCoverageType);
+                if ($scheduleCoverageType === 'cutoff') $scope->orWhereNull('payroll_coverage_type');
+            });
+        }
+
+        return $query->get()
+            ->filter(fn (EmployeeRetentionSchedule $schedule): bool =>
+                $schedule->setting
+                && $this->retentionService->isScheduleCollectible($schedule->setting, $schedule)
+            )
+            ->map(function (EmployeeRetentionSchedule $schedule) use ($deductionId, $employeeId, $month, $year, $period, $coverageType, $coverageTo, $actualGross, $actualGrossByPeriod) {
                 $setting = $schedule->setting;
+                $atomicPeriod = (int) $schedule->payroll_period;
+                $featureCoverageType = (string) ($schedule->payroll_coverage_type ?: 'cutoff');
                 $method = (string) ($setting->deduction_method ?: $setting->deduction_type);
                 $amount = $method === EmployeeRetentionRequest::TYPE_PERCENTAGE
-                    ? round(max(0, (float) $actualGross) * ((float) $setting->deduction_percentage / 100), 2)
+                    ? round(max(0, (float) ($featureCoverageType === 'whole_month' ? $actualGross : ($actualGrossByPeriod[$atomicPeriod] ?? $actualGross))) * ((float) $setting->deduction_percentage / 100), 2)
                     : round((float) $schedule->scheduled_amount, 2);
                 if ($amount <= 0) return null;
 
@@ -55,8 +92,10 @@ class EmployeeRetentionDeductionService
                     'setting_id' => (int) $setting->id,
                     'schedule_id' => (int) $schedule->id,
                     'retention_source_type' => 'payroll_deduction',
-                    'payroll_run_key' => $this->payrollReference($employeeId, $month, $year, $period) . ':setting:' . $setting->id,
+                    'retention_period' => $atomicPeriod,
+                    'payroll_run_key' => $this->payrollReference($employeeId, $month, $year, $period) . ($featureCoverageType === 'whole_month' ? ':whole_month' : ':atomic:' . $atomicPeriod) . ':setting:' . $setting->id,
                     'payroll_coverage_type' => $coverageType,
+                    'feature_coverage_type' => $featureCoverageType,
                     'payroll_coverage_to' => $coverageTo,
                 ];
             })->filter()->values()->all();
@@ -65,6 +104,29 @@ class EmployeeRetentionDeductionService
     public function dueRowForEmployee(int $employeeId, int $month, int $year, int $period, ?string $coverageTo = null, string $coverageType = 'cutoff'): ?object
     {
         return $this->dueRowsForEmployee($employeeId, $month, $year, $period, $coverageTo, $coverageType)[0] ?? null;
+    }
+
+    public function isArrearCollectible(EmployeeRetentionSetting $setting, EmployeeRetentionSchedule $schedule): bool
+    {
+        if (!in_array($schedule->status, [
+            EmployeeRetentionSchedule::STATUS_PENDING,
+            EmployeeRetentionSchedule::STATUS_REVERSED,
+        ], true)) {
+            return false;
+        }
+
+        if ($setting->status === EmployeeRetentionSetting::STATUS_ACTIVE) {
+            return $this->retentionService->isScheduleCollectible($setting, $schedule);
+        }
+
+        if ($setting->status !== EmployeeRetentionSetting::STATUS_ENDED) {
+            return false;
+        }
+
+        $effectiveEnd = $this->retentionService->effectiveEndSchedule($setting);
+
+        return $effectiveEnd !== null
+            && (int) $schedule->installment_sequence < (int) $effectiveEnd->installment_sequence;
     }
 
     public function postPayrollDeduction(
@@ -81,11 +143,12 @@ class EmployeeRetentionDeductionService
         ,?string $payrollRunKey = null
         ,?int $retentionSettingId = null
         ,?int $retentionScheduleId = null
+        ,bool $allowEndedArrear = false
     ): EmployeeRetentionTransaction {
         $actorUserId ??= Auth::id();
         $amount = round($amount, 2);
 
-        return DB::transaction(function () use ($employeeId, $month, $year, $period, $amount, $actorUserId, $reverseExisting, $coverageType, $coverageFrom, $coverageTo, $payrollRunKey, $retentionSettingId, $retentionScheduleId) {
+        return DB::transaction(function () use ($employeeId, $month, $year, $period, $amount, $actorUserId, $reverseExisting, $coverageType, $coverageFrom, $coverageTo, $payrollRunKey, $retentionSettingId, $retentionScheduleId, $allowEndedArrear) {
             if ($reverseExisting) {
                 $this->reverseForPayrollScope([$employeeId], $month, $year, $period, $actorUserId);
             }
@@ -102,13 +165,28 @@ class EmployeeRetentionDeductionService
                 if ($existing) return $existing;
             }
 
-            $setting = $retentionSettingId ? EmployeeRetentionSetting::query()->whereKey($retentionSettingId)->lockForUpdate()->first() : null;
-            if ($setting && $setting->status !== EmployeeRetentionSetting::STATUS_ACTIVE) {
+            $setting = $retentionSettingId
+                ? EmployeeRetentionSetting::query()
+                    ->with(['retentionRequest'])
+                    ->whereKey($retentionSettingId)
+                    ->lockForUpdate()
+                    ->first()
+                : null;
+            $schedule = $retentionScheduleId ? EmployeeRetentionSchedule::query()->whereKey($retentionScheduleId)->lockForUpdate()->firstOrFail() : null;
+            if ($setting && $schedule && !$this->retentionService->isScheduleCollectible($setting, $schedule)
+                && !($allowEndedArrear && $this->isArrearCollectible($setting, $schedule))) {
                 throw new \RuntimeException('Retention setting is no longer active.');
             }
-            $schedule = $retentionScheduleId ? EmployeeRetentionSchedule::query()->whereKey($retentionScheduleId)->lockForUpdate()->firstOrFail() : null;
+            if ($setting && !$schedule && $setting->status !== EmployeeRetentionSetting::STATUS_ACTIVE) {
+                throw new \RuntimeException('Retention setting is no longer active.');
+            }
             if ($schedule && !in_array($schedule->status, [EmployeeRetentionSchedule::STATUS_PENDING, EmployeeRetentionSchedule::STATUS_REVERSED], true)) {
                 throw new \RuntimeException('Retention cutoff schedule has already been posted.');
+            }
+            if ($setting && $schedule
+                && $setting->status === EmployeeRetentionSetting::STATUS_ACTIVE
+                && !$this->retentionService->isScheduleCollectible($setting, $schedule)) {
+                throw new \RuntimeException('Retention cutoff schedule is no longer collectible.');
             }
             if ($amount <= 0) throw new \RuntimeException('Retention deduction amount must be positive.');
 
@@ -139,7 +217,7 @@ class EmployeeRetentionDeductionService
                 $schedule->update(['deducted_amount' => $amount, 'status' => EmployeeRetentionSchedule::STATUS_DEDUCTED, 'payroll_run_key' => $payrollRunKey, 'posted_at' => now()]);
             }
 
-            if ($setting && $schedule) {
+            if ($setting && $schedule && $setting->status === EmployeeRetentionSetting::STATUS_ACTIVE) {
                 $this->completeNaturallyWhenFinished($setting, $actorUserId);
             }
 
@@ -207,7 +285,7 @@ class EmployeeRetentionDeductionService
         });
     }
 
-    public function reverseForPayrollScope(Collection|array $employeeIds, int $month, int $year, int $period, ?int $actorUserId = null): void
+    public function reverseForPayrollScope(Collection|array $employeeIds, int $month, int $year, int $period, ?int $actorUserId = null, ?string $payrollRunKey = null): void
     {
         $actorUserId ??= Auth::id();
         $employeeIds = collect($employeeIds)
@@ -220,12 +298,13 @@ class EmployeeRetentionDeductionService
             return;
         }
 
-        DB::transaction(function () use ($employeeIds, $month, $year, $period, $actorUserId) {
+        DB::transaction(function () use ($employeeIds, $month, $year, $period, $actorUserId, $payrollRunKey) {
             $postedRows = EmployeeRetentionTransaction::query()
                 ->whereIn('employee_id', $employeeIds->all())
-                ->where('payroll_month', $month)
-                ->where('payroll_year', $year)
-                ->where('payroll_period', $period)
+                ->when($payrollRunKey !== null, fn ($query) => $query->where('payroll_run_key', $payrollRunKey))
+                ->when($payrollRunKey === null, fn ($query) => $query->where('payroll_month', $month)
+                    ->where('payroll_year', $year)
+                    ->where('payroll_period', $period))
                 ->where('transaction_type', EmployeeRetentionTransaction::TYPE_PAYROLL_DEDUCTION)
                 ->lockForUpdate()
                 ->get();
@@ -352,7 +431,9 @@ class EmployeeRetentionDeductionService
 
     private function reopenNaturallyCompletedAuthorization(?EmployeeRetentionSetting $setting, ?int $actorUserId): void
     {
-        if (!$setting || $setting->status !== EmployeeRetentionSetting::STATUS_COMPLETED) {
+        if (!$setting
+            || $setting->status !== EmployeeRetentionSetting::STATUS_COMPLETED
+            || $setting->isExplicitlyEnded()) {
             return;
         }
 

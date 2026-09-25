@@ -3,6 +3,13 @@ $(function () {
     const routes = config.routes || {};
     const permissions = config.permissions || {};
 
+    if ($.fn.select2 && !$('#valeReportStatus').hasClass('select2-hidden-accessible')) {
+        $('#valeReportStatus').select2({
+            width: '100%',
+            minimumResultsForSearch: Infinity
+        });
+    }
+
     const escapeHtml = value => $('<div>').text(value ?? '').html();
     const money = value => Number(value || 0).toLocaleString(undefined, {
         minimumFractionDigits: 2,
@@ -16,8 +23,15 @@ $(function () {
             ongoing: 'primary',
             pending: 'warning'
         };
+        const labels = {
+            approved: 'Approved',
+            fully_paid: 'Fully Paid',
+            rejected: 'Disapproved',
+            ongoing: 'Ongoing',
+            pending: 'Pending'
+        };
 
-        return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(status || '-')}</span>`;
+        return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(labels[status] || status || '-')}</span>`;
     };
 
     const table = $('#valeReportTable').DataTable({
@@ -25,11 +39,23 @@ $(function () {
         searching: true,
         ordering: false,
         autoWidth: false,
-        scrollX: true,
+        responsive: false,
         pageLength: 10,
-        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-        language: { emptyTable: 'No Vale requests found.' }
+        lengthMenu: [10, 25, 50, 100],
+        dom: "<'dt-scroll'tr>",
+        layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
+        language: {
+            emptyTable: 'No cash advance request forms found.',
+            info: 'Showing _START_ to _END_ of _TOTAL_ entries',
+            infoEmpty: 'Showing 0 to 0 of 0 entries',
+            lengthMenu: '_MENU_ entries per page'
+        },
+        columnDefs: [
+            { targets: [1, 2], className: 'text-end' },
+            { targets: [7], className: 'text-end', orderable: false, searchable: false }
+        ]
     });
+    window.LeaveCreditDataTableFooter?.bind(table);
 
     function filters() {
         return {
@@ -52,7 +78,7 @@ $(function () {
                     badge(row.status),
                     escapeHtml(row.requested_at),
                     permissions.print
-                        ? `<div class="d-flex justify-content-end"><a class="btn btn-sm btn-outline-primary" target="_blank" href="${routes.print.replace('__ID__', row.id)}">Print</a></div>`
+                        ? `<div class="d-flex justify-content-end"><a class="btn btn-sm btn-outline-secondary vale-report-action-btn" target="_blank" rel="noopener" href="${routes.print.replace('__ID__', row.id)}" title="Print cash advance request form" aria-label="Print cash advance request form"><i class="fas fa-print" aria-hidden="true"></i></a></div>`
                         : ''
                 ]);
             });

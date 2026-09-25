@@ -6,7 +6,6 @@ const CSRF = CFG.csrfToken || '';
 let leaveDT = null;
 let autoSaveTimer = null;
 let isSaving = false;
-let monthlyLeaveModal = null;
 
 const TABLE_IDS = ['leaveTable'];
 const stickySyncFrames = {};
@@ -96,22 +95,21 @@ function dtDom() {
 
 function initDataTable() {
     leaveDT = $('#leaveTable').DataTable({
-        processing: true,
+        processing: false,
         paging: true,
         searching: true,
         ordering: true,
         lengthChange: true,
         autoWidth: false,
         responsive: false,
-        scrollX: false,
+        scrollX: true,
         dom: dtDom(),
         columnDefs: [
-            { targets: [0], className: 'text-center' },
-            { targets: [2, 3, 4, 5, 6, 7, 8], className: 'text-end' },
-            { targets: [9], className: 'text-center' }
+            { targets: [2, 3, 4, 5, 6, 7], className: 'text-end' },
+            { targets: [8, 9], className: 'text-center' }
         ],
         language: {
-            emptyTable: 'No leave credit records found.'
+            emptyTable: 'No leave-credit balance records found.'
         },
         drawCallback: function () {
             queueTableSync('leaveTable');
@@ -149,10 +147,6 @@ function initSelect2() {
         minimumResultsForSearch: Infinity
     });
 
-    $('#filterMode').select2({
-        ...s2Base,
-        minimumResultsForSearch: Infinity
-    });
 }
 
 function loadBranches() {
@@ -237,8 +231,6 @@ function loadDepartments(branchId, callback = null) {
 function loadLeaveCredits() {
     const year = parseInt($('#filterYear').val(), 10) || new Date().getFullYear();
 
-    $('#thRemVL').html(`${year - 1}<br>Rem. VL`);
-    $('#thRemSL').html(`${year - 1}<br>Rem. SL`);
     setAutoSaveStatus('Loading…', 'saving');
 
     ajaxRequestCompat({
@@ -248,10 +240,11 @@ function loadLeaveCredits() {
             branch_id: $('#filterBranch').val(),
             department_id: $('#filterDepartment').val(),
             year: $('#filterYear').val(),
-            mode: $('#filterMode').val()
+            as_of_date: $('#filterAsOf').val()
         },
         successCallback: function (res) {
-            renderLeave(res.data || []);
+            const rows = res.data || [];
+            renderLeave(rows);
             setAutoSaveStatus('Auto-save ready', 'idle');
         },
         errorCallback: function () {
@@ -261,7 +254,7 @@ function loadLeaveCredits() {
     });
 }
 
-function makeInput(employeeId, field, value) {
+function makeInput(employeeId, field, value, source = 'legacy') {
     const numberValue = toNumber(value);
     const readonly = PERMISSIONS.edit ? '' : 'readonly';
 
@@ -273,13 +266,15 @@ function makeInput(employeeId, field, value) {
         class="form-control form-control-sm lc-input lc-field"
         data-emp-id="${employeeId}"
         data-field="${field}"
+        data-source="${source}"
+        data-editable="true"
         value="${numberValue}"
         ${readonly}
       >
     `;
 }
 
-function makeEffectivity(employeeId, value) {
+function makeEffectivity(employeeId, value, source = 'legacy') {
     const months = [
         'January', 'February', 'March', 'April', 'May', 'June',
         'July', 'August', 'September', 'October', 'November', 'December'
@@ -293,9 +288,11 @@ function makeEffectivity(employeeId, value) {
         class="form-select form-select-sm lc-select lc-field"
         data-emp-id="${employeeId}"
         data-field="effectivity"
+        data-source="${source}"
+        data-editable="true"
         ${disabled}
       >
-        <option value="" ${currentValue === '' ? 'selected' : ''}>Select month</option>
+        <option value="" ${currentValue === '' ? 'selected' : ''}>Legacy default (January)</option>
         ${months.map(function (month) {
             const selected = currentValue === month.toLowerCase() ? 'selected' : '';
             return `<option value="${month}" ${selected}>${month}</option>`;
@@ -304,98 +301,76 @@ function makeEffectivity(employeeId, value) {
     `;
 }
 
+function pairHtml(vl, sl, align = 'text-end') {
+    return `<div class="${align} lc-pair"><span>VL ${money(vl)}</span><span>SL ${money(sl)}</span></div>`;
+}
+
+function bucketHtml(vl, sl, sil, isSilAware, align = 'text-end') {
+    const silPart = isSilAware ? `<span>SIL ${money(sil)}</span>` : '';
+    return `<div class="${align} lc-pair"><span>VL ${money(vl)}</span><span>SL ${money(sl)}</span>${silPart}</div>`;
+}
+
+function renderPolicyCell(row) {
+    const source = row.source || 'unconfigured';
+    const sourceLabel = row.source_label || (source === 'policy' ? 'Policy Snapshot' : source === 'legacy' ? 'Legacy Monthly' : 'Not configured');
+    const strategy = row.accrual_method_label || (row.accrual_method === 'annual_upfront' ? 'Annual Upfront' : row.accrual_method === 'monthly' ? 'Monthly' : 'â€”');
+    const policyName = row.policy_name || sourceLabel;
+    const editor = row.editable !== false && PERMISSIONS.edit ? `
+        <details class="lc-legacy-editor mt-2">
+          <summary>Edit legacy inputs</summary>
+          <div class="row g-2 mt-1">
+            <div class="col-6"><label>Opening VL</label>${makeInput(row.employee_id, 'rem_vl', row.rem_vl)}</div>
+            <div class="col-6"><label>Opening SL</label>${makeInput(row.employee_id, 'rem_sl', row.rem_sl)}</div>
+            <div class="col-6"><label>Monthly VL</label>${makeInput(row.employee_id, 'monthly_vl', row.monthly_vl)}</div>
+            <div class="col-6"><label>Monthly SL</label>${makeInput(row.employee_id, 'monthly_sl', row.monthly_sl)}</div>
+          </div>
+        </details>` : '';
+
+    return `<div class="lc-policy-cell">
+        <div class="cell-title">${escapeHtml(policyName)}</div>
+        <div class="cell-secondary">${escapeHtml(sourceLabel)}${strategy !== 'â€”' ? ` Â· ${escapeHtml(strategy)}` : ''}</div>
+        ${row.integrity_error ? '<div class="small text-danger">Configuration error</div>' : (!row.configured ? '<div class="small text-warning">Not configured</div>' : '')}
+        ${editor}
+    </div>`;
+}
+
+function renderEffectivity(row) {
+    if (row.editable !== false && PERMISSIONS.edit) {
+        return `<div class="lc-effectivity-cell"><div class="cell-secondary mb-1">Legacy Monthly</div>${makeEffectivity(row.employee_id, row.effectivity || '')}</div>`;
+    }
+
+    const effectivity = row.effectivity || (row.effectivity_month ? new Date(2000, Number(row.effectivity_month) - 1, 1).toLocaleString(undefined, { month: 'long' }) : 'January');
+    return `<div class="lc-effectivity-cell"><div class="cell-title">${escapeHtml(effectivity || 'â€”')}</div><div class="cell-secondary">${escapeHtml(row.effectivity_label || '')}</div></div>`;
+}
+
 function renderLeave(rows) {
     leaveDT.clear();
 
     rows.forEach(function (row, index) {
         const employeeId = row.employee_id ?? '';
         const employeeName = row.employee_name ?? '';
-        const remVl = row.rem_vl ?? 0;
-        const remSl = row.rem_sl ?? 0;
-        const monthlyVl = row.monthly_vl ?? 0;
-        const monthlySl = row.monthly_sl ?? 0;
-        const annually = row.annually ?? 0;
-        const total = row.total ?? 0;
-        const salaryDay = row.salary_day ?? 0;
-        const pesoEquivalent = row.peso_equivalent ?? 0;
-        const effectivity = row.effectivity ?? '';
-
         leaveDT.row.add([
-            index + 1,
-            escapeHtml(employeeName),
-            makeInput(employeeId, 'rem_vl', remVl),
-            makeInput(employeeId, 'rem_sl', remSl),
-            makeInput(employeeId, 'monthly_vl', monthlyVl),
-            makeInput(employeeId, 'monthly_sl', monthlySl),
-            `<div class="text-end lc-annually lc-readonly">${money(annually)}</div>`,
-            `<div class="text-end lc-total lc-readonly">${money(total)}</div>`,
-            `<div class="text-end lc-peso lc-readonly" data-salary-day="${salaryDay}">PHP ${currency(pesoEquivalent)}</div>`,
-            makeEffectivity(employeeId, effectivity)
+            `<div class="lc-employee-cell"><div class="cell-title">${escapeHtml(employeeName)}</div>${row.warnings?.length ? `<div class="small text-warning">${escapeHtml(row.warnings[0])}</div>` : ''}</div>`,
+            renderPolicyCell(row),
+            bucketHtml(row.earned_vl, row.earned_sl, row.earned_sil, row.is_sil_aware),
+            bucketHtml(row.consumed_vl, row.consumed_sl, row.consumed_sil, row.is_sil_aware),
+            bucketHtml(row.adjustment_vl, row.adjustment_sl, row.adjustment_sil, row.is_sil_aware),
+            bucketHtml(row.remaining_vl, row.remaining_sl, row.remaining_sil, row.is_sil_aware),
+            bucketHtml(row.available_vl, row.available_sl, row.available_sil, row.is_sil_aware),
+            `<div class="text-end lc-peso lc-readonly">PHP ${currency(row.remaining_value ?? row.peso_equivalent)}</div>`,
+            renderEffectivity(row),
+            `<div class="text-center lc-as-of"><span class="cell-title">${escapeHtml(row.as_of_date || 'â€”')}</span></div>`
         ]);
     });
 
     leaveDT.draw(false);
     leaveDT.columns.adjust().draw(false);
 
-    $('#leaveTable tbody tr').each(function () {
-        updateComputedFields($(this));
-    });
-
     if ($('#leaveSearch').val()) {
         leaveDT.search($('#leaveSearch').val()).draw();
     }
 
     queueTableSync('leaveTable');
-}
-
-function getMonthsCovered(effectivity) {
-    const map = {
-        'january': 1,
-        'february': 2,
-        'march': 3,
-        'april': 4,
-        'may': 5,
-        'june': 6,
-        'july': 7,
-        'august': 8,
-        'september': 9,
-        'october': 10,
-        'november': 11,
-        'december': 12
-    };
-
-    const monthNumber = map[String(effectivity || '').toLowerCase()] || 0;
-
-    if (!monthNumber) {
-        return 0;
-    }
-
-    return Math.max(13 - monthNumber, 0);
-}
-
-function updateComputedFields($row) {
-    const remVl = toNumber($row.find('.lc-field[data-field="rem_vl"]').val());
-    const remSl = toNumber($row.find('.lc-field[data-field="rem_sl"]').val());
-    const monthlyVl = toNumber($row.find('.lc-field[data-field="monthly_vl"]').val());
-    const monthlySl = toNumber($row.find('.lc-field[data-field="monthly_sl"]').val());
-    const effectivity = $row.find('.lc-field[data-field="effectivity"]').val() || '';
-    const mode = $('#filterMode').val();
-    const salaryDay = toNumber($row.find('.lc-peso').data('salary-day'));
-
-    let annually = 0;
-
-    if (mode === 'monthly') {
-        annually = monthlyVl + monthlySl;
-    } else {
-        annually = (monthlyVl + monthlySl) * getMonthsCovered(effectivity);
-    }
-
-    const total = remVl + remSl + annually;
-    const pesoEquivalent = total * salaryDay;
-
-    $row.find('.lc-annually').text(money(annually));
-    $row.find('.lc-total').text(money(total));
-    $row.find('.lc-peso').text(`PHP ${currency(pesoEquivalent)}`);
 }
 
 function scheduleAutoSave() {
@@ -420,9 +395,10 @@ function saveLeaveCredits() {
 
     $('#leaveTable tbody tr').each(function () {
         const $row = $(this);
-        const employeeId = $row.find('.lc-field').first().data('emp-id');
+        const $fields = $row.find('.lc-field[data-editable="true"]');
+        const employeeId = $fields.first().data('emp-id');
 
-        if (!employeeId) {
+        if (!employeeId || !$fields.length) {
             return;
         }
 
@@ -454,6 +430,7 @@ function saveLeaveCredits() {
         successCallback: function (res) {
             isSaving = false;
             setAutoSaveStatus(res.message || 'Saved', 'saved');
+            loadLeaveCredits();
         },
         errorCallback: function (xhr) {
             isSaving = false;
@@ -483,57 +460,19 @@ function bindEvents() {
         });
     });
 
-    $('#filterDepartment, #filterYear, #filterMode').on('change', function () {
+    $('#filterDepartment, #filterAsOf').on('change', function () {
         loadLeaveCredits();
     });
 
-    $('#btnMonthlyVL').on('click', function () {
-        if (!PERMISSIONS.edit) {
-            return;
-        }
-
-        $('#mlTargetField').val('monthly_vl');
-        $('#mlSingleLabel').text('Vacation Leave');
-        $('#monthlyLeaveModalLabel').text('Apply Monthly VL');
-        $('#monthlyLeaveModalSubtext').text('Apply Vacation Leave value to all rows');
-        $('#mlSingleInput').val('');
-
-        if (monthlyLeaveModal) {
-            monthlyLeaveModal.show();
-        }
-    });
-
-    $('#btnMonthlySL').on('click', function () {
-        if (!PERMISSIONS.edit) {
-            return;
-        }
-
-        $('#mlTargetField').val('monthly_sl');
-        $('#mlSingleLabel').text('Sick Leave');
-        $('#monthlyLeaveModalLabel').text('Apply Monthly SL');
-        $('#monthlyLeaveModalSubtext').text('Apply Sick Leave value to all rows');
-        $('#mlSingleInput').val('');
-
-        if (monthlyLeaveModal) {
-            monthlyLeaveModal.show();
-        }
-    });
-
-    $('#btnMlOk').on('click', function () {
-        if (!PERMISSIONS.edit) {
-            return;
-        }
-
-        const value = toNumber($('#mlSingleInput').val());
-        const targetField = $('#mlTargetField').val();
-
-        $(`.lc-field[data-field="${targetField}"]`).each(function () {
-            $(this).val(value).trigger('change');
-        });
-
-        if (monthlyLeaveModal) {
-            monthlyLeaveModal.hide();
-        }
+    $('#filterYear').on('change', function () {
+        const year = parseInt($(this).val(), 10) || new Date().getFullYear();
+        const today = new Date();
+        const currentYear = today.getFullYear();
+        const asOf = year === currentYear
+            ? `${currentYear}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+            : `${year}-12-31`;
+        $('#filterAsOf').val(asOf);
+        loadLeaveCredits();
     });
 
     $(document).on('change input', '.lc-field', function () {
@@ -541,7 +480,6 @@ function bindEvents() {
             return;
         }
 
-        updateComputedFields($(this).closest('tr'));
         scheduleAutoSave();
     });
 }
@@ -587,10 +525,19 @@ function syncStickyHeader(selector) {
     }
 
     const table = $table.get(0);
-    const rows = Array.from(table.tHead?.rows || []);
+    const scrollBody = table.closest('.dt-scroll-body');
+    const scrollHead = scrollBody?.previousElementSibling;
+    const headerTable = scrollHead?.querySelector('table');
+    const rows = Array.from(headerTable?.tHead?.rows || table.tHead?.rows || []);
 
     if (!rows.length) {
         return;
+    }
+
+    if (scrollHead) {
+        scrollHead.style.position = 'sticky';
+        scrollHead.style.top = '0px';
+        scrollHead.style.zIndex = '40';
     }
 
     let topOffset = 0;
@@ -741,9 +688,6 @@ $(document).ready(function () {
     initSelect2();
     adjustVisibleTables();
     queueAllTableSync();
-
-    const monthlyLeaveModalEl = document.getElementById('monthlyLeaveModal');
-    monthlyLeaveModal = monthlyLeaveModalEl ? new bootstrap.Modal(monthlyLeaveModalEl) : null;
 
     bindEvents();
 
