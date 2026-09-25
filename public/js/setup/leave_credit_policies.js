@@ -52,6 +52,28 @@
     return value === true || value === 1 || value === '1' || value === 'true';
   }
 
+  function initializePolicySelect2() {
+    const $ = window.jQuery;
+    if (!$?.fn?.select2 || !form || !modalElement) return;
+
+    $(form).find('select').each(function () {
+      const $select = $(this);
+      if ($select.hasClass('select2-hidden-accessible')) return;
+
+      $select.select2({
+        width: '100%',
+        dropdownParent: $(modalElement),
+        minimumResultsForSearch: 6,
+      });
+    });
+  }
+
+  function refreshPolicySelect2() {
+    const $ = window.jQuery;
+    if (!$?.fn?.select2 || !form) return;
+    $(form).find('select.select2-hidden-accessible').trigger('change.select2');
+  }
+
   function csrfToken() {
     return config.csrfToken || document.querySelector('meta[name="csrf-token"]')?.content || '';
   }
@@ -285,7 +307,7 @@
       responsive: false,
       scrollX: true,
       scrollY: window.LeaveCreditDataTableViewport?.initialHeight || '430px',
-      scrollCollapse: true,
+      scrollCollapse: false,
       layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
       pageLength: 10,
       lengthMenu: [10, 25, 50, 100],
@@ -409,6 +431,7 @@
       errors.innerHTML = '';
     }
     syncForm();
+    refreshPolicySelect2();
   }
 
   function bindPolicySearch() {
@@ -515,6 +538,7 @@
     form.elements.is_active.value = policy ? (policy.is_active ? '1' : '0') : '1';
     document.getElementById('leaveCreditPolicyErrors')?.classList.add('d-none');
     syncForm();
+    refreshPolicySelect2();
     modal.show();
   }
 
@@ -680,6 +704,7 @@
     }
   }
 
+  initializePolicySelect2();
   policyTable = initializePolicyDataTable();
   window.LeaveCreditDataTableViewport?.bind(policyTable);
   updateDefaultSummary(findPolicy(defaultPolicyId));

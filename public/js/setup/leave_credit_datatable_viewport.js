@@ -68,7 +68,7 @@
       const value = `${height}px`;
       settings.oScroll.sY = value;
       scrollBody.style.maxHeight = value;
-      scrollBody.style.height = '';
+      scrollBody.style.height = value;
       table.columns.adjust();
     };
 

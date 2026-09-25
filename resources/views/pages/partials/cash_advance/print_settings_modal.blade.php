@@ -1,5 +1,5 @@
 <div class="modal fade" id="valePrintSettingsModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
     <form class="modal-content" id="valePrintSettingsForm">
       @csrf
       <div class="modal-header"><h5 class="modal-title">Cash Advance Request Form Print Settings</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>

@@ -195,7 +195,7 @@
       responsive: false,
       scrollX: true,
       scrollY: window.LeaveCreditDataTableViewport?.initialHeight || '430px',
-      scrollCollapse: true,
+      scrollCollapse: false,
       layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
       pageLength: 10,
       lengthMenu: [10, 25, 50, 100],

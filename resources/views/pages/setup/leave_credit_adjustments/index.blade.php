@@ -23,8 +23,15 @@
   #leaveCreditAdjustments .adjustment-table { min-width: 1150px; }
   #leaveCreditAdjustments .adjustment-table th,
   #leaveCreditAdjustments .adjustment-table td { padding: .5rem .65rem; font-size: .9rem; vertical-align: middle; }
-  #leaveCreditAdjustments .adjustment-table thead th { font-size: .84rem; letter-spacing: .02em; }
-  #leaveCreditAdjustments .adjustment-table thead th { white-space: nowrap; }
+  #leaveCreditAdjustments .adjustment-table thead th {
+    background: #f8fafc;
+    color: #1f2937;
+    border-bottom: 1px solid #cbd5e1;
+    font-size: .84rem;
+    font-weight: 700;
+    letter-spacing: normal;
+    white-space: nowrap;
+  }
   #leaveCreditAdjustments .adjustment-employee { min-width: 210px; }
   #leaveCreditAdjustments .adjustment-year { min-width: 170px; }
   #leaveCreditAdjustments .adjustment-amount { min-width: 175px; }
@@ -53,7 +60,9 @@
     'searchPlaceholder' => 'Search adjustments...',
     'title' => 'Leave Credit Adjustments',
     'helper' => 'Post audited balance corrections and review adjustment history.',
+    'tabsBelow' => true,
   ])
+  <div class="card-body p-3">
   <div class="leave-credit-filter-panel" aria-label="Leave credit adjustment filters">
     <div class="leave-credit-filter-grid">
       <div class="leave-credit-filter-field">
@@ -75,10 +84,10 @@
         </select>
       </div>
     </div>
-  </div>
+      </div>
 
-  <div class="card-body p-3">
-    <div class="leave-credit-table-heading"><h5>Adjustment History</h5></div>
+      @include('pages.setup.leave_credit._module_tabs', ['section' => 'adjustments', 'tabsBelowFilters' => true])
+      <div class="leave-credit-table-shell adjustment-table-shell">
       <table class="table table-hover adjustment-table mb-0" id="leaveCreditAdjustmentsTable">
         <thead class="table-light text-uppercase small"><tr>
           <th class="adjustment-employee">Employee</th>
@@ -91,6 +100,7 @@
         <tbody id="leaveCreditAdjustmentsBody"></tbody>
         </table>
       <div class="dt-bottom-host" data-table-host="leaveCreditAdjustmentsTable"></div>
+      </div>
   </div>
   </div>
 

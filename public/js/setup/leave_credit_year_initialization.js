@@ -140,7 +140,7 @@
       data: rows, rowId: row => rowId(row.employee.id),
       columns: [0, 1, 2, 3, 4, 5].map(index => ({ data: null, render: (data, type, row) => rowColumn(row, index, type) })),
       deferRender: true, paging: true, searching: true, ordering: true, lengthChange: true, autoWidth: false, responsive: false,
-      scrollX: true, scrollY: window.LeaveCreditDataTableViewport?.initialHeight || '430px', scrollCollapse: true,
+      scrollX: true, scrollY: window.LeaveCreditDataTableViewport?.initialHeight || '430px', scrollCollapse: false,
       layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
       pageLength: 10, lengthMenu: [10, 25, 50, 100], order: [[0, 'asc']],
       language: { emptyTable: 'No active employees are available for year initialization.', info: 'Showing _START_ to _END_ of _TOTAL_ entries', infoEmpty: 'Showing 0 to 0 of 0 entries', lengthMenu: '_MENU_ entries per page' },
@@ -151,24 +151,61 @@
   }
   function previewHtml(row) {
     const policy = row.policy?.name || 'No Policy Configured';
-    const blocker = row.blocker ? `<div class="alert alert-danger mb-3">${escapeHtml(row.blocker)}</div>` : '';
     const silAware = Number(row.domain_version) === 2 || row.status === 'ready';
     const domain = row.domain_label || (silAware ? 'SIL-aware' : 'Legacy');
-    const silConfiguration = silAware
-      ? `<dt class="col-sm-4">SIL Configuration</dt><dd class="col-sm-8">${amount(row.sil_credit_amount)} ${row.accrual_method === 'annual_upfront' ? '/ year' : '/ month'}</dd>`
-      : '';
-    const silGrant = silAware && row.accrual_method === 'annual_upfront'
-      ? ` · SIL ${amount(row.calculated_annual_grant_sil)}`
-      : '';
-    const silPrior = silAware
-      ? `<dt class="col-sm-4">Prior SIL Remaining</dt><dd class="col-sm-8">${amount(row.prior_remaining_sil)} · Carryover ${amount(row.carryover_sil)}</dd>`
-      : '';
-    const monetization = silAware && row.monetization_enabled
-      ? `<dt class="col-sm-4">Leave Monetization</dt><dd class="col-sm-8">Enabled · cutoff ${escapeHtml([row.monetization_cutoff_month, row.monetization_cutoff_day].filter(Boolean).join('/'))} · eligible ${escapeHtml(['VL', 'SL', 'SIL'].filter(bucket => row['monetization_eligible_' + bucket.toLowerCase()]).join(', '))} · ${escapeHtml(row.monetization_classification_label || 'Configured classification')}</dd>`
-      : '';
+    const dash = '—';
+    const detail = (label, value) => `<div class="preview-detail"><dt class="preview-eyebrow mb-1">${escapeHtml(label)}</dt><dd class="preview-detail-value mb-0">${value}</dd></div>`;
+    const textDetail = (label, value) => detail(label, escapeHtml(value ?? dash));
+    const amountDetail = (label, value) => detail(label, escapeHtml(amount(value)));
+    const panel = (icon, title, entries) => `<section class="preview-panel"><div class="preview-panel-heading"><span class="preview-section-icon" aria-hidden="true"><i class="fas ${icon}"></i></span><span>${escapeHtml(title)}</span></div><dl class="preview-detail-list">${entries.join('')}</dl></section>`;
+    const blocker = row.blocker ? `<div class="alert alert-danger mb-3"><i class="fas fa-circle-exclamation me-2" aria-hidden="true"></i>${escapeHtml(row.blocker)}</div>` : '';
+    const identity = [row.employee?.code, row.employee?.dtr_id ? `DTR ${row.employee.dtr_id}` : null].filter(Boolean).join(' · ');
+    const policyItems = [
+      textDetail('Domain', domain),
+      textDetail('Resolution', row.resolution_source_label || dash),
+      textDetail('Policy', policy),
+      textDetail('Accrual Strategy', row.accrual_method ? strategyLabel(row.accrual_method) : dash),
+      textDetail('Effectivity', `${row.effectivity_label || dash}${row.resolved_effectivity_month_label ? ` · ${row.resolved_effectivity_month_label}` : ''}`),
+    ];
+    const period = row.accrual_method === 'annual_upfront' ? 'year' : 'month';
+    const creditItems = [detail('Configured Credits', `VL ${escapeHtml(amount(row.vl_credit_amount))} · SL ${escapeHtml(amount(row.sl_credit_amount))}${silAware ? ` · SIL ${escapeHtml(amount(row.sil_credit_amount))}` : ''} / ${period}`)];
+    if (row.accrual_method === 'annual_upfront') {
+      creditItems.push(detail('Calculated Annual Grant', `VL ${escapeHtml(amount(row.calculated_annual_grant_vl))} · SL ${escapeHtml(amount(row.calculated_annual_grant_sl))}${silAware ? ` · SIL ${escapeHtml(amount(row.calculated_annual_grant_sil))}` : ''}${row.annual_proration_method ? ` · ${escapeHtml(row.annual_proration_method)}` : ''}`));
+    }
+    const balanceItems = [
+      detail('Prior-year Remaining', `VL ${escapeHtml(amount(row.prior_remaining_vl))} · SL ${escapeHtml(amount(row.prior_remaining_sl))}`),
+      detail('Prior Reservations', `VL ${escapeHtml(amount(row.prior_reserved_vl))} · SL ${escapeHtml(amount(row.prior_reserved_sl))}`),
+    ];
+    if (silAware) balanceItems.push(amountDetail('Prior SIL Remaining', row.prior_remaining_sil));
+    balanceItems.push(
+      detail('Carryover', `VL ${escapeHtml(amount(row.carryover_vl))} · SL ${escapeHtml(amount(row.carryover_sl))}${silAware ? ` · SIL ${escapeHtml(amount(row.carryover_sil))}` : ''}`),
+      detail('Opening Balance', `VL ${escapeHtml(amount(row.opening_vl))} · SL ${escapeHtml(amount(row.opening_sl))}${silAware ? ` · SIL ${escapeHtml(amount(row.opening_sil))}` : ''}`),
+    );
+    const panels = [
+      panel('fa-sliders-h', 'Policy and Effectivity', policyItems),
+      panel(row.accrual_method === 'annual_upfront' ? 'fa-calendar-check' : 'fa-calendar-alt', 'Credit Configuration', creditItems),
+      panel('fa-scale-balanced', 'Prior-year Balances', balanceItems),
+    ];
+    if (row.status === 'initialized') {
+      const currentItems = [
+        detail('Current Remaining', `VL ${escapeHtml(amount(row.current_remaining_vl))} · SL ${escapeHtml(amount(row.current_remaining_sl))}${silAware ? ` · SIL ${escapeHtml(amount(row.current_remaining_sil))}` : ''}`),
+        detail('Current Available', `VL ${escapeHtml(amount(row.current_available_vl))} · SL ${escapeHtml(amount(row.current_available_sl))}${silAware ? ` · SIL ${escapeHtml(amount(row.current_available_sil))}` : ''}`),
+      ];
+      if (row.current_remaining_leave_value !== null && row.current_remaining_leave_value !== undefined) currentItems.push(amountDetail('Remaining Leave Value', row.current_remaining_leave_value));
+      panels.push(panel('fa-chart-pie', 'Current-year Balance', currentItems));
+    }
+    const additionalItems = [];
+    if (silAware && row.monetization_enabled) {
+      const eligible = ['VL', 'SL', 'SIL'].filter(bucket => row['monetization_eligible_' + bucket.toLowerCase()]).join(', ') || 'None';
+      additionalItems.push(textDetail('Leave Monetization', `Enabled · cutoff ${[row.monetization_cutoff_month, row.monetization_cutoff_day].filter(Boolean).join('/') || dash} · eligible ${eligible} · ${row.monetization_classification_label || 'Configured classification'}`));
+    }
+    if (row.status === 'initialized' && row.dtr_leave_credit_conversion_enabled) {
+      additionalItems.push(textDetail('DTR Leave Credit Conversion', `Enabled · ${String(row.dtr_leave_credit_conversion_bucket || '').toUpperCase()}`));
+    }
+    if (additionalItems.length) panels.push(panel('fa-gear', 'Additional Settings', additionalItems));
     const manualOpening = row.status === 'ready'
-      ? `<div class="border rounded p-3 mt-3 bg-light-subtle">
-          <div class="fw-semibold mb-1">Manual Opening</div>
+      ? `<section class="manual-opening-panel">
+          <div class="manual-opening-heading"><span class="preview-section-icon" aria-hidden="true"><i class="fas fa-pen-to-square"></i></span><span>Manual Opening</span></div>
           <div class="small text-muted mb-2">Opening is the balance brought into the credit year before current-year accrual or Annual Upfront grant. It equals Carryover / Brought Forward plus Manual Opening. Monthly accrual and Annual Upfront grant remain separate.</div>
           <div class="row g-2">
             <div class="col-md-3"><label class="form-label" for="manualOpeningVl">VL</label><input id="manualOpeningVl" class="form-control form-control-sm" inputmode="decimal" value="${escapeHtml(row.manual_opening_vl || '0.000')}"></div>
@@ -176,27 +213,12 @@
             <div class="col-md-3"><label class="form-label" for="manualOpeningSil">SIL</label><input id="manualOpeningSil" class="form-control form-control-sm" inputmode="decimal" value="${escapeHtml(silAware ? (row.manual_opening_sil || '0.000') : '0.000')}" ${silAware ? '' : 'disabled'}></div>
             <div class="col-md-3"><label class="form-label" for="manualOpeningReason">Reason <span class="text-muted">(Optional)</span></label><textarea id="manualOpeningReason" class="form-control form-control-sm" rows="1" maxlength="1000">${escapeHtml(row.manual_opening_reason || '')}</textarea></div>
           </div>
-        </div>`
+        </section>`
       : '';
-    return `${blocker}<dl class="row preview-grid mb-0">
-      <dt class="col-sm-4">Employee</dt><dd class="col-sm-8">${escapeHtml(row.employee?.name)}</dd>
-      <dt class="col-sm-4">Credit Year</dt><dd class="col-sm-8">${row.credit_year}</dd>
-      <dt class="col-sm-4">Domain</dt><dd class="col-sm-8">${escapeHtml(domain)}</dd>
-      <dt class="col-sm-4">Resolution</dt><dd class="col-sm-8">${escapeHtml(row.resolution_source_label || '—')}</dd>
-      <dt class="col-sm-4">Policy / Strategy</dt><dd class="col-sm-8">${escapeHtml(policy)}${row.accrual_method ? ` · ${escapeHtml(strategyLabel(row.accrual_method))}` : ''}</dd>
-      <dt class="col-sm-4">Configured Credits</dt><dd class="col-sm-8">VL ${amount(row.vl_credit_amount)} · SL ${amount(row.sl_credit_amount)}${silAware ? ` · SIL ${amount(row.sil_credit_amount)}` : ''} ${row.accrual_method === 'annual_upfront' ? '/ year' : '/ month'}</dd>
-      ${silConfiguration}
-      ${row.accrual_method === 'annual_upfront' ? `<dt class="col-sm-4">Calculated Annual Grant</dt><dd class="col-sm-8">VL ${amount(row.calculated_annual_grant_vl)} · SL ${amount(row.calculated_annual_grant_sl)}${silGrant} · ${escapeHtml(row.annual_proration_method || '')}</dd>` : ''}
-      <dt class="col-sm-4">Effectivity</dt><dd class="col-sm-8">${escapeHtml(row.effectivity_label || '—')}${row.resolved_effectivity_month_label ? ` · ${escapeHtml(row.resolved_effectivity_month_label)}` : ''}</dd>
-      <dt class="col-sm-4">Prior-year Remaining</dt><dd class="col-sm-8">VL ${amount(row.prior_remaining_vl)} · SL ${amount(row.prior_remaining_sl)}</dd>
-      <dt class="col-sm-4">Prior reservations</dt><dd class="col-sm-8">VL ${amount(row.prior_reserved_vl)} · SL ${amount(row.prior_reserved_sl)}</dd>
-      ${silPrior}
-      ${monetization}
-      <dt class="col-sm-4">Carryover</dt><dd class="col-sm-8">VL ${amount(row.carryover_vl)} · SL ${amount(row.carryover_sl)}${silAware ? ` · SIL ${amount(row.carryover_sil)}` : ''}</dd>
-      <dt class="col-sm-4">Opening</dt><dd class="col-sm-8">VL ${amount(row.opening_vl)} · SL ${amount(row.opening_sl)}${silAware ? ` · SIL ${amount(row.opening_sil)}` : ''}</dd>
-      ${row.status === 'initialized' ? `<dt class="col-sm-4">Current Remaining</dt><dd class="col-sm-8">VL ${amount(row.current_remaining_vl)} / SL ${amount(row.current_remaining_sl)}${silAware ? ` / SIL ${amount(row.current_remaining_sil)}` : ''}</dd><dt class="col-sm-4">Current Available</dt><dd class="col-sm-8">VL ${amount(row.current_available_vl)} / SL ${amount(row.current_available_sl)}${silAware ? ` / SIL ${amount(row.current_available_sil)}` : ''}</dd><dt class="col-sm-4">Remaining Leave Value</dt><dd class="col-sm-8">PHP ${amount(row.current_remaining_leave_value)}</dd>` : ''}
-      ${row.status === 'initialized' && row.dtr_leave_credit_conversion_enabled ? `<dt class="col-sm-4">DTR Leave Credit</dt><dd class="col-sm-8">Enabled / ${escapeHtml(String(row.dtr_leave_credit_conversion_bucket || '').toUpperCase())}</dd>` : ''}
-    </dl>${manualOpening}`;
+    return `${blocker}<section class="preview-summary">
+      <div class="preview-summary-employee"><span class="preview-summary-avatar" aria-hidden="true"><i class="fas fa-user"></i></span><div class="min-w-0"><div class="preview-eyebrow">Employee</div><div class="preview-summary-name">${escapeHtml(row.employee?.name || dash)}</div><div class="preview-summary-meta">${escapeHtml(identity || 'Employee details')}</div></div></div>
+      <div class="preview-summary-year"><div><span class="preview-eyebrow">Credit Year</span><strong>${escapeHtml(row.credit_year)}</strong></div>${statusBadge(row)}</div>
+    </section><div class="preview-panels">${panels.join('')}</div>${manualOpening}`;
   }
   function manualOpeningPayload() {
     return {

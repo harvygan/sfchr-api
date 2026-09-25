@@ -1405,14 +1405,14 @@
         position:sticky;
         top:0;
         z-index:30;
+        color:#1f2937;
+        font-size:.875rem;
+        font-weight:700;
+        letter-spacing:normal;
+        line-height:1.25;
         background:#f8fafc;
         background-clip:padding-box;
-        box-shadow:inset 0 -1px 0 rgba(15,23,42,.08);
-        color:#111827;
-        font-size:.8rem;
-        font-weight:700;
-        letter-spacing:.02em;
-        line-height:1.2;
+        border-bottom:1px solid #cfd7e1;
     }
 
     #cashAdvancePageShell .cash-advance-table-shell td {

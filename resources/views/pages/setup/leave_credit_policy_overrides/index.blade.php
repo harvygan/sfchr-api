@@ -16,8 +16,15 @@
   #leaveCreditPolicyOverrides .override-table { min-width: 1080px; }
   #leaveCreditPolicyOverrides .override-table th,
   #leaveCreditPolicyOverrides .override-table td { padding: .5rem .65rem; font-size: .9rem; vertical-align: middle; }
-  #leaveCreditPolicyOverrides .override-table thead th { font-size: .84rem; letter-spacing: .02em; }
-  #leaveCreditPolicyOverrides .override-table thead th { white-space: nowrap; }
+  #leaveCreditPolicyOverrides .override-table thead th {
+    background: #f8fafc;
+    color: #1f2937;
+    border-bottom: 1px solid #cbd5e1;
+    font-size: .84rem;
+    font-weight: 700;
+    letter-spacing: normal;
+    white-space: nowrap;
+  }
   #leaveCreditPolicyOverrides .override-employee { min-width: 210px; }
   #leaveCreditPolicyOverrides .override-policy { min-width: 190px; }
   #leaveCreditPolicyOverrides .override-year { min-width: 125px; }
@@ -39,38 +46,39 @@
 @section('content')
 <div id="leaveCreditPolicyOverrides" class="page-section leave-credit-page">
   <div class="card border-0 shadow-sm leave-credit-page-card override-list-card">
-  @include('pages.setup.leave_credit._module_nav', [
-    'section' => 'overrides',
-    'searchId' => 'leaveCreditPolicyOverrideSearch',
-    'searchPlaceholder' => 'Search overrides...',
-    'title' => 'Employee Policy Overrides',
-    'helper' => 'Assign employee-specific leave-credit policies when needed.',
-  ])
-  <div class="leave-credit-filter-panel" aria-label="Employee policy override filters">
-    <div class="leave-credit-filter-grid">
-      <div class="leave-credit-filter-field">
-        <label class="form-label" for="leaveCreditPolicyOverrideBranchFilter">Branch</label>
-        <select class="form-select leave-credit-filter-select2" id="leaveCreditPolicyOverrideBranchFilter">
-          <option value="">All Branch</option>
-          @foreach ($branches as $branch)
-            <option value="{{ $branch->id }}">{{ $branch->name }}</option>
-          @endforeach
-        </select>
+    @include('pages.setup.leave_credit._module_nav', [
+      'section' => 'overrides',
+      'searchId' => 'leaveCreditPolicyOverrideSearch',
+      'searchPlaceholder' => 'Search overrides...',
+      'title' => 'Employee Policy Overrides',
+      'helper' => 'Assign employee-specific leave-credit policies when needed.',
+      'tabsBelow' => true,
+    ])
+    <div class="card-body p-3">
+      <div class="leave-credit-filter-panel" aria-label="Employee policy override filters">
+        <div class="leave-credit-filter-grid">
+          <div class="leave-credit-filter-field">
+            <label class="form-label" for="leaveCreditPolicyOverrideBranchFilter">Branch</label>
+            <select class="form-select leave-credit-filter-select2" id="leaveCreditPolicyOverrideBranchFilter">
+              <option value="">All Branch</option>
+              @foreach ($branches as $branch)
+                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+              @endforeach
+            </select>
+          </div>
+          <div class="leave-credit-filter-field">
+            <label class="form-label" for="leaveCreditPolicyOverrideDepartmentFilter">Department</label>
+            <select class="form-select leave-credit-filter-select2" id="leaveCreditPolicyOverrideDepartmentFilter">
+              <option value="">All Department</option>
+              @foreach ($departments as $department)
+                <option value="{{ $department->id }}">{{ $department->name }}</option>
+              @endforeach
+            </select>
+          </div>
+        </div>
       </div>
-      <div class="leave-credit-filter-field">
-        <label class="form-label" for="leaveCreditPolicyOverrideDepartmentFilter">Department</label>
-        <select class="form-select leave-credit-filter-select2" id="leaveCreditPolicyOverrideDepartmentFilter">
-          <option value="">All Department</option>
-          @foreach ($departments as $department)
-            <option value="{{ $department->id }}">{{ $department->name }}</option>
-          @endforeach
-        </select>
-      </div>
-    </div>
-  </div>
-  <div class="card-body p-3">
-    <div class="leave-credit-table-heading"><h5>Configured Employee Overrides</h5></div>
-      <div class="override-table-shell">
+      @include('pages.setup.leave_credit._module_tabs', ['section' => 'overrides', 'tabsBelowFilters' => true])
+      <div class="leave-credit-table-shell override-table-shell">
         <table class="table table-hover override-table mb-0" id="leaveCreditPolicyOverridesTable">
           <thead class="table-light text-uppercase small"><tr>
             <th class="override-employee">Employee</th>
@@ -84,7 +92,7 @@
         </table>
         <div class="dt-bottom-host" data-table-host="leaveCreditPolicyOverridesTable"></div>
       </div>
-  </div>
+    </div>
   </div>
 
   <div class="modal fade" id="leaveCreditPolicyOverrideModal" tabindex="-1" aria-hidden="true">
