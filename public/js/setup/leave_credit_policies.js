@@ -726,9 +726,19 @@
   document.getElementById('previewLeaveCreditOperationalSettingsButton')?.addEventListener('click', loadOperationalPreview);
   document.getElementById('applyLeaveCreditOperationalSettingsButton')?.addEventListener('click', applyOperationalSettings);
   form?.addEventListener('submit', savePolicy);
-  form?.elements.accrual_method?.addEventListener('change', syncForm);
-  form?.elements.effectivity_basis?.addEventListener('change', syncForm);
+  const $ = window.jQuery;
+  if ($) {
+    // Select2 emits its change events through jQuery, so bind the conditional
+    // policy controls through jQuery as well. Native listeners miss these
+    // events and leave dependent inputs hidden after a selection.
+    $(form?.elements.accrual_method).on('change', syncForm);
+    $(form?.elements.effectivity_basis).on('change', syncForm);
+    $(form).find('.carryover-mode').on('change', syncForm);
+  } else {
+    form?.elements.accrual_method?.addEventListener('change', syncForm);
+    form?.elements.effectivity_basis?.addEventListener('change', syncForm);
+    form?.querySelectorAll('.carryover-mode').forEach(select => select.addEventListener('change', syncForm));
+  }
   document.getElementById('leaveCreditPolicyMonetizationEnabled')?.addEventListener('change', syncForm);
   document.getElementById('leaveCreditPolicyDtrConversionEnabled')?.addEventListener('change', syncForm);
-  form?.querySelectorAll('.carryover-mode').forEach(select => select.addEventListener('change', syncForm));
 })();

@@ -12,6 +12,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class LoanController extends Controller
 {
@@ -467,6 +468,10 @@ class LoanController extends Controller
                     'start_month' => $scheduleSummary['start_month'] ?? $this->normalizeMonthValue($loan->raw_start_month),
                     'end_month' => $scheduleSummary['end_month'] ?? $this->normalizeMonthValue($loan->raw_end_month),
                     'lperiod' => $loan->lperiod !== null ? (int) $loan->lperiod : 3,
+                    'coverage_type' => $scheduleSummary['coverage_type']
+                        ?? ((int) ($loan->lperiod ?? 3) >= 4 && (int) ($loan->lperiod ?? 3) <= 7 ? 'weekly' : 'cutoff'),
+                    'selected_periods' => $scheduleSummary['selected_periods']
+                        ?? $this->legacyLoanSelectedPeriods((int) ($loan->lperiod ?? 3)),
                     'total_15' => $scheduleSummary['total_15'] ?? 0.0,
                     'total_30' => $scheduleSummary['total_30'] ?? 0.0,
                 ] : null,
@@ -479,7 +484,10 @@ class LoanController extends Controller
     {
         $validated = $request->validate([
             'loan_id' => ['required', 'integer', 'exists:emloan,id'],
-            'period' => ['required', 'in:1,2,3'],
+            'coverage_type' => ['nullable', 'in:cutoff,weekly'],
+            'selected_periods' => ['nullable', 'array'],
+            'selected_periods.*' => ['integer', 'between:1,4'],
+            'period' => ['nullable', 'integer', 'between:1,8'],
             'months' => ['required', 'integer', 'min:1'],
             'start_month' => ['required', 'date_format:Y-m'],
             'end_month' => ['nullable', 'date_format:Y-m'],
@@ -487,13 +495,68 @@ class LoanController extends Controller
         ]);
 
         $loan = EmLoanModel::findOrFail((int) $validated['loan_id']);
-        $period = (int) $validated['period'];
+        $legacyPeriod = (int) ($validated['period'] ?? 3);
+        $coverageType = $validated['coverage_type']
+            ?? ($legacyPeriod >= 4 ? 'weekly' : 'cutoff');
+        $selectionWasProvided = $request->exists('selected_periods');
+        $selectedPeriods = array_values(array_unique(array_map(
+            'intval',
+            $validated['selected_periods'] ?? []
+        )));
+        sort($selectedPeriods);
+
+        if ($selectedPeriods === []) {
+            if ($selectionWasProvided) {
+                throw ValidationException::withMessages([
+                    'selected_periods' => 'Select at least one deduction period.',
+                ]);
+            }
+
+            $selectedPeriods = $coverageType === 'weekly'
+                ? [1, 2, 3, 4]
+                : match ($legacyPeriod) {
+                    1 => [1],
+                    2 => [2],
+                    default => [1, 2],
+                };
+        }
+
+        $allowedPeriods = $coverageType === 'weekly' ? range(1, 4) : [1, 2];
+        if (array_diff($selectedPeriods, $allowedPeriods) !== []) {
+            throw ValidationException::withMessages([
+                'selected_periods' => $coverageType === 'weekly'
+                    ? 'Select valid weekly deduction periods.'
+                    : 'Select the 15th and/or 30th Cut-off.',
+            ]);
+        }
+
+        $storagePeriods = $coverageType === 'weekly'
+            ? array_map(static fn (int $period): int => $period + 3, $selectedPeriods)
+            : $selectedPeriods;
+        $loanPeriod = $coverageType === 'weekly'
+            ? $storagePeriods[0]
+            : (count($selectedPeriods) === 2 ? 3 : $selectedPeriods[0]);
         $months = (int) $validated['months'];
         $amortization = round((float) $validated['amortization'], 2);
         $start = Carbon::createFromFormat('Y-m', $validated['start_month'])->startOfMonth();
         $end = $start->copy()->addMonths($months - 1)->startOfMonth();
+        $totalCents = (int) round($amortization * 100);
+        $baseCents = intdiv($totalCents, count($storagePeriods));
+        $allocations = array_fill(0, count($storagePeriods), $baseCents);
+        $allocations[count($allocations) - 1] += $totalCents - ($baseCents * count($storagePeriods));
 
-        DB::transaction(function () use ($loan, $period, $months, $amortization, $start, $end) {
+        DB::transaction(function () use (
+            $loan,
+            $coverageType,
+            $selectedPeriods,
+            $storagePeriods,
+            $loanPeriod,
+            $months,
+            $amortization,
+            $allocations,
+            $start,
+            $end
+        ) {
             EmLoanScheduleModel::query()
                 ->where('emloan', $loan->id)
                 ->delete();
@@ -502,7 +565,7 @@ class LoanController extends Controller
                 'nomnth' => $months,
                 'smnth' => $start->format('Y-m'),
                 'emnth' => $end->format('Y-m'),
-                'lperiod' => $period,
+                'lperiod' => $loanPeriod,
                 'amortization' => $amortization,
             ]);
 
@@ -511,40 +574,13 @@ class LoanController extends Controller
                 $month = (int) $monthDate->format('m');
                 $year = (int) $monthDate->format('Y');
 
-                if ($period === 1) {
+                foreach ($storagePeriods as $index => $storagePeriod) {
                     EmLoanScheduleModel::create([
                         'emloan' => $loan->id,
-                        'lperiod' => 1,
+                        'lperiod' => $storagePeriod,
                         'lmnth' => $month,
                         'lyr' => $year,
-                        'amortization' => $amortization,
-                    ]);
-                } elseif ($period === 2) {
-                    EmLoanScheduleModel::create([
-                        'emloan' => $loan->id,
-                        'lperiod' => 2,
-                        'lmnth' => $month,
-                        'lyr' => $year,
-                        'amortization' => $amortization,
-                    ]);
-                } else {
-                    $firstHalf = round($amortization / 2, 2);
-                    $secondHalf = round($amortization - $firstHalf, 2);
-
-                    EmLoanScheduleModel::create([
-                        'emloan' => $loan->id,
-                        'lperiod' => 1,
-                        'lmnth' => $month,
-                        'lyr' => $year,
-                        'amortization' => $firstHalf,
-                    ]);
-
-                    EmLoanScheduleModel::create([
-                        'emloan' => $loan->id,
-                        'lperiod' => 2,
-                        'lmnth' => $month,
-                        'lyr' => $year,
-                        'amortization' => $secondHalf,
+                        'amortization' => $allocations[$index] / 100,
                     ]);
                 }
             }
@@ -552,11 +588,12 @@ class LoanController extends Controller
             $this->logActivity(
                 actionKey: 'update',
                 activity: sprintf(
-                    'Updated loan deduction schedule: loan_id=%d; employee=[%s]; deduction=[%s]; period=%s; months=%d; start_month=%s; end_month=%s; amortization=%s.',
+                    'Updated loan deduction schedule: loan_id=%d; employee=[%s]; deduction=[%s]; coverage=%s; periods=%s; months=%d; start_month=%s; end_month=%s; amortization=%s.',
                     (int) $loan->id,
                     $this->employeeAuditLabel((int) $loan->employee),
                     $this->deductionAuditLabel((int) $loan->deduction),
-                    $this->loanPeriodLabel($period),
+                    $coverageType,
+                    implode(',', $selectedPeriods),
                     $months,
                     $start->format('Y-m'),
                     $end->format('Y-m'),
@@ -832,7 +869,38 @@ class LoanController extends Controller
                 'end_month' => null,
                 'no_months' => null,
                 'monthly_amortization' => null,
+                'coverage_type' => null,
+                'selected_periods' => null,
             ];
+        }
+
+        $hasWeeklyRows = $rows->contains(fn ($row) => (int) $row->lperiod >= 4 && (int) $row->lperiod <= 7);
+        $hasRegularRows = $rows->contains(fn ($row) => in_array((int) $row->lperiod, [1, 2], true));
+        $hasLegacyRows = $rows->contains(fn ($row) => (int) $row->lperiod === 3);
+        $coverageType = $hasWeeklyRows ? 'weekly' : 'cutoff';
+
+        if ($hasWeeklyRows) {
+            $selectedPeriods = $rows
+                ->map(fn ($row) => (int) $row->lperiod - 3)
+                ->filter(fn (int $period) => $period >= 1 && $period <= 4)
+                ->unique()
+                ->sort()
+                ->values()
+                ->all();
+        } elseif ($hasRegularRows) {
+            $selectedPeriods = $rows
+                ->map(fn ($row) => (int) $row->lperiod)
+                ->filter(fn (int $period) => in_array($period, [1, 2], true))
+                ->unique()
+                ->sort()
+                ->values()
+                ->all();
+        } elseif ($hasLegacyRows) {
+            // Legacy schedules stored one monthly row as lperiod=3. The old
+            // payroll logic treats that amount as both regular cut-offs.
+            $selectedPeriods = [1, 2];
+        } else {
+            $selectedPeriods = [];
         }
 
         $schedule = $rows
@@ -843,31 +911,52 @@ class LoanController extends Controller
             ->map(function ($monthRows, $monthKey) {
                 $monthRows = collect($monthRows);
                 $hasExplicitRows = $monthRows->contains(fn ($row) => in_array((int) $row->lperiod, [1, 2], true));
+                $hasWeeklyRows = $monthRows->contains(fn ($row) => (int) $row->lperiod >= 4 && (int) $row->lperiod <= 7);
+                $deductions = [];
 
-                if ($hasExplicitRows) {
-                    $deduction15 = round((float) $monthRows
-                        ->filter(fn ($row) => (int) $row->lperiod === 1)
-                        ->sum(fn ($row) => (float) $row->amortization), 2);
-                    $deduction30 = round((float) $monthRows
-                        ->filter(fn ($row) => (int) $row->lperiod === 2)
-                        ->sum(fn ($row) => (float) $row->amortization), 2);
-                } else {
+                if (!$hasExplicitRows && !$hasWeeklyRows) {
                     $legacyMonthlyAmount = round((float) $monthRows
                         ->filter(fn ($row) => (int) $row->lperiod === 3)
                         ->sum(fn ($row) => (float) $row->amortization), 2);
                     $deduction15 = round($legacyMonthlyAmount / 2, 2);
-                    $deduction30 = round($legacyMonthlyAmount - $deduction15, 2);
+                    $deductions[1] = $deduction15;
+                    $deductions[2] = round($legacyMonthlyAmount - $deduction15, 2);
+                } else {
+                    foreach ($monthRows as $row) {
+                        $storagePeriod = (int) $row->lperiod;
+                        $displayPeriod = $storagePeriod >= 4 ? $storagePeriod - 3 : $storagePeriod;
+
+                        if ($displayPeriod < 1 || $displayPeriod > 4 || $storagePeriod === 3) {
+                            continue;
+                        }
+
+                        $deductions[$displayPeriod] = round(
+                            (float) ($deductions[$displayPeriod] ?? 0) + (float) $row->amortization,
+                            2
+                        );
+                    }
                 }
 
                 [$year, $month] = array_map('intval', explode('-', $monthKey));
 
                 return [
                     'month' => sprintf('%02d/%04d', $month, $year),
-                    'deduction_15' => $deduction15,
-                    'deduction_30' => $deduction30,
+                    'deductions' => $deductions,
+                    'deduction_15' => (float) ($deductions[1] ?? 0),
+                    'deduction_30' => (float) ($deductions[2] ?? 0),
                 ];
             })
             ->values();
+
+        $periodTotals = [];
+        foreach ($schedule as $monthRow) {
+            foreach (($monthRow['deductions'] ?? []) as $period => $amount) {
+                $periodTotals[(int) $period] = round(
+                    (float) ($periodTotals[(int) $period] ?? 0) + (float) $amount,
+                    2
+                );
+            }
+        }
 
         return [
             'schedule' => $schedule->all(),
@@ -883,8 +972,24 @@ class LoanController extends Controller
                 ->last(),
             'no_months' => $schedule->count(),
             'monthly_amortization' => $schedule->isNotEmpty()
-                ? round((float) (($schedule->first()['deduction_15'] ?? 0) + ($schedule->first()['deduction_30'] ?? 0)), 2)
+                ? round((float) array_sum($schedule->first()['deductions'] ?? []), 2)
                 : null,
+            'coverage_type' => $coverageType,
+            'selected_periods' => $selectedPeriods,
+            'period_totals' => $periodTotals,
         ];
+    }
+
+    private function legacyLoanSelectedPeriods(int $period): array
+    {
+        if ($period >= 4 && $period <= 7) {
+            return [1, 2, 3, 4];
+        }
+
+        return match ($period) {
+            1 => [1],
+            2 => [2],
+            default => [1, 2],
+        };
     }
 }

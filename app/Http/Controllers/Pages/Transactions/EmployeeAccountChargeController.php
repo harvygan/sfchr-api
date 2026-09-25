@@ -71,7 +71,11 @@ class EmployeeAccountChargeController extends Controller
             ? $this->loanRows($validated, $keyword, $dateFrom, $dateTo)
             : collect();
 
-        $rows = $charges->merge($loans)->values();
+        // $charges remains an Eloquent collection after map(), while loan
+        // rows are plain arrays. Eloquent's merge() expects model instances
+        // and calls getKey() on each value, so merge both payload lists using
+        // the base Support collection instead.
+        $rows = collect($charges->all())->merge($loans)->values();
 
         return response()->json([
             'status' => true,

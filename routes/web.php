@@ -2256,6 +2256,10 @@ Route::prefix('transaction')
                     ->middleware('permission:transaction payroll salary')
                     ->name('load');
 
+                Route::post('/plan', 'plan')
+                    ->middleware('permission:transaction payroll salary generate')
+                    ->name('plan');
+
                 Route::post('/store', 'store')
                     ->middleware('permission:transaction payroll salary generate')
                     ->name('store');

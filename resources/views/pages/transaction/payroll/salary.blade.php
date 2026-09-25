@@ -192,7 +192,7 @@
             </div>
 
             <div class="salary-generation-progress__hint mt-2">
-              Please keep this window open. Large payroll batches may take a little longer.
+              Payroll is processed in small batches to avoid request timeouts. Keep this window open until generation finishes.
             </div>
           </div>
         </div>
@@ -335,6 +335,7 @@
     routes: {
       index: @json(route('transaction.payroll.salary.index')),
       load: @json(route('transaction.payroll.salary.load')),
+      plan: @json(route('transaction.payroll.salary.plan')),
       store: @json(route('transaction.payroll.salary.store')),
       delete: @json(route('transaction.payroll.salary.delete')),
       download: @json(route('transaction.payroll.salary.download', ['type' => '__TYPE__'])),
@@ -352,5 +353,5 @@
     }
   };
 </script>
-<script src="{{ asset('js/transaction/payroll/salary.js') }}?v={{ filemtime(public_path('js/transaction/payroll/salary.js')) }}"></script>
+<script src="{{ asset('js/transaction/payroll/salary.js') }}?v={{ md5_file(public_path('js/transaction/payroll/salary.js')) }}"></script>
 @endpush

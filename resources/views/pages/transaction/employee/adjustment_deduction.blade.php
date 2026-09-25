@@ -57,40 +57,6 @@
     border:1px solid #bfdbfe;
   }
 
-  #addDeductionModal .modal-header,
-  #editDeductionModal .modal-header{
-    background:#f8fafc;
-    border-bottom:1px solid #e9ecef;
-  }
-
-  #addDeductionModal .modal-footer,
-  #editDeductionModal .modal-footer{
-    background:#f8fafc;
-    border-top:1px solid #e9ecef;
-  }
-
-  #addDeductionModal .form-select,
-  #addDeductionModal .form-control,
-  #editDeductionModal .form-select,
-  #editDeductionModal .form-control{
-    height:40px;
-    border-radius:8px;
-    border:1px solid #ced4da;
-    box-shadow:none !important;
-  }
-
-  #addDeductionModal .form-select:focus,
-  #addDeductionModal .form-control:focus,
-  #editDeductionModal .form-select:focus,
-  #editDeductionModal .form-control:focus{
-    border-color:#86b7fe;
-  }
-
-  #addDeductionModal .col-form-label,
-  #editDeductionModal .col-form-label{
-    color:#374151;
-  }
-
   #addDeductionModal #adAmount,
   #editDeductionModal #edAmount{
     text-align:right;
@@ -102,15 +68,157 @@
     max-width:1000px;
   }
 
+  #addDeductionModal .modal-content,
+  #editDeductionModal .modal-content{
+    max-height:calc(100dvh - 1.5rem);
+    overflow:hidden;
+    border:0;
+    border-radius:1rem;
+    box-shadow:0 1rem 3rem rgba(15,23,42,.2);
+  }
+
+  #addDeductionModal .modal-header,
+  #editDeductionModal .modal-header,
+  #addDeductionModal .modal-footer,
+  #editDeductionModal .modal-footer{
+    flex:0 0 auto;
+    background:#fff;
+  }
+
+  #addDeductionModal .modal-header,
+  #editDeductionModal .modal-header{
+    gap:.85rem;
+    padding:1rem 1.25rem;
+    border-bottom:1px solid #e7edf4;
+  }
+
+  .adjustment-deduction-modal-icon{
+    width:42px;
+    height:42px;
+    flex:0 0 auto;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    border-radius:12px;
+    color:#0d6efd;
+    background:#edf4ff;
+    font-size:1.05rem;
+  }
+
   #addDeductionModal .modal-body,
   #editDeductionModal .modal-body{
-    min-height:280px;
+    min-height:0;
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    padding:1rem 1.25rem !important;
+    background:#f4f7fb;
   }
+
+  .adjustment-deduction-panel{
+    height:100%;
+    overflow:hidden;
+    border:1px solid #e4eaf1;
+    border-radius:.8rem;
+    background:#fff;
+  }
+
+  .adjustment-deduction-panel-heading{
+    display:flex;
+    align-items:flex-start;
+    gap:.6rem;
+    padding:.75rem .9rem;
+    border-bottom:1px solid #e7edf4;
+    background:#f8fafc;
+  }
+
+  .adjustment-deduction-panel-heading i{
+    margin-top:.15rem;
+    color:#0d6efd;
+  }
+
+  .adjustment-deduction-panel-heading h6{
+    margin:0;
+    color:#26364b;
+    font-size:.92rem;
+    font-weight:650;
+  }
+
+  .adjustment-deduction-panel-heading p{
+    margin:.15rem 0 0;
+    color:#718096;
+    font-size:.78rem;
+  }
+
+  .adjustment-deduction-panel-body{ padding:.85rem .9rem; }
+
+  #addDeductionModal .form-label,
+  #editDeductionModal .form-label{
+    margin-bottom:.35rem;
+    color:#344256;
+    font-size:.86rem;
+    font-weight:600;
+  }
+
+  #addDeductionModal .form-control,
+  #editDeductionModal .form-control,
+  #addDeductionModal .form-select,
+  #editDeductionModal .form-select{
+    min-height:38px;
+    border-color:#dce3eb;
+    border-radius:.5rem;
+    font-size:.9rem;
+  }
+
+  #addDeductionModal .select2-container,
+  #editDeductionModal .select2-container{ width:100% !important; }
+
+  #addDeductionModal .select2-container--default .select2-selection--single,
+  #editDeductionModal .select2-container--default .select2-selection--single{
+    height:38px;
+    border-color:#dce3eb;
+    border-radius:.5rem;
+  }
+
+  #addDeductionModal .select2-container--default .select2-selection--single .select2-selection__rendered,
+  #editDeductionModal .select2-container--default .select2-selection--single .select2-selection__rendered{ line-height:36px; }
+
+  #addDeductionModal .select2-container--default .select2-selection--single .select2-selection__arrow,
+  #editDeductionModal .select2-container--default .select2-selection--single .select2-selection__arrow{ height:36px; }
+
+  #addDeductionModal .modal-footer,
+  #editDeductionModal .modal-footer{
+    gap:.5rem;
+    padding:.75rem 1.25rem;
+    border-top:1px solid #e7edf4;
+  }
+
+  #addDeductionModal .modal-footer .btn,
+  #editDeductionModal .modal-footer .btn{ min-height:38px; }
 
   @media (max-width: 767.98px){
     #addDeductionModal .modal-dialog,
     #editDeductionModal .modal-dialog{
       width:calc(100% - 1rem);
+      margin:.5rem auto;
+    }
+
+    #addDeductionModal .modal-content,
+    #editDeductionModal .modal-content{
+      max-height:calc(100dvh - 1rem);
+    }
+
+    #addDeductionModal .modal-header,
+    #editDeductionModal .modal-header,
+    #addDeductionModal .modal-body,
+    #editDeductionModal .modal-body{
+      padding-right:1rem !important;
+      padding-left:1rem !important;
+    }
+
+    #addDeductionModal .modal-footer,
+    #editDeductionModal .modal-footer{
+      padding-right:1rem;
+      padding-left:1rem;
     }
   }
 </style>
@@ -218,81 +326,82 @@
 </div>
 
 <div class="modal fade" id="addDeductionModal" tabindex="-1" aria-labelledby="addDeductionModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered">
-    <div class="modal-content border-0 shadow" style="border-radius:14px; overflow:hidden;">
-      <div class="modal-header px-4 py-3">
-        <h5 class="modal-title fw-semibold" id="addDeductionModalLabel">Add Record</h5>
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="adjustment-deduction-modal-icon" aria-hidden="true"><i class="fas fa-file-invoice-dollar"></i></span>
+        <div class="flex-grow-1">
+          <h5 class="modal-title fw-semibold mb-0" id="addDeductionModalLabel">Add Record</h5>
+          <small class="text-muted">Create a deduction adjustment for an employee and payroll period</small>
+        </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
-      <div class="modal-body px-4 py-4">
+      <div class="modal-body">
         <form id="addDeductionForm">
           @csrf
           <input type="hidden" id="adEmployeeId" name="emid">
 
           <div class="row g-3">
-            <div class="col-12">
-              <div class="row align-items-center">
-                <label for="adDeduction" class="col-md-2 col-form-label fw-semibold">Deduction</label>
-                <div class="col-md-10">
-                  <select class="form-select" id="adDeduction" name="deducid">
-                    <option value="">Select deduction</option>
-                    @foreach($deductions as $deduction)
-                      <option value="{{ $deduction->id }}">
-                        {{ $deduction->deduction ?? $deduction->name ?? $deduction->deducname ?? 'Deduction '.$deduction->id }}
-                      </option>
-                    @endforeach
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            <div class="col-12">
-              <div class="row align-items-center">
-                <label class="col-md-2 col-form-label fw-semibold">Name</label>
-                <div class="col-md-10">
-                  <div class="input-group">
-                    <input type="text"
-                           class="form-control"
-                           id="adEmployeeName"
-                           placeholder="Select employee..."
-                           readonly>
-                    <button type="button"
-                            class="btn btn-outline-primary"
-                            id="btnPickAddEmployee">
-                      <i class="bi bi-search"></i> Pick
-                    </button>
+            <div class="col-lg-5">
+              <section class="adjustment-deduction-panel">
+                <div class="adjustment-deduction-panel-heading">
+                  <i class="fas fa-file-invoice-dollar" aria-hidden="true"></i>
+                  <div>
+                    <h6>Deduction assignment</h6>
+                    <p>Select the deduction and employee.</p>
                   </div>
                 </div>
-              </div>
-            </div>
+                <div class="adjustment-deduction-panel-body">
+                  <div class="mb-3">
+                    <label for="adDeduction" class="form-label">Deduction</label>
+                    <select class="form-select" id="adDeduction" name="deducid">
+                      <option value="">Select deduction</option>
+                      @foreach($deductions as $deduction)
+                        <option value="{{ $deduction->id }}">{{ $deduction->deduction ?? $deduction->name ?? $deduction->deducname ?? 'Deduction '.$deduction->id }}</option>
+                      @endforeach
+                    </select>
+                  </div>
 
-            <div class="col-12">
-              <div class="row align-items-center">
-                <label for="adAmount" class="col-md-2 col-form-label fw-semibold">Amount</label>
-                <div class="col-md-4">
-                  <input type="text" class="form-control" id="adAmount" name="amt" placeholder="0.00" autocomplete="off">
+                  <div>
+                    <label for="adEmployeeName" class="form-label">Employee</label>
+                    <div class="input-group">
+                      <input type="text" class="form-control" id="adEmployeeName" placeholder="Select employee..." readonly>
+                      <button type="button" class="btn btn-outline-primary" id="btnPickAddEmployee" title="Search employee" aria-label="Search employee">
+                        <i class="fas fa-search" aria-hidden="true"></i><span class="d-none d-sm-inline ms-1">Pick</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              </section>
             </div>
 
-            <div class="col-12">
-              <div class="row align-items-center">
-                <label class="col-md-2 col-form-label fw-semibold">Post Period</label>
-                <div class="col-md-10">
-                  <div class="row g-2">
-                    <div class="col-md-3">
+            <div class="col-lg-7">
+              <section class="adjustment-deduction-panel">
+                <div class="adjustment-deduction-panel-heading">
+                  <i class="fas fa-calendar-alt" aria-hidden="true"></i>
+                  <div>
+                    <h6>Payroll allocation</h6>
+                    <p>Set the amount and the payroll period it belongs to.</p>
+                  </div>
+                </div>
+                <div class="adjustment-deduction-panel-body">
+                  <div class="row g-3">
+                    <div class="col-sm-6">
+                      <label for="adAmount" class="form-label">Amount</label>
+                      <input type="text" class="form-control" id="adAmount" name="amt" placeholder="0.00" autocomplete="off">
+                    </div>
+                    <div class="col-sm-6">
+                      <label for="adMonth" class="form-label">Month</label>
                       <select class="form-select" id="adMonth" name="mnth">
                         <option value="">Month</option>
                         @for($m = 1; $m <= 12; $m++)
-                          <option value="{{ $m }}">
-                            {{ DateTime::createFromFormat('!m', $m)->format('F') }}
-                          </option>
+                          <option value="{{ $m }}">{{ DateTime::createFromFormat('!m', $m)->format('F') }}</option>
                         @endfor
                       </select>
                     </div>
-
-                    <div class="col-md-2">
+                    <div class="col-sm-6">
+                      <label for="adYear" class="form-label">Year</label>
                       <select class="form-select" id="adYear" name="yr">
                         <option value="">Year</option>
                         @for($y = date('Y') + 2; $y >= date('Y') - 10; $y--)
@@ -300,15 +409,15 @@
                         @endfor
                       </select>
                     </div>
-
-                    <div class="col-md-3">
+                    <div class="col-sm-6">
+                      <label for="adScheduleType" class="form-label">Payroll Type</label>
                       <select class="form-select" id="adScheduleType" name="schedule_type">
                         <option value="regular">Regular Cut-Off</option>
                         <option value="weekly">Weekly</option>
                       </select>
                     </div>
-
-                    <div class="col-md-4">
+                    <div class="col-12">
+                      <label for="adPeriod" class="form-label">Period</label>
                       <select class="form-select" id="adPeriod" name="period">
                         <option value="">Select period</option>
                         <option value="1">15th of the Month</option>
@@ -318,19 +427,18 @@
                     </div>
                   </div>
                 </div>
-              </div>
+              </section>
             </div>
-
           </div>
         </form>
       </div>
 
-      <div class="modal-footer px-4 py-3">
-        <button type="button" class="btn btn-primary px-4" id="btnSaveDeduction">
-          <i class="bi bi-save me-1"></i> Save
-        </button>
+      <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
-          Cancel
+          <i class="fas fa-times me-1" aria-hidden="true"></i> Cancel
+        </button>
+        <button type="button" class="btn btn-primary px-4" id="btnSaveDeduction">
+          <i class="fas fa-save me-1" aria-hidden="true"></i> Save
         </button>
       </div>
     </div>
@@ -338,82 +446,83 @@
 </div>
 
 <div class="modal fade" id="editDeductionModal" tabindex="-1" aria-labelledby="editDeductionModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered">
-    <div class="modal-content border-0 shadow" style="border-radius:14px; overflow:hidden;">
-      <div class="modal-header px-4 py-3">
-        <h5 class="modal-title fw-semibold" id="editDeductionModalLabel">Edit Record</h5>
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="adjustment-deduction-modal-icon" aria-hidden="true"><i class="fas fa-file-invoice-dollar"></i></span>
+        <div class="flex-grow-1">
+          <h5 class="modal-title fw-semibold mb-0" id="editDeductionModalLabel">Edit Record</h5>
+          <small class="text-muted">Update the deduction adjustment and payroll period</small>
+        </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
-      <div class="modal-body px-4 py-4">
+      <div class="modal-body">
         <form id="editDeductionForm">
           @csrf
           <input type="hidden" id="edId" name="id">
           <input type="hidden" id="edEmployeeId" name="emid">
 
           <div class="row g-3">
-            <div class="col-12">
-              <div class="row align-items-center">
-                <label for="edDeduction" class="col-md-2 col-form-label fw-semibold">Deduction</label>
-                <div class="col-md-10">
-                  <select class="form-select" id="edDeduction" name="deducid">
-                    <option value="">Select deduction</option>
-                    @foreach($deductions as $deduction)
-                      <option value="{{ $deduction->id }}">
-                        {{ $deduction->deduction ?? $deduction->name ?? $deduction->deducname ?? 'Deduction '.$deduction->id }}
-                      </option>
-                    @endforeach
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            <div class="col-12">
-              <div class="row align-items-center">
-                <label class="col-md-2 col-form-label fw-semibold">Name</label>
-                <div class="col-md-10">
-                  <div class="input-group">
-                    <input type="text"
-                           class="form-control"
-                           id="edEmployeeName"
-                           placeholder="Select employee..."
-                           readonly>
-                    <button type="button"
-                            class="btn btn-outline-primary"
-                            id="btnPickEditEmployee">
-                      <i class="bi bi-search"></i> Pick
-                    </button>
+            <div class="col-lg-5">
+              <section class="adjustment-deduction-panel">
+                <div class="adjustment-deduction-panel-heading">
+                  <i class="fas fa-file-invoice-dollar" aria-hidden="true"></i>
+                  <div>
+                    <h6>Deduction assignment</h6>
+                    <p>Select the deduction and employee.</p>
                   </div>
                 </div>
-              </div>
-            </div>
+                <div class="adjustment-deduction-panel-body">
+                  <div class="mb-3">
+                    <label for="edDeduction" class="form-label">Deduction</label>
+                    <select class="form-select" id="edDeduction" name="deducid">
+                      <option value="">Select deduction</option>
+                      @foreach($deductions as $deduction)
+                        <option value="{{ $deduction->id }}">{{ $deduction->deduction ?? $deduction->name ?? $deduction->deducname ?? 'Deduction '.$deduction->id }}</option>
+                      @endforeach
+                    </select>
+                  </div>
 
-            <div class="col-12">
-              <div class="row align-items-center">
-                <label for="edAmount" class="col-md-2 col-form-label fw-semibold">Amount</label>
-                <div class="col-md-4">
-                  <input type="text" class="form-control" id="edAmount" name="amt" placeholder="0.00" autocomplete="off">
+                  <div>
+                    <label for="edEmployeeName" class="form-label">Employee</label>
+                    <div class="input-group">
+                      <input type="text" class="form-control" id="edEmployeeName" placeholder="Select employee..." readonly>
+                      <button type="button" class="btn btn-outline-primary" id="btnPickEditEmployee" title="Search employee" aria-label="Search employee">
+                        <i class="fas fa-search" aria-hidden="true"></i><span class="d-none d-sm-inline ms-1">Pick</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              </section>
             </div>
 
-            <div class="col-12">
-              <div class="row align-items-center">
-                <label class="col-md-2 col-form-label fw-semibold">Post Period</label>
-                <div class="col-md-10">
-                  <div class="row g-2">
-                    <div class="col-md-3">
+            <div class="col-lg-7">
+              <section class="adjustment-deduction-panel">
+                <div class="adjustment-deduction-panel-heading">
+                  <i class="fas fa-calendar-alt" aria-hidden="true"></i>
+                  <div>
+                    <h6>Payroll allocation</h6>
+                    <p>Set the amount and the payroll period it belongs to.</p>
+                  </div>
+                </div>
+                <div class="adjustment-deduction-panel-body">
+                  <div class="row g-3">
+                    <div class="col-sm-6">
+                      <label for="edAmount" class="form-label">Amount</label>
+                      <input type="text" class="form-control" id="edAmount" name="amt" placeholder="0.00" autocomplete="off">
+                    </div>
+                    <div class="col-sm-6">
+                      <label for="edMonth" class="form-label">Month</label>
                       <select class="form-select" id="edMonth" name="mnth">
                         <option value="">Month</option>
                         @for($m = 1; $m <= 12; $m++)
-                          <option value="{{ $m }}">
-                            {{ DateTime::createFromFormat('!m', $m)->format('F') }}
-                          </option>
+                          <option value="{{ $m }}">{{ DateTime::createFromFormat('!m', $m)->format('F') }}</option>
                         @endfor
                       </select>
                     </div>
-
-                    <div class="col-md-2">
+                    <div class="col-sm-6">
+                      <label for="edYear" class="form-label">Year</label>
                       <select class="form-select" id="edYear" name="yr">
                         <option value="">Year</option>
                         @for($y = date('Y') + 2; $y >= date('Y') - 10; $y--)
@@ -421,15 +530,15 @@
                         @endfor
                       </select>
                     </div>
-
-                    <div class="col-md-3">
+                    <div class="col-sm-6">
+                      <label for="edScheduleType" class="form-label">Payroll Type</label>
                       <select class="form-select" id="edScheduleType" name="schedule_type">
                         <option value="regular">Regular Cut-Off</option>
                         <option value="weekly">Weekly</option>
                       </select>
                     </div>
-
-                    <div class="col-md-4">
+                    <div class="col-12">
+                      <label for="edPeriod" class="form-label">Period</label>
                       <select class="form-select" id="edPeriod" name="period">
                         <option value="">Select period</option>
                         <option value="1">15th of the Month</option>
@@ -439,19 +548,18 @@
                     </div>
                   </div>
                 </div>
-              </div>
+              </section>
             </div>
-
           </div>
         </form>
       </div>
 
-      <div class="modal-footer px-4 py-3">
-        <button type="button" class="btn btn-primary px-4" id="btnUpdateDeduction">
-          <i class="bi bi-save me-1"></i> Update
-        </button>
+      <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
-          Cancel
+          <i class="fas fa-times me-1" aria-hidden="true"></i> Cancel
+        </button>
+        <button type="button" class="btn btn-primary px-4" id="btnUpdateDeduction">
+          <i class="fas fa-save me-1" aria-hidden="true"></i> Update
         </button>
       </div>
     </div>

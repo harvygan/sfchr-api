@@ -4,6 +4,7 @@ const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
 const SALARY_FILTER_STATE_KEY = 'hrmis.payroll-salary.filter-state.v1';
+const SALARY_GENERATION_CHUNK_SIZE = 5;
 
 let salaryGenerateModal = null;
 let salaryDetailModal = null;
@@ -14,6 +15,8 @@ let salaryColumns = [];
 let salaryGenerationTimer = null;
 let salaryGenerationStartedAt = 0;
 let salaryGenerationActive = false;
+let salaryGenerationPlanning = false;
+let salaryGenerationProgressOverride = '';
 let payrollPeriodAutoUpdating = false;
 const TABLE_IDS = ['salaryTable'];
 const stickySyncFrames = {};
@@ -154,7 +157,7 @@ function initEvents() {
     });
 
     $('#salaryGenerateModal').on('hide.bs.modal', function (event) {
-        if (salaryGenerationActive) {
+        if (salaryGenerationActive || salaryGenerationPlanning) {
             event.preventDefault();
         }
     });
@@ -764,53 +767,216 @@ function storePayrollSalary() {
         return;
     }
 
+    if (salaryGenerationPlanning || salaryGenerationActive) {
+        return;
+    }
+
     const generateFilters = getGenerateFilters();
-    startSalaryGenerationProgress();
+    setSalaryGenerationPlanning(true);
 
     doAjaxRequest({
         method: 'POST',
-        url: ROUTES.store,
+        url: ROUTES.plan,
+        timeout: 120000,
+        suppressGlobalError: true,
         data: {
             _token: CSRF,
             ...generateFilters
         },
         successCallback: function (res) {
-            finishSalaryGenerationProgress(true);
+            setSalaryGenerationPlanning(false);
 
-            window.setTimeout(function () {
-                salaryGenerateModal.hide();
-                showAlert('Generated', res?.message || 'Payroll generated.', 'success');
+            const plan = res?.data || {};
+            const eligibleIds = Array.isArray(plan.eligible_employee_ids)
+                ? plan.eligible_employee_ids
+                : [];
 
-                if (!generateFilters.generate_employee_id) {
-                    setSelectUiValue('#payBranch', generateFilters.generate_branch);
-                    setSelectUiValue('#payDept', generateFilters.generate_department);
-                }
+            if (eligibleIds.length === 0) {
+                const message = Number(plan.released_count || 0) > 0
+                    ? 'All selected employees already have released payroll for this cutoff. Nothing can be generated.'
+                    : 'No eligible employees were found for these payroll filters.';
+                showAlert('Cannot generate payroll', message, 'warning');
+                return;
+            }
 
-                setSelectUiValue('#payMonth', generateFilters.month);
-                setSelectUiValue('#payYear', generateFilters.year);
-                setSelectUiValue('#payCutoff', generateFilters.cutoff);
-                setSelectUiValue('#payCoverageType', generateFilters.payroll_coverage_type || 'cutoff');
-                $('#payCoverageFrom').val(generateFilters.base_date_from || '');
-                $('#payCoverageTo').val(generateFilters.base_date_to || '');
-                autoDetectPayrollPeriodFromCoverage();
-                saveSalaryFilterState();
-                $('.pay-coverage-range').show();
+            const startGeneration = function () {
+                runPayrollSalaryChunks(generateFilters, plan, Number(plan.released_count || 0) > 0);
+            };
 
-                clearTimeout(salaryLoadTimer);
-                viewPayrollSalary();
-            }, 500);
+            if (Number(plan.released_count || 0) > 0) {
+                confirmUnreleasedPayrollGeneration(plan).then(function (confirmed) {
+                    if (confirmed) {
+                        startGeneration();
+                    }
+                });
+                return;
+            }
+
+            startGeneration();
         },
         errorCallback: function (xhr) {
-            const serverMessage = xhr?.responseJSON?.message || 'Payroll generation failed.';
-            finishSalaryGenerationProgress(false, serverMessage);
+            setSalaryGenerationPlanning(false);
+            const serverMessage = payrollGenerationErrorMessage(xhr, 'The payroll release check');
             showAlert('Error', serverMessage, 'error');
         }
     });
 }
 
+function setSalaryGenerationPlanning(isPlanning) {
+    salaryGenerationPlanning = isPlanning;
+    const $modal = $('#salaryGenerateModal');
+    const $button = $('#btnStorePayrollSalary');
+    $modal.attr('aria-busy', isPlanning ? 'true' : 'false');
+    $modal.find('input, select, button').not('#btnStorePayrollSalary').prop('disabled', isPlanning);
+    $button.prop('disabled', isPlanning || !PERMISSIONS.create);
+    $button.html(isPlanning
+        ? '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Checking cutoff…'
+        : SALARY_GENERATE_BUTTON_HTML);
+}
+
+function confirmUnreleasedPayrollGeneration(plan) {
+    const releasedCount = Number(plan.released_count || 0);
+    const eligibleCount = Number(plan.eligible_count || 0);
+    const names = (plan.released_preview || []).map(function (employee) {
+        return employee.name;
+    }).filter(Boolean);
+    const moreCount = Number(plan.released_more_count || 0);
+    let message = `${releasedCount} selected employee(s) already have released payroll for this cutoff. Their released payroll will be left unchanged. Continue generating for the ${eligibleCount} unreleased employee(s)?`;
+
+    if (names.length > 0) {
+        message += ` Released: ${names.join(', ')}${moreCount > 0 ? `, and ${moreCount} more` : ''}.`;
+    }
+
+    if (typeof Swal !== 'undefined' && Swal.fire) {
+        return Swal.fire({
+            title: 'Released payroll found',
+            text: message,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Continue with unreleased',
+            cancelButtonText: 'Cancel'
+        }).then(function (result) {
+            return result.isConfirmed;
+        });
+    }
+
+    return Promise.resolve(window.confirm(message));
+}
+
+function runPayrollSalaryChunks(generateFilters, plan, skipReleased) {
+    const employeeIds = plan.eligible_employee_ids || [];
+    const totalEmployees = employeeIds.length;
+    let nextIndex = 0;
+    let generatedCount = 0;
+    let additionallySkippedCount = 0;
+
+    startSalaryGenerationProgress();
+
+    function finishSuccessfully() {
+        const skippedCount = Number(plan.released_count || 0) + additionallySkippedCount;
+        let successMessage = `Generated payroll for ${generatedCount} employee(s).`;
+        if (skippedCount > 0) {
+            successMessage += ` Skipped ${skippedCount} employee(s) because payroll for this cutoff was already released.`;
+        }
+
+        finishSalaryGenerationProgress(true, '', successMessage);
+        window.setTimeout(function () {
+            salaryGenerateModal.hide();
+            showAlert(skippedCount > 0 ? 'Generated with released employees skipped' : 'Generated', successMessage, 'success');
+
+            if (!generateFilters.generate_employee_id) {
+                setSelectUiValue('#payBranch', generateFilters.generate_branch);
+                setSelectUiValue('#payDept', generateFilters.generate_department);
+            }
+
+            setSelectUiValue('#payMonth', generateFilters.month);
+            setSelectUiValue('#payYear', generateFilters.year);
+            setSelectUiValue('#payCutoff', generateFilters.cutoff);
+            setSelectUiValue('#payCoverageType', generateFilters.payroll_coverage_type || 'cutoff');
+            $('#payCoverageFrom').val(generateFilters.base_date_from || '');
+            $('#payCoverageTo').val(generateFilters.base_date_to || '');
+            autoDetectPayrollPeriodFromCoverage();
+            saveSalaryFilterState();
+            $('.pay-coverage-range').show();
+
+            clearTimeout(salaryLoadTimer);
+            viewPayrollSalary();
+        }, 500);
+    }
+
+    function generateNextChunk() {
+        if (nextIndex >= totalEmployees) {
+            finishSuccessfully();
+            return;
+        }
+
+        const chunk = employeeIds.slice(nextIndex, nextIndex + SALARY_GENERATION_CHUNK_SIZE);
+        const chunkStart = nextIndex + 1;
+        const chunkEnd = nextIndex + chunk.length;
+        salaryGenerationProgressOverride = `Generating employees ${chunkStart}–${chunkEnd} of ${totalEmployees}…`;
+        $('#salaryGenerationProgressMessage').text(salaryGenerationProgressOverride);
+
+        doAjaxRequest({
+            method: 'POST',
+            url: ROUTES.store,
+            timeout: 120000,
+            suppressGlobalError: true,
+            data: {
+                _token: CSRF,
+                ...generateFilters,
+                generate_employee_ids: chunk,
+                skip_released: skipReleased ? 1 : 0
+            },
+            successCallback: function (res) {
+                const generatedThisChunk = Number(res?.generated_count ?? chunk.length);
+                generatedCount += generatedThisChunk;
+                additionallySkippedCount += Number(res?.skipped_count || 0);
+                nextIndex = chunkEnd;
+                generateNextChunk();
+            },
+            errorCallback: function (xhr) {
+                const serverMessage = payrollGenerationErrorMessage(xhr, 'Payroll generation');
+                const partialMessage = `Payroll generation stopped at employees ${chunkStart}–${chunkEnd}, after ${generatedCount} of ${totalEmployees} unreleased employee(s). Cause: ${serverMessage} Completed batches remain as drafts and will be replaced if you retry.`;
+                finishSalaryGenerationProgress(false, partialMessage);
+                showAlert('Payroll generation stopped', partialMessage, 'error');
+            }
+        });
+    }
+
+    generateNextChunk();
+}
+
+function payrollGenerationErrorMessage(xhr, operation) {
+    const serverMessage = String(xhr?.responseJSON?.message || '').trim();
+    const generationStarted = operation === 'Payroll generation';
+
+    if (serverMessage && serverMessage !== 'Payroll generation failed.') {
+        return serverMessage;
+    }
+
+    if (xhr?.statusText === 'timeout') {
+        return generationStarted
+            ? `${operation} timed out while the server was processing the request. Completed payroll batches remain as drafts; retry with a smaller employee selection if this repeats.`
+            : `${operation} timed out. No payroll batches were started; retry the release check.`;
+    }
+
+    if (Number(xhr?.status) === 0) {
+        return generationStarted
+            ? `${operation} did not receive a response from the server. Check the connection and retry; completed payroll batches remain as drafts.`
+            : `${operation} did not receive a response from the server. No payroll batches were started; check the connection and retry.`;
+    }
+
+    if (Number(xhr?.status) > 0) {
+        return `The server returned HTTP ${xhr.status} without a specific payroll error message. Refresh this page and retry. If it continues, check the latest Laravel log for the cause.`;
+    }
+
+    return `${operation} stopped before the server returned an error message. Refresh this page and retry; if it continues, check the latest Laravel log.`;
+}
+
 function startSalaryGenerationProgress() {
     salaryGenerationActive = true;
     salaryGenerationStartedAt = Date.now();
+    salaryGenerationProgressOverride = '';
 
     const $modal = $('#salaryGenerateModal');
     const $progress = $('#salaryGenerationProgress');
@@ -850,10 +1016,10 @@ function updateSalaryGenerationProgress() {
     });
 
     $('#salaryGenerationElapsed').text(`${minutes}:${seconds}`);
-    $('#salaryGenerationProgressMessage').text(currentStep.message);
+    $('#salaryGenerationProgressMessage').text(salaryGenerationProgressOverride || currentStep.message);
 }
 
-function finishSalaryGenerationProgress(success, errorMessage = '') {
+function finishSalaryGenerationProgress(success, errorMessage = '', successMessage = '') {
     salaryGenerationActive = false;
     clearInterval(salaryGenerationTimer);
     salaryGenerationTimer = null;
@@ -868,7 +1034,7 @@ function finishSalaryGenerationProgress(success, errorMessage = '') {
     if (success) {
         $progress.find('.salary-generation-progress__visual .bi').attr('class', 'bi bi-check-lg');
         $('#salaryGenerationProgressTitle').text('Payroll generated');
-        $('#salaryGenerationProgressMessage').text('The draft payroll totals are ready.');
+        $('#salaryGenerationProgressMessage').text(successMessage || 'The draft payroll totals are ready.');
         $('#salaryGenerationElapsed').text(elapsedText);
         return;
     }
@@ -882,6 +1048,8 @@ function finishSalaryGenerationProgress(success, errorMessage = '') {
 
 function resetSalaryGenerationProgress() {
     salaryGenerationActive = false;
+    salaryGenerationPlanning = false;
+    salaryGenerationProgressOverride = '';
     clearInterval(salaryGenerationTimer);
     salaryGenerationTimer = null;
 
@@ -997,7 +1165,7 @@ function printPayroll() {
 }
 
 function doAjaxRequest(options) {
-    if (typeof ajaxRequest === 'function') {
+    if (typeof ajaxRequest === 'function' && !options.suppressGlobalError) {
         ajaxRequest(options);
         return;
     }
@@ -1006,6 +1174,7 @@ function doAjaxRequest(options) {
         type: options.method || 'GET',
         url: options.url,
         data: options.data || {},
+        timeout: options.timeout || 0,
         headers: {
             'X-CSRF-TOKEN': CSRF,
             'Accept': 'application/json'
