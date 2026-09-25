@@ -167,6 +167,89 @@ class EmployeeAccountChargeDeductionService
         }
     }
 
+    /** Reverse only ledger rows proven to belong to an unreleased legacy draft. */
+    public function reverseLegacyPayrollDraftRows(Collection $payreleaseRows, ?int $actorUserId = null): void
+    {
+        $actorUserId ??= Auth::id();
+        $deductionIds = collect();
+
+        foreach ($payreleaseRows as $row) {
+            if (($row->charge_source_type ?? null) !== EmployeeAccountCharge::SOURCE_CASH_ADVANCE
+                || empty($row->employee_account_charge_id)
+                || empty($row->employee_account_charge_schedule_id)) {
+                continue;
+            }
+
+            $query = EmployeeAccountChargeDeduction::query()
+                ->where('employee_id', (int) $row->emid)
+                ->where('employee_account_charge_id', (int) $row->employee_account_charge_id)
+                ->where('employee_account_charge_schedule_id', (int) $row->employee_account_charge_schedule_id)
+                ->where('payroll_month', (int) $row->lmnth)
+                ->where('payroll_year', (int) $row->lyr)
+                ->where('status', EmployeeAccountChargeDeduction::STATUS_POSTED);
+
+            if (! empty($row->payroll_run_key)) {
+                $query->where('payroll_run_key', (string) $row->payroll_run_key);
+            } else {
+                $periods = (int) $row->payprd === 3 ? [1, 2, 3] : [(int) $row->payprd];
+                $query->whereIn('payroll_period', $periods);
+            }
+
+            $matches = $query->pluck('id');
+            if (empty($row->payroll_run_key) && $matches->count() > 1) {
+                throw new \LogicException('A legacy Cash Advance payroll posting cannot be matched to one draft safely; regeneration was stopped.');
+            }
+            $deductionIds = $deductionIds->merge($matches);
+        }
+
+        $deductions = EmployeeAccountChargeDeduction::query()
+            ->with(['accountCharge', 'schedule'])
+            ->whereIn('id', $deductionIds->unique()->values()->all())
+            ->where('status', EmployeeAccountChargeDeduction::STATUS_POSTED)
+            ->get();
+        if ($deductions->isEmpty()) {
+            return;
+        }
+
+        $chargeIds = [];
+        foreach ($deductions as $deduction) {
+            $deduction->update([
+                'status' => EmployeeAccountChargeDeduction::STATUS_REVERSED,
+                'reversed_at' => now(),
+            ]);
+            if ($deduction->schedule) {
+                $this->refreshScheduleFromPostedDeductions($deduction->schedule);
+            }
+            if ($deduction->accountCharge) {
+                $chargeIds[] = (int) $deduction->accountCharge->id;
+                $this->accountChargeService->writeHistory(
+                    charge: $deduction->accountCharge,
+                    cashAdvance: $this->cashAdvanceForCharge($deduction->accountCharge),
+                    action: 'payroll_deduction_reversed',
+                    description: sprintf(
+                        'Reversed legacy unreleased payroll draft deduction: charge_id=%d, month=%02d, year=%04d, period=%d, amount=%s.',
+                        (int) $deduction->employee_account_charge_id,
+                        (int) $deduction->payroll_month,
+                        (int) $deduction->payroll_year,
+                        (int) $deduction->payroll_period,
+                        number_format((float) $deduction->amount, 2, '.', '')
+                    ),
+                    oldValues: null,
+                    newValues: $deduction->fresh()->toArray(),
+                    actorUserId: $actorUserId
+                );
+            }
+        }
+
+        foreach (array_unique($chargeIds) as $chargeId) {
+            $charge = EmployeeAccountCharge::find($chargeId);
+            if ($charge) {
+                $this->refreshSuccessfulDeductionCount($charge);
+                $this->accountChargeService->recomputeChargeTotals($charge, $actorUserId);
+            }
+        }
+    }
+
     public function dueRowsForEmployee(
         int $employeeId,
         int $month,
@@ -253,7 +336,13 @@ class EmployeeAccountChargeDeductionService
                     : 0.0;
                 $baseDue = round(max(0, (float) $schedule->scheduled_amount - (float) $schedule->deducted_amount), 2);
                 $amount = round($baseDue + $additional + ($index === 0 ? $carryover : 0), 2);
-                if ($amount > 0) $dueRows->push(['schedule' => $schedule, 'amount' => $amount, 'carryover' => $index === 0 ? $carryover : 0]);
+                if ($amount > 0) $dueRows->push([
+                    'schedule' => $schedule,
+                    'amount' => $amount,
+                    'base' => $baseDue,
+                    'additional' => $additional,
+                    'carryover' => $index === 0 ? $carryover : 0,
+                ]);
             }
             $totalDue = round(min((float) $charge->remaining_balance, $dueRows->sum('amount')), 2);
             if ($totalDue <= 0) continue;
@@ -262,6 +351,11 @@ class EmployeeAccountChargeDeductionService
                 $amount = round(min($remainingToAllocate, $dueRow['amount']), 2);
                 if ($amount <= 0) continue;
                 $remainingToAllocate = round($remainingToAllocate - $amount, 2);
+                $baseComponent = round(min($amount, (float) $dueRow['base']), 2);
+                $componentRemaining = round($amount - $baseComponent, 2);
+                $additionalComponent = round(min($componentRemaining, (float) $dueRow['additional']), 2);
+                $componentRemaining = round($componentRemaining - $additionalComponent, 2);
+                $carryoverComponent = round(min($componentRemaining, (float) $dueRow['carryover']), 2);
                 $rows->push((object) [
                     'payid' => (int) $charge->deduction_id, 'amount' => $amount, 'lnid' => 0,
                     'ssscon' => (int) ($charge->deduction?->ssscon ?? 0),
@@ -269,6 +363,9 @@ class EmployeeAccountChargeDeductionService
                     'employee_account_charge_schedule_id' => (int) $dueRow['schedule']->id,
                     'charge_source_type' => (string) $charge->source_type,
                     'feature_coverage_type' => (string) ($charge->cash_advance_coverage_type ?: 'cutoff'),
+                    'base_due_amount' => $baseComponent,
+                    'additional_due_amount' => $additionalComponent,
+                    'carryover_due_amount' => $carryoverComponent,
                     'payroll_run_key' => $payrollRunKey,
                     'atomic_payroll_period' => $coverageType === 'cutoff' && $period === 3
                         ? (int) $dueRow['schedule']->payroll_period
@@ -338,7 +435,8 @@ class EmployeeAccountChargeDeductionService
         string $coverageType = 'cutoff',
         ?string $coverageFrom = null,
         ?string $coverageTo = null,
-        ?int $actorUserId = null
+        ?int $actorUserId = null,
+        ?array $frozenBreakdown = null,
     ): void {
         $actorUserId ??= Auth::id();
 
@@ -355,7 +453,8 @@ class EmployeeAccountChargeDeductionService
             $coverageType,
             $coverageFrom,
             $coverageTo,
-            $actorUserId
+            $actorUserId,
+            $frozenBreakdown
         ) {
             $match = ['employee_account_charge_id' => $chargeId, 'payroll_month' => $month, 'payroll_year' => $year, 'payroll_period' => $period];
             if ($payrollRunKey !== null) {
@@ -377,7 +476,15 @@ class EmployeeAccountChargeDeductionService
                 return;
             }
 
-            $breakdown = $this->dueBreakdown($chargeId, $scheduleId, $amount);
+            $breakdown = $frozenBreakdown ?? $this->dueBreakdown($chargeId, $scheduleId, $amount);
+            $breakdown = [
+                'base' => round(max(0, (float) ($breakdown['base'] ?? 0)), 2),
+                'additional' => round(max(0, (float) ($breakdown['additional'] ?? 0)), 2),
+                'carryover' => round(max(0, (float) ($breakdown['carryover'] ?? 0)), 2),
+            ];
+            if (round(array_sum($breakdown), 2) !== $amount) {
+                throw new \LogicException('The frozen Cash Advance deduction breakdown does not match the payroll snapshot amount.');
+            }
             $ledger = EmployeeAccountChargeDeduction::query()->updateOrCreate($match,
                 [
                     'employee_account_charge_schedule_id' => $scheduleId,

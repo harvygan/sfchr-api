@@ -283,6 +283,81 @@ final class PayrollDeductionArrearsService
         });
     }
 
+    /** @return list<array{arrear_id:int,amount_cents:int}> Pure generation-time FIFO plan. */
+    public function planFifoAllocations(Collection $arrears, int $amountCents): array
+    {
+        $remaining = max(0, $amountCents);
+        $allocations = [];
+        foreach ($arrears as $arrear) {
+            if ($remaining <= 0) break;
+            $available = MoneyCents::fromDecimal((string) $arrear->remaining_amount);
+            $allocation = min($available, $remaining);
+            if ($allocation <= 0) continue;
+            $allocations[] = ['arrear_id' => (int) $arrear->id, 'amount_cents' => $allocation];
+            $remaining -= $allocation;
+        }
+
+        if ($remaining > 0) {
+            throw new \LogicException('The frozen arrears allocation exceeds the open arrears available at generation.');
+        }
+
+        return $allocations;
+    }
+
+    /** Finalize one frozen arrears allocation; safe to retry inside release transactions. */
+    public function resolveFrozenAllocation(int $arrearId, int $amountCents, string $payrollRunKey): PayrollDeductionArrearResolution
+    {
+        if ($amountCents <= 0 || $payrollRunKey === '') {
+            throw new \InvalidArgumentException('A positive frozen arrears allocation and payroll run key are required.');
+        }
+
+        return DB::transaction(function () use ($arrearId, $amountCents, $payrollRunKey): PayrollDeductionArrearResolution {
+            $arrear = PayrollDeductionArrear::query()->lockForUpdate()->findOrFail($arrearId);
+            $resolution = PayrollDeductionArrearResolution::query()
+                ->where('payroll_deduction_arrear_id', $arrearId)
+                ->where('payroll_run_key', $payrollRunKey)
+                ->lockForUpdate()
+                ->first();
+
+            if ($resolution?->status === PayrollDeductionArrearResolution::STATUS_APPLIED) {
+                if (MoneyCents::fromDecimal((string) $resolution->amount) !== $amountCents) {
+                    throw new \LogicException('The released payroll arrears allocation differs from its existing resolution.');
+                }
+                return $resolution;
+            }
+
+            $open = MoneyCents::fromDecimal((string) $arrear->remaining_amount);
+            if ($arrear->status !== PayrollDeductionArrear::STATUS_OPEN || $amountCents > $open) {
+                throw new \LogicException('A protected-deduction arrear changed after payroll generation; release was stopped.');
+            }
+
+            $resolved = MoneyCents::fromDecimal((string) $arrear->amount_resolved) + $amountCents;
+            $remaining = $open - $amountCents;
+            $arrear->update([
+                'amount_resolved' => MoneyCents::toDecimal($resolved),
+                'remaining_amount' => MoneyCents::toDecimal($remaining),
+                'status' => $remaining === 0 ? PayrollDeductionArrear::STATUS_RESOLVED : PayrollDeductionArrear::STATUS_OPEN,
+                'resolved_payroll_run_key' => $remaining === 0 ? $payrollRunKey : null,
+            ]);
+
+            if ($resolution) {
+                $resolution->update([
+                    'amount' => MoneyCents::toDecimal($amountCents),
+                    'status' => PayrollDeductionArrearResolution::STATUS_APPLIED,
+                    'reversed_at' => null,
+                ]);
+                return $resolution->fresh();
+            }
+
+            return PayrollDeductionArrearResolution::create([
+                'payroll_deduction_arrear_id' => $arrearId,
+                'payroll_run_key' => $payrollRunKey,
+                'amount' => MoneyCents::toDecimal($amountCents),
+                'status' => PayrollDeductionArrearResolution::STATUS_APPLIED,
+            ]);
+        });
+    }
+
     public function reverseForPayrollRun(string $payrollRunKey): void
     {
         if ($payrollRunKey === '') {

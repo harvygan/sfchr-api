@@ -122,8 +122,14 @@ class PayrollSalaryGenerationService
             ];
         }
 
+        $this->assertProtectedSnapshotSchema();
+
         DB::transaction(function () use ($employees, $month, $year, $cutoff, $onHold, $dateFrom, $dateTo, $coverageType) {
             $employeeIds = $employees->pluck('id')->filter()->map(fn ($id) => (int) $id)->values();
+
+            // Serialize generation against release even when this is the
+            // employee's first draft and no payrelease detail row exists yet.
+            DB::table('employee')->whereIn('id', $employeeIds)->orderBy('id')->lockForUpdate()->get(['id']);
 
             $this->assertPayrollIsDraft(
                 $employeeIds,
@@ -136,9 +142,18 @@ class PayrollSalaryGenerationService
                 'regenerate'
             );
 
-            $this->reverseAccountChargeDeductions($employeeIds, $month, $year, $cutoff, $onHold, $coverageType, $dateFrom, $dateTo);
-            $this->reverseRetentionDeductions($employeeIds, $month, $year, $cutoff, $onHold, $coverageType, $dateFrom, $dateTo);
-            $this->reverseProtectedDeductionArrears($employeeIds, $month, $year, $cutoff, $coverageType, $dateFrom, $dateTo);
+            $legacyDraftQuery = DB::table('payrelease')
+                ->whereIn('emid', $employeeIds)
+                ->where('lmnth', $month)
+                ->where('lyr', $year)
+                ->where('payprd', $cutoff)
+                ->where('onhold', $onHold)
+                ->where(function ($query): void {
+                    $query->whereNull('payrel')->orWhere('payrel', '<>', 1);
+                });
+            $this->applyCoverageScope($legacyDraftQuery, $coverageType, $dateFrom, $dateTo);
+            $legacyDraftRows = $legacyDraftQuery->lockForUpdate()->get();
+            $this->reverseLegacyProtectedDraftEffects($legacyDraftRows);
 
             $this->reversePerEmployeeDeductionPayments($employeeIds, $month, $year, $cutoff, $coverageType, $dateFrom, $dateTo);
             $this->resetServiceChargeFilings($employeeIds, $month, $year, $cutoff, $onHold, $coverageType, $dateFrom, $dateTo);
@@ -212,6 +227,12 @@ class PayrollSalaryGenerationService
         $count = 0;
 
         DB::transaction(function () use (&$count, $employeeIds, $month, $year, $cutoff, $onHold, $dateFrom, $dateTo, $coverageType) {
+            DB::table('employee')
+                ->whereIn('id', $employeeIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get(['id']);
+
             $this->assertPayrollIsDraft(
                 $employeeIds,
                 $month,
@@ -222,6 +243,18 @@ class PayrollSalaryGenerationService
                 $dateTo,
                 'delete'
             );
+
+            $legacyDraftRowsQuery = DB::table('payrelease')
+                ->whereIn('emid', $employeeIds)
+                ->where('lmnth', $month)
+                ->where('lyr', $year)
+                ->where('payprd', $cutoff)
+                ->where('onhold', $onHold)
+                ->where(function ($query): void {
+                    $query->whereNull('payrel')->orWhere('payrel', '<>', 1);
+                });
+            $this->applyCoverageScope($legacyDraftRowsQuery, $coverageType, $dateFrom, $dateTo);
+            $this->reverseLegacyProtectedDraftEffects($legacyDraftRowsQuery->lockForUpdate()->get());
 
             $deletePayrelease = DB::table('payrelease')
                 ->whereIn('emid', $employeeIds)
@@ -629,6 +662,16 @@ class PayrollSalaryGenerationService
         $this->releaseGuard->assertDraft($rows, $operation);
     }
 
+    private function assertProtectedSnapshotSchema(): void
+    {
+        if (! Schema::hasColumn('payrelease', 'employee_retention_schedule_id')
+            || ! Schema::hasColumn('payrelease', 'protected_deduction_snapshot')) {
+            throw new \RuntimeException(
+                'Payroll generation is unavailable until the protected-deduction snapshot migration is applied.'
+            );
+        }
+    }
+
     private function reverseAccountChargeDeductions(
         Collection $employeeIds,
         int $month,
@@ -756,6 +799,63 @@ class PayrollSalaryGenerationService
                 $this->protectedDeductionOrchestrator->reverseForPayrollRun($payrollRunKey, (int) $employeeId);
             }
         }
+    }
+
+    /**
+     * Compatibility boundary for payrelease rows created before protected
+     * deductions became provisional. New snapshot rows have no financial
+     * side effects to reverse; legacy draft rows are reversed through each
+     * domain's existing audited reversal service before they are replaced.
+     */
+    private function reverseLegacyProtectedDraftEffects(Collection $draftRows): void
+    {
+        if ($draftRows->isEmpty()) {
+            return;
+        }
+
+        $legacyRows = $draftRows->filter(function (object $row): bool {
+            $snapshot = $row->protected_deduction_snapshot ?? null;
+            return $snapshot === null || $snapshot === '';
+        })->values();
+
+        if ($legacyRows->isEmpty()) {
+            return;
+        }
+
+        $transactionIds = $legacyRows->pluck('employee_retention_transaction_id')
+            ->filter()->map(fn ($id): int => (int) $id)->unique()->values();
+        if ($transactionIds->isNotEmpty()) {
+            $this->retentionDeductionService()->reverseTransactionsByIds($transactionIds);
+        }
+
+        $legacyScopes = $legacyRows->map(function (object $row): array {
+            $coverageType = $this->normalizeCoverageType((string) ($row->payroll_coverage_type ?? 'cutoff'));
+            $from = $row->payroll_coverage_from ?? null;
+            $to = $row->payroll_coverage_to ?? null;
+            $runKey = trim((string) ($row->payroll_run_key ?? ''));
+            if ($runKey === '') {
+                $runKey = sprintf(
+                    '%04d-%02d-%d-%s-%s-%s',
+                    (int) $row->lyr,
+                    (int) $row->lmnth,
+                    (int) $row->payprd,
+                    $coverageType,
+                    $from ? Carbon::parse($from)->toDateString() : '',
+                    $to ? Carbon::parse($to)->toDateString() : ''
+                );
+            }
+
+            return ['employee_id' => (int) $row->emid, 'run_key' => $runKey];
+        })->unique(fn (array $scope): string => $scope['employee_id'].':'.$scope['run_key']);
+
+        foreach ($legacyScopes as $scope) {
+            $this->protectedDeductionOrchestrator->reverseForPayrollRun(
+                $scope['run_key'],
+                $scope['employee_id']
+            );
+        }
+
+        $this->accountChargeDeductionService()->reverseLegacyPayrollDraftRows($legacyRows);
     }
 
     private function generateEmployee(object $employee, int $month, int $year, int $cutoff, int $onHold, string $dateFrom, string $dateTo, string $coverageType = 'cutoff'): void
@@ -1081,7 +1181,7 @@ class PayrollSalaryGenerationService
             ->sum(fn (array $row) => (float) $row['eeamt']), 2);
         $netBeforeProtectedCents = \App\Support\MoneyCents::fromDecimal((string) max(0, round($grossEarnings - $nonProtectedDeductions, 2)));
 
-        foreach ($this->protectedDeductionOrchestrator->process(
+        $protectedPlan = $this->protectedDeductionOrchestrator->process(
             employeeId: $employeeId,
             month: $month,
             year: $year,
@@ -1093,7 +1193,9 @@ class PayrollSalaryGenerationService
             coverageTo: $dateTo,
             currentCashAdvanceRows: $accountChargeRows,
             currentRetentionRows: $retentionRows,
-        ) as $protectedRow) {
+        );
+
+        foreach ($protectedPlan['rows'] as $protectedRow) {
             $this->addReleaseRow(
                 rows: $releaseRows,
                 payType: (int) $protectedRow['paytype'],
@@ -1110,31 +1212,31 @@ class PayrollSalaryGenerationService
                 governmentLoanId: (int) ($protectedRow['government_loan_id'] ?? 0),
                 governmentLoanScheduleId: (int) ($protectedRow['government_loan_schedule_id'] ?? 0),
                 governmentLoanTransactionId: (int) ($protectedRow['government_loan_transaction_id'] ?? 0),
-                protectedPosted: true,
+                protectedSnapshotActions: $protectedRow['protected_snapshot_actions'] ?? [],
+            );
+        }
+
+        if ($protectedPlan['deferred'] !== []) {
+            if ($releaseRows === []) {
+                $releaseRows['protected_snapshot_carrier'] = [
+                    'paytype' => 0,
+                    'payid' => 0,
+                    'eeamt' => 0.0,
+                    'eramt' => 0.0,
+                    'lnid' => 0,
+                    'empro' => 0,
+                    'employee_retention_schedule_id' => null,
+                    'protected_snapshot_actions' => [],
+                ];
+            }
+            $carrierKey = array_key_first($releaseRows);
+            $releaseRows[$carrierKey]['protected_snapshot_actions'] = array_merge(
+                $releaseRows[$carrierKey]['protected_snapshot_actions'] ?? [],
+                $protectedPlan['deferred']
             );
         }
 
         foreach ($releaseRows as $row) {
-            if (($row['retention_source_type'] ?? '') !== '' && empty($row['employee_retention_transaction_id'])) {
-                $retentionTransaction = $this->retentionDeductionService()->postPayrollDeduction(
-                    employeeId: $employeeId,
-                    month: $month,
-                    year: $year,
-                    period: $cutoff,
-                    amount: round((float) $row['eeamt'], 2),
-                    reverseExisting: false
-                    ,coverageType: $coverageType
-                    ,coverageFrom: $dateFrom
-                    ,coverageTo: $dateTo
-                    ,payrollRunKey: $payrollRunKey
-                    ,retentionSettingId: (int) ($row['retention_setting_id'] ?? 0) ?: null
-                    ,retentionScheduleId: (int) ($row['retention_schedule_id'] ?? 0) ?: null
-                );
-
-                $row['employee_retention_transaction_id'] = (int) $retentionTransaction->id;
-                $row['payroll_run_key'] = $payrollRunKey;
-            }
-
             $payload = [
                 'emid' => $employeeId,
                 'payid' => (int) $row['payid'],
@@ -1180,6 +1282,18 @@ class PayrollSalaryGenerationService
 
             if (Schema::hasColumn('payrelease', 'employee_retention_transaction_id')) {
                 $payload['employee_retention_transaction_id'] = (int) ($row['employee_retention_transaction_id'] ?? 0) ?: null;
+            }
+
+            if (Schema::hasColumn('payrelease', 'employee_retention_schedule_id')) {
+                $payload['employee_retention_schedule_id'] = (int) ($row['retention_schedule_id'] ?? 0) ?: null;
+            }
+
+            if (Schema::hasColumn('payrelease', 'protected_deduction_snapshot')) {
+                $actions = $row['protected_snapshot_actions'] ?? [];
+                $payload['protected_deduction_snapshot'] = $actions === [] ? null : json_encode(
+                    ['version' => 1, 'actions' => $actions],
+                    JSON_THROW_ON_ERROR
+                );
             }
 
             if (Schema::hasColumn('payrelease', 'retention_source_type')) {
@@ -1250,7 +1364,10 @@ class PayrollSalaryGenerationService
                 );
             }
 
-            if (!empty($row['employee_account_charge_id']) && !empty($row['employee_account_charge_schedule_id']) && empty($row['protected_posted'])) {
+            if (!empty($row['employee_account_charge_id'])
+                && !empty($row['employee_account_charge_schedule_id'])
+                && empty($row['protected_snapshot_actions'])
+                && ($row['charge_source_type'] ?? '') !== EmployeeAccountCharge::SOURCE_CASH_ADVANCE) {
                 $this->accountChargeDeductionService()->postDeduction(
                     employeeId: $employeeId,
                     month: $month,
@@ -3526,6 +3643,7 @@ class PayrollSalaryGenerationService
         int $governmentLoanTransactionId = 0,
         bool $protectedPosted = false,
         ?int $leaveCreditMonetizationId = null,
+        array $protectedSnapshotActions = [],
     ): void
     {
         $eeAmount = round($eeAmount, 2);
@@ -3548,10 +3666,12 @@ class PayrollSalaryGenerationService
                 'charge_source_type' => $chargeSourceType,
                 'payroll_run_key' => $payrollRunKey,
                 'employee_retention_transaction_id' => $employeeRetentionTransactionId,
+                'retention_schedule_id' => $retentionScheduleId,
                 'government_loan_id' => $governmentLoanId,
                 'government_loan_schedule_id' => $governmentLoanScheduleId,
                 'government_loan_transaction_id' => $governmentLoanTransactionId,
                 'protected_posted' => $protectedPosted,
+                'protected_snapshot_actions' => [],
                 'retention_source_type' => $retentionSourceType,
                 'retention_setting_id' => $retentionSettingId,
                 'retention_schedule_id' => $retentionScheduleId,
@@ -3569,6 +3689,15 @@ class PayrollSalaryGenerationService
         $rows[$key]['eramt'] = round($rows[$key]['eramt'] + $erAmount, 2);
         if ($employeeRetentionTransactionId) {
             $rows[$key]['employee_retention_transaction_id'] = $employeeRetentionTransactionId;
+        }
+        if ($retentionScheduleId) {
+            $rows[$key]['retention_schedule_id'] = $retentionScheduleId;
+        }
+        if ($protectedSnapshotActions !== []) {
+            $rows[$key]['protected_snapshot_actions'] = array_merge(
+                $rows[$key]['protected_snapshot_actions'] ?? [],
+                $protectedSnapshotActions
+            );
         }
         $rows[$key]['protected_posted'] = (bool) ($rows[$key]['protected_posted'] || $protectedPosted);
     }
