@@ -111,7 +111,7 @@
   function governmentLoanActionButtons(row) {
     const actions = [`<button type="button" class="btn btn-sm government-loan-action-btn government-loan-action-view" data-view="${row.id}" title="View Government Loan details" aria-label="View Government Loan details"><i class="fas fa-eye" aria-hidden="true"></i></button>`];
     if (row.status === 'pending_admin') {
-      actions.push(`<button type="button" class="btn btn-sm government-loan-action-btn government-loan-action-process" data-process="${row.id}" title="Process Government Loan" aria-label="Process Government Loan"><i class="fas fa-edit" aria-hidden="true"></i></button>`);
+      actions.push(`<button type="button" class="btn btn-sm government-loan-action-btn government-loan-action-process" data-process="${row.id}" title="Process Government Loan" aria-label="Process Government Loan"><i class="fas fa-circle-play" aria-hidden="true"></i></button>`);
       actions.push(`<button type="button" class="btn btn-sm government-loan-action-btn government-loan-action-reject" data-reject="${row.id}" title="Disapprove Government Loan" aria-label="Disapprove Government Loan"><i class="fas fa-ban" aria-hidden="true"></i></button>`);
     }
     return `<div class="government-loan-table-actions">${actions.join('')}</div>`;

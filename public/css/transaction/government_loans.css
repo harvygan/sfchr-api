@@ -229,12 +229,12 @@
 }
 
 #governmentLoanAdminPage .government-loan-action-process {
-  border-color: #198754;
-  color: #198754;
+  border-color: #ffc107;
+  color: #b77900;
 }
 
 #governmentLoanAdminPage .government-loan-action-process:hover {
-  background: #effaf3;
+  background: #fff8e1;
 }
 
 #governmentLoanAdminPage .government-loan-action-reject {
