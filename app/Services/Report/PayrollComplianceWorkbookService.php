@@ -23,7 +23,7 @@ class PayrollComplianceWorkbookService
         'AR' => 255, 'AS' => 252, 'AT' => 252, 'AU' => 256, 'AV' => 412, 'AW' => 412,
         'AX' => 412, 'AY' => 412, 'AZ' => 412, 'BA' => 412, 'BB' => 412, 'BC' => 412,
         'BD' => 412, 'BE' => 412, 'BF' => 412, 'BG' => 412, 'BH' => 256, 'BI' => 252,
-        'BJ' => 252, 'BK' => 256, 'BL' => 252,
+        'BJ' => 252,
     ];
 
     /** @var array<string, string> */
@@ -47,7 +47,7 @@ class PayrollComplianceWorkbookService
         'BA' => 'HDMF Salary Loan', 'BB' => 'HDMF Calamity Loan', 'BC' => 'Jewelry (-)',
         'BD' => 'VALE (-)', 'BE' => "Retention\n(-)", 'BF' => "CHARGES\n(-)",
         'BG' => 'Improper Uniform (-)', 'BH' => 'Net Pay', 'BI' => 'Allowance (+)',
-        'BJ' => 'VALE (Ate Alyssa) (-)', 'BK' => 'Net Pay (For UB)', 'BL' => '13th month Pay',
+        'BJ' => '13th month Pay',
     ];
 
     /** @var list<string> */
@@ -55,7 +55,7 @@ class PayrollComplianceWorkbookService
         'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W',
         'X', 'Y', 'Z', 'AA', 'AB', 'AC', 'AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AK',
         'AL', 'AM', 'AN', 'AO', 'AP', 'AQ', 'AR', 'AS', 'AT', 'AU', 'AV', 'AW', 'AX',
-        'AY', 'AZ', 'BA', 'BB', 'BC', 'BD', 'BE', 'BF', 'BG', 'BH', 'BI', 'BJ', 'BK', 'BL',
+        'AY', 'AZ', 'BA', 'BB', 'BC', 'BD', 'BE', 'BF', 'BG', 'BH', 'BI', 'BJ',
     ];
 
     public function create(array $payload): string
@@ -168,14 +168,14 @@ class PayrollComplianceWorkbookService
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
             . '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
-            . '<dimension ref="B2:BL' . $remarksRow . '"/>'
+            . '<dimension ref="B2:BJ' . $remarksRow . '"/>'
             . '<sheetViews><sheetView showGridLines="0" view="pageBreakPreview" zoomScale="64" zoomScaleNormal="64" workbookViewId="0">'
             . '<pane xSplit="11" ySplit="9" topLeftCell="L10" activePane="bottomRight" state="frozen"/>'
             . '</sheetView></sheetViews>'
             . '<sheetFormatPr defaultColWidth="8.77734375" defaultRowHeight="10.5" customHeight="1"/>'
             . $this->columnsXml($payload)
             . '<sheetData>' . implode('', $sheetRows) . '</sheetData>'
-            . '<autoFilter ref="B8:BL' . $dataEnd . '"/>'
+            . '<autoFilter ref="B8:BJ' . $dataEnd . '"/>'
             . $mergeXml
             . '<printOptions horizontalCentered="1"/>'
             . '<pageMargins left="0.25" right="0.25" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>'
@@ -197,9 +197,9 @@ class PayrollComplianceWorkbookService
             $style = match ($column) {
                 'D' => 448,
                 'G', 'H', 'I' => 454,
-                'J', 'M', 'N', 'P', 'AC', 'AG', 'AT', 'BD', 'BE', 'BF', 'BH', 'BK', 'BL' => 455,
+                'J', 'M', 'N', 'P', 'AC', 'AG', 'AT', 'BD', 'BE', 'BF', 'BH', 'BJ' => 455,
                 'K', 'L', 'O', 'Q', 'R', 'U', 'V', 'W', 'AD', 'AE', 'AF', 'AH', 'AI', 'AJ', 'AK',
-                'AL', 'AM', 'AN', 'AO', 'AP', 'AQ', 'AR', 'AS', 'AV', 'AW', 'AX', 'BC', 'BG', 'BI', 'BJ' => 452,
+                'AL', 'AM', 'AN', 'AO', 'AP', 'AQ', 'AR', 'AS', 'AV', 'AW', 'AX', 'BC', 'BG', 'BI' => 452,
                 'X', 'Y', 'Z', 'AA', 'AB' => 450,
                 'AY', 'AZ', 'BA', 'BB' => 458,
                 default => 447,
@@ -294,7 +294,7 @@ class PayrollComplianceWorkbookService
                 - (float) ($row['improper_uniform'] ?? 0)),
             'BG' => -(float) ($row['improper_uniform'] ?? 0),
             'BI' => ((float) ($row['allowances'] ?? 0) + (float) ($row['travel_allowance'] ?? 0)),
-            'BJ' => -(float) ($row['special_vale'] ?? 0), 'BL' => $row['thirteenth_month'] ?? 0,
+            'BJ' => $row['thirteenth_month'] ?? 0,
         ];
 
         $cells = [];
@@ -304,8 +304,6 @@ class PayrollComplianceWorkbookService
                 $cells[] = $this->formulaCell($cell, "SUM(W{$rowNumber},Y{$rowNumber},AA{$rowNumber},AC{$rowNumber},AE{$rowNumber},AG{$rowNumber},AI{$rowNumber},AK{$rowNumber},AM{$rowNumber},AO{$rowNumber},AQ{$rowNumber}:AT{$rowNumber})", $style);
             } elseif ($column === 'BH') {
                 $cells[] = $this->formulaCell($cell, "SUM(AU{$rowNumber}:BG{$rowNumber})", $style);
-            } elseif ($column === 'BK') {
-                $cells[] = $this->formulaCell($cell, "SUM(BH{$rowNumber}:BJ{$rowNumber})", $style);
             } elseif (in_array($column, ['B', 'C', 'D', 'E', 'F', 'G'], true)) {
                 $cells[] = $this->inlineCell($cell, (string) ($values[$column] ?? ''), $style);
             } elseif (in_array($column, ['S', 'T'], true) && $values[$column] === null) {
@@ -382,7 +380,7 @@ class PayrollComplianceWorkbookService
             'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R',
             'U', 'V', 'W', 'X', 'Y', 'Z', 'AA', 'AB', 'AC', 'AD', 'AE', 'AF', 'AG', 'AH', 'AI',
             'AJ', 'AK', 'AL', 'AM', 'AN', 'AO', 'AP', 'AQ', 'AR', 'AS', 'AT', 'AU', 'AV', 'AW',
-            'AX', 'BC', 'BD', 'BE', 'BF', 'BG', 'BH', 'BI', 'BJ', 'BK', 'BL',
+            'AX', 'BC', 'BD', 'BE', 'BF', 'BG', 'BH', 'BI', 'BJ',
         ];
         $merges = array_map(fn (string $column) => "{$column}8:{$column}9", $vertical);
         $merges[] = 'AY8:AZ8';
@@ -438,8 +436,7 @@ class PayrollComplianceWorkbookService
             . '<col min="59" max="59" width="13.5546875" customWidth="1"/>'
             . '<col min="60" max="60" width="16.21875" customWidth="1"/>'
             . '<col min="61" max="61" width="13.5546875" customWidth="1"/>'
-            . '<col min="62" max="62" width="14.33203125" customWidth="1"/>'
-            . '<col min="63" max="64" width="16.21875" customWidth="1"/>'
+            . '<col min="62" max="62" width="16.21875" customWidth="1"/>'
             . '</cols>';
     }
 
@@ -560,7 +557,7 @@ class PayrollComplianceWorkbookService
             . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
             . '<bookViews><workbookView xWindow="0" yWindow="0" windowWidth="28800" windowHeight="15720"/></bookViews>'
             . '<sheets><sheet name="Detailed" sheetId="1" r:id="rId1"/></sheets>'
-            . '<definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">Detailed!$B$2:$BL$' . $lastRow . '</definedName>'
+            . '<definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">Detailed!$B$2:$BJ$' . $lastRow . '</definedName>'
             . '<definedName name="_xlnm.Print_Titles" localSheetId="0">Detailed!$8:$9</definedName></definedNames>'
             . '<calcPr calcId="191029" fullCalcOnLoad="1" forceFullCalc="1" calcMode="auto"/>'
             . '</workbook>';

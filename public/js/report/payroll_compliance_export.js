@@ -32,7 +32,7 @@ const DETAILED_COLUMN_GROUPS = [
     { label: 'Salary, Attendance & Leave', count: 16, key: 'attendance' },
     { label: 'Premiums & Earnings', count: 24, key: 'earnings' },
     { label: 'Deductions & Loans', count: 12, key: 'deductions' },
-    { label: 'Net Pay', count: 5, key: 'net' }
+    { label: 'Net Pay', count: 3, key: 'net' }
 ];
 
 const DETAILED_GROUP_STARTS = new Set([0, 6, 22, 46, 58]);
@@ -98,8 +98,6 @@ const DETAILED_COLUMNS = [
     { key: 'improper_uniform', label: 'Improper Uniform (-)', type: 'money' },
     { key: 'net_pay_before_allowance', label: 'Net Pay', type: 'money' },
     { key: 'allowance', label: 'Allowance (+)', type: 'money' },
-    { key: 'special_vale', label: 'Vale (Ate Alyssa) (-)', type: 'money' },
-    { key: 'net_pay', label: 'Net Pay (For UB)', type: 'money' },
     { key: 'thirteenth_month', label: '13th Month Pay', type: 'money' }
 ];
 

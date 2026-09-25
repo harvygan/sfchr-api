@@ -7,11 +7,13 @@ namespace App\Http\Controllers\Employee_Pages;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\OBTime;
+use App\Services\DTR\DtrEvaluationService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class EmployeeOfficialBusinessApprovalController extends Controller
 {
@@ -234,6 +236,8 @@ class EmployeeOfficialBusinessApprovalController extends Controller
                 ->update([
                     'obtype' => 1,
                 ]);
+
+            $this->refreshOfficialBusinessDtr($row);
         });
 
         $row->refresh()->loadMissing([
@@ -262,6 +266,23 @@ class EmployeeOfficialBusinessApprovalController extends Controller
             'status'  => true,
             'message' => 'Official business approved successfully.',
         ]);
+    }
+
+    private function refreshOfficialBusinessDtr(OBTime $row): void
+    {
+        $dtrid = (string) ($row->employee?->dtrid ?? $row->dtremid ?? '');
+        if ($dtrid === '' || ! $row->dfdate || ! $row->dtdate
+            || ! Schema::hasTable('dtrrec')
+            || ! Schema::hasTable('dtrrecprint')
+            || ! Schema::hasTable('evaltime')) {
+            return;
+        }
+
+        app(DtrEvaluationService::class)->evaluateEmployee(
+            $dtrid,
+            Carbon::parse($row->dfdate)->toDateString(),
+            Carbon::parse($row->dtdate)->toDateString(),
+        );
     }
 
     public function disapprove(Request $request, int $id): JsonResponse

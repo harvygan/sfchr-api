@@ -9,6 +9,7 @@ use App\Models\EmployeeModel;
 use App\Models\OBTime;
 use App\Services\OfficialBusinessPrintService;
 use App\Services\Approval\DepartmentApproverResolver;
+use App\Services\DTR\DtrEvaluationService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
@@ -16,6 +17,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -403,6 +405,16 @@ class ObTimeController extends Controller
                 ]);
             }
 
+            if ($preserveApproval) {
+                $oldFrom = $oldSnapshot['travel_from'] ?? $validated['travel_from'];
+                $oldTo = $oldSnapshot['travel_to'] ?? $validated['travel_to'];
+                $this->refreshOfficialBusinessDtr(
+                    (string) $employee->dtrid,
+                    min($oldFrom, $validated['travel_from']),
+                    max($oldTo, $validated['travel_to']),
+                );
+            }
+
             $activity = $actionKey === 'create'
                 ? sprintf(
                     'Created official business filing: id=%d, employee=%s, filing_date=%s, destination_from=%s, destination_to=%s, purpose=%s, travel_from=%s, travel_to=%s, am_in=%s, am_out=%s, pm_in=%s, pm_out=%s, days=%s, noted_by=%s.',
@@ -460,6 +472,18 @@ class ObTimeController extends Controller
                     : 'Official business updated successfully.')
                 : 'Official business saved successfully.',
         ]);
+    }
+
+    private function refreshOfficialBusinessDtr(string $dtrid, string $from, string $to): void
+    {
+        if ($dtrid === ''
+            || ! Schema::hasTable('dtrrec')
+            || ! Schema::hasTable('dtrrecprint')
+            || ! Schema::hasTable('evaltime')) {
+            return;
+        }
+
+        app(DtrEvaluationService::class)->evaluateEmployee($dtrid, $from, $to);
     }
 
     public function deleteBatch(Request $request): JsonResponse

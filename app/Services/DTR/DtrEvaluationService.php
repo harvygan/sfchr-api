@@ -1189,18 +1189,25 @@ class DtrEvaluationService
         $pmOut = $this->normalizeNullableTime($row->pmout ?? null);
         $amComplete = $amIn !== null && $amOut !== null;
         $pmComplete = $pmIn !== null && $pmOut !== null;
+        $otherHalfAbsent = $officialBusinessHalf === 'am'
+            ? ! $this->isActualPunch($pmIn) && ! $this->isActualPunch($pmOut)
+            : ! $this->isActualPunch($amIn) && ! $this->isActualPunch($amOut);
+        $absenceUndertime = $otherHalfAbsent ? 240 : 0;
 
-        // Only the biometric half is evaluated. The OB half is authorized
-        // time and must never receive a late or undertime penalty.
+        // OB covers one half. Evaluate punches on the other half; if the
+        // employee is absent for that whole half, record its four hours as UT.
+        // Never assess late or undertime against the OB-covered half.
         return [
             'nlateam' => $officialBusinessHalf === 'pm' && $amComplete
                 ? $this->lateFromIn($amIn, $schedule['am_in']) : 0,
-            'nlateoutam' => $officialBusinessHalf === 'pm' && $amComplete
-                ? $this->lateFromOut($amOut, $schedule['am_out']) : 0,
+            'nlateoutam' => $officialBusinessHalf === 'pm'
+                ? ($amComplete ? $this->lateFromOut($amOut, $schedule['am_out']) : $absenceUndertime)
+                : 0,
             'nlatepm' => $officialBusinessHalf === 'am' && $pmComplete
                 ? $this->lateFromIn($pmIn, $schedule['pm_in']) : 0,
-            'nlateoutpm' => $officialBusinessHalf === 'am' && $pmComplete
-                ? $this->lateFromOut($pmOut, $schedule['pm_out']) : 0,
+            'nlateoutpm' => $officialBusinessHalf === 'am'
+                ? ($pmComplete ? $this->lateFromOut($pmOut, $schedule['pm_out']) : $absenceUndertime)
+                : 0,
             'otime' => 0,
             'nday' => date('D', strtotime($date)),
         ];
