@@ -68,6 +68,36 @@ class PayrollSalaryController extends Controller
         }
     }
 
+    public function plan(Request $request): JsonResponse
+    {
+        try {
+            $filters = $this->validatedFilters($request, true);
+            $plan = $this->payrollSalaryGenerationService->generationPlan($filters);
+
+            return response()->json([
+                'status' => true,
+                'data' => $plan,
+            ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'status' => false,
+                'message' => $e->validator->errors()->first() ?: 'Please check the payroll generation filters.',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Throwable $e) {
+            logger()->error('Payroll salary preflight failed', [
+                'message' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+                'request' => $request->all(),
+            ]);
+
+            return response()->json([
+                'status' => false,
+                'message' => 'Unable to check released payroll for this cutoff. Please retry or contact an administrator.',
+            ], 500);
+        }
+    }
+
     public function store(Request $request): JsonResponse
     {
         try {
@@ -91,12 +121,44 @@ class PayrollSalaryController extends Controller
                     'Payroll salary generated successfully for %d employee(s).',
                     (int) $result['employee_count']
                 ),
+                'generated_count' => (int) ($result['employee_count'] ?? 0),
+                'skipped_count' => (int) ($result['skipped_count'] ?? 0),
             ]);
         } catch (ReleasedPayrollLockedException $e) {
             return response()->json([
                 'status' => false,
                 'message' => $e->getMessage(),
             ], 409);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'status' => false,
+                'message' => $e->validator->errors()->first() ?: 'Please check the payroll generation filters.',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\PDOException $e) {
+            logger()->error('Payroll salary generation database error', [
+                'message' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+                'request' => $request->all(),
+            ]);
+
+            return response()->json([
+                'status' => false,
+                'message' => 'A database error stopped payroll generation. Verify the required payroll migrations; technical details were logged.',
+            ], 500);
+        } catch (\LogicException|\RuntimeException $e) {
+            logger()->warning('Payroll salary generation was blocked', [
+                'message' => $e->getMessage(),
+                'exception' => get_class($e),
+                'request' => $request->all(),
+            ]);
+
+            return response()->json([
+                'status' => false,
+                'message' => trim($e->getMessage()) !== ''
+                    ? $e->getMessage()
+                    : 'Payroll generation was blocked by a payroll requirement.',
+            ], 422);
         } catch (\Throwable $e) {
             logger()->error('Payroll salary generation failed', [
                 'message' => $e->getMessage(),
@@ -106,7 +168,7 @@ class PayrollSalaryController extends Controller
 
             return response()->json([
                 'status' => false,
-                'message' => 'Payroll generation failed.',
+                'message' => 'An unexpected server error stopped payroll generation. Technical details were logged.',
             ], 500);
         }
     }
@@ -259,6 +321,9 @@ class PayrollSalaryController extends Controller
             $rules['generate_branch'] = ['nullable', 'integer'];
             $rules['generate_department'] = ['nullable', 'integer'];
             $rules['generate_employee_id'] = ['nullable', 'integer'];
+            $rules['generate_employee_ids'] = ['nullable', 'array', 'max:10'];
+            $rules['generate_employee_ids.*'] = ['required', 'integer', 'distinct'];
+            $rules['skip_released'] = ['nullable', 'boolean'];
         } else {
             $rules['base_date_from'] = ['nullable', 'date'];
             $rules['base_date_to'] = ['nullable', 'date'];
@@ -287,6 +352,10 @@ class PayrollSalaryController extends Controller
             'on_hold' => isset($validated['on_hold']) ? (int) $validated['on_hold'] : 0,
             'base_date_from' => $validated['base_date_from'] ?? null,
             'base_date_to' => $validated['base_date_to'] ?? null,
+            'employee_ids' => isset($validated['generate_employee_ids'])
+                ? array_values(array_map('intval', $validated['generate_employee_ids']))
+                : null,
+            'skip_released' => (bool) ($validated['skip_released'] ?? false),
         ];
     }
 

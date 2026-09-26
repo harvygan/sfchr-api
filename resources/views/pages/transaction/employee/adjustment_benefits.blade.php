@@ -64,18 +64,160 @@
   #addBenefitModal .modal-dialog,
   #editBenefitModal .modal-dialog{
     width:calc(100% - 2rem);
-    max-width:1200px;
+    max-width:1000px;
+  }
+
+  #addBenefitModal .modal-content,
+  #editBenefitModal .modal-content{
+    max-height:calc(100dvh - 1.5rem);
+    overflow:hidden;
+    border:0;
+    border-radius:1rem;
+    box-shadow:0 1rem 3rem rgba(15,23,42,.2);
+  }
+
+  #addBenefitModal .modal-header,
+  #editBenefitModal .modal-header,
+  #addBenefitModal .modal-footer,
+  #editBenefitModal .modal-footer{
+    flex:0 0 auto;
+    background:#fff;
+  }
+
+  #addBenefitModal .modal-header,
+  #editBenefitModal .modal-header{
+    gap:.85rem;
+    padding:1rem 1.25rem;
+    border-bottom:1px solid #e7edf4;
+  }
+
+  .adjustment-benefit-modal-icon{
+    width:42px;
+    height:42px;
+    flex:0 0 auto;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    border-radius:12px;
+    color:#0d6efd;
+    background:#edf4ff;
+    font-size:1.05rem;
   }
 
   #addBenefitModal .modal-body,
   #editBenefitModal .modal-body{
-    min-height:260px;
+    min-height:0;
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    padding:1rem 1.25rem !important;
+    background:#f4f7fb;
   }
+
+  .adjustment-benefit-panel{
+    height:100%;
+    overflow:hidden;
+    border:1px solid #e4eaf1;
+    border-radius:.8rem;
+    background:#fff;
+  }
+
+  .adjustment-benefit-panel-heading{
+    display:flex;
+    align-items:flex-start;
+    gap:.6rem;
+    padding:.75rem .9rem;
+    border-bottom:1px solid #e7edf4;
+    background:#f8fafc;
+  }
+
+  .adjustment-benefit-panel-heading i{
+    margin-top:.15rem;
+    color:#0d6efd;
+  }
+
+  .adjustment-benefit-panel-heading h6{
+    margin:0;
+    color:#26364b;
+    font-size:.92rem;
+    font-weight:650;
+  }
+
+  .adjustment-benefit-panel-heading p{
+    margin:.15rem 0 0;
+    color:#718096;
+    font-size:.78rem;
+  }
+
+  .adjustment-benefit-panel-body{ padding:.85rem .9rem; }
+
+  #addBenefitModal .form-label,
+  #editBenefitModal .form-label{
+    margin-bottom:.35rem;
+    color:#344256;
+    font-size:.86rem;
+    font-weight:600;
+  }
+
+  #addBenefitModal .form-control,
+  #editBenefitModal .form-control,
+  #addBenefitModal .form-select,
+  #editBenefitModal .form-select{
+    min-height:38px;
+    border-color:#dce3eb;
+    border-radius:.5rem;
+    font-size:.9rem;
+  }
+
+  #addBenefitModal .select2-container,
+  #editBenefitModal .select2-container{ width:100% !important; }
+
+  #addBenefitModal .select2-container--default .select2-selection--single,
+  #editBenefitModal .select2-container--default .select2-selection--single{
+    height:38px;
+    border-color:#dce3eb;
+    border-radius:.5rem;
+  }
+
+  #addBenefitModal .select2-container--default .select2-selection--single .select2-selection__rendered,
+  #editBenefitModal .select2-container--default .select2-selection--single .select2-selection__rendered{ line-height:36px; }
+
+  #addBenefitModal .select2-container--default .select2-selection--single .select2-selection__arrow,
+  #editBenefitModal .select2-container--default .select2-selection--single .select2-selection__arrow{ height:36px; }
+
+  #addBenefitModal .modal-footer,
+  #editBenefitModal .modal-footer{
+    gap:.5rem;
+    padding:.75rem 1.25rem;
+    border-top:1px solid #e7edf4;
+  }
+
+  #addBenefitModal .modal-footer .btn,
+  #editBenefitModal .modal-footer .btn{ min-height:38px; }
 
   @media (max-width: 767.98px){
     #addBenefitModal .modal-dialog,
     #editBenefitModal .modal-dialog{
       width:calc(100% - 1rem);
+      margin:.5rem auto;
+    }
+
+    #addBenefitModal .modal-content,
+    #editBenefitModal .modal-content{
+      max-height:calc(100dvh - 1rem);
+    }
+
+    #addBenefitModal .modal-header,
+    #editBenefitModal .modal-header,
+    #addBenefitModal .modal-body,
+    #editBenefitModal .modal-body{
+      padding-right:1rem !important;
+      padding-left:1rem !important;
+    }
+
+    #addBenefitModal .modal-footer,
+    #editBenefitModal .modal-footer{
+      padding-right:1rem;
+      padding-left:1rem;
     }
   }
 </style>
@@ -193,115 +335,118 @@
 </div>
 
 <div class="modal fade" id="addBenefitModal" tabindex="-1" aria-labelledby="addBenefitModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-xl modal-dialog-centered">
-    <div class="modal-content border-0 shadow-lg rounded-4">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
 
-      <div class="modal-header px-4 py-3">
-        <div>
+      <div class="modal-header">
+        <span class="adjustment-benefit-modal-icon" aria-hidden="true"><i class="fas fa-gift"></i></span>
+        <div class="flex-grow-1">
           <h5 class="modal-title fw-semibold mb-0" id="addBenefitModalLabel">Add Record</h5>
           <small class="text-muted">Create a new adjustment benefit entry</small>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
-      <div class="modal-body px-4 py-4 bg-light">
+      <div class="modal-body">
         <form id="addBenefitForm">
           @csrf
 
-          <div class="bg-white rounded-3 p-3 shadow-sm">
-            <div class="row g-3">
-
-              <div class="col-12">
-                <label for="abBenefit" class="form-label fw-semibold">Benefit</label>
-                <select class="form-select" id="abBenefit" name="benefitid">
-                  <option value="">Select benefit</option>
-                  @foreach($benefits as $benefit)
-                    <option value="{{ $benefit->id }}">
-                      {{ $benefit->benefit ?? $benefit->name ?? $benefit->bname ?? 'Benefit '.$benefit->id }}
-                    </option>
-                  @endforeach
-                </select>
-              </div>
-
-              <div class="col-12">
-                <label class="form-label fw-semibold">Employee</label>
-
-                <input type="hidden" id="abEmployeeId" name="emid">
-
-                <div class="input-group">
-                  <input
-                    type="text"
-                    class="form-control"
-                    id="abEmployeeName"
-                    placeholder="Select employee..."
-                    readonly
-                  >
-
-                  <button
-                    type="button"
-                    class="btn btn-outline-primary"
-                    id="btnPickEmployee"
-                    title="Search employee"
-                  >
-                    <i class="bi bi-search"></i> Pick
-                  </button>
+          <div class="row g-3">
+            <div class="col-lg-5">
+              <section class="adjustment-benefit-panel">
+                <div class="adjustment-benefit-panel-heading">
+                  <i class="fas fa-gift" aria-hidden="true"></i>
+                  <div>
+                    <h6>Benefit assignment</h6>
+                    <p>Select the benefit and employee.</p>
+                  </div>
                 </div>
-              </div>
+                <div class="adjustment-benefit-panel-body">
+                  <div class="mb-3">
+                    <label for="abBenefit" class="form-label">Benefit</label>
+                    <select class="form-select" id="abBenefit" name="benefitid">
+                      <option value="">Select benefit</option>
+                      @foreach($benefits as $benefit)
+                        <option value="{{ $benefit->id }}">{{ $benefit->benefit ?? $benefit->name ?? $benefit->bname ?? 'Benefit '.$benefit->id }}</option>
+                      @endforeach
+                    </select>
+                  </div>
 
-              <div class="col-md-3">
-                <label for="abAmount" class="form-label fw-semibold">Amount</label>
-                <input type="text" class="form-control" id="abAmount" name="amt" placeholder="0.00" autocomplete="off">
-              </div>
+                  <div>
+                    <label for="abEmployeeName" class="form-label">Employee</label>
+                    <input type="hidden" id="abEmployeeId" name="emid">
+                    <div class="input-group">
+                      <input type="text" class="form-control" id="abEmployeeName" placeholder="Select employee..." readonly>
+                      <button type="button" class="btn btn-outline-primary" id="btnPickEmployee" title="Search employee" aria-label="Search employee">
+                        <i class="fas fa-search" aria-hidden="true"></i><span class="d-none d-sm-inline ms-1">Pick</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </div>
 
-              <div class="col-md-2">
-                <label for="abMonth" class="form-label fw-semibold">Month</label>
-                <select class="form-select" id="abMonth" name="mnth">
-                  <option value="">Month</option>
-                  @for($m = 1; $m <= 12; $m++)
-                    <option value="{{ $m }}">
-                      {{ DateTime::createFromFormat('!m', $m)->format('F') }}
-                    </option>
-                  @endfor
-                </select>
-              </div>
-
-              <div class="col-md-2">
-                <label for="abYear" class="form-label fw-semibold">Year</label>
-                <select class="form-select" id="abYear" name="yr">
-                  <option value="">Year</option>
-                  @for($y = date('Y') + 2; $y >= date('Y') - 10; $y--)
-                    <option value="{{ $y }}">{{ $y }}</option>
-                  @endfor
-                </select>
-              </div>
-
-              <div class="col-md-2">
-                <label for="abScheduleType" class="form-label fw-semibold">Payroll Type</label>
-                <select class="form-select" id="abScheduleType" name="schedule_type">
-                  <option value="regular">Regular Cut-Off</option>
-                  <option value="weekly">Weekly</option>
-                </select>
-              </div>
-
-              <div class="col-md-3">
-                <label for="abPeriod" class="form-label fw-semibold">Period</label>
-                <select class="form-select" id="abPeriod" name="period">
-                  <option value="">Select period</option>
-                  <option value="1">15th of the Month</option>
-                  <option value="2">30th of the Month</option>
-                  <option value="3">15th &amp; 30th of the Month</option>
-                </select>
-              </div>
-
+            <div class="col-lg-7">
+              <section class="adjustment-benefit-panel">
+                <div class="adjustment-benefit-panel-heading">
+                  <i class="fas fa-calendar-alt" aria-hidden="true"></i>
+                  <div>
+                    <h6>Payroll allocation</h6>
+                    <p>Set the amount and the payroll period it belongs to.</p>
+                  </div>
+                </div>
+                <div class="adjustment-benefit-panel-body">
+                  <div class="row g-3">
+                    <div class="col-sm-6">
+                      <label for="abAmount" class="form-label">Amount</label>
+                      <input type="text" class="form-control" id="abAmount" name="amt" placeholder="0.00" autocomplete="off">
+                    </div>
+                    <div class="col-sm-6">
+                      <label for="abMonth" class="form-label">Month</label>
+                      <select class="form-select" id="abMonth" name="mnth">
+                        <option value="">Month</option>
+                        @for($m = 1; $m <= 12; $m++)
+                          <option value="{{ $m }}">{{ DateTime::createFromFormat('!m', $m)->format('F') }}</option>
+                        @endfor
+                      </select>
+                    </div>
+                    <div class="col-sm-6">
+                      <label for="abYear" class="form-label">Year</label>
+                      <select class="form-select" id="abYear" name="yr">
+                        <option value="">Year</option>
+                        @for($y = date('Y') + 2; $y >= date('Y') - 10; $y--)
+                          <option value="{{ $y }}">{{ $y }}</option>
+                        @endfor
+                      </select>
+                    </div>
+                    <div class="col-sm-6">
+                      <label for="abScheduleType" class="form-label">Payroll Type</label>
+                      <select class="form-select" id="abScheduleType" name="schedule_type">
+                        <option value="regular">Regular Cut-Off</option>
+                        <option value="weekly">Weekly</option>
+                      </select>
+                    </div>
+                    <div class="col-12">
+                      <label for="abPeriod" class="form-label">Period</label>
+                      <select class="form-select" id="abPeriod" name="period">
+                        <option value="">Select period</option>
+                        <option value="1">15th of the Month</option>
+                        <option value="2">30th of the Month</option>
+                        <option value="3">15th &amp; 30th of the Month</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </section>
             </div>
           </div>
         </form>
       </div>
 
-      <div class="modal-footer px-4 py-3 border-top">
-        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i> Cancel</button>
         <button type="button" class="btn btn-primary px-4" id="btnSaveBenefit">
-          <i class="bi bi-save me-1"></i> Save
+          <i class="fas fa-save me-1" aria-hidden="true"></i> Save
         </button>
       </div>
 
@@ -310,116 +455,119 @@
 </div>
 
 <div class="modal fade" id="editBenefitModal" tabindex="-1" aria-labelledby="editBenefitModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-xl modal-dialog-centered">
-    <div class="modal-content border-0 shadow-lg rounded-4">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
 
-      <div class="modal-header px-4 py-3">
-        <div>
+      <div class="modal-header">
+        <span class="adjustment-benefit-modal-icon" aria-hidden="true"><i class="fas fa-gift"></i></span>
+        <div class="flex-grow-1">
           <h5 class="modal-title fw-semibold mb-0" id="editBenefitModalLabel">Edit Record</h5>
           <small class="text-muted">Update adjustment benefit entry</small>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
-      <div class="modal-body px-4 py-4 bg-light">
+      <div class="modal-body">
         <form id="editBenefitForm">
           @csrf
           <input type="hidden" id="ebId" name="id">
 
-          <div class="bg-white rounded-3 p-3 shadow-sm">
-            <div class="row g-3">
-
-              <div class="col-12">
-                <label for="ebBenefit" class="form-label fw-semibold">Benefit</label>
-                <select class="form-select" id="ebBenefit" name="benefitid">
-                  <option value="">Select benefit</option>
-                  @foreach($benefits as $benefit)
-                    <option value="{{ $benefit->id }}">
-                      {{ $benefit->benefit ?? $benefit->name ?? $benefit->bname ?? 'Benefit '.$benefit->id }}
-                    </option>
-                  @endforeach
-                </select>
-              </div>
-
-              <div class="col-12">
-                <label class="form-label fw-semibold">Employee</label>
-
-                <input type="hidden" id="ebEmployeeId" name="emid">
-
-                <div class="input-group">
-                  <input
-                    type="text"
-                    class="form-control"
-                    id="ebEmployeeName"
-                    placeholder="Select employee..."
-                    readonly
-                  >
-
-                  <button
-                    type="button"
-                    class="btn btn-outline-primary"
-                    id="btnPickEmployeeEdit"
-                    title="Search employee"
-                  >
-                    <i class="bi bi-search"></i> Pick
-                  </button>
+          <div class="row g-3">
+            <div class="col-lg-5">
+              <section class="adjustment-benefit-panel">
+                <div class="adjustment-benefit-panel-heading">
+                  <i class="fas fa-gift" aria-hidden="true"></i>
+                  <div>
+                    <h6>Benefit assignment</h6>
+                    <p>Select the benefit and employee.</p>
+                  </div>
                 </div>
-              </div>
+                <div class="adjustment-benefit-panel-body">
+                  <div class="mb-3">
+                    <label for="ebBenefit" class="form-label">Benefit</label>
+                    <select class="form-select" id="ebBenefit" name="benefitid">
+                      <option value="">Select benefit</option>
+                      @foreach($benefits as $benefit)
+                        <option value="{{ $benefit->id }}">{{ $benefit->benefit ?? $benefit->name ?? $benefit->bname ?? 'Benefit '.$benefit->id }}</option>
+                      @endforeach
+                    </select>
+                  </div>
 
-              <div class="col-md-3">
-                <label for="ebAmount" class="form-label fw-semibold">Amount</label>
-                <input type="text" class="form-control" id="ebAmount" name="amt" placeholder="0.00" autocomplete="off">
-              </div>
+                  <div>
+                    <label for="ebEmployeeName" class="form-label">Employee</label>
+                    <input type="hidden" id="ebEmployeeId" name="emid">
+                    <div class="input-group">
+                      <input type="text" class="form-control" id="ebEmployeeName" placeholder="Select employee..." readonly>
+                      <button type="button" class="btn btn-outline-primary" id="btnPickEmployeeEdit" title="Search employee" aria-label="Search employee">
+                        <i class="fas fa-search" aria-hidden="true"></i><span class="d-none d-sm-inline ms-1">Pick</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </div>
 
-              <div class="col-md-2">
-                <label for="ebMonth" class="form-label fw-semibold">Month</label>
-                <select class="form-select" id="ebMonth" name="mnth">
-                  <option value="">Month</option>
-                  @for($m = 1; $m <= 12; $m++)
-                    <option value="{{ $m }}">
-                      {{ DateTime::createFromFormat('!m', $m)->format('F') }}
-                    </option>
-                  @endfor
-                </select>
-              </div>
-
-              <div class="col-md-2">
-                <label for="ebYear" class="form-label fw-semibold">Year</label>
-                <select class="form-select" id="ebYear" name="yr">
-                  <option value="">Year</option>
-                  @for($y = date('Y') + 2; $y >= date('Y') - 10; $y--)
-                    <option value="{{ $y }}">{{ $y }}</option>
-                  @endfor
-                </select>
-              </div>
-
-              <div class="col-md-2">
-                <label for="ebScheduleType" class="form-label fw-semibold">Payroll Type</label>
-                <select class="form-select" id="ebScheduleType" name="schedule_type">
-                  <option value="regular">Regular Cut-Off</option>
-                  <option value="weekly">Weekly</option>
-                </select>
-              </div>
-
-              <div class="col-md-3">
-                <label for="ebPeriod" class="form-label fw-semibold">Period</label>
-                <select class="form-select" id="ebPeriod" name="period">
-                  <option value="">Select period</option>
-                  <option value="1">15th of the Month</option>
-                  <option value="2">30th of the Month</option>
-                  <option value="3">15th &amp; 30th of the Month</option>
-                </select>
-              </div>
-
+            <div class="col-lg-7">
+              <section class="adjustment-benefit-panel">
+                <div class="adjustment-benefit-panel-heading">
+                  <i class="fas fa-calendar-alt" aria-hidden="true"></i>
+                  <div>
+                    <h6>Payroll allocation</h6>
+                    <p>Set the amount and the payroll period it belongs to.</p>
+                  </div>
+                </div>
+                <div class="adjustment-benefit-panel-body">
+                  <div class="row g-3">
+                    <div class="col-sm-6">
+                      <label for="ebAmount" class="form-label">Amount</label>
+                      <input type="text" class="form-control" id="ebAmount" name="amt" placeholder="0.00" autocomplete="off">
+                    </div>
+                    <div class="col-sm-6">
+                      <label for="ebMonth" class="form-label">Month</label>
+                      <select class="form-select" id="ebMonth" name="mnth">
+                        <option value="">Month</option>
+                        @for($m = 1; $m <= 12; $m++)
+                          <option value="{{ $m }}">{{ DateTime::createFromFormat('!m', $m)->format('F') }}</option>
+                        @endfor
+                      </select>
+                    </div>
+                    <div class="col-sm-6">
+                      <label for="ebYear" class="form-label">Year</label>
+                      <select class="form-select" id="ebYear" name="yr">
+                        <option value="">Year</option>
+                        @for($y = date('Y') + 2; $y >= date('Y') - 10; $y--)
+                          <option value="{{ $y }}">{{ $y }}</option>
+                        @endfor
+                      </select>
+                    </div>
+                    <div class="col-sm-6">
+                      <label for="ebScheduleType" class="form-label">Payroll Type</label>
+                      <select class="form-select" id="ebScheduleType" name="schedule_type">
+                        <option value="regular">Regular Cut-Off</option>
+                        <option value="weekly">Weekly</option>
+                      </select>
+                    </div>
+                    <div class="col-12">
+                      <label for="ebPeriod" class="form-label">Period</label>
+                      <select class="form-select" id="ebPeriod" name="period">
+                        <option value="">Select period</option>
+                        <option value="1">15th of the Month</option>
+                        <option value="2">30th of the Month</option>
+                        <option value="3">15th &amp; 30th of the Month</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </section>
             </div>
           </div>
         </form>
       </div>
 
-      <div class="modal-footer px-4 py-3 border-top">
-        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i> Cancel</button>
         <button type="button" class="btn btn-primary px-4" id="btnUpdateBenefit">
-          <i class="bi bi-save me-1"></i> Update
+          <i class="fas fa-save me-1" aria-hidden="true"></i> Update
         </button>
       </div>
 

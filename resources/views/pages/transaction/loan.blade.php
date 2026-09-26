@@ -43,13 +43,112 @@
     justify-content:center;
   }
 
+  .loan-form-modal .modal-dialog{
+    width:calc(100% - 1.5rem);
+    max-width:900px;
+    margin:.75rem auto;
+  }
+
+  .loan-form-modal .modal-content{
+    display:flex;
+    max-height:calc(100dvh - 1.5rem);
+    overflow:hidden;
+    border:0;
+    border-radius:16px;
+    box-shadow:0 24px 70px rgba(15,23,42,.2);
+  }
+
+  .loan-form-modal .modal-header,
+  .loan-form-modal .modal-footer{
+    flex:0 0 auto;
+    padding:14px 20px;
+    background:#fff;
+  }
+
+  .loan-form-modal .modal-header{
+    border-bottom:1px solid #e5eaf1;
+  }
+
+  .loan-form-modal .modal-footer{
+    border-top:1px solid #e5eaf1;
+  }
+
+  .loan-form-modal .modal-body{
+    min-height:0;
+    overflow-y:auto;
+    padding:16px 20px;
+    background:#f5f8fc;
+  }
+
+  .loan-form-modal .modal-heading,
+  .sched-modal .modal-heading{
+    display:flex;
+    align-items:center;
+    gap:12px;
+  }
+
+  .loan-form-modal .modal-heading-icon,
+  .sched-modal .modal-heading-icon{
+    display:inline-flex;
+    flex:0 0 40px;
+    align-items:center;
+    justify-content:center;
+    width:40px;
+    height:40px;
+    border-radius:12px;
+    background:#eff6ff;
+    color:#0d6efd;
+  }
+
+  .loan-form-section{
+    padding:14px;
+    border:1px solid #e4eaf2;
+    border-radius:12px;
+    background:#fff;
+  }
+
+  .loan-form-section-title{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    margin:0 0 12px;
+    color:#334155;
+    font-size:.95rem;
+    font-weight:700;
+  }
+
+  .loan-form-modal .form-label{
+    margin-bottom:5px;
+    color:#475569;
+    font-size:.84rem;
+    font-weight:600;
+  }
+
+  .loan-form-modal .form-control,
+  .loan-form-modal .form-select,
+  .loan-form-modal .select2-container .select2-selection--single{
+    min-height:40px;
+    border-color:#dbe3ed;
+    border-radius:8px;
+  }
+
+  .loan-form-modal .select2-container{ width:100% !important; }
+  .loan-form-modal .select2-container .select2-selection--single{ height:40px; }
+  .loan-form-modal .select2-container .select2-selection__rendered{ line-height:38px; }
+  .loan-form-modal .select2-container .select2-selection__arrow{ height:38px; }
+  .loan-form-modal .input-group .form-control{ border-radius:8px 0 0 8px; }
+  .loan-form-modal .input-group .btn{ min-width:82px; border-radius:0 8px 8px 0; }
+
   .sched-modal .modal-dialog{
-    max-width:980px;
+    max-width:1080px;
     width:calc(100% - 1rem);
     margin:.5rem auto;
   }
 
   .sched-modal .modal-content{
+    display:flex;
+    flex-direction:column;
+    max-height:calc(100dvh - 1rem);
     border:0;
     border-radius:18px;
     overflow:hidden;
@@ -68,9 +167,16 @@
     gap:10px;
   }
 
+  .sched-modal .modal-body{
+    min-height:0;
+    overflow-y:auto;
+    padding:0;
+    background:#f5f8fc;
+  }
+
   .sched-toolbar{
-    padding:18px 20px 12px;
-    background:#fff;
+    padding:16px 20px 12px;
+    background:transparent;
   }
 
   .sched-grid{
@@ -92,9 +198,51 @@
     height:40px;
   }
 
+  .sched-period-field{
+    grid-column:1 / -1;
+  }
+
+  .sched-period-options{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+  }
+
+  .sched-period-option{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    min-height:38px;
+    padding:7px 12px;
+    border:1px solid #dbe3ee;
+    border-radius:10px;
+    background:#fff;
+    color:#334155;
+    cursor:pointer;
+    user-select:none;
+  }
+
+  .sched-period-option:has(input:checked){
+    border-color:#2563eb;
+    background:#eff6ff;
+    color:#1d4ed8;
+  }
+
+  .sched-period-option input{
+    width:16px;
+    height:16px;
+    accent-color:#2563eb;
+  }
+
+  .sched-help{
+    margin-top:6px;
+    color:#64748b;
+    font-size:.78rem;
+  }
+
   .sched-inline-summary{
     display:grid;
-    grid-template-columns:1fr 1fr;
+    grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));
     gap:14px;
     margin-top:14px;
   }
@@ -126,9 +274,13 @@
     color:#16a34a;
   }
 
+  .sched-inline-card.weekly .value{
+    color:#7c3aed;
+  }
+
   .sched-table-wrap{
     padding:0 20px 18px;
-    background:#fff;
+    background:transparent;
   }
 
   .sched-table-card{
@@ -139,7 +291,7 @@
   }
 
   .sched-table-scroll{
-    max-height:420px;
+    max-height:min(36vh, 360px);
     overflow:auto;
   }
 
@@ -166,10 +318,21 @@
   }
 
   .sched-modal .modal-footer{
+    flex:0 0 auto;
+    margin-top:auto;
     border-top:1px solid rgba(15,23,42,.08);
     padding:14px 20px;
     background:#fff;
   }
+
+  .sched-modal .select2-container{ width:100% !important; }
+  .sched-modal .select2-container .select2-selection--single{
+    height:40px;
+    border-color:#dbe3ed;
+    border-radius:8px;
+  }
+  .sched-modal .select2-container .select2-selection__rendered{ line-height:38px; }
+  .sched-modal .select2-container .select2-selection__arrow{ height:38px; }
 
   .rem-neg{
     color:#dc2626;
@@ -193,6 +356,18 @@
   }
 
   @media (max-width: 767.98px){
+    .loan-form-modal .modal-dialog{
+      width:calc(100% - .5rem);
+      margin:.25rem auto;
+    }
+
+    .loan-form-modal .modal-header,
+    .loan-form-modal .modal-body,
+    .loan-form-modal .modal-footer{
+      padding-left:12px;
+      padding-right:12px;
+    }
+
     .sched-modal .modal-dialog{
       width:calc(100% - .5rem);
       margin:.25rem auto;
@@ -211,7 +386,7 @@
     }
 
     .sched-table-scroll{
-      max-height:300px;
+      max-height:min(32vh, 260px);
     }
   }
 
@@ -250,7 +425,7 @@
 
         @can('transother loan add')
         <button class="btn btn-primary btn-sm px-3 fw-semibold" type="button" id="btnAddLoan">
-          <i class="bi bi-plus-circle"></i> Add New
+          <i class="fas fa-plus-circle" aria-hidden="true"></i> Add New
         </button>
         @endcan
       </div>
@@ -304,91 +479,77 @@
   </div>
 </div>
 
-<div class="modal fade" id="loanModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade loan-form-modal" id="loanModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-    <form id="loanForm" class="modal-content border-0 shadow-lg rounded-3">
+    <form id="loanForm" class="modal-content">
       @csrf
       <input type="hidden" name="id" id="m_id">
 
-      <div class="modal-header border-0 pb-0">
-        <div>
-          <h5 class="modal-title fw-semibold">
-            <i class="bi bi-cash-coin me-2 text-primary"></i>
-            <span id="loanModalTitle">Add Loan</span>
-          </h5>
-          <small class="text-muted">Fill in the loan information below</small>
+      <div class="modal-header">
+        <div class="modal-heading">
+          <span class="modal-heading-icon" aria-hidden="true"><i class="fas fa-money-bill-wave"></i></span>
+          <div>
+            <h5 class="modal-title fw-semibold mb-1" id="loanModalTitle">Add Loan</h5>
+            <small class="text-muted">Add the employee loan and repayment details.</small>
+          </div>
         </div>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
-      <div class="modal-body pt-4">
-        <div class="row g-3">
-          <div class="col-md-6">
-            <label class="form-label">Deduction</label>
-            <select class="form-select" id="m_deduction" name="deduction_id" required></select>
-          </div>
-
-          <div class="col-md-6">
-            <label class="form-label fw-semibold mb-1">Employee Name</label>
-            <div class="input-group">
-              <input type="hidden" id="m_emp_id" name="emp_id">
-              <input
-                type="text"
-                class="form-control"
-                id="m_emp_name"
-                placeholder="Select an employee..."
-                readonly
-              >
-              <button
-                type="button"
-                class="btn btn-outline-primary"
-                id="btnPickEmployee"
-              >
-                <i class="bi bi-search"></i> Pick
-              </button>
+      <div class="modal-body">
+        <section class="loan-form-section">
+          <h6 class="loan-form-section-title"><i class="fas fa-file-invoice-dollar text-primary" aria-hidden="true"></i> Loan details</h6>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="m_deduction">Deduction</label>
+              <select class="form-select" id="m_deduction" name="deduction_id" required></select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="m_emp_name">Employee Name</label>
+              <div class="input-group">
+                <input type="hidden" id="m_emp_id" name="emp_id">
+                <input type="text" class="form-control" id="m_emp_name" placeholder="Select an employee..." readonly>
+                <button type="button" class="btn btn-outline-primary" id="btnPickEmployee" aria-label="Pick employee">
+                  <i class="fas fa-search me-1" aria-hidden="true"></i> Pick
+                </button>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="m_status">Status</label>
+              <select class="form-select" id="m_status" name="status" required>
+                <option value=""></option>
+                <option value="1">New</option>
+                <option value="2">Renew</option>
+              </select>
+            </div>
+            <div class="col-md-8">
+              <label class="form-label" for="m_account_no">Account Number <span class="fw-normal text-muted">(optional)</span></label>
+              <input type="text" class="form-control" id="m_account_no" name="account_no" placeholder="Enter account number">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="m_amount">Loan Amount</label>
+              <input type="number" step="0.01" min="0" class="form-control text-end" id="m_amount" name="amount" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="m_no_months">Number of Months</label>
+              <input type="number" min="1" class="form-control" id="m_no_months" name="no_months" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="m_rem_months">Remaining Months</label>
+              <input type="number" class="form-control" id="m_rem_months" disabled>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="m_loan_date">Loan Date</label>
+              <input type="date" class="form-control" id="m_loan_date" name="loan_date" required>
             </div>
           </div>
-
-          <div class="col-md-6">
-            <label class="form-label">Status</label>
-            <select class="form-select" id="m_status" name="status" required>
-              <option value=""></option>
-              <option value="1">New</option>
-              <option value="2">Renew</option>
-            </select>
-          </div>
-
-          <div class="col-md-6">
-            <label class="form-label">Account Number</label>
-            <input type="text" class="form-control" id="m_account_no" name="account_no" placeholder="Optional">
-          </div>
-
-          <div class="col-md-6">
-            <label class="form-label">Loan Amount</label>
-            <input type="number" step="0.01" min="0" class="form-control" id="m_amount" name="amount" required>
-          </div>
-
-          <div class="col-md-3">
-            <label class="form-label">No. of Month</label>
-            <input type="number" min="1" class="form-control" id="m_no_months" name="no_months" required>
-          </div>
-
-          <div class="col-md-3">
-            <label class="form-label">Rem. Month</label>
-            <input type="number" class="form-control" id="m_rem_months" disabled>
-          </div>
-
-          <div class="col-md-6">
-            <label class="form-label">Date</label>
-            <input type="date" class="form-control" id="m_loan_date" name="loan_date" required>
-          </div>
-        </div>
+        </section>
       </div>
 
-      <div class="modal-footer border-0 pt-0">
-        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+      <div class="modal-footer justify-content-end gap-2">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i> Cancel</button>
         <button type="button" class="btn btn-primary px-4" id="loanSaveBtn">
-          <i class="bi bi-save me-1"></i> Save Loan
+          <i class="fas fa-save me-1" aria-hidden="true"></i> Save Loan
         </button>
       </div>
     </form>
@@ -455,76 +616,72 @@
   </div>
 </div>
 
-<div class="modal fade" id="editLoanModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade loan-form-modal" id="editLoanModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-    <form id="editLoanForm" class="modal-content border-0 shadow-lg rounded-3">
+    <form id="editLoanForm" class="modal-content">
       @csrf
       <input type="hidden" name="id" id="e_id">
 
-      <div class="modal-header border-0 pb-0">
-        <div>
-          <h5 class="modal-title fw-semibold">
-            <i class="bi bi-pencil-square me-2 text-warning"></i>
-            Edit Loan
-          </h5>
-          <small class="text-muted">Update the loan information below</small>
-        </div>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
-
-      <div class="modal-body pt-4">
-        <div class="row g-3">
-          <div class="col-md-6">
-            <label class="form-label">Deduction</label>
-            <select class="form-select" id="e_deduction" name="deduction_id" required></select>
-          </div>
-
-          <div class="col-md-6">
-            <label class="form-label">Name</label>
-            <input type="text" class="form-control" id="e_emp_name" name="emp_name" disabled>
-            <input type="hidden" id="e_emp_id" name="emp_id">
-          </div>
-
-          <div class="col-md-6">
-            <label class="form-label">Status</label>
-            <select class="form-select" id="e_status" name="status" required>
-              <option value=""></option>
-              <option value="1">New</option>
-              <option value="2">Renew</option>
-            </select>
-          </div>
-
-          <div class="col-md-6">
-            <label class="form-label">Account Number</label>
-            <input type="text" class="form-control" id="e_account_no" name="account_no" placeholder="Optional">
-          </div>
-
-          <div class="col-md-6">
-            <label class="form-label">Loan Amount</label>
-            <input type="number" step="0.01" min="0" class="form-control" id="e_amount" name="amount" required>
-          </div>
-
-          <div class="col-md-3">
-            <label class="form-label">No. of Month</label>
-            <input type="number" min="1" class="form-control" id="e_no_months" name="no_months" required>
-          </div>
-
-          <div class="col-md-3">
-            <label class="form-label">Rem. Month</label>
-            <input type="number" class="form-control" id="e_rem_months" disabled>
-          </div>
-
-          <div class="col-md-6">
-            <label class="form-label">Date</label>
-            <input type="date" class="form-control" id="e_loan_date" name="loan_date" required>
+      <div class="modal-header">
+        <div class="modal-heading">
+          <span class="modal-heading-icon" aria-hidden="true"><i class="fas fa-edit"></i></span>
+          <div>
+            <h5 class="modal-title fw-semibold mb-1">Edit Loan</h5>
+            <small class="text-muted">Update the employee loan and repayment details.</small>
           </div>
         </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
-      <div class="modal-footer border-0 pt-0">
-        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-        <button type="button" class="btn btn-warning px-4" id="editLoanSaveBtn">
-          <i class="bi bi-save me-1"></i> Update Loan
+      <div class="modal-body">
+        <section class="loan-form-section">
+          <h6 class="loan-form-section-title"><i class="fas fa-file-invoice-dollar text-primary" aria-hidden="true"></i> Loan details</h6>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="e_deduction">Deduction</label>
+              <select class="form-select" id="e_deduction" name="deduction_id" required></select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="e_emp_name">Employee Name</label>
+              <input type="text" class="form-control" id="e_emp_name" name="emp_name" disabled>
+              <input type="hidden" id="e_emp_id" name="emp_id">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="e_status">Status</label>
+              <select class="form-select" id="e_status" name="status" required>
+                <option value=""></option>
+                <option value="1">New</option>
+                <option value="2">Renew</option>
+              </select>
+            </div>
+            <div class="col-md-8">
+              <label class="form-label" for="e_account_no">Account Number <span class="fw-normal text-muted">(optional)</span></label>
+              <input type="text" class="form-control" id="e_account_no" name="account_no" placeholder="Enter account number">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="e_amount">Loan Amount</label>
+              <input type="number" step="0.01" min="0" class="form-control text-end" id="e_amount" name="amount" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="e_no_months">Number of Months</label>
+              <input type="number" min="1" class="form-control" id="e_no_months" name="no_months" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="e_rem_months">Remaining Months</label>
+              <input type="number" class="form-control" id="e_rem_months" disabled>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="e_loan_date">Loan Date</label>
+              <input type="date" class="form-control" id="e_loan_date" name="loan_date" required>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="modal-footer justify-content-end gap-2">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i> Cancel</button>
+        <button type="button" class="btn btn-primary px-4" id="editLoanSaveBtn">
+          <i class="fas fa-save me-1" aria-hidden="true"></i> Update Loan
         </button>
       </div>
     </form>
@@ -532,79 +689,78 @@
 </div>
 
 <div class="modal fade sched-modal" id="deductionScheduleModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content">
 
       <div class="modal-header">
-        <h5 class="modal-title">
-          <i class="bi bi-calendar-week text-primary"></i>
-          Deduction Schedule
-        </h5>
-        <button class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
-
-      <div class="sched-toolbar">
-        <input type="hidden" id="txtloanid">
-
-        <div class="sched-grid">
-          <div class="sched-field">
-            <label>Employee</label>
-            <input type="text" id="txtschedname" class="form-control" readonly>
-          </div>
-
-          <div class="sched-field">
-            <label>Loan Amount</label>
-            <input type="text" id="txtschedloan" class="form-control text-end" readonly>
-          </div>
-
-          <div class="sched-field">
-            <label>Deduction Period</label>
-            <select id="selloanperiod" class="form-select">
-              <option value="3">Every Pay Day</option>
-              <option value="1">15th of Month</option>
-              <option value="2">30th of Month</option>
-            </select>
-          </div>
-
-          <div class="sched-field">
-            <label>Monthly Amortization</label>
-            <input type="number" class="form-control text-end" id="txtdeductotal">
-          </div>
-
-          <div class="sched-field">
-            <label>No. of Months</label>
-            <input type="number" class="form-control" id="txtcalculatedmonths" readonly>
-          </div>
-
-          <div class="sched-field">
-            <label>Start Month</label>
-            <input type="month" class="form-control" id="txtschedsdate">
-          </div>
-
-          <div class="sched-field">
-            <label>End Month</label>
-            <input type="month" class="form-control" id="txtschededate" readonly>
+        <div class="modal-heading">
+          <span class="modal-heading-icon" aria-hidden="true"><i class="fas fa-calendar-alt"></i></span>
+          <div>
+            <h5 class="modal-title mb-1">Deduction Schedule</h5>
+            <small class="text-muted">Review or update the loan repayment periods and monthly deductions.</small>
           </div>
         </div>
-
-        <div class="sched-inline-summary">
-          <div class="sched-inline-card primary">
-            <div class="label">15th Deduction</div>
-            <div class="value" id="lbl15thmonth">0.00</div>
-          </div>
-
-          <div class="sched-inline-card success">
-            <div class="label">30th Deduction</div>
-            <div class="value" id="lbl30thmonth">0.00</div>
-          </div>
-        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
-      <div class="sched-table-wrap">
-        <div class="sched-table-card">
-          <div class="sched-table-scroll">
-            <table class="table table-hover table-bordered mb-0" id="reclistamor">
-              <thead class="table-light">
+        <div class="modal-body">
+        <div class="sched-toolbar">
+          <input type="hidden" id="txtloanid">
+
+          <div class="sched-grid">
+            <div class="sched-field">
+              <label for="txtschedname">Employee</label>
+              <input type="text" id="txtschedname" class="form-control" readonly>
+            </div>
+
+            <div class="sched-field">
+              <label for="txtschedloan">Loan Amount</label>
+              <input type="text" id="txtschedloan" class="form-control text-end" readonly>
+            </div>
+
+            <div class="sched-field">
+              <label for="selloancoverage">Coverage Type</label>
+              <select id="selloancoverage" class="form-select">
+                <option value="cutoff">Regular Cut-off</option>
+                <option value="weekly">Weekly</option>
+              </select>
+            </div>
+
+            <div class="sched-field">
+              <label for="txtdeductotal">Monthly Amortization</label>
+              <input type="number" class="form-control text-end" id="txtdeductotal">
+            </div>
+
+            <div class="sched-field">
+              <label for="txtcalculatedmonths">No. of Months</label>
+              <input type="number" class="form-control" id="txtcalculatedmonths" readonly>
+            </div>
+
+            <div class="sched-field">
+              <label for="txtschedsdate">Start Month</label>
+              <input type="month" class="form-control" id="txtschedsdate">
+            </div>
+
+            <div class="sched-field">
+              <label for="txtschededate">End Month</label>
+              <input type="month" class="form-control" id="txtschededate" readonly>
+            </div>
+
+            <div class="sched-field sched-period-field">
+              <label>Deduction Periods</label>
+              <div id="schedPeriodOptions" class="sched-period-options" role="group" aria-label="Deduction periods"></div>
+              <div class="sched-help">Choose the payroll cut-offs or weekly periods that will receive the monthly amortization.</div>
+            </div>
+          </div>
+
+          <div class="sched-inline-summary" id="schedPeriodSummary"></div>
+        </div>
+
+        <div class="sched-table-wrap">
+          <div class="sched-table-card">
+            <div class="sched-table-scroll">
+              <table class="table table-hover table-bordered mb-0" id="reclistamor">
+              <thead class="table-light" id="reclistamorHead">
                 <tr>
                   <th style="width:70px">No.</th>
                   <th>Month</th>
@@ -612,8 +768,8 @@
                   <th class="text-center">30th</th>
                   <th style="width:140px" class="text-center">
                     @can('transother loan upd')
-                    <button class="btn btn-warning btn-sm" type="button" id="btnDeleteAllSchedule">
-                      <i class="bi bi-trash"></i> Delete All
+                    <button class="btn btn-outline-danger btn-sm" type="button" id="btnDeleteAllSchedule" title="Delete all schedule rows">
+                      <i class="fas fa-trash" aria-hidden="true"></i> Delete All
                     </button>
                     @else
                     Delete All
@@ -629,19 +785,20 @@
                   </td>
                 </tr>
               </tbody>
-            </table>
+              </table>
+            </div>
           </div>
         </div>
       </div>
 
       <div class="modal-footer">
-        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">
-          Close
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+          <i class="fas fa-times me-1" aria-hidden="true"></i> Close
         </button>
 
         @can('transother loan upd')
         <button class="btn btn-primary" type="button" id="btnSaveSchedule">
-          <i class="bi bi-save"></i> Save Schedule
+          <i class="fas fa-save me-1" aria-hidden="true"></i> Save Schedule
         </button>
         @endcan
       </div>

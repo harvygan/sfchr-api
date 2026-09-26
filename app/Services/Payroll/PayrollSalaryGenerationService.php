@@ -22,6 +22,8 @@ class PayrollSalaryGenerationService
     private ?array $deductionNameMap = null;
     private ?array $benefitMetaMap = null;
     private ?array $deductionMetaMap = null;
+    /** @var array<string, bool> */
+    private array $payreleaseColumnCache = [];
     /** @var array<int, EmployeeModel|null> */
     private array $scheduleEmployeeCache = [];
 
@@ -37,7 +39,13 @@ class PayrollSalaryGenerationService
     ) {
     }
 
-    public function employeeQuery(?int $branchId, ?int $departmentId, int $onHold = 0, ?int $employeeId = null)
+    public function employeeQuery(
+        ?int $branchId,
+        ?int $departmentId,
+        int $onHold = 0,
+        ?int $employeeId = null,
+        ?array $employeeIds = null
+    )
     {
         $employeeSelect = [
             'e.id',
@@ -72,6 +80,7 @@ class PayrollSalaryGenerationService
             ->when($branchId, fn ($q) => $q->where('e.branch', $branchId))
             ->when($departmentId, fn ($q) => $q->where('e.dept', $departmentId))
             ->when($employeeId, fn ($q) => $q->where('e.id', $employeeId))
+            ->when($employeeIds !== null, fn ($q) => $q->whereIn('e.id', $employeeIds))
             ->orderBy('e.lname')
             ->orderBy('e.fname')
             ->orderBy('e.mname');
@@ -92,8 +101,9 @@ class PayrollSalaryGenerationService
         return $query;
     }
 
-    public function generate(array $filters): array
+    public function generationPlan(array $filters): array
     {
+        $this->payreleaseColumnCache = [];
         $month = (int) $filters['month'];
         $year = (int) $filters['year'];
         $cutoff = (int) $filters['cutoff'];
@@ -113,25 +123,105 @@ class PayrollSalaryGenerationService
         );
 
         $employees = $this->employeeQuery($branchId, $departmentId, $onHold, $employeeId)->get();
+        $employeeIds = $employees->pluck('id')->map(fn ($id) => (int) $id)->unique()->values();
+        $releasedIds = $employeeIds->isEmpty()
+            ? collect()
+            : $this->releasedPayrollEmployeeIds(
+                $employeeIds,
+                $month,
+                $year,
+                $cutoff,
+                $coverageType,
+                $dateFrom,
+                $dateTo
+            );
+        $releasedLookup = $releasedIds->mapWithKeys(fn ($id) => [(int) $id => true]);
+        $releasedEmployees = $employees
+            ->filter(fn ($employee) => $releasedLookup->has((int) $employee->id))
+            ->unique('id')
+            ->values();
+        $eligibleEmployeeIds = $employees
+            ->reject(fn ($employee) => $releasedLookup->has((int) $employee->id))
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
+        $releasedPreview = $releasedEmployees->take(5)->map(fn ($employee) => [
+            'id' => (int) $employee->id,
+            'name' => $this->payrollEmployeeName($employee),
+        ])->values();
+
+        return [
+            'employee_count' => $employeeIds->count(),
+            'eligible_count' => $eligibleEmployeeIds->count(),
+            'eligible_employee_ids' => $eligibleEmployeeIds->all(),
+            'released_count' => $releasedIds->count(),
+            'released_preview' => $releasedPreview->all(),
+            'released_more_count' => max(0, $releasedIds->count() - $releasedPreview->count()),
+            'date_from' => $dateFrom,
+            'date_to' => $dateTo,
+        ];
+    }
+
+    public function generate(array $filters): array
+    {
+        $this->payreleaseColumnCache = [];
+        $month = (int) $filters['month'];
+        $year = (int) $filters['year'];
+        $cutoff = (int) $filters['cutoff'];
+        $branchId = $filters['branch_id'] ?? null;
+        $departmentId = $filters['department_id'] ?? null;
+        $employeeId = $filters['employee_id'] ?? null;
+        $employeeIdsFilter = isset($filters['employee_ids'])
+            ? array_values(array_unique(array_map('intval', $filters['employee_ids'])))
+            : null;
+        $onHold = (int) ($filters['on_hold'] ?? 0);
+        $skipReleased = (bool) ($filters['skip_released'] ?? false);
+        $coverageType = $this->normalizeCoverageType($filters['payroll_coverage_type'] ?? 'cutoff');
+
+        [$dateFrom, $dateTo] = $this->resolveRange(
+            $month,
+            $year,
+            $cutoff,
+            $filters['base_date_from'] ?? null,
+            $filters['base_date_to'] ?? null,
+            $coverageType
+        );
+
+        $employees = $this->employeeQuery($branchId, $departmentId, $onHold, $employeeId, $employeeIdsFilter)->get();
 
         if ($employees->isEmpty()) {
             return [
                 'employee_count' => 0,
+                'skipped_count' => 0,
                 'date_from' => $dateFrom,
                 'date_to' => $dateTo,
             ];
         }
 
-        $this->assertProtectedSnapshotSchema();
+        $generatedCount = 0;
+        $skippedCount = 0;
 
-        DB::transaction(function () use ($employees, $month, $year, $cutoff, $onHold, $dateFrom, $dateTo, $coverageType) {
+        DB::transaction(function () use (
+            $employees,
+            $month,
+            $year,
+            $cutoff,
+            $onHold,
+            $dateFrom,
+            $dateTo,
+            $coverageType,
+            $skipReleased,
+            &$generatedCount,
+            &$skippedCount
+        ) {
             $employeeIds = $employees->pluck('id')->filter()->map(fn ($id) => (int) $id)->values();
 
             // Serialize generation against release even when this is the
             // employee's first draft and no payrelease detail row exists yet.
             DB::table('employee')->whereIn('id', $employeeIds)->orderBy('id')->lockForUpdate()->get(['id']);
 
-            $this->assertPayrollIsDraft(
+            $releasedEmployeeIds = $this->releasedPayrollEmployeeIds(
                 $employeeIds,
                 $month,
                 $year,
@@ -139,8 +229,31 @@ class PayrollSalaryGenerationService
                 $coverageType,
                 $dateFrom,
                 $dateTo,
-                'regenerate'
+                true
             );
+
+            if ($releasedEmployeeIds->isNotEmpty() && !$skipReleased) {
+                $this->releaseGuard->assertDraft(
+                    $releasedEmployeeIds->map(fn ($id) => (object) ['emid' => $id, 'payrel' => 1]),
+                    'regenerate'
+                );
+            }
+
+            $employeesToGenerate = $releasedEmployeeIds->isEmpty()
+                ? $employees
+                : $employees->reject(fn ($employee) => $releasedEmployeeIds->contains((int) $employee->id))->values();
+            $skippedCount = $employees->count() - $employeesToGenerate->count();
+            $employeeIds = $employeesToGenerate->pluck('id')->filter()->map(fn ($id) => (int) $id)->values();
+
+            if ($employeesToGenerate->isEmpty()) {
+                $generatedCount = 0;
+
+                return;
+            }
+
+            // Check the release lock before other generation prerequisites so
+            // a released cutoff reports the reason payroll cannot be changed.
+            $this->assertProtectedSnapshotSchema();
 
             $legacyDraftQuery = DB::table('payrelease')
                 ->whereIn('emid', $employeeIds)
@@ -180,20 +293,39 @@ class PayrollSalaryGenerationService
                 $deleteBreakdown->delete();
             }
 
-            foreach ($employees as $employee) {
+            foreach ($employeesToGenerate as $employee) {
                 $this->generateEmployee($employee, $month, $year, $cutoff, $onHold, $dateFrom, $dateTo, $coverageType);
             }
+
+            $generatedCount = $employeesToGenerate->count();
         });
 
         return [
-            'employee_count' => $employees->count(),
+            'employee_count' => $generatedCount,
+            'skipped_count' => $skippedCount,
             'date_from' => $dateFrom,
             'date_to' => $dateTo,
         ];
     }
 
+    private function payrollEmployeeName(object $employee): string
+    {
+        $lastName = trim((string) ($employee->lname ?? ''));
+        $givenNames = trim(implode(' ', array_filter([
+            trim((string) ($employee->fname ?? '')),
+            trim((string) ($employee->mname ?? '')),
+        ], fn (string $name): bool => $name !== '')));
+
+        if ($lastName !== '' && $givenNames !== '') {
+            return strtoupper($lastName) . ', ' . $givenNames;
+        }
+
+        return $lastName !== '' ? strtoupper($lastName) : ($givenNames !== '' ? $givenNames : 'Unknown employee');
+    }
+
     public function deleteGenerated(array $filters): int
     {
+        $this->payreleaseColumnCache = [];
         $month = (int) $filters['month'];
         $year = (int) $filters['year'];
         $cutoff = (int) $filters['cutoff'];
@@ -642,7 +774,7 @@ class PayrollSalaryGenerationService
         ?string $dateTo,
         string $operation
     ): void {
-        if (!Schema::hasColumn('payrelease', 'payrel')) {
+        if (!$this->hasPayreleaseColumn('payrel')) {
             throw new \RuntimeException('The payroll release-status column is missing; payroll changes are disabled for safety.');
         }
 
@@ -662,14 +794,62 @@ class PayrollSalaryGenerationService
         $this->releaseGuard->assertDraft($rows, $operation);
     }
 
+    private function releasedPayrollEmployeeIds(
+        Collection $employeeIds,
+        int $month,
+        int $year,
+        int $cutoff,
+        string $coverageType,
+        ?string $dateFrom,
+        ?string $dateTo,
+        bool $lockRows = false
+    ): Collection {
+        if (!$this->hasPayreleaseColumn('payrel')) {
+            throw new \RuntimeException('The payroll release-status column is missing; payroll changes are disabled for safety.');
+        }
+
+        if ($employeeIds->isEmpty()) {
+            return collect();
+        }
+
+        $query = DB::table('payrelease')
+            ->whereIn('emid', $employeeIds)
+            ->where('lmnth', $month)
+            ->where('lyr', $year)
+            ->where('payprd', $cutoff)
+            ->where('payrel', 1);
+
+        $this->applyCoverageScope($query, $coverageType, $dateFrom, $dateTo);
+
+        if ($lockRows) {
+            $query->lockForUpdate();
+        }
+
+        return $query
+            ->get(['emid'])
+            ->pluck('emid')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
+    }
+
     private function assertProtectedSnapshotSchema(): void
     {
-        if (! Schema::hasColumn('payrelease', 'employee_retention_schedule_id')
-            || ! Schema::hasColumn('payrelease', 'protected_deduction_snapshot')) {
+        if (! $this->hasPayreleaseColumn('employee_retention_schedule_id')
+            || ! $this->hasPayreleaseColumn('protected_deduction_snapshot')) {
             throw new \RuntimeException(
                 'Payroll generation is unavailable until the protected-deduction snapshot migration is applied.'
             );
         }
+    }
+
+    private function hasPayreleaseColumn(string $column): bool
+    {
+        if (! array_key_exists($column, $this->payreleaseColumnCache)) {
+            $this->payreleaseColumnCache[$column] = Schema::hasColumn('payrelease', $column);
+        }
+
+        return $this->payreleaseColumnCache[$column];
     }
 
     private function reverseAccountChargeDeductions(
@@ -1252,43 +1432,43 @@ class PayrollSalaryGenerationService
                 'onhold' => $onHold,
             ];
 
-            if (Schema::hasColumn('payrelease', 'payroll_coverage_type')) {
+            if ($this->hasPayreleaseColumn('payroll_coverage_type')) {
                 $payload['payroll_coverage_type'] = $coverageType;
             }
 
-            if (Schema::hasColumn('payrelease', 'payroll_coverage_from')) {
+            if ($this->hasPayreleaseColumn('payroll_coverage_from')) {
                 $payload['payroll_coverage_from'] = $dateFrom;
             }
 
-            if (Schema::hasColumn('payrelease', 'payroll_coverage_to')) {
+            if ($this->hasPayreleaseColumn('payroll_coverage_to')) {
                 $payload['payroll_coverage_to'] = $dateTo;
             }
 
-            if (Schema::hasColumn('payrelease', 'employee_account_charge_id')) {
+            if ($this->hasPayreleaseColumn('employee_account_charge_id')) {
                 $payload['employee_account_charge_id'] = (int) ($row['employee_account_charge_id'] ?? 0) ?: null;
             }
 
-            if (Schema::hasColumn('payrelease', 'employee_account_charge_schedule_id')) {
+            if ($this->hasPayreleaseColumn('employee_account_charge_schedule_id')) {
                 $payload['employee_account_charge_schedule_id'] = (int) ($row['employee_account_charge_schedule_id'] ?? 0) ?: null;
             }
 
-            if (Schema::hasColumn('payrelease', 'charge_source_type')) {
+            if ($this->hasPayreleaseColumn('charge_source_type')) {
                 $payload['charge_source_type'] = ($row['charge_source_type'] ?? '') !== '' ? (string) $row['charge_source_type'] : null;
             }
 
-            if (Schema::hasColumn('payrelease', 'payroll_run_key')) {
+            if ($this->hasPayreleaseColumn('payroll_run_key')) {
                 $payload['payroll_run_key'] = ($row['payroll_run_key'] ?? '') !== '' ? (string) $row['payroll_run_key'] : null;
             }
 
-            if (Schema::hasColumn('payrelease', 'employee_retention_transaction_id')) {
+            if ($this->hasPayreleaseColumn('employee_retention_transaction_id')) {
                 $payload['employee_retention_transaction_id'] = (int) ($row['employee_retention_transaction_id'] ?? 0) ?: null;
             }
 
-            if (Schema::hasColumn('payrelease', 'employee_retention_schedule_id')) {
+            if ($this->hasPayreleaseColumn('employee_retention_schedule_id')) {
                 $payload['employee_retention_schedule_id'] = (int) ($row['retention_schedule_id'] ?? 0) ?: null;
             }
 
-            if (Schema::hasColumn('payrelease', 'protected_deduction_snapshot')) {
+            if ($this->hasPayreleaseColumn('protected_deduction_snapshot')) {
                 $actions = $row['protected_snapshot_actions'] ?? [];
                 $payload['protected_deduction_snapshot'] = $actions === [] ? null : json_encode(
                     ['version' => 1, 'actions' => $actions],
@@ -1296,39 +1476,39 @@ class PayrollSalaryGenerationService
                 );
             }
 
-            if (Schema::hasColumn('payrelease', 'retention_source_type')) {
+            if ($this->hasPayreleaseColumn('retention_source_type')) {
                 $payload['retention_source_type'] = ($row['retention_source_type'] ?? '') !== '' ? (string) $row['retention_source_type'] : null;
             }
 
-            if (Schema::hasColumn('payrelease', 'government_loan_id')) {
+            if ($this->hasPayreleaseColumn('government_loan_id')) {
                 $payload['government_loan_id'] = (int) ($row['government_loan_id'] ?? 0) ?: null;
             }
 
-            if (Schema::hasColumn('payrelease', 'government_loan_schedule_id')) {
+            if ($this->hasPayreleaseColumn('government_loan_schedule_id')) {
                 $payload['government_loan_schedule_id'] = (int) ($row['government_loan_schedule_id'] ?? 0) ?: null;
             }
 
-            if (Schema::hasColumn('payrelease', 'government_loan_transaction_id')) {
+            if ($this->hasPayreleaseColumn('government_loan_transaction_id')) {
                 $payload['government_loan_transaction_id'] = (int) ($row['government_loan_transaction_id'] ?? 0) ?: null;
             }
 
-            if (Schema::hasColumn('payrelease', 'service_charge_filing_id')) {
+            if ($this->hasPayreleaseColumn('service_charge_filing_id')) {
                 $payload['service_charge_filing_id'] = (int) ($row['service_charge_filing_id'] ?? 0) ?: null;
             }
 
-            if (Schema::hasColumn('payrelease', 'service_charge_source_type')) {
+            if ($this->hasPayreleaseColumn('service_charge_source_type')) {
                 $payload['service_charge_source_type'] = ($row['service_charge_source_type'] ?? '') !== '' ? (string) $row['service_charge_source_type'] : null;
             }
 
-            if (Schema::hasColumn('payrelease', 'travel_order_id')) {
+            if ($this->hasPayreleaseColumn('travel_order_id')) {
                 $payload['travel_order_id'] = (int) ($row['travel_order_id'] ?? 0) ?: null;
             }
 
-            if (Schema::hasColumn('payrelease', 'travel_order_source_type')) {
+            if ($this->hasPayreleaseColumn('travel_order_source_type')) {
                 $payload['travel_order_source_type'] = ($row['travel_order_source_type'] ?? '') !== '' ? (string) $row['travel_order_source_type'] : null;
             }
 
-            if (Schema::hasColumn('payrelease', 'leave_credit_monetization_id')) {
+            if ($this->hasPayreleaseColumn('leave_credit_monetization_id')) {
                 $payload['leave_credit_monetization_id'] = (int) ($row['leave_credit_monetization_id'] ?? 0) ?: null;
             }
 

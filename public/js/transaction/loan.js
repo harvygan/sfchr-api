@@ -152,6 +152,15 @@ function initLoanSelect2() {
         });
     }
 
+    if (!$('#selloancoverage').hasClass('select2-hidden-accessible')) {
+        $('#selloancoverage').select2({
+            ...s2Base,
+            width: '100%',
+            minimumResultsForSearch: Infinity,
+            dropdownParent: $('#deductionScheduleModal')
+        });
+    }
+
     if (!$('#employeeFilterBranch').hasClass('select2-hidden-accessible')) {
         $('#employeeFilterBranch').select2({
             ...s2Base,
@@ -405,7 +414,7 @@ function resetLoanModal() {
     $('#m_no_months').val('');
     $('#m_rem_months').val(0);
     $('#loanModalTitle').text('Add Loan');
-    $('#loanSaveBtn').html('<i class="bi bi-save me-1"></i> Save Loan');
+    $('#loanSaveBtn').html('<i class="fas fa-save me-1" aria-hidden="true"></i> Save Loan');
     $('#m_loan_date').val(new Date().toISOString().slice(0, 10));
 
     $('#m_deduction').val('').trigger('change.select2');
@@ -530,27 +539,144 @@ function pickEmployee(id, name) {
     bootstrap.Modal.getInstance(document.getElementById('employeeModal'))?.hide();
 }
 
+const LOAN_SCHEDULE_PERIODS = {
+    cutoff: [
+        { value: 1, label: '15th Cut-off', shortLabel: '15th', tone: 'primary' },
+        { value: 2, label: '30th Cut-off', shortLabel: '30th', tone: 'success' }
+    ],
+    weekly: [
+        { value: 1, label: '1st Week', shortLabel: '1st Week', tone: 'weekly' },
+        { value: 2, label: '2nd Week', shortLabel: '2nd Week', tone: 'weekly' },
+        { value: 3, label: '3rd Week', shortLabel: '3rd Week', tone: 'weekly' },
+        { value: 4, label: '4th Week', shortLabel: '4th Week', tone: 'weekly' }
+    ]
+};
+
+let ACTIVE_SCHEDULE_CONFIG = {
+    coverageType: 'cutoff',
+    selectedPeriods: [1, 2]
+};
+
+function schedulePeriodDefinitions(coverageType = ACTIVE_SCHEDULE_CONFIG.coverageType, selectedPeriods = ACTIVE_SCHEDULE_CONFIG.selectedPeriods) {
+    const values = Array.isArray(selectedPeriods) && selectedPeriods.length
+        ? selectedPeriods.map(Number).filter(Number.isFinite)
+        : LOAN_SCHEDULE_PERIODS[coverageType].map((period) => period.value);
+
+    return LOAN_SCHEDULE_PERIODS[coverageType].filter((period) => values.includes(period.value));
+}
+
+function scheduleStoragePeriod(coverageType, displayPeriod) {
+    return coverageType === 'weekly' ? Number(displayPeriod) + 3 : Number(displayPeriod);
+}
+
+function scheduleDisplayPeriod(coverageType, storagePeriod) {
+    return coverageType === 'weekly' ? Number(storagePeriod) - 3 : Number(storagePeriod);
+}
+
+function scheduleAmountForPeriod(row, period) {
+    if (row?.deductions && Object.prototype.hasOwnProperty.call(row.deductions, String(period))) {
+        return Number(row.deductions[String(period)]) || 0;
+    }
+
+    if (Number(period) === 1) return Number(row?.deduction_15) || 0;
+    if (Number(period) === 2) return Number(row?.deduction_30) || 0;
+    return 0;
+}
+
+function allocateScheduleAmount(amount, count) {
+    const totalCents = Math.round((Number(amount) || 0) * 100);
+    if (!count || totalCents <= 0) return [];
+
+    const baseCents = Math.floor(totalCents / count);
+    const allocations = Array.from({ length: count }, () => baseCents);
+    allocations[allocations.length - 1] += totalCents - (baseCents * count);
+
+    return allocations.map((cents) => cents / 100);
+}
+
+function selectedSchedulePeriods() {
+    return $('#schedPeriodOptions input[name="sched_period"]:checked')
+        .map(function () { return Number($(this).val()); })
+        .get()
+        .filter(Number.isFinite)
+        .sort((a, b) => a - b);
+}
+
+function renderSchedulePeriodOptions(coverageType, selectedPeriods) {
+    const definitions = LOAN_SCHEDULE_PERIODS[coverageType] || LOAN_SCHEDULE_PERIODS.cutoff;
+    const selected = (selectedPeriods?.length ? selectedPeriods : definitions.map((period) => period.value))
+        .map(Number);
+
+    $('#schedPeriodOptions').html(definitions.map((period) => `
+        <label class="sched-period-option">
+            <input type="checkbox" name="sched_period" value="${period.value}" ${selected.includes(period.value) ? 'checked' : ''}>
+            <span>${escapeHtml(period.label)}</span>
+        </label>
+    `).join(''));
+}
+
+function renderScheduleSummary(schedule) {
+    const definitions = schedulePeriodDefinitions();
+    const totals = {};
+
+    definitions.forEach((period) => {
+        totals[period.value] = (schedule || []).reduce(
+            (sum, row) => sum + scheduleAmountForPeriod(row, period.value),
+            0
+        );
+    });
+
+    $('#schedPeriodSummary').html(definitions.map((period) => `
+        <div class="sched-inline-card ${period.tone}">
+            <div class="label">${escapeHtml(period.label)}</div>
+            <div class="value">${money(totals[period.value])}</div>
+        </div>
+    `).join(''));
+}
+
+function renderScheduleTableHeader() {
+    const definitions = schedulePeriodDefinitions();
+    const actionHeader = $('#btnDeleteAllSchedule').length
+        ? $('#btnDeleteAllSchedule').prop('outerHTML')
+        : 'Delete All';
+
+    $('#reclistamorHead').html(`
+        <tr>
+            <th style="width:70px">No.</th>
+            <th>Month</th>
+            ${definitions.map((period) => `<th class="text-center">${escapeHtml(period.shortLabel)}</th>`).join('')}
+            <th style="width:140px" class="text-center">${actionHeader}</th>
+        </tr>
+    `);
+}
+
 function renderSchedule(schedule) {
+    const definitions = schedulePeriodDefinitions();
+    const colspan = definitions.length + 3;
+    renderScheduleTableHeader();
+    renderScheduleSummary(schedule);
+
     if (!schedule.length) {
         $('#reclistamor tbody').html(`
             <tr>
-                <td colspan="5" class="text-center text-muted">No schedule generated</td>
+                <td colspan="${colspan}" class="text-center text-muted">No schedule generated</td>
             </tr>
         `);
         return;
     }
 
     const loanId = $('#txtloanid').val();
-
-    const html = schedule.map((r, idx) => {
+    const html = schedule.map((row, idx) => {
         const actionHtml = PERMISSIONS.edit
             ? `
                 <button
                     type="button"
                     class="btn btn-sm btn-outline-danger btn-delete-schedule-row"
                     data-loan-id="${escapeHtml(loanId)}"
-                    data-month="${escapeHtml(r.month)}">
-                    Delete
+                    data-month="${escapeHtml(row.month)}"
+                    title="Delete month"
+                    aria-label="Delete ${escapeHtml(row.month)}">
+                    <i class="fas fa-trash"></i>
                 </button>
               `
             : `<span class="text-muted small">No Access</span>`;
@@ -558,9 +684,8 @@ function renderSchedule(schedule) {
         return `
             <tr>
                 <td>${idx + 1}</td>
-                <td>${escapeHtml(r.month)}</td>
-                <td class="text-end">${money(r.deduction_15)}</td>
-                <td class="text-end">${money(r.deduction_30)}</td>
+                <td>${escapeHtml(row.month)}</td>
+                ${definitions.map((period) => `<td class="text-end">${money(scheduleAmountForPeriod(row, period.value))}</td>`).join('')}
                 <td class="text-center">${actionHtml}</td>
             </tr>
         `;
@@ -578,7 +703,7 @@ function deductionSchedule(loanId) {
 
     $('#reclistamor tbody').html(`
         <tr>
-            <td colspan="5" class="text-center text-muted">Loading...</td>
+            <td colspan="${schedulePeriodDefinitions().length + 3}" class="text-center text-muted">Loading...</td>
         </tr>
     `);
 
@@ -600,9 +725,23 @@ function deductionSchedule(loanId) {
             $('#txtdeductotal').val(loan.monthly_amortization ?? 0);
             $('#txtschedsdate').val(loan.start_month ?? '');
             $('#txtschededate').val(loan.end_month ?? '');
-            $('#lbl15thmonth').text(money(loan.total_15 ?? 0));
-            $('#lbl30thmonth').text(money(loan.total_30 ?? 0));
-            $('#selloanperiod').val(String(loan.lperiod ?? 3));
+            const coverageType = loan.coverage_type === 'weekly'
+                ? 'weekly'
+                : 'cutoff';
+            const fallbackPeriods = coverageType === 'weekly'
+                ? [1, 2, 3, 4]
+                : (Number(loan.lperiod) === 1 ? [1] : Number(loan.lperiod) === 2 ? [2] : [1, 2]);
+            const selectedPeriods = (loan.selected_periods || fallbackPeriods)
+                .map(Number)
+                .filter(Number.isFinite);
+
+            ACTIVE_SCHEDULE_CONFIG = {
+                coverageType,
+                selectedPeriods: selectedPeriods.length ? selectedPeriods : fallbackPeriods
+            };
+
+            $('#selloancoverage').val(coverageType);
+            renderSchedulePeriodOptions(coverageType, ACTIVE_SCHEDULE_CONFIG.selectedPeriods);
             $('#txtcalculatedmonths').val(loan.no_months ?? 0);
 
             renderSchedule(schedule);
@@ -616,14 +755,19 @@ function deductionSchedule(loanId) {
 function computemonth() {
     const loanAmount = parseFloat(String($('#txtschedloan').val()).replace(/,/g, '')) || 0;
     const monthlyAmort = parseFloat($('#txtdeductotal').val()) || 0;
-    const period = parseInt($('#selloanperiod').val(), 10) || 3;
+    const coverageType = $('#selloancoverage').val() === 'weekly' ? 'weekly' : 'cutoff';
+    const periods = selectedSchedulePeriods();
     const startMonth = $('#txtschedsdate').val();
 
-    if (!loanAmount || !monthlyAmort || !startMonth) {
+    ACTIVE_SCHEDULE_CONFIG = {
+        coverageType,
+        selectedPeriods: periods
+    };
+    renderScheduleTableHeader();
+
+    if (!loanAmount || !monthlyAmort || !startMonth || !periods.length) {
         $('#txtcalculatedmonths').val('');
         $('#txtschededate').val('');
-        $('#lbl15thmonth').text(money(0));
-        $('#lbl30thmonth').text(money(0));
         renderSchedule([]);
         return;
     }
@@ -637,49 +781,39 @@ function computemonth() {
     const endMonthNum = String(endDate.getMonth() + 1).padStart(2, '0');
     $('#txtschededate').val(`${endYear}-${endMonthNum}`);
 
-    let total15 = 0;
-    let total30 = 0;
     const rows = [];
+    const allocations = allocateScheduleAmount(monthlyAmort, periods.length);
 
     for (let i = 0; i < months; i++) {
         const d = new Date(startYear, startMonthNum - 1 + i, 1);
         const month = String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
 
-        let deduct15 = 0;
-        let deduct30 = 0;
-
-        if (period === 1) {
-            deduct15 = monthlyAmort;
-            total15 += deduct15;
-        } else if (period === 2) {
-            deduct30 = monthlyAmort;
-            total30 += deduct30;
-        } else {
-            deduct15 = Number((monthlyAmort / 2).toFixed(2));
-            deduct30 = Number((monthlyAmort - deduct15).toFixed(2));
-            total15 += deduct15;
-            total30 += deduct30;
-        }
-
         rows.push({
             month,
-            deduction_15: deduct15,
-            deduction_30: deduct30
+            deductions: Object.fromEntries(periods.map((period, index) => [period, allocations[index]]))
         });
     }
 
-    $('#lbl15thmonth').text(money(total15));
-    $('#lbl30thmonth').text(money(total30));
     renderSchedule(rows);
 }
 
 function savescheddeduction() {
     if (!PERMISSIONS.edit) return;
 
+    const selectedPeriods = selectedSchedulePeriods();
+    if (!selectedPeriods.length) {
+        Swal.fire('Select a period', 'Choose at least one deduction period before saving.', 'warning');
+        return;
+    }
+
     const payload = {
         _token: CSRF,
         loan_id: $('#txtloanid').val(),
-        period: $('#selloanperiod').val(),
+        coverage_type: ACTIVE_SCHEDULE_CONFIG.coverageType,
+        selected_periods: selectedPeriods,
+        period: ACTIVE_SCHEDULE_CONFIG.coverageType === 'weekly'
+            ? (selectedPeriods[0] || 1) + 3
+            : (selectedPeriods.length === 2 ? 3 : (selectedPeriods[0] || 1)),
         months: parseInt($('#txtcalculatedmonths').val(), 10) || 0,
         start_month: $('#txtschedsdate').val(),
         end_month: $('#txtschededate').val(),
@@ -850,7 +984,7 @@ function bindEvents() {
         savescheddeduction();
     });
 
-    $('#btnDeleteAllSchedule').on('click', function () {
+    $(document).on('click', '#btnDeleteAllSchedule', function () {
         deleteLoanSchedule($('#txtloanid').val());
     });
 
@@ -866,7 +1000,21 @@ function bindEvents() {
         $('#e_rem_months').val(this.value || 0);
     });
 
-    $('#txtdeductotal, #selloanperiod, #txtschedsdate').on('input change', function () {
+    $('#txtdeductotal, #txtschedsdate').on('input change', function () {
+        computemonth();
+    });
+
+    $('#selloancoverage').on('change', function () {
+        const coverageType = this.value === 'weekly' ? 'weekly' : 'cutoff';
+        const selectedPeriods = LOAN_SCHEDULE_PERIODS[coverageType].map((period) => period.value);
+
+        ACTIVE_SCHEDULE_CONFIG = { coverageType, selectedPeriods };
+        renderSchedulePeriodOptions(coverageType, selectedPeriods);
+        computemonth();
+    });
+
+    $('#schedPeriodOptions').on('change', 'input[name="sched_period"]', function () {
+        ACTIVE_SCHEDULE_CONFIG.selectedPeriods = selectedSchedulePeriods();
         computemonth();
     });
 
@@ -903,6 +1051,8 @@ $(document).ready(function () {
     initLoanSelect2();
     bindEvents();
     setDefaultDates();
+    renderSchedulePeriodOptions('cutoff', [1, 2]);
+    renderScheduleTableHeader();
 
     if (PERMISSIONS.view) {
         loadDeductionOptions();
