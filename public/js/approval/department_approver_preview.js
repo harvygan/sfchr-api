@@ -8,6 +8,7 @@
     const employeeSelector = String($container.data('employee-selector') || '');
     const fromSelector = String($container.data('from-selector') || '');
     const toSelector = String($container.data('to-selector') || fromSelector);
+    const refreshSelector = String($container.data('refresh-selector') || '');
     const route = $container.data('preview-route');
     const $mode = $container.find('[data-approver-mode]');
     const $display = $container.find('[data-approver-display]');
@@ -55,7 +56,10 @@
       });
     }
 
-    form.on('change', `${employeeSelector},${fromSelector},${toSelector}`, refresh);
+    const watchedSelectors = [employeeSelector, fromSelector, toSelector, refreshSelector]
+      .filter(Boolean)
+      .join(',');
+    form.on('change', watchedSelectors, refresh);
     refresh();
   }
 

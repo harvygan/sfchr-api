@@ -534,6 +534,7 @@ $(function () {
 
         renderLeaveSpendPanel('');
         syncDurationDateFields();
+        $('#inclusive_from').trigger('change');
     }
 
     function openCreateModal() {
@@ -595,8 +596,8 @@ $(function () {
                     balance_as_of: row.balance_as_of
                 });
 
+                $('#inclusive_from').trigger('change');
                 leaveModalInstance.show();
-                fetchProposal();
             })
             .fail(function (xhr) {
                 showError(getErrorMessage(xhr, 'Failed to load leave record.'));

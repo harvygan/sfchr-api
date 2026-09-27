@@ -320,9 +320,11 @@
                                     </div>
 
                                 </div>
+
                             </div>
                     </div>
 
+                    <div class="leave-layout-column">
                     <div class="leave-card">
                             <div class="leave-card-head">
                                 <div class="leave-card-head-icon">
@@ -403,6 +405,36 @@
                                         <div class="small text-muted">The server recalculates working days from the effective schedule and holidays.</div>
                                 </div>
                             </div>
+                    </div>
+
+                    <div class="leave-card">
+                        <div class="leave-card-head">
+                            <div class="leave-card-head-icon">
+                                <i class="fas fa-user-check" aria-hidden="true"></i>
+                            </div>
+                            <div>
+                                <h6>Department Approver</h6>
+                                <small>Approval routing for the selected leave dates</small>
+                            </div>
+                        </div>
+                        <div class="leave-card-body">
+                            <input type="hidden" id="leaveApproverEmployee" value="{{ $employeeId }}">
+                            <div
+                                class="department-approver-preview"
+                                data-department-approver
+                                data-department-approver-type="leave"
+                                data-employee-selector="#leaveApproverEmployee"
+                                data-from-selector="#inclusive_from"
+                                data-to-selector="#inclusive_to"
+                                data-refresh-selector="#duration_type"
+                                data-preview-route="{{ route('approval.department-approver-preview') }}"
+                            >
+                                <input type="hidden" name="department_approver_employee_id">
+                                <div class="small text-muted mb-1" data-approver-mode></div>
+                                <div class="form-control bg-light" data-approver-display role="status" aria-live="polite">Resolving Department approver…</div>
+                            </div>
+                        </div>
+                    </div>
                     </div>
                 </div>
             </div>
