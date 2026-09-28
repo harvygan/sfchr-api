@@ -54,7 +54,7 @@ final class PayrollProtectedDeductionOrchestrator
     ): array {
         $protectedRunKey = self::protectedRunKey($payrollRunKey, $employeeId);
         $groups = $this->governmentLoanDeductions->groupsForEmployee($employeeId, $year, $month, $period, $coverageType);
-        $groups += $this->cashAdvanceGroups($employeeId, $currentCashAdvanceRows, $period, $coverageType);
+        $groups += $this->accountChargeGroups($employeeId, $currentCashAdvanceRows, $period, $coverageType);
         $groups += $this->retentionGroups($employeeId, $currentRetentionRows);
 
         $candidates = [];
@@ -141,12 +141,13 @@ final class PayrollProtectedDeductionOrchestrator
     }
 
     /** @param iterable<object> $currentRows @return array<string, array<string, mixed>> */
-    private function cashAdvanceGroups(int $employeeId, iterable $currentRows, int $period, string $coverageType): array
+    private function accountChargeGroups(int $employeeId, iterable $currentRows, int $period, string $coverageType): array
     {
         $groups = [];
         $combinedRegular = $coverageType === 'cutoff' && $period === 3;
         foreach ($currentRows as $row) {
-            if (($row->charge_source_type ?? '') !== EmployeeAccountCharge::SOURCE_CASH_ADVANCE) {
+            $sourceType = (string) ($row->charge_source_type ?? '');
+            if (! in_array($sourceType, [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE], true)) {
                 continue;
             }
 
@@ -155,13 +156,16 @@ final class PayrollProtectedDeductionOrchestrator
                 continue;
             }
             $atomicPeriod = $combinedRegular ? (int) ($row->atomic_payroll_period ?? 0) : 0;
+            $groupType = $sourceType === EmployeeAccountCharge::SOURCE_GENERAL_CHARGE
+                ? ProtectedDeductionCandidate::TYPE_GENERAL_CHARGE
+                : ProtectedDeductionCandidate::TYPE_CASH_ADVANCE;
             $key = $combinedRegular && in_array($atomicPeriod, [1, 2], true)
-                ? 'cash_advance:'.$chargeId.':atomic:'.$atomicPeriod
-                : 'cash_advance:'.$chargeId;
+                ? $groupType.':'.$chargeId.':atomic:'.$atomicPeriod
+                : $groupType.':'.$chargeId;
             $groups[$key] ??= $this->newGroup(
-                type: ProtectedDeductionCandidate::TYPE_CASH_ADVANCE,
+                type: $groupType,
                 sourceId: $chargeId,
-                label: 'Cash Advance',
+                label: $sourceType === EmployeeAccountCharge::SOURCE_GENERAL_CHARGE ? 'General Employee Charge' : 'Cash Advance',
                 scheduleKey: 'employee_account_charge_schedule_id',
                 sequence: $combinedRegular && in_array($atomicPeriod, [1, 2], true)
                     ? $atomicPeriod
@@ -194,6 +198,28 @@ final class PayrollProtectedDeductionOrchestrator
                     sequence: $combinedRegular && in_array($atomicPeriod, [1, 2], true)
                         ? $atomicPeriod
                         : $chargeId,
+                );
+                $groups[$key]['arrears'] = $atomicArrears->values();
+                $groups[$key]['arrears_cents'] = $atomicArrears->sum(fn (PayrollDeductionArrear $arrear): int => MoneyCents::fromDecimal((string) $arrear->remaining_amount));
+            }
+        }
+
+        foreach ($this->arrearsService->openGeneralChargeForEmployee($employeeId)->groupBy('employee_account_charge_id') as $chargeId => $arrears) {
+            $chargeId = (int) $chargeId;
+            $arrearGroups = $combinedRegular
+                ? $arrears->groupBy(fn (PayrollDeductionArrear $arrear): int => in_array((int) $arrear->original_cutoff, [1, 2], true) ? (int) $arrear->original_cutoff : 0)
+                : collect([0 => $arrears]);
+            foreach ($arrearGroups as $atomicPeriod => $atomicArrears) {
+                $atomicPeriod = (int) $atomicPeriod;
+                $key = $combinedRegular && in_array($atomicPeriod, [1, 2], true)
+                    ? ProtectedDeductionCandidate::TYPE_GENERAL_CHARGE.':'.$chargeId.':atomic:'.$atomicPeriod
+                    : ProtectedDeductionCandidate::TYPE_GENERAL_CHARGE.':'.$chargeId;
+                $groups[$key] ??= $this->newGroup(
+                    type: ProtectedDeductionCandidate::TYPE_GENERAL_CHARGE,
+                    sourceId: $chargeId,
+                    label: 'General Employee Charge',
+                    scheduleKey: 'employee_account_charge_schedule_id',
+                    sequence: $combinedRegular && in_array($atomicPeriod, [1, 2], true) ? $atomicPeriod : $chargeId,
                 );
                 $groups[$key]['arrears'] = $atomicArrears->values();
                 $groups[$key]['arrears_cents'] = $atomicArrears->sum(fn (PayrollDeductionArrear $arrear): int => MoneyCents::fromDecimal((string) $arrear->remaining_amount));
@@ -355,6 +381,11 @@ final class PayrollProtectedDeductionOrchestrator
                     governmentLoanId: (int) $row->government_loan_id,
                     governmentLoanScheduleId: (int) $row->government_loan_schedule_id,
                 ),
+                ProtectedDeductionCandidate::TYPE_GENERAL_CHARGE => new PayrollDeductionArrearSource(
+                    sourceType: PayrollDeductionArrear::SOURCE_GENERAL_CHARGE,
+                    accountChargeId: (int) $row->employee_account_charge_id,
+                    accountChargeScheduleId: (int) $row->employee_account_charge_schedule_id,
+                ),
                 default => new PayrollDeductionArrearSource(
                     sourceType: PayrollDeductionArrear::SOURCE_CASH_ADVANCE,
                     accountChargeId: (int) $row->employee_account_charge_id,
@@ -493,6 +524,9 @@ final class PayrollProtectedDeductionOrchestrator
             'period' => $atomicPeriod,
             'breakdown_cents' => ['base' => 0, 'additional' => 0, 'carryover' => $amountCents],
         ];
+        if ($groupType === ProtectedDeductionCandidate::TYPE_GENERAL_CHARGE) {
+            $action['request_id'] = (int) ($charge?->source_id ?? 0);
+        }
 
         return [
             'paytype' => EmployeeAccountChargeDeductionService::PAYTYPE_ACCOUNT_CHARGE,
@@ -500,7 +534,7 @@ final class PayrollProtectedDeductionOrchestrator
             'amount' => (float) $amount,
             'employee_account_charge_id' => (int) ($charge?->id ?? $arrear->employee_account_charge_id),
             'employee_account_charge_schedule_id' => (int) ($schedule?->id ?? $arrear->employee_account_charge_schedule_id),
-            'charge_source_type' => EmployeeAccountCharge::SOURCE_CASH_ADVANCE,
+            'charge_source_type' => (string) ($charge?->source_type ?? EmployeeAccountCharge::SOURCE_CASH_ADVANCE),
             'payroll_run_key' => $payrollRunKey,
             'atomic_payroll_period' => $atomicPeriod,
             'protected_snapshot_actions' => [$action],
@@ -593,6 +627,9 @@ final class PayrollProtectedDeductionOrchestrator
                 'carryover' => MoneyCents::fromDecimal((string) ($row->carryover_due_amount ?? 0)),
             ],
         ];
+        if ($groupType === ProtectedDeductionCandidate::TYPE_GENERAL_CHARGE) {
+            $action['request_id'] = (int) ($row->general_charge_request_id ?? 0);
+        }
 
         return [
             'paytype' => EmployeeAccountChargeDeductionService::PAYTYPE_ACCOUNT_CHARGE,
@@ -677,7 +714,7 @@ final class PayrollProtectedDeductionOrchestrator
             'amount' => (float) $amount,
             'employee_account_charge_id' => (int) ($charge?->id ?? 0),
             'employee_account_charge_schedule_id' => (int) ($schedule?->id ?? 0),
-            'charge_source_type' => EmployeeAccountCharge::SOURCE_CASH_ADVANCE,
+            'charge_source_type' => (string) ($charge?->source_type ?? EmployeeAccountCharge::SOURCE_CASH_ADVANCE),
             'payroll_run_key' => $payrollRunKey,
             'atomic_payroll_period' => $atomicPeriod,
         ];

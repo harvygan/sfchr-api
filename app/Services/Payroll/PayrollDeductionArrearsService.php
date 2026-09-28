@@ -53,10 +53,16 @@ final class PayrollDeductionArrearsService
                 }
 
                 return PayrollDeductionArrear::create($payload);
-            } catch (QueryException) {
-                return PayrollDeductionArrear::query()
+            } catch (QueryException $exception) {
+                $existing = PayrollDeductionArrear::query()
                     ->where('idempotency_key', $request->idempotencyKey())
-                    ->firstOrFail();
+                    ->first();
+
+                if ($existing) {
+                    return $existing;
+                }
+
+                throw $exception;
             }
         });
     }
@@ -121,6 +127,18 @@ final class PayrollDeductionArrearsService
             ->orderBy('original_month')
             ->orderBy('original_cutoff')
             ->orderBy('id')
+            ->get();
+    }
+
+    /** @return Collection<int, PayrollDeductionArrear> */
+    public function openGeneralChargeForEmployee(int $employeeId): Collection
+    {
+        return PayrollDeductionArrear::query()
+            ->with(['accountCharge', 'accountChargeSchedule'])
+            ->where('employee_id', $employeeId)
+            ->where('source_type', PayrollDeductionArrear::SOURCE_GENERAL_CHARGE)
+            ->where('status', PayrollDeductionArrear::STATUS_OPEN)
+            ->orderBy('original_year')->orderBy('original_month')->orderBy('original_cutoff')->orderBy('id')
             ->get();
     }
 

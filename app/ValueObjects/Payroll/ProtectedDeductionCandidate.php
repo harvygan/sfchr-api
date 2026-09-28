@@ -10,6 +10,7 @@ final readonly class ProtectedDeductionCandidate
 {
     public const TYPE_GOVERNMENT_LOAN = 'government_loan';
     public const TYPE_CASH_ADVANCE = 'cash_advance';
+    public const TYPE_GENERAL_CHARGE = 'general_charge';
     public const TYPE_RETENTION = 'retention';
 
     public function __construct(
@@ -40,7 +41,8 @@ final readonly class ProtectedDeductionCandidate
         return match ($this->type) {
             self::TYPE_GOVERNMENT_LOAN => 1,
             self::TYPE_CASH_ADVANCE => 2,
-            self::TYPE_RETENTION => 3,
+            self::TYPE_GENERAL_CHARGE => 3,
+            self::TYPE_RETENTION => 4,
         };
     }
 
@@ -55,6 +57,7 @@ final readonly class ProtectedDeductionCandidate
         return [
             self::TYPE_GOVERNMENT_LOAN,
             self::TYPE_CASH_ADVANCE,
+            self::TYPE_GENERAL_CHARGE,
             self::TYPE_RETENTION,
         ];
     }

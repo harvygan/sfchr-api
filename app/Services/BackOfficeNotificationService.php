@@ -10,6 +10,7 @@ use App\Models\CashAdvanceAdditionalDeductionRequest;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionStopRequest;
 use App\Models\EmployeeRetentionWithdrawalRequest;
+use App\Models\EmployeeChargeAuthorizationRequest;
 use App\Models\GovernmentLoan;
 use App\Models\LeaveFile;
 use App\Models\OBTime;
@@ -41,6 +42,7 @@ final class BackOfficeNotificationService
     public const CATEGORY_GOVERNMENT_LOAN = 'government_loan';
     public const CATEGORY_RETENTION_REQUESTS = 'retention_requests';
     public const CATEGORY_RETENTION_WITHDRAWALS = 'retention_withdrawals';
+    public const CATEGORY_GENERAL_CHARGE_ATD = 'general_charge_atd';
 
     /**
      * These permissions keep notifications aligned with the pages the user
@@ -106,6 +108,11 @@ final class BackOfficeNotificationService
             'label' => 'Retention Withdrawals',
             'permission' => 'transaction retention withdrawals',
             'path' => 'transaction/retention-withdrawals',
+        ],
+        self::CATEGORY_GENERAL_CHARGE_ATD => [
+            'label' => 'Account Charge',
+            'permission' => 'transaction general charge atd file',
+            'path' => 'transaction/account-charge',
         ],
     ];
 
@@ -308,6 +315,17 @@ final class BackOfficeNotificationService
                 })
                 ->get(['id', 'status', 'operations_manager_status'])
                 ->map(fn (EmployeeRetentionWithdrawalRequest $row): string => $this->key($category, $row->id, $row->status, $row->operations_manager_status))
+                ->all(),
+
+            self::CATEGORY_GENERAL_CHARGE_ATD => EmployeeChargeAuthorizationRequest::query()
+                ->whereNotNull('employee_decided_at')
+                ->whereIn('status', [
+                    EmployeeChargeAuthorizationRequest::STATUS_AUTHORIZED,
+                    EmployeeChargeAuthorizationRequest::STATUS_DECLINED,
+                    EmployeeChargeAuthorizationRequest::STATUS_COMPLETED,
+                ])
+                ->get(['id', 'status', 'employee_decided_at'])
+                ->map(fn (EmployeeChargeAuthorizationRequest $row): string => $this->key($category, $row->id, $row->status, optional($row->employee_decided_at)->toDateTimeString()))
                 ->all(),
 
             default => [],

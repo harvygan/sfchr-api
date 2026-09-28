@@ -53,6 +53,7 @@ class EmployeePayablesController extends Controller
                 'total_loan_amount' => round((float) $loans->sum('approved_amount'), 2),
                 'total_government_loan_amount' => round((float) $governmentLoans->sum('approved_amount'), 2),
                 'total_cash_advance_amount' => round((float) $charges->where('source_type', EmployeeAccountCharge::SOURCE_CASH_ADVANCE)->sum('approved_amount'), 2),
+                'total_account_charge_amount' => round((float) $charges->where('source_type', EmployeeAccountCharge::SOURCE_GENERAL_CHARGE)->sum('approved_amount'), 2),
                 'total_payable_amount' => round((float) $charges->sum('approved_amount') + (float) $loans->sum('approved_amount') + (float) $governmentLoans->sum('approved_amount'), 2),
                 'total_paid' => round((float) $charges->sum('paid_amount') + (float) $loans->sum('paid_amount') + (float) $governmentLoans->sum('paid_amount'), 2),
                 'remaining_balance' => round((float) $charges->sum('remaining_balance') + (float) $loans->sum('remaining_balance') + (float) $governmentLoans->sum('remaining_balance'), 2),

@@ -191,7 +191,12 @@ final class DepartmentApproverResolver
     {
         if (! $this->hasUsableApplicationRole($account)) return false;
 
-        return collect(self::PERMISSIONS)->flatten()->every(
+        // Newly introduced workflows must not disable an existing approver's
+        // unrelated assignments until that workflow is explicitly granted.
+        $existingWorkflowPermissions = collect(DepartmentApproverPermissionBundle::WORKFLOWS)
+            ->except('general_charge');
+
+        return $existingWorkflowPermissions->flatten()->every(
             fn (string $permission) => $this->accountHasPermission($account, $permission)
         );
     }

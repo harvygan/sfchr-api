@@ -20,6 +20,7 @@ function badge(status) {
 function sourceLabel(sourceType) {
     const labels = {
         cash_advance: 'Cash Advance',
+        general_charge: 'General Employee Charge',
         government_loan: 'Government Loan',
         loan: 'Loan',
         other: 'Other Charge'
@@ -232,6 +233,7 @@ function payableTypeMarkup(row) {
     const iconMap = {
         loan: 'bi-bank',
         cash_advance: 'bi-cash-stack',
+        general_charge: 'bi-receipt',
         government_loan: 'bi-building',
         other: 'bi-receipt'
     };
@@ -264,12 +266,14 @@ function renderSummary(records) {
         summary.balance += balance;
         if (row.source_type === 'loan') summary.loan += amount;
         if (row.source_type === 'cash_advance') summary.cashAdvance += amount;
+        if (row.source_type === 'general_charge') summary.accountCharge += amount;
         if (row.source_type === 'government_loan') summary.governmentLoan += amount;
         return summary;
-    }, { loan: 0, cashAdvance: 0, governmentLoan: 0, total: 0, paid: 0, balance: 0 });
+    }, { loan: 0, cashAdvance: 0, accountCharge: 0, governmentLoan: 0, total: 0, paid: 0, balance: 0 });
 
     $('#sumLoan').text(money(totals.loan));
     $('#sumCashAdvance').text(money(totals.cashAdvance));
+    $('#sumAccountCharge').text(money(totals.accountCharge));
     $('#sumGovernmentLoan').text(money(totals.governmentLoan));
     $('#sumTotalPayable').text(money(totals.total));
     $('#sumPaid').text(money(totals.paid));

@@ -249,6 +249,7 @@
                     <table class="table table-hover align-middle w-100" id="retentionApprovalsTable">
                         <thead class="table-light text-uppercase small">
                             <tr>
+                                <th>Source / Type</th>
                                 <th>Reference No.</th>
                                 <th>Amount</th>
                                 <th>Acknowledgment Status</th>
@@ -289,6 +290,7 @@
         <form class="modal-content" id="retentionRejectForm">
             @csrf
             <input type="hidden" id="rejectRequestId">
+            <input type="hidden" id="rejectRequestSource" value="retention">
             <div class="modal-header">
                 <h5 class="modal-title fw-semibold">Disapprove Authorization</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -315,6 +317,11 @@ window.pageConfig = {
         print: @json(route('employee_page.retention_approvals.print', ['id' => '__ID__'])),
         approve: @json(route('employee_page.retention_approvals.approve', ['id' => '__ID__'])),
         reject: @json(route('employee_page.retention_approvals.reject', ['id' => '__ID__']))
+        ,generalList: @json(route('employee_page.general_charge_authorizations.list'))
+        ,generalShow: @json(route('employee_page.general_charge_authorizations.show', ['id' => '__ID__']))
+        ,generalPrint: @json(route('employee_page.general_charge_authorizations.print', ['id' => '__ID__']))
+        ,generalAuthorize: @json(route('employee_page.general_charge_authorizations.authorize', ['id' => '__ID__']))
+        ,generalDecline: @json(route('employee_page.general_charge_authorizations.decline', ['id' => '__ID__']))
     },
     csrfToken: @json(csrf_token())
 };

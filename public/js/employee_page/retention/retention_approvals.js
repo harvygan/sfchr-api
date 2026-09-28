@@ -14,10 +14,12 @@ function escapeHtml(value) {
 
 function badge(status) {
     const normalized = String(status || '').toLowerCase();
+    const aliases = { pending_employee_authorization: 'pending', authorized: 'approved', declined: 'rejected' };
+    const state = aliases[normalized] || normalized;
     const colors = { pending: 'warning', approved: 'success', rejected: 'danger', cancelled: 'secondary', completed: 'success' };
-    const rawLabel = normalized === 'rejected' ? 'Disapproved' : String(normalized || '').replaceAll('_', ' ');
+    const rawLabel = state === 'rejected' ? 'Declined / Disapproved' : state === 'approved' && normalized === 'authorized' ? 'Authorized' : String(state || '').replaceAll('_', ' ');
     const label = rawLabel ? rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1) : '';
-    return `<span class="badge bg-${colors[normalized] || 'secondary'}">${escapeHtml(label)}</span>`;
+    return `<span class="badge bg-${colors[state] || 'secondary'}">${escapeHtml(label)}</span>`;
 }
 
 function monthName(month) {
@@ -83,9 +85,11 @@ function initTable() {
 
 function actionButtons(row) {
     const id = escapeHtml(row.id);
+    const isGeneral = row.source_type === 'general_charge';
+    const printUrl = isGeneral ? ROUTES.generalPrint.replace('__ID__', row.id) : ROUTES.print.replace('__ID__', row.id);
     const buttons = [
-        `<button type="button" class="btn btn-sm btn-outline-primary retention-approval-action-btn btn-view-retention-approval" data-id="${id}" title="View details" aria-label="View details"><i class="bi bi-eye"></i></button>`,
-        `<a class="btn btn-sm btn-outline-secondary retention-approval-action-btn" href="${ROUTES.print.replace('__ID__', row.id)}" target="_blank" rel="noopener" title="Print" aria-label="Print"><i class="bi bi-printer"></i></a>`
+        `<button type="button" class="btn btn-sm btn-outline-primary retention-approval-action-btn btn-view-retention-approval" data-source="${isGeneral ? 'general_charge' : 'retention'}" data-id="${id}" title="View details" aria-label="View details"><i class="bi bi-eye"></i></button>`,
+        `<a class="btn btn-sm btn-outline-secondary retention-approval-action-btn" href="${printUrl}" target="_blank" rel="noopener noreferrer" title="Print" aria-label="Print"><i class="bi bi-printer"></i></a>`
     ];
 
     return `<div class="retention-approval-actions">${buttons.join('')}</div>`;
@@ -97,23 +101,35 @@ function loadRows() {
         url: ROUTES.list,
         data: { status: $('#retentionApprovalStatus').val() || 'all' },
         successCallback: function (response) {
-            retentionApprovalsTable.clear();
-            (response.data || []).forEach(function (row) {
-                retentionApprovalsTable.row.add([
-                    escapeHtml(row.reference_no || ''),
-                    escapeHtml(row.deduction_display || ''),
-                    badge(row.status),
-                    escapeHtml(row.created_at || ''),
-                    escapeHtml(row.requested_by || ''),
-                    actionButtons(row)
-                ]);
+            request({
+                method: 'GET', url: ROUTES.generalList,
+                data: { status: $('#retentionApprovalStatus').val() || 'all' },
+                successCallback: function (generalResponse) {
+                    drawRows([...(response.data || []), ...(generalResponse.data || [])]);
+                },
+                errorCallback: function () { drawRows(response.data || []); }
             });
-            retentionApprovalsTable.draw();
         },
         errorCallback: function (xhr) {
             validationError(xhr, 'Failed to load retention authorization requests.');
         }
     });
+}
+
+function drawRows(rows) {
+    retentionApprovalsTable.clear();
+    rows.forEach(function (row) {
+        retentionApprovalsTable.row.add([
+            escapeHtml(row.source_label || 'Retention'),
+            escapeHtml(row.reference_no || ''),
+            escapeHtml(row.deduction_display || ''),
+            badge(row.status),
+            escapeHtml(row.created_at || ''),
+            escapeHtml(row.requested_by || ''),
+            actionButtons(row)
+        ]);
+    });
+    retentionApprovalsTable.draw();
 }
 
 function readable(value) {
@@ -172,6 +188,10 @@ function historyTable(rows) {
 }
 
 function renderDetails(row) {
+    if (row.source_type === 'general_charge') {
+        renderGeneralChargeDetails(row);
+        return;
+    }
     const snapshots = row.snapshots || {};
     const approval = row.approval || {};
     const setting = row.setting || {};
@@ -282,6 +302,28 @@ function renderDetails(row) {
     $('#retentionApprovalDetailsFooter').html(footerButtons.join(''));
 }
 
+function renderGeneralChargeDetails(row) {
+    const scheduleRows = (row.schedule || []).map(item => `<tr><td>${escapeHtml(item.period)}</td><td>${money(item.amount)}</td><td>${escapeHtml(item.status || 'Preview')}</td></tr>`).join('');
+    $('#retentionApprovalDetailsBody').html(`
+        <div class="retention-details-hero"><div class="retention-details-hero-main"><div class="retention-details-avatar"><i class="fas fa-file-signature" aria-hidden="true"></i></div><div><div class="retention-details-eyebrow">General Charge Authorization to Deduct</div><h3 class="retention-details-reference">${escapeHtml(row.reference_no || '-')}</h3><div>${escapeHtml(row.category_label || '')}</div></div></div><div class="retention-details-hero-status">${badge(row.status)}<small>Request status</small></div></div>
+        <div class="retention-details-content-grid">
+            ${retentionDetailsCard('Charge request', 'Frozen terms filed by HR/Admin.', 'fa-file-alt', `<div class="retention-details-info-grid">${retentionDetailsInfo('Category', row.category_label)}${retentionDetailsInfo('Reason', row.description, { wide: true })}${retentionDetailsInfo('Incident date', row.incident_date)}${retentionDetailsInfo('Total amount', money(row.total_amount))}${retentionDetailsInfo('Deduction method', row.deduction_method_label)}${retentionDetailsInfo('Installment', money(row.installment_amount))}${retentionDetailsInfo('Frequency', row.frequency_label)}${retentionDetailsInfo('First deduction period', row.start_period)}${retentionDetailsInfo('Filed date', row.filed_at)}${retentionDetailsInfo('Filed by', row.filed_by)}${retentionDetailsInfo('Remarks', row.filing_remarks, { wide: true })}</div>`)}
+            ${retentionDetailsCard('Schedule preview', 'No financial charge is active unless you authorize these terms.', 'fa-calendar-check', `<div class="table-responsive"><table class="table table-sm"><thead><tr><th>Payroll period</th><th>Amount</th><th>Status</th></tr></thead><tbody>${scheduleRows || '<tr><td colspan="3">No schedule rows</td></tr>'}</tbody></table></div>`)}
+        </div>
+        ${retentionDetailsCard('Authorization statement', 'This statement applies to the exact terms shown above.', 'fa-shield-alt', `<div class="retention-approval-statement-card">${row.can_approve ? `<label class="approval-confirmation mb-0" for="retentionApprovalConfirmed"><input class="form-check-input" type="checkbox" value="1" id="retentionApprovalConfirmed"><span>${escapeHtml(row.authorization_statement || '')}</span></label>` : `<div>${escapeHtml(row.authorization_statement || '')}</div>`}</div>`)}
+        ${retentionDetailsCard('Decision / balance', 'The financial balance changes only after released payroll deductions.', 'fa-user-check', `<div class="retention-details-info-grid">${retentionDetailsInfo('Employee decision', row.employee_decision || 'Pending')}${retentionDetailsInfo('Decision date', row.employee_decided_at)}${retentionDetailsInfo('Employee remarks', row.employee_remarks, { wide: true })}${retentionDetailsInfo('Paid', money(row.paid_amount))}${retentionDetailsInfo('Remaining', money(row.remaining_balance))}</div>`)}
+        ${retentionDetailsCard('Activity history', 'Request events recorded for audit.', 'fa-history', historyTable(row.histories))}
+    `);
+    if (row.can_approve) {
+        $('#retentionApprovalDetailsBody').append(`<div class="mt-3"><label class="form-label" for="generalChargeEmployeeRemarks">Optional remarks</label><textarea class="form-control" id="generalChargeEmployeeRemarks" rows="2" maxlength="2000"></textarea></div>`);
+    }
+    const footer = [];
+    if (row.can_approve) footer.push(`<button type="button" class="btn btn-success btn-acknowledge-retention" data-source="general_charge" data-id="${escapeHtml(row.id)}"><i class="fas fa-check-circle me-1"></i>Authorize Deduction</button>`);
+    if (row.can_reject) footer.push(`<button type="button" class="btn btn-outline-danger btn-open-reject-retention" data-source="general_charge" data-id="${escapeHtml(row.id)}">Decline / Disagree</button>`);
+    footer.push('<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>');
+    $('#retentionApprovalDetailsFooter').html(footer.join(''));
+}
+
 function loadDetails(id, callback) {
     request({
         method: 'GET',
@@ -298,11 +340,15 @@ function loadDetails(id, callback) {
     });
 }
 
-function showDetails(id) {
+function showDetails(id, source = 'retention') {
     loadDetails(id, function (row) {
         renderDetails(row);
         $('#retentionApprovalDetailsModal').modal('show');
     });
+}
+
+function loadGeneralDetails(id, callback) {
+    request({ method: 'GET', url: ROUTES.generalShow.replace('__ID__', id), successCallback: response => { selectedRequest = response.data || {}; callback(selectedRequest); }, errorCallback: xhr => validationError(xhr, 'Failed to load General Charge authorization details.') });
 }
 
 function acknowledge(id) {
@@ -313,34 +359,34 @@ function acknowledge(id) {
         return;
     }
 
+    const isGeneral = selectedRequest?.source_type === 'general_charge';
     const button = $('.btn-acknowledge-retention[data-id="' + id + '"]');
-    button.prop('disabled', true).text('Acknowledging...');
+    button.prop('disabled', true).text(isGeneral ? 'Authorizing...' : 'Acknowledging...');
 
     request({
         method: 'POST',
-        url: ROUTES.approve.replace('__ID__', id),
-        data: {
-            _token: CSRF,
-            purpose: selectedRequest?.purpose || 'Authorization acknowledged.',
-            approval_confirmed: 1
-        },
+        url: (isGeneral ? ROUTES.generalAuthorize : ROUTES.approve).replace('__ID__', id),
+        data: isGeneral
+            ? { _token: CSRF, approval_confirmed: 1, remarks: $('#generalChargeEmployeeRemarks').val() || '' }
+            : { _token: CSRF, purpose: selectedRequest?.purpose || 'Authorization acknowledged.', approval_confirmed: 1 },
         successCallback: function (response) {
             $('#retentionApprovalDetailsModal').modal('hide');
-            Swal.fire('Acknowledged', response.message || 'Authorization to Deduct acknowledged successfully.', 'success');
+            Swal.fire(isGeneral ? 'Authorized' : 'Acknowledged', response.message || 'Authorization to Deduct acknowledged successfully.', 'success');
             loadRows();
         },
         errorCallback: function (xhr) {
             validationError(xhr, 'Unable to acknowledge this authorization.');
         },
         complete: function () {
-            button.prop('disabled', false).text('Acknowledge');
+            button.prop('disabled', false).text(selectedRequest?.source_type === 'general_charge' ? 'Authorize Deduction' : 'Acknowledge');
         }
     });
 }
 
-function openReject(id) {
+function openReject(id, source = 'retention') {
     $('#retentionRejectForm')[0].reset();
     $('#rejectRequestId').val(id);
+    $('#rejectRequestSource').val(source);
     $('#retentionRejectModal').modal('show');
 }
 
@@ -355,7 +401,9 @@ $(function () {
     });
 
     $(document).on('click', '.btn-view-retention-approval', function () {
-        showDetails($(this).data('id'));
+        if ($(this).data('source') === 'general_charge') {
+            loadGeneralDetails($(this).data('id'), row => { renderDetails(row); $('#retentionApprovalDetailsModal').modal('show'); });
+        } else showDetails($(this).data('id'));
     });
 
     $(document).on('click', '.btn-acknowledge-retention', function () {
@@ -363,19 +411,20 @@ $(function () {
     });
 
     $(document).on('click', '.btn-open-reject-retention', function () {
-        openReject($(this).data('id'));
+        openReject($(this).data('id'), $(this).data('source') || 'retention');
     });
 
     $('#retentionRejectForm').on('submit', function (event) {
         event.preventDefault();
         const id = $('#rejectRequestId').val();
+        const source = $('#rejectRequestSource').val();
         const button = $('#btnSubmitRejection');
         button.prop('disabled', true).text('Disapproving...');
 
         request({
             method: 'POST',
-            url: ROUTES.reject.replace('__ID__', id),
-            data: $(this).serialize(),
+            url: (source === 'general_charge' ? ROUTES.generalDecline : ROUTES.reject).replace('__ID__', id),
+            data: source === 'general_charge' ? { _token: CSRF, reason: $(this).find('[name="rejection_reason"]').val() } : $(this).serialize(),
             successCallback: function (response) {
                 $('#retentionRejectModal').modal('hide');
                 $('#retentionApprovalDetailsModal').modal('hide');

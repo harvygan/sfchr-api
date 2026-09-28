@@ -1337,9 +1337,14 @@ class PayrollSalaryGenerationService
             payrollRunKey: $payrollRunKey
         );
 
-        // Non-Cash-Advance account charges retain their existing behavior and
-        // reduce capacity before the protected CA/Retention tier is evaluated.
-        foreach ($accountChargeRows->filter(fn (object $row): bool => ($row->charge_source_type ?? '') !== EmployeeAccountCharge::SOURCE_CASH_ADVANCE) as $row) {
+        // Legacy non-protected account charges retain their existing behavior.
+        // General Charges are explicitly routed through the protected planner
+        // so provisional generation never posts their financial ledger.
+        foreach ($accountChargeRows->filter(fn (object $row): bool => ! in_array(
+            ($row->charge_source_type ?? ''),
+            [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE],
+            true,
+        )) as $row) {
             $payId = (int) ($row->payid ?? 0);
             $amount = round((float) ($row->amount ?? 0), 2);
             $this->addReleaseRow(
@@ -1547,7 +1552,7 @@ class PayrollSalaryGenerationService
             if (!empty($row['employee_account_charge_id'])
                 && !empty($row['employee_account_charge_schedule_id'])
                 && empty($row['protected_snapshot_actions'])
-                && ($row['charge_source_type'] ?? '') !== EmployeeAccountCharge::SOURCE_CASH_ADVANCE) {
+                && ! in_array(($row['charge_source_type'] ?? ''), [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE], true)) {
                 $this->accountChargeDeductionService()->postDeduction(
                     employeeId: $employeeId,
                     month: $month,

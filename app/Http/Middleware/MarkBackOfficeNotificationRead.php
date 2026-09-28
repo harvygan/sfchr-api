@@ -27,6 +27,7 @@ final class MarkBackOfficeNotificationRead
         'transaction/government-loans' => BackOfficeNotificationService::CATEGORY_GOVERNMENT_LOAN,
         'transaction/retention-requests' => BackOfficeNotificationService::CATEGORY_RETENTION_REQUESTS,
         'transaction/retention-withdrawals' => BackOfficeNotificationService::CATEGORY_RETENTION_WITHDRAWALS,
+        'transaction/account-charge' => BackOfficeNotificationService::CATEGORY_GENERAL_CHARGE_ATD,
     ];
 
     private const EMPLOYEE_APPROVAL_CATEGORIES = [
@@ -36,6 +37,8 @@ final class MarkBackOfficeNotificationRead
         'employee_page/approval/travel_pass/list' => 'travel_pass',
         'employee_page/approval/retention_requests' => 'employee_retention_requests',
         'employee_page/approval/retention_requests/list' => 'employee_retention_requests',
+        'employee_page/approval/account_charge_requests' => 'general_charge_requests',
+        'employee_page/approval/account_charge_requests/list' => 'general_charge_requests',
         'employee_page/approval/cash_advance_requests' => 'cash_advance_requests',
         'employee_page/approval/cash_advance_requests/list' => 'cash_advance_requests',
         'employee_page/approval/government_loans' => 'government_loan_requests',

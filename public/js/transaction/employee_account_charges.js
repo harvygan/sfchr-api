@@ -19,6 +19,7 @@ function badge(status) {
 function sourceLabel(sourceType) {
     const labels = {
         cash_advance: 'Cash Advance',
+        general_charge: 'General Employee Charge',
         loan: 'Loan',
     };
 

@@ -7,6 +7,7 @@ namespace App\Services\Payroll;
 use App\Models\EmployeeAccountCharge;
 use App\Models\EmployeeAccountChargeDeduction;
 use App\Models\EmployeeAccountChargeSchedule;
+use App\Models\EmployeeChargeAuthorizationRequest;
 use App\Models\EmployeeRetentionSchedule;
 use App\Models\EmployeeRetentionSetting;
 use App\Models\EmployeeRetentionTransaction;
@@ -95,7 +96,7 @@ final class PayrollProtectedDeductionFinalizationService
 
             foreach ($rows as $row) {
                 if ($this->snapshotActions($row) !== null || $this->hasLegacyProtectedReference($row)) {
-                    throw new LogicException('Payroll with finalized Retention, Cash Advance, or Government Loan deductions cannot be unreleased without a formal audited reversal.');
+                    throw new LogicException('Payroll with finalized Retention, Cash Advance, General Charge, or Government Loan deductions cannot be unreleased without a formal audited reversal.');
                 }
             }
 
@@ -163,7 +164,7 @@ final class PayrollProtectedDeductionFinalizationService
     private function validateAction(array $action): array
     {
         if ((int) ($action['version'] ?? 0) !== 1
-            || ! in_array($action['domain'] ?? null, ['retention', 'cash_advance', 'government_loan'], true)
+            || ! in_array($action['domain'] ?? null, ['retention', 'cash_advance', 'general_charge', 'government_loan'], true)
             || ! in_array($action['kind'] ?? null, ['current', 'arrear_resolution', 'deferred_current'], true)
             || (int) ($action['amount_cents'] ?? 0) <= 0) {
             throw new LogicException('A payroll protected-deduction snapshot contains an unsupported or invalid action.');
@@ -211,9 +212,10 @@ final class PayrollProtectedDeductionFinalizationService
             $postingActions[] = $action;
         }
 
-        $this->finalizeRetention($postingActions);
-        $this->finalizeCashAdvance($postingActions);
         $this->finalizeGovernmentLoans($postingActions);
+        $this->finalizeCashAdvance($postingActions);
+        $this->finalizeGeneralCharges($postingActions);
+        $this->finalizeRetention($postingActions);
     }
 
     /** @param list<array<string, mixed>> $actions */
@@ -359,6 +361,76 @@ final class PayrollProtectedDeductionFinalizationService
         }
     }
 
+    /** @param list<array<string, mixed>> $actions */
+    private function finalizeGeneralCharges(array $actions): void
+    {
+        $groups = [];
+        foreach ($actions as $action) {
+            if ($action['domain'] !== 'general_charge') continue;
+            $key = implode('|', [(int) $action['charge_id'], (int) $action['schedule_id'], (string) $action['payroll_run_key'], (int) $action['month'], (int) $action['year'], (int) $action['period']]);
+            $groups[$key] ??= ['action' => $action, 'amount_cents' => 0];
+            $groups[$key]['amount_cents'] += (int) $action['amount_cents'];
+        }
+
+        foreach ($groups as $group) {
+            $action = $group['action'];
+            $request = EmployeeChargeAuthorizationRequest::query()
+                ->whereKey((int) ($action['request_id'] ?? 0))->lockForUpdate()->first();
+            $charge = EmployeeAccountCharge::query()->whereKey((int) $action['charge_id'])->lockForUpdate()->first();
+            $schedule = EmployeeAccountChargeSchedule::query()
+                ->whereKey((int) $action['schedule_id'])
+                ->where('employee_account_charge_id', (int) $action['charge_id'])
+                ->lockForUpdate()->first();
+            $amountCents = (int) $group['amount_cents'];
+            $expectedSchedulePeriod = ($action['coverage_type'] ?? 'cutoff') === 'weekly'
+                ? (int) $action['period'] + 3
+                : (int) $action['period'];
+
+            if (! $request || ! $charge || ! $schedule
+                || $request->status !== EmployeeChargeAuthorizationRequest::STATUS_AUTHORIZED
+                || (int) $request->employee_account_charge_id !== (int) $charge->id
+                || (int) $request->employee_id !== (int) $action['employee_id']
+                || $charge->source_type !== EmployeeAccountCharge::SOURCE_GENERAL_CHARGE
+                || (int) $charge->source_id !== (int) $request->id
+                || (int) $charge->employee_id !== (int) $request->employee_id
+                || ! (bool) $charge->authorized_for_deduction
+                || ! in_array($charge->status, [EmployeeAccountCharge::STATUS_ACTIVE, EmployeeAccountCharge::STATUS_ONGOING], true)
+                || ! in_array($schedule->status, [EmployeeAccountChargeSchedule::STATUS_PENDING, EmployeeAccountChargeSchedule::STATUS_PARTIAL, EmployeeAccountChargeSchedule::STATUS_REVERSED], true)
+                || ($action['kind'] === 'current'
+                    && ((int) $schedule->payroll_month !== (int) $action['month']
+                        || (int) $schedule->payroll_year !== (int) $action['year']
+                        || (int) $schedule->payroll_period !== $expectedSchedulePeriod))
+                || \App\Support\MoneyCents::fromDecimal((string) $charge->remaining_balance) < $amountCents) {
+                throw new LogicException('A General Charge authorization or schedule changed after payroll generation; release was stopped.');
+            }
+
+            $existing = EmployeeAccountChargeDeduction::query()
+                ->where('employee_account_charge_id', (int) $charge->id)
+                ->where('employee_account_charge_schedule_id', (int) $schedule->id)
+                ->where('payroll_run_key', (string) $action['payroll_run_key'])
+                ->where('status', EmployeeAccountChargeDeduction::STATUS_POSTED)->exists();
+            if ($existing) {
+                throw new LogicException('A General Charge posting already exists without a released payroll marker; manual review is required.');
+            }
+
+            $this->cashAdvances->postDeduction(
+                employeeId: (int) $action['employee_id'],
+                month: (int) $action['month'],
+                year: (int) $action['year'],
+                period: (int) $action['period'],
+                deductionId: (int) $action['deduction_id'],
+                amount: $amountCents / 100,
+                chargeId: (int) $charge->id,
+                scheduleId: (int) $schedule->id,
+                payrollRunKey: (string) $action['payroll_run_key'],
+                coverageType: (string) $action['coverage_type'],
+                coverageFrom: $action['coverage_from'] ?? null,
+                coverageTo: $action['coverage_to'] ?? null,
+                frozenBreakdown: ['base' => $amountCents / 100, 'additional' => 0, 'carryover' => 0],
+            );
+        }
+    }
+
     /** @param array<string, mixed> $action */
     private function linkRetentionTransaction(array $action, EmployeeRetentionTransaction $transaction): void
     {
@@ -437,10 +509,18 @@ final class PayrollProtectedDeductionFinalizationService
         if (! $charge || ! $schedule
             || (int) $charge->employee_id !== (int) $action['employee_id']
             || (int) $schedule->employee_account_charge_id !== (int) $charge->id
-            || $charge->source_type !== EmployeeAccountCharge::SOURCE_CASH_ADVANCE
+            || ! in_array($charge->source_type, [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE], true)
             || ! (bool) $charge->authorized_for_deduction
             || ! in_array($schedule->status, [EmployeeAccountChargeSchedule::STATUS_PENDING, EmployeeAccountChargeSchedule::STATUS_PARTIAL, EmployeeAccountChargeSchedule::STATUS_REVERSED], true)) {
-            throw new LogicException('A deferred Cash Advance schedule became ineligible after payroll generation; release was stopped.');
+            throw new LogicException('A deferred account-charge schedule became ineligible after payroll generation; release was stopped.');
+        }
+        if ($charge->source_type === EmployeeAccountCharge::SOURCE_GENERAL_CHARGE) {
+            $request = EmployeeChargeAuthorizationRequest::query()
+                ->where('employee_account_charge_id', $charge->id)->lockForUpdate()->first();
+            if (! $request || $request->status !== EmployeeChargeAuthorizationRequest::STATUS_AUTHORIZED
+                || (int) $request->employee_id !== (int) $action['employee_id']) {
+                throw new LogicException('A deferred General Charge authorization became ineligible after payroll generation; release was stopped.');
+            }
         }
     }
 
@@ -506,9 +586,21 @@ final class PayrollProtectedDeductionFinalizationService
             }
         }
 
-        if (($row->charge_source_type ?? null) === EmployeeAccountCharge::SOURCE_CASH_ADVANCE) {
+        if (in_array(($row->charge_source_type ?? null), [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE], true)) {
             if (empty($row->employee_account_charge_id) || empty($row->employee_account_charge_schedule_id)) {
-                throw new LogicException('A legacy Cash Advance payroll row has incomplete source references; release was stopped.');
+                throw new LogicException('A legacy account-charge payroll row has incomplete source references; release was stopped.');
+            }
+            $charge = EmployeeAccountCharge::query()->whereKey((int) $row->employee_account_charge_id)->first();
+            if (! $charge || (int) $charge->employee_id !== (int) $row->emid
+                || (string) $charge->source_type !== (string) $row->charge_source_type) {
+                throw new LogicException('A legacy account-charge payroll row no longer matches its source; release was stopped.');
+            }
+            if ($charge->source_type === EmployeeAccountCharge::SOURCE_GENERAL_CHARGE) {
+                $request = EmployeeChargeAuthorizationRequest::query()
+                    ->where('employee_account_charge_id', (int) $charge->id)->first();
+                if (! $request || ! in_array($request->status, [EmployeeChargeAuthorizationRequest::STATUS_AUTHORIZED, EmployeeChargeAuthorizationRequest::STATUS_COMPLETED], true)) {
+                    throw new LogicException('A legacy General Charge payroll row has no valid employee authorization; release was stopped.');
+                }
             }
             $query = EmployeeAccountChargeDeduction::query()
                 ->where('employee_id', (int) $row->emid)
@@ -521,7 +613,7 @@ final class PayrollProtectedDeductionFinalizationService
                 $query->where('payroll_run_key', (string) $row->payroll_run_key);
             }
             if (! $query->exists()) {
-                throw new LogicException('A legacy Cash Advance payroll posting could not be verified; release was stopped.');
+                throw new LogicException('A legacy account-charge payroll posting could not be verified; release was stopped.');
             }
         }
     }
@@ -534,7 +626,7 @@ final class PayrollProtectedDeductionFinalizationService
             || ! empty($row->government_loan_id)
             || ! empty($row->government_loan_schedule_id)
             || ! empty($row->government_loan_transaction_id)
-            || (($row->charge_source_type ?? null) === EmployeeAccountCharge::SOURCE_CASH_ADVANCE
+            || (in_array(($row->charge_source_type ?? null), [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE], true)
                 && (! empty($row->employee_account_charge_id) || ! empty($row->employee_account_charge_schedule_id)))) {
             return true;
         }

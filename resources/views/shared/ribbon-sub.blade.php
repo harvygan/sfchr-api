@@ -242,6 +242,14 @@
             @endif
             </a>
           @endcan
+          @canany(['transaction general charge atd file', 'transaction general charge atd cancel', 'transaction general charge setup manage'])
+          <a class="rb-tile" data-live-notification-category="general_charge_atd" href="{{ route('transaction.account_charge.index') }}">
+            <i class="fi-rr-file-signature"></i><span>Account Charge</span>
+            @if($backOfficeNotificationState['categories']['general_charge_atd']['has_unread'] ?? false)
+              <span class="rb-tile-dot" data-notification-dot-category="general_charge_atd" aria-label="Pending Account Charge requests"></span>
+            @endif
+          </a>
+          @endcanany
           @can('transaction retention requests view')
           <a class="rb-tile" data-live-notification-category="retention_requests" href="{{ route('transaction.retention_requests.index') }}">
             <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention Requests</span>
@@ -732,6 +740,14 @@
             <i class="fi-rr-user-check" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Employee Retention Requests</span>
             @if(($employeeApprovalCounts['employee_retention_requests'] ?? 0) > 0)
               <span class="rb-tile-dot" data-notification-dot-category="employee_retention_requests" aria-label="Pending employee retention requests"></span>
+            @endif
+          </a>
+          @endcan
+          @can('employee general charge approvals view')
+          <a class="rb-tile" data-live-notification-category="general_charge_requests" href="{{ route('employee_page.approval.account_charge_requests.index') }}">
+            <i class="fi-rr-file-invoice-dollar" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Account Charge Approvals</span>
+            @if(($employeeApprovalCounts['general_charge_requests'] ?? 0) > 0)
+              <span class="rb-tile-dot" data-notification-dot-category="general_charge_requests" aria-label="Pending Account Charge approvals"></span>
             @endif
           </a>
           @endcan
