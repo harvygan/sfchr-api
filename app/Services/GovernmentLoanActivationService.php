@@ -27,10 +27,6 @@ final class GovernmentLoanActivationService
             if ($loan->status !== GovernmentLoan::STATUS_PENDING_ADMIN) {
                 throw ValidationException::withMessages(['government_loan' => 'Only a Department-approved pending Government Loan may be activated.']);
             }
-            if (($terms['agency_status'] ?? null) !== GovernmentLoan::AGENCY_APPROVED) {
-                throw ValidationException::withMessages(['agency_status' => 'External agency approval is required before activation.']);
-            }
-
             $structured = filled($terms['coverage_type'] ?? null);
             $approved = $terms['approved_principal'] ?? $loan->approved_principal ?? $loan->requested_principal;
             $total = $terms['official_total_payable'] ?? $approved;
@@ -74,7 +70,7 @@ final class GovernmentLoanActivationService
 
             $loan->update([
                 'agency_status' => GovernmentLoan::AGENCY_APPROVED,
-                'agency_approved_at' => $terms['agency_approved_at'] ?? $loan->agency_approved_at ?? $asOf,
+                'agency_approved_at' => $loan->agency_approved_at ?? $asOf,
                 'official_loan_reference' => $officialReference,
                 'approved_principal' => $approved,
                 'interest_rate_percent' => $terms['interest_rate_percent'] ?? $loan->interest_rate_percent,

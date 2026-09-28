@@ -4214,6 +4214,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
             'requested_principal' => '24000.00', 'employee_remarks' => 'Employee filed salary loan',
             'department_approver_employee_id' => $this->fallbackHead->id,
         ]);
+        $request->files->set('attachment', \Illuminate\Http\UploadedFile::fake()->create('amortization.pdf', 50, 'application/pdf'));
         $request->setUserResolver(fn () => $this->filerAccount);
 
         $response = app(\App\Http\Controllers\Employee_Pages\EmployeeGovernmentLoanController::class)->store($request);
@@ -4244,7 +4245,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertSame(\App\Models\GovernmentLoan::STATUS_PENDING_ADMIN, $loan->refresh()->status);
 
         $activated = app(\App\Services\GovernmentLoanActivationService::class)->activate($loan->id, [
-            'agency_status'=>'approved','agency_approved_at'=>'2026-10-01','certification_reference'=>'CERT-001',
+            'certification_reference'=>'CERT-001',
             'official_loan_reference'=>'SSS-OFFICIAL-001','approved_principal'=>'24000.00','official_total_payable'=>'24000.00',
             'official_monthly_amortization'=>'1000.00','calculator_mode'=>'monthly_amount','frequency'=>'semi_monthly',
             'start_year'=>2026,'start_month'=>10,'start_cutoff'=>1,'fees'=>'0.00','penalties'=>'0.00','prior_balance'=>'0.00',
@@ -4262,6 +4263,116 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertSame(500.0, (float) $activated->schedules->get(1)->scheduled_amount);
         self::assertSame(0, $activated->transactions()->count());
         self::assertFalse(Schema::hasColumn('government_loans', 'employee_acknowledgment_status'));
+    }
+
+    public function test_new_government_loan_filing_requires_a_supporting_document(): void
+    {
+        Auth::login($this->filerAccount);
+        $agency = \App\Models\GovernmentLoanAgency::query()->where('code', 'SSS')->firstOrFail();
+        $type = \App\Models\GovernmentLoanType::query()->where('government_loan_agency_id', $agency->id)->firstOrFail();
+        $request = Request::create('/employee_page/filling/government-loans', 'POST', [
+            'government_loan_agency_id' => $agency->id,
+            'government_loan_type_id' => $type->id,
+            'application_date' => '2026-10-01',
+            'requested_principal' => '5000.00',
+        ]);
+        $request->setUserResolver(fn () => $this->filerAccount);
+
+        try {
+            app(\App\Http\Controllers\Employee_Pages\EmployeeGovernmentLoanController::class)->store($request);
+            self::fail('A Government Loan filing without a supporting document should be rejected.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            self::assertArrayHasKey('attachment', $exception->errors());
+            self::assertSame(0, \App\Models\GovernmentLoan::query()->count());
+        }
+    }
+
+    public function test_government_loan_filing_accepts_each_supported_attachment_format(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        Auth::login($this->filerAccount);
+        $agency = \App\Models\GovernmentLoanAgency::query()->where('code', 'SSS')->firstOrFail();
+        $type = \App\Models\GovernmentLoanType::query()->where('government_loan_agency_id', $agency->id)->firstOrFail();
+
+        foreach ([
+            ['amortization.pdf', 'application/pdf'],
+            ['amortization.jpg', 'image/jpeg'],
+            ['amortization.jpeg', 'image/jpeg'],
+            ['amortization.png', 'image/png'],
+        ] as [$filename, $mime]) {
+            $request = Request::create('/employee_page/filling/government-loans', 'POST', [
+                'government_loan_agency_id' => $agency->id,
+                'government_loan_type_id' => $type->id,
+                'application_date' => '2026-10-01',
+                'requested_principal' => '5000.00',
+            ]);
+            $request->files->set('attachment', \Illuminate\Http\UploadedFile::fake()->create($filename, 50, $mime));
+            $request->setUserResolver(fn () => $this->filerAccount);
+
+            $response = app(\App\Http\Controllers\Employee_Pages\EmployeeGovernmentLoanController::class)->store($request);
+            self::assertSame(200, $response->getStatusCode());
+        }
+
+        self::assertSame(4, \App\Models\GovernmentLoanAttachment::query()->count());
+    }
+
+    public function test_government_loan_filing_rejects_unsupported_or_oversized_attachments(): void
+    {
+        Auth::login($this->filerAccount);
+        $agency = \App\Models\GovernmentLoanAgency::query()->where('code', 'SSS')->firstOrFail();
+        $type = \App\Models\GovernmentLoanType::query()->where('government_loan_agency_id', $agency->id)->firstOrFail();
+
+        foreach ([
+            ['amortization.exe', 'application/octet-stream', 50],
+            ['amortization.pdf', 'application/pdf', 10241],
+        ] as [$filename, $mime, $size]) {
+            $request = Request::create('/employee_page/filling/government-loans', 'POST', [
+                'government_loan_agency_id' => $agency->id,
+                'government_loan_type_id' => $type->id,
+                'application_date' => '2026-10-01',
+                'requested_principal' => '5000.00',
+            ]);
+            $request->files->set('attachment', \Illuminate\Http\UploadedFile::fake()->create($filename, $size, $mime));
+            $request->setUserResolver(fn () => $this->filerAccount);
+
+            try {
+                app(\App\Http\Controllers\Employee_Pages\EmployeeGovernmentLoanController::class)->store($request);
+                self::fail("The attachment {$filename} should be rejected.");
+            } catch (\Illuminate\Validation\ValidationException $exception) {
+                self::assertArrayHasKey('attachment', $exception->errors());
+            }
+        }
+
+        self::assertSame(0, \App\Models\GovernmentLoan::query()->count());
+    }
+
+    public function test_government_loan_save_processing_omits_browser_agency_fields_and_preserves_history(): void
+    {
+        $agency = \App\Models\GovernmentLoanAgency::query()->where('code', 'SSS')->firstOrFail();
+        $type = \App\Models\GovernmentLoanType::query()->where('government_loan_agency_id', $agency->id)->firstOrFail();
+        $loan = \App\Models\GovernmentLoan::query()->create([
+            'employee_id'=>$this->filer->id,'government_loan_agency_id'=>$agency->id,'government_loan_type_id'=>$type->id,
+            'application_reference'=>'PROCESS-UI-001','application_date'=>'2026-10-01','requested_principal'=>'24000.00',
+            'filed_at'=>now(),'status'=>\App\Models\GovernmentLoan::STATUS_PENDING_ADMIN,
+            'agency_status'=>\App\Models\GovernmentLoan::AGENCY_APPROVED,'agency_approved_at'=>'2026-09-15 08:00:00',
+        ]);
+        $terms = [
+            'government_loan_id'=>$loan->id,'approved_principal'=>'24000.00','official_total_payable'=>'24000.00',
+            'calculator_mode'=>'monthly_amount','official_monthly_amortization'=>'1000.00','coverage_type'=>'cutoff',
+            'selected_periods'=>[1,2],'auto_start_period'=>0,'start_month'=>'2026-10','start_pay_period'=>1,
+            'planned_end_mode'=>'auto',
+        ];
+
+        $response = app(\App\Http\Controllers\Pages\Transactions\GovernmentLoanController::class)
+            ->update(Request::create('/transaction/government-loans/'.$loan->id, 'PUT', $terms), $loan->id);
+
+        self::assertSame(200, $response->getStatusCode());
+        $saved = $loan->refresh();
+        self::assertSame(\App\Models\GovernmentLoan::AGENCY_APPROVED, $saved->agency_status);
+        self::assertSame('2026-09-15 08:00:00', $saved->agency_approved_at->format('Y-m-d H:i:s'));
+        self::assertSame(24000.0, (float) $saved->requested_principal);
+        self::assertSame(24000.0, (float) $saved->approved_principal);
+        self::assertSame(24000.0, (float) $saved->official_total_payable);
     }
 
     public function test_government_loan_attachment_is_privately_stored_with_integrity_metadata(): void
@@ -4283,9 +4394,12 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $attachment->checksum_sha256);
         self::assertStringStartsWith('private/government-loans/', $attachment->storage_path);
         \Illuminate\Support\Facades\Storage::disk('local')->assertExists($attachment->storage_path);
+        $payload = app(\App\Services\GovernmentLoanQueryService::class)->payload(\App\Models\GovernmentLoan::query()->firstOrFail(), true);
+        self::assertSame('application.pdf', $payload['attachments'][0]['original_filename']);
+        self::assertSame($attachment->id, $payload['attachments'][0]['id']);
     }
 
-    public function test_government_loan_approver_attachment_download_requires_stored_ownership(): void
+    public function test_government_loan_employee_attachment_download_requires_stored_ownership(): void
     {
         \Illuminate\Support\Facades\Storage::fake('local');
         $agency = \App\Models\GovernmentLoanAgency::query()->where('code', 'SSS')->firstOrFail();
@@ -4295,16 +4409,15 @@ final class DepartmentApproverIntegrationTest extends TestCase
             'application_reference'=>'SECURE-FILE-001','application_date'=>'2026-10-01','requested_principal'=>'5000.00',
         ], \Illuminate\Http\UploadedFile::fake()->create('secure.pdf', 20, 'application/pdf'), $this->filerAccount->id);
         $attachment = $loan->attachments()->firstOrFail();
-        $headAccount = UserModel::query()->where('employee_id', $this->head->id)->firstOrFail();
-        Auth::login($headAccount);
-        $response = app(\App\Http\Controllers\Employee_Pages\EmployeeGovernmentLoanApprovalController::class)->attachment($loan->id, $attachment->id);
+        Auth::login($this->filerAccount);
+        $response = app(\App\Http\Controllers\Employee_Pages\EmployeeGovernmentLoanController::class)->attachment($loan->id, $attachment->id);
         self::assertSame(200, $response->getStatusCode());
         self::assertStringNotContainsString($attachment->storage_path, (string) $response->headers->get('content-disposition'));
 
         $substituteAccount = UserModel::query()->where('employee_id', $this->substitute->id)->firstOrFail();
         Auth::login($substituteAccount);
         $this->expectException(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
-        app(\App\Http\Controllers\Employee_Pages\EmployeeGovernmentLoanApprovalController::class)->attachment($loan->id, $attachment->id);
+        app(\App\Http\Controllers\Employee_Pages\EmployeeGovernmentLoanController::class)->attachment($loan->id, $attachment->id);
     }
 
     public function test_multiple_government_loans_remain_independent_under_phase_four(): void
@@ -4332,7 +4445,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
             'status'=>'pending_admin','agency_status'=>'pending','department_approver_employee_id'=>$this->head->id,'department_approved_at'=>now(),
         ]);
         $loan = app(\App\Services\GovernmentLoanActivationService::class)->activate($loan->id, [
-            'agency_status'=>'approved','agency_approved_at'=>'2026-10-02','certification_reference'=>'CERT-DETAIL',
+            'certification_reference'=>'CERT-DETAIL',
             'official_loan_reference'=>'DETAIL-OFFICIAL','approved_principal'=>'24000.00','official_total_payable'=>'24000.00',
             'official_monthly_amortization'=>'1000.00','calculator_mode'=>'monthly_amount','frequency'=>'semi_monthly',
             'start_year'=>2026,'start_month'=>10,'start_cutoff'=>2,'interest_rate_percent'=>'0','interest_amount'=>'0','fees'=>'0','penalties'=>'0','prior_balance'=>'0',
@@ -4390,7 +4503,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertSame([], $available('monthly_month_end'));
     }
 
-    public function test_government_loan_preview_save_and_activation_recheck_a_cutoff_released_after_preview(): void
+    public function test_government_loan_manual_historical_start_remains_previewable_and_activatable_after_release(): void
     {
         $agency = \App\Models\GovernmentLoanAgency::query()->where('code', 'SSS')->firstOrFail();
         $type = \App\Models\GovernmentLoanType::query()->where('government_loan_agency_id', $agency->id)->firstOrFail();
@@ -4400,8 +4513,9 @@ final class DepartmentApproverIntegrationTest extends TestCase
             'status'=>'pending_admin','agency_status'=>'pending','department_approver_employee_id'=>$this->head->id,'department_approved_at'=>now(),
         ]);
         $scheduleData = [
-            'government_loan_id'=>$loan->id,'official_total_payable'=>'24000.00','official_monthly_amortization'=>'1000.00',
-            'calculator_mode'=>'monthly_amount','frequency'=>'semi_monthly','start_year'=>2026,'start_month'=>9,'start_cutoff'=>1,
+            'government_loan_id'=>$loan->id,'approved_principal'=>'24000.00','official_total_payable'=>'24000.00','official_monthly_amortization'=>'1000.00',
+            'calculator_mode'=>'monthly_amount','coverage_type'=>'cutoff','selected_periods'=>[1,2],'auto_start_period'=>0,
+            'start_month'=>'2026-09','start_pay_period'=>1,'planned_end_mode'=>'auto',
         ];
         $previewRequest = Request::create('/transaction/government-loans/preview','POST',$scheduleData);
         $preview = app(\App\Http\Controllers\Pages\Transactions\GovernmentLoanController::class)->preview($previewRequest)->getData(true);
@@ -4415,40 +4529,23 @@ final class DepartmentApproverIntegrationTest extends TestCase
             ->availableStartCutoffs(Request::create('/transaction/government-loans/'.$loan->id.'/available-start-cutoffs','GET',[
                 'year'=>2026,'month'=>9,'frequency'=>'semi_monthly','employee_id'=>$this->head->id,
             ]),$loan->id)->getData(true)['data'];
-        self::assertSame([['cutoff'=>2,'label'=>'30th Cutoff']],$availability['available_cutoffs']);
+        self::assertSame([['cutoff'=>2,'label'=>'30th Cut-off']],$availability['available_cutoffs']);
         self::assertSame([1],$availability['released_cutoffs']);
 
-        try {
-            app(\App\Http\Controllers\Pages\Transactions\GovernmentLoanController::class)->preview(Request::create('/transaction/government-loans/preview','POST',$scheduleData));
-            self::fail('Preview accepted a released Government Loan start cutoff.');
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            self::assertStringContainsString('already been released', $e->errors()['start_cutoff'][0]);
-        }
+        $previewAfterRelease = app(\App\Http\Controllers\Pages\Transactions\GovernmentLoanController::class)
+            ->preview(Request::create('/transaction/government-loans/preview','POST',$scheduleData))
+            ->getData(true);
+        self::assertSame(48, $previewAfterRelease['data']['cutoff_count']);
 
-        $updateRequest = Request::create('/transaction/government-loans/'.$loan->id,'PUT',[
-            'agency_status'=>'pending','official_total_payable'=>'24000.00','official_monthly_amortization'=>'1000.00',
-            'frequency'=>'semi_monthly','start_year'=>2026,'start_month'=>9,'start_cutoff'=>1,
-        ]);
-        try {
-            app(\App\Http\Controllers\Pages\Transactions\GovernmentLoanController::class)->update($updateRequest,$loan->id);
-            self::fail('Save Processing accepted a released Government Loan start cutoff.');
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            self::assertStringContainsString('already been released', $e->errors()['start_cutoff'][0]);
-        }
+        $updateResponse = app(\App\Http\Controllers\Pages\Transactions\GovernmentLoanController::class)
+            ->update(Request::create('/transaction/government-loans/'.$loan->id,'PUT',$scheduleData), $loan->id);
+        self::assertSame(200, $updateResponse->getStatusCode());
 
-        $terms = $scheduleData + [
-            'agency_status'=>'approved','agency_approved_at'=>'2026-09-15','certification_reference'=>'CERT-RACE',
-            'official_loan_reference'=>'OFFICIAL-RACE','approved_principal'=>'24000.00','fees'=>'0','penalties'=>'0','prior_balance'=>'0',
-        ];
-        unset($terms['government_loan_id']);
-        try {
-            app(\App\Services\GovernmentLoanActivationService::class)->activate($loan->id,$terms,$this->backOfficeAccount->id);
-            self::fail('Activation accepted a cutoff released after preview.');
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            self::assertStringContainsString('already been released', $e->errors()['start_cutoff'][0]);
-        }
-        self::assertSame('pending_admin',$loan->refresh()->status);
-        self::assertSame(0,$loan->schedules()->count());
+        $activated = app(\App\Services\GovernmentLoanActivationService::class)
+            ->activate($loan->id, $scheduleData, $this->backOfficeAccount->id);
+        self::assertSame(\App\Models\GovernmentLoan::STATUS_ACTIVE, $activated->status);
+        self::assertSame(\App\Models\GovernmentLoan::AGENCY_APPROVED, $activated->agency_status);
+        self::assertCount(48, $activated->schedules);
     }
 
     public function test_active_government_loans_appear_independently_in_employee_payables_with_zero_paid(): void
@@ -4578,20 +4675,18 @@ final class DepartmentApproverIntegrationTest extends TestCase
         ], null, $this->filerAccount->id);
     }
 
-    public function test_government_loan_agency_pending_declined_and_duplicate_activation_are_blocked(): void
+    public function test_government_loan_activation_uses_canonical_agency_transition_and_blocks_duplicates(): void
     {
         $agency = \App\Models\GovernmentLoanAgency::query()->where('code', 'SSS')->firstOrFail();
         $type = \App\Models\GovernmentLoanType::query()->where('government_loan_agency_id', $agency->id)->firstOrFail();
         $loan = \App\Models\GovernmentLoan::query()->create(['employee_id'=>$this->filer->id,'government_loan_agency_id'=>$agency->id,'government_loan_type_id'=>$type->id,'application_date'=>'2026-10-01','requested_principal'=>'1000.00','filed_at'=>now(),'status'=>'pending_admin','agency_status'=>'pending','department_approver_employee_id'=>$this->head->id,'department_approved_at'=>now()]);
         $base = ['certification_reference'=>'CERT-X','approved_principal'=>'1000.00','official_total_payable'=>'1000.00','official_monthly_amortization'=>'1000.00','calculator_mode'=>'monthly_amount','frequency'=>'monthly_first_cutoff','start_year'=>2026,'start_month'=>10,'start_cutoff'=>1];
-        foreach (['pending','declined'] as $agencyStatus) {
-            try { app(\App\Services\GovernmentLoanActivationService::class)->activate($loan->id, ['agency_status'=>$agencyStatus]+$base, $this->backOfficeAccount->id); self::fail('Non-approved agency status activated.'); }
-            catch (\Illuminate\Validation\ValidationException) { self::assertSame(0, $loan->schedules()->count()); }
-        }
-        app(\App\Services\GovernmentLoanActivationService::class)->activate($loan->id, ['agency_status'=>'approved']+$base, $this->backOfficeAccount->id);
+        app(\App\Services\GovernmentLoanActivationService::class)->activate($loan->id, $base, $this->backOfficeAccount->id);
         self::assertSame(1, $loan->schedules()->count());
+        self::assertSame(\App\Models\GovernmentLoan::AGENCY_APPROVED, $loan->refresh()->agency_status);
+        self::assertNotNull($loan->agency_approved_at);
         $originalActivation = $loan->refresh()->only(['activated_at', 'activated_by_user_id']);
-        try { app(\App\Services\GovernmentLoanActivationService::class)->activate($loan->id, ['agency_status'=>'approved']+$base, $this->backOfficeAccount->id); self::fail('Duplicate activation succeeded.'); }
+        try { app(\App\Services\GovernmentLoanActivationService::class)->activate($loan->id, $base, $this->backOfficeAccount->id); self::fail('Duplicate activation succeeded.'); }
         catch (\Illuminate\Validation\ValidationException) { self::assertSame(1, $loan->schedules()->count()); }
         $afterDuplicate = $loan->refresh();
         self::assertSame($originalActivation['activated_at']->toDateTimeString(), $afterDuplicate->activated_at->toDateTimeString());
