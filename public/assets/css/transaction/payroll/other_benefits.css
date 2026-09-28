@@ -325,8 +325,6 @@
   width:230px;
   max-width:230px;
   border:none;
-  background:#eef2ff;
-  color:#3730a3;
   padding:.55rem .8rem;
   border-radius:999px;
   font-weight:600;
@@ -336,10 +334,6 @@
   overflow:hidden;
   text-overflow:ellipsis;
   white-space:nowrap;
-}
-
-.employee-pill:hover{
-  background:#e0e7ff;
 }
 
 .employee-pill:disabled{
@@ -354,8 +348,7 @@
   min-width:88px;
   padding:.35rem .7rem;
   border-radius:999px;
-  background:#f8fafc;
-  border:1px solid #e2e8f0;
+  border:1px solid transparent;
   font-weight:600;
 }
 

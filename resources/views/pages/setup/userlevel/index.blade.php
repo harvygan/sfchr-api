@@ -39,14 +39,23 @@
   }
 
   #privModal .nav-tabs{
-    border-bottom:none !important;
+    border-bottom:1px solid var(--theme-border) !important;
   }
   #privModal .nav-tabs .nav-link{
-    border:none !important;
+    border:1px solid transparent !important;
+    border-radius:8px 8px 0 0;
+    background:transparent !important;
+    color:var(--theme-muted) !important;
+  }
+  #privModal .nav-tabs .nav-link:hover,
+  #privModal .nav-tabs .nav-link:focus{
+    color:var(--theme-primary) !important;
   }
   #privModal .nav-tabs .nav-link.active{
-    border:none !important;
-    background:#fff !important;
+    border-color:var(--theme-border) !important;
+    border-bottom-color:var(--theme-surface) !important;
+    background:color-mix(in srgb, var(--theme-primary) 10%, var(--theme-surface)) !important;
+    color:var(--theme-primary) !important;
   }
 
   .priv-section{

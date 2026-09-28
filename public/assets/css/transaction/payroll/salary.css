@@ -337,20 +337,12 @@
   border-radius:999px;
   font-size:.84rem;
   font-weight:700;
-  background:#eff6ff;
-  color:#1d4ed8;
-  border:1px solid #bfdbfe;
+  border:1px solid transparent;
   text-decoration:none;
   overflow:hidden;
   text-overflow:ellipsis;
   white-space:nowrap;
   transition:all .15s ease;
-}
-
-.employee-pill:hover{
-  background:#dbeafe;
-  border-color:#93c5fd;
-  color:#1e40af;
 }
 
 .value-pill{
@@ -362,27 +354,19 @@
   border-radius:999px;
   font-size:.78rem;
   font-weight:700;
-  background:#eff6ff;
-  color:#1d4ed8;
-  border:1px solid #bfdbfe;
+  border:1px solid transparent;
   text-decoration:none;
   cursor:pointer;
   transition:all .15s ease;
 }
 
-.value-pill:hover{
-  background:#dbeafe;
-  border-color:#93c5fd;
-  color:#1e40af;
-}
-
 .value-zero{
-  color:#94a3b8;
+  color:var(--theme-muted, #94a3b8);
   font-weight:600;
 }
 
 .value-text{
-  color:#111827;
+  color:var(--theme-text, #111827);
   font-weight:600;
 }
 

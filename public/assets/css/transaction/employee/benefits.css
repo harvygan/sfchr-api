@@ -194,9 +194,10 @@
     position:sticky;
     top:0;
     z-index:20;
-    background:#f8fafc !important;
+    background:var(--theme-table-head, #f8fafc) !important;
+    color:var(--theme-table-head-text, #1f2937) !important;
     font-weight:700;
-    box-shadow:inset 0 -1px 0 rgba(15,23,42,.08);
+    box-shadow:inset 0 -1px 0 var(--theme-border, #d9e0ea);
     white-space:normal;
     line-height:1.25;
     padding:.55rem .6rem;
@@ -213,7 +214,7 @@
     position:sticky;
     left:0;
     z-index:25;
-    background:#fff;
+    background:var(--theme-surface, #fff);
     min-width:90px;
     max-width:90px;
     box-shadow:1px 0 0 rgba(15,23,42,.06);
@@ -224,7 +225,7 @@
     position:sticky;
     left:90px;
     z-index:25;
-    background:#fff;
+    background:var(--theme-surface, #fff);
     min-width:280px;
     max-width:280px;
     box-shadow:1px 0 0 rgba(15,23,42,.06);
@@ -233,7 +234,8 @@
   #benefitsTable thead th.sticky-col-1,
   #benefitsTable thead th.sticky-col-2{
     z-index:30;
-    background:#f8fafc !important;
+    background:var(--theme-table-head, #f8fafc) !important;
+    color:var(--theme-table-head-text, #1f2937) !important;
   }
 
   #benefitsTable .dynamic-col{
@@ -245,16 +247,16 @@
   }
 
   #benefitsTable tbody tr:nth-child(even) td{
-    background:#fcfcfd;
+    background:color-mix(in srgb, var(--theme-page-bg, #f6f8fc) 42%, var(--theme-surface, #fff));
   }
 
   #benefitsTable tbody tr:hover td{
-    background:#f8fafc;
+    background:color-mix(in srgb, var(--theme-primary, #0d6efd) 10%, var(--theme-surface, #fff));
   }
 
   #benefitsTable tbody tr:hover td.sticky-col-1,
   #benefitsTable tbody tr:hover td.sticky-col-2{
-    background:#f8fafc;
+    background:color-mix(in srgb, var(--theme-primary, #0d6efd) 10%, var(--theme-surface, #fff));
   }
 
   .name-cell{
@@ -264,7 +266,7 @@
     text-overflow:ellipsis;
     word-break:break-word;
     font-weight:600;
-    color:#0f172a;
+    color:var(--theme-text, #0f172a);
     line-height:1.3;
   }
 
@@ -312,24 +314,24 @@
 
   .head-benefit .meta{
     font-size:.72rem;
-    color:#64748b;
+    color:var(--theme-muted, #64748b);
     font-weight:600;
   }
 
   .text-total{
     font-weight:800;
-    color:#0f172a;
+    color:var(--theme-text, #0f172a);
   }
 
   .mini-note{
     font-size:.80rem;
-    color:#64748b;
+    color:var(--theme-muted, #64748b);
   }
 
   .table-empty{
     padding:30px 16px;
     text-align:center;
-    color:#64748b;
+    color:var(--theme-muted, #64748b);
     font-weight:600;
   }
 

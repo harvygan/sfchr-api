@@ -232,6 +232,13 @@
                     @endif
                     <a href="javascript:void(0);"
                        class="rb-menu-link"
+                       id="rbThemeSettingsBtn"
+                       aria-haspopup="dialog"
+                       aria-controls="appThemeModal">
+                        <i class="bi bi-palette"></i> Theme Settings
+                    </a>
+                    <a href="javascript:void(0);"
+                       class="rb-menu-link"
                        id="rbChangePasswordBtn"
                        data-bs-toggle="modal"
                        data-bs-target="#changePasswordModal">

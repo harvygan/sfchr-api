@@ -356,9 +356,7 @@
   min-height:34px;
   padding:0 12px;
   border-radius:999px;
-  border:1px solid #bfdbfe;
-  background:#eff6ff;
-  color:#1d4ed8;
+  border:1px solid transparent;
   font-size:.84rem;
   font-weight:700;
   text-decoration:none;
@@ -366,12 +364,6 @@
   text-overflow:ellipsis;
   white-space:nowrap;
   transition:background .15s ease,border-color .15s ease,color .15s ease;
-}
-
-#payroll_sheet button.payroll-employee-pill:hover{
-  background:#dbeafe;
-  border-color:#93c5fd;
-  color:#1e40af;
 }
 
 #payroll_sheet .payroll-employee-pill.is-static{
