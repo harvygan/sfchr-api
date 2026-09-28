@@ -2,6 +2,7 @@ const CFG = window.pageConfig || {};
 const ROUTES = CFG.routes || {};
 const CSRF = CFG.csrfToken || '';
 const CAN_FILE_CASH_ADVANCE = Boolean(CFG.canFileCashAdvance);
+const EMPLOYEE_FILING_OPEN = CFG.employeeCashAdvanceFilingOpen !== false;
 const CAN_PRINT = Boolean(CFG.canPrint);
 let cashAdvanceTable = null;
 let additionalRequestRow = null;
@@ -21,7 +22,7 @@ function escapeHtml(value) {
 
 function filingGateBadge(row) {
     if (row?.filing_gate_status === 'held') {
-        return '<span class="badge bg-secondary">Held until filing reopens</span>';
+        return '<span class="badge bg-secondary">Held until approval queue reopens</span>';
     }
 
     return badge(row?.status);
@@ -230,7 +231,7 @@ function showDetails(id) {
                         <div><div class="cash-advance-detail-label">Requested at</div><div class="cash-advance-detail-value">${escapeHtml(row.requested_at || '-')}</div></div>
                         <div><div class="cash-advance-detail-label">Authorization</div><div class="cash-advance-detail-value">${row.authorized_for_deduction ? 'Confirmed' : 'Not confirmed'}</div></div>
                         <div><div class="cash-advance-detail-label">Authorized at</div><div class="cash-advance-detail-value">${escapeHtml(row.authorized_at || '-')}</div></div>
-                        <div><div class="cash-advance-detail-label">Filing gate</div><div class="cash-advance-detail-value">${filingGateBadge(row)}</div></div>
+                        <div><div class="cash-advance-detail-label">Approval queue</div><div class="cash-advance-detail-value">${filingGateBadge(row)}</div></div>
                         <div><div class="cash-advance-detail-label">Cash Advance Letter</div><div class="cash-advance-detail-value">${row.has_cash_advance_letter && row.cash_advance_letter_url ? `<a href="${escapeHtml(row.cash_advance_letter_url)}" target="_blank" rel="noopener">View / Download</a>` : '-'}</div></div>
                         ${row.purpose_specify ? `<div class="cash-advance-detail-item--wide"><div class="cash-advance-detail-label">Purpose details</div><div class="cash-advance-detail-value">${escapeHtml(row.purpose_specify)}</div></div>` : ''}
                     </div>
@@ -357,6 +358,44 @@ $(function () {
         $('#btnOpenCashAdvanceModal').prop('disabled', true);
     }
 
+    if (!EMPLOYEE_FILING_OPEN) {
+        $('#btnOpenCashAdvanceModal').prop('disabled', true);
+    }
+
+    $('#btnOpenCashAdvanceModal').on('click', function (event) {
+        event.preventDefault();
+
+        if (!CAN_FILE_CASH_ADVANCE) {
+            Swal.fire('Not Allowed', 'Only regular employees can file a cash advance request.', 'warning');
+            return;
+        }
+
+        if (!EMPLOYEE_FILING_OPEN) {
+            Swal.fire('Filing Closed', 'Cash Advance filing is currently closed. You cannot submit a new request right now. Please check back later or contact HR/Admin.', 'info');
+            return;
+        }
+
+        request({
+            method: 'GET',
+            url: ROUTES.create,
+            successCallback: response => {
+                if (response.status) {
+                    $('#cashAdvanceModal').modal('show');
+                    return;
+                }
+                Swal.fire('Unavailable', response.message || 'The Cash Advance request form is unavailable.', 'warning');
+            },
+            errorCallback: xhr => Swal.fire('Unavailable', xhr.responseJSON?.message || 'The Cash Advance request form is unavailable.', 'warning')
+        });
+    });
+
+    document.getElementById('cashAdvanceModal')?.addEventListener('show.bs.modal', function (event) {
+        if (!EMPLOYEE_FILING_OPEN) {
+            event.preventDefault();
+            Swal.fire('Filing Closed', 'Cash Advance filing is currently closed. You cannot submit a new request right now. Please check back later or contact HR/Admin.', 'info');
+        }
+    });
+
     $('#purposeId').on('change', syncPurposeSpecify);
     syncPurposeSpecify();
 
@@ -365,6 +404,11 @@ $(function () {
 
         if (!CAN_FILE_CASH_ADVANCE) {
             Swal.fire('Not Allowed', 'Only regular employees can file a cash advance request.', 'warning');
+            return;
+        }
+
+        if (!EMPLOYEE_FILING_OPEN) {
+            Swal.fire('Filing Closed', 'Cash Advance filing is currently closed. You cannot submit a new request right now. Please check back later or contact HR/Admin.', 'info');
             return;
         }
 

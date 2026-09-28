@@ -1707,7 +1707,7 @@
                     </div>
                     <div>
                         <h4 class="modal-title fw-semibold mb-0">Cash Advance Setup</h4>
-                        <small class="text-muted">Control filing availability and configure cash advance purposes.</small>
+                        <small class="text-muted">Control employee filing availability, approval routing, and cash advance purposes.</small>
                     </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -1723,28 +1723,51 @@
                                         <i class="fas fa-door-open" aria-hidden="true"></i>
                                     </div>
                                     <div>
-                                        <h6 class="fw-semibold mb-0">Cash Advance Filing</h6>
-                                        <small class="text-muted">Control whether employees can submit new requests.</small>
+                                        <h6 class="fw-semibold mb-0">Employee Filing Availability</h6>
+                                        <small class="text-muted">Control whether employees can open and submit the request form.</small>
                                     </div>
                                 </div>
                             </div>
                             <div class="setup-card-body">
                                 <form id="cashAdvanceFilingSettingsForm">
                                     @csrf
-                                    <label class="form-label fw-semibold" for="cashAdvanceFilingStatus">Filing status</label>
+                                    <label class="form-label fw-semibold" for="cashAdvanceFilingStatus">Employee filing</label>
                                     <select class="form-select" name="filing_status" id="cashAdvanceFilingStatus" required>
-                                        <option value="open" @selected($cashAdvanceFilingStatus === 'open')>Open</option>
-                                        <option value="closed" @selected($cashAdvanceFilingStatus === 'closed')>Closed</option>
+                                        <option value="open" @selected($cashAdvanceEmployeeFilingStatus === 'open')>Open</option>
+                                        <option value="closed" @selected($cashAdvanceEmployeeFilingStatus === 'closed')>Closed</option>
                                     </select>
                                     <div class="setup-help mt-3">
-                                        Closed filing holds non-priority submissions out of approver queues. Reopening releases held requests and recalculates their payroll-dependent schedule at HR approval.
+                                        Closed prevents employees from starting or submitting any new request, including priority purposes. Existing requests and repayments are not affected.
                                     </div>
-                                    <div class="text-end mt-3">
+                                    <div class="text-end mt-2">
                                         <button class="btn btn-primary" type="submit">
-                                            <i class="fas fa-save me-1" aria-hidden="true"></i>Save Filing Setting
+                                            <i class="fas fa-save me-1" aria-hidden="true"></i>Save Employee Filing
                                         </button>
                                     </div>
                                 </form>
+
+                                <div class="mt-3 pt-3 border-top">
+                                    <div class="mb-2">
+                                        <h6 class="fw-semibold mb-0">Approval Queue Gate</h6>
+                                        <small class="text-muted">Control whether submitted requests can reach approvers.</small>
+                                    </div>
+                                    <form id="cashAdvanceApprovalGateSettingsForm">
+                                        @csrf
+                                        <label class="form-label fw-semibold" for="cashAdvanceApprovalGateStatus">Approval queue</label>
+                                        <select class="form-select" name="approval_gate_status" id="cashAdvanceApprovalGateStatus" required>
+                                            <option value="open" @selected($cashAdvanceApprovalGateStatus === 'open')>Open</option>
+                                            <option value="closed" @selected($cashAdvanceApprovalGateStatus === 'closed')>Closed</option>
+                                        </select>
+                                        <div class="setup-help mt-2">
+                                            Closed holds new non-priority requests. Priority purposes can still go to approvers when employee filing is open. Reopening releases held pending requests; it does not approve them.
+                                        </div>
+                                        <div class="text-end mt-2">
+                                            <button class="btn btn-primary" type="submit">
+                                                <i class="fas fa-save me-1" aria-hidden="true"></i>Save Approval Queue Gate
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
                             </div>
                         </section>
                     </div>
@@ -2137,6 +2160,7 @@ window.pageConfig = {
         printSettings: @json(route('transaction.cash_advance.print_settings')),
         savePrintSettings: @json(route('transaction.cash_advance.print_settings.save'))
         ,setupFilingStatus: @json(route('transaction.cash_advance.setup.filing_status.save'))
+        ,setupApprovalGateStatus: @json(route('transaction.cash_advance.setup.approval_gate_status.save'))
         ,setupPurpose: @json(route('transaction.cash_advance.setup.purposes.save'))
         ,setupPurposeDelete: @json(route('transaction.cash_advance.setup.purposes.delete', ['id' => '__ID__']))
         ,additionalRequests: @json(route('transaction.cash_advance.additional_deduction_requests'))
@@ -2156,7 +2180,8 @@ window.pageConfig = {
     },
     cashAdvanceSetup: {
         open: @json($openCashAdvanceSetup ?? false),
-        filingStatus: @json($cashAdvanceFilingStatus)
+        employeeFilingStatus: @json($cashAdvanceEmployeeFilingStatus),
+        approvalGateStatus: @json($cashAdvanceApprovalGateStatus)
     }
 };
 </script>

@@ -2468,6 +2468,10 @@ Route::prefix('transaction')
                 ->name('setup.filing_status.save')
                 ->middleware('permission:transaction cash advance setup manage');
 
+            Route::post('/setup/approval-gate-status', 'saveApprovalGateSettings')
+                ->name('setup.approval_gate_status.save')
+                ->middleware('permission:transaction cash advance setup manage');
+
             Route::post('/setup/purposes', 'savePurpose')
                 ->name('setup.purposes.save')
                 ->middleware('permission:transaction cash advance setup manage');

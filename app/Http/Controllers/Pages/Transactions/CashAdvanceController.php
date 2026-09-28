@@ -53,7 +53,8 @@ class CashAdvanceController extends Controller
         $notificationState = app(BackOfficeNotificationService::class)->state(Auth::user());
 
         return view('pages.transaction.cash_advance', [
-            'cashAdvanceFilingStatus' => $this->filingService->status(),
+            'cashAdvanceEmployeeFilingStatus' => $this->filingService->status(),
+            'cashAdvanceApprovalGateStatus' => $this->filingService->approvalGateStatus(),
             'cashAdvancePurposes' => $this->purposeService->all(),
             'openCashAdvanceSetup' => $request->boolean('open_setup'),
             'additionalDeductionHasUnread' => (bool) ($notificationState['categories'][BackOfficeNotificationService::CATEGORY_CASH_ADVANCE_ADDITIONAL]['has_unread'] ?? false),
@@ -70,13 +71,28 @@ class CashAdvanceController extends Controller
         $validated = $request->validate([
             'filing_status' => ['required', 'string', 'in:open,closed'],
         ]);
-        $released = $this->filingService->updateStatus($validated['filing_status'], Auth::id());
+        $this->filingService->updateStatus($validated['filing_status'], Auth::id());
+
+        return response()->json([
+            'status' => true,
+            'message' => $validated['filing_status'] === 'open'
+                ? 'Employee Cash Advance filing is open. Employees can submit new requests.'
+                : 'Employee Cash Advance filing is closed. Employees cannot submit new requests.',
+        ]);
+    }
+
+    public function saveApprovalGateSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'approval_gate_status' => ['required', 'string', 'in:open,closed'],
+        ]);
+        $released = $this->filingService->updateApprovalGateStatus($validated['approval_gate_status'], Auth::id());
 
         return response()->json([
             'status' => true,
             'message' => $released > 0
-                ? sprintf('Cash Advance filing reopened and %d held request(s) released for approval.', $released)
-                : 'Cash Advance filing setting saved.',
+                ? sprintf('Approval queue reopened and %d held request(s) released to approvers.', $released)
+                : 'Cash Advance approval queue gate setting saved.',
             'released' => $released,
         ]);
     }

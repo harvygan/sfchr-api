@@ -46,7 +46,9 @@ class EmployeeCashAdvanceController extends Controller
             'canFileCashAdvance' => $this->isRegularEmployee($employee)
                 && (Auth::user()?->can('employee cash advance filing') ?? false),
             'cashAdvancePurposes' => $this->purposeService->active(),
-            'cashAdvanceFilingStatus' => $this->filingService->status(),
+            'cashAdvanceEmployeeFilingStatus' => $this->filingService->status(),
+            'cashAdvanceApprovalGateStatus' => $this->filingService->approvalGateStatus(),
+            'employeeCashAdvanceFilingOpen' => $this->filingService->employeeFilingIsOpen(),
         ]);
     }
 
@@ -85,6 +87,13 @@ class EmployeeCashAdvanceController extends Controller
             ], 422);
         }
 
+        if (! $this->filingService->employeeFilingIsOpen()) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Cash Advance filing is currently closed. You cannot submit a new request right now. Please check back later or contact HR/Admin.',
+            ], 422);
+        }
+
         return response()->json([
             'status' => true,
             'message' => 'Cash advance request form is available.',
@@ -98,6 +107,12 @@ class EmployeeCashAdvanceController extends Controller
         if (!$this->isRegularEmployee($employee)) {
             throw ValidationException::withMessages([
                 'employee_status' => 'Only regular employees can file a cash advance request.',
+            ]);
+        }
+
+        if (! $this->filingService->employeeFilingIsOpen()) {
+            throw ValidationException::withMessages([
+                'filing_status' => 'Cash Advance filing is currently closed. You cannot submit a new request right now. Please check back later or contact HR/Admin.',
             ]);
         }
 
@@ -161,7 +176,7 @@ class EmployeeCashAdvanceController extends Controller
                     'filing_gate_status' => $filingGateStatus,
                     'held_at' => $filingGateStatus === CashAdvance::FILING_GATE_HELD ? now() : null,
                     'hold_reason' => $filingGateStatus === CashAdvance::FILING_GATE_HELD
-                        ? 'Cash Advance filing is closed for non-priority purposes.'
+                        ? 'Cash Advance approval queue gate is closed for non-priority purposes.'
                         : null,
                     'requested_at' => now(),
                     'authorized_for_deduction' => true,
@@ -208,7 +223,7 @@ class EmployeeCashAdvanceController extends Controller
                         charge: null,
                         cashAdvance: $cashAdvance,
                         action: 'filing_gate_held',
-                        description: 'Cash Advance request is held until Cash Advance filing reopens.',
+                        description: 'Cash Advance request is held until the approval queue reopens.',
                         oldValues: null,
                         newValues: ['filing_gate_status' => CashAdvance::FILING_GATE_HELD],
                         actorUserId: Auth::id(),
@@ -243,7 +258,7 @@ class EmployeeCashAdvanceController extends Controller
         return response()->json([
             'status' => true,
                 'message' => $filingGateStatus === CashAdvance::FILING_GATE_HELD
-                    ? 'Cash Advance request submitted and held until Cash Advance filing reopens.'
+                    ? 'Cash Advance request submitted and held until the approval queue reopens.'
                     : 'Cash Advance request submitted successfully.',
             'data' => $this->cashAdvancePayload($cashAdvance->fresh(['employeeAccountCharge'])),
         ]);

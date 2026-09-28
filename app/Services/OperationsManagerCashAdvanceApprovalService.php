@@ -135,7 +135,7 @@ class OperationsManagerCashAdvanceApprovalService
 
         if ($cashAdvance->isHeldByFilingGate()) {
             throw ValidationException::withMessages([
-                'status' => 'This Cash Advance is held until Cash Advance filing reopens.',
+                'status' => 'This Cash Advance is held until the approval queue reopens.',
             ]);
         }
     }

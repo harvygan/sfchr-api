@@ -8,25 +8,41 @@
         <div class="card-header bg-white d-flex justify-content-between align-items-center">
             <div>
                 <h5 class="mb-0 fw-semibold">Cash Advance Setup</h5>
-                <small class="text-muted">Control filing availability and configure purposes.</small>
+                <small class="text-muted">Control employee filing availability, approval routing, and purposes.</small>
             </div>
             <a class="btn btn-outline-secondary btn-sm" href="{{ route('transaction.cash_advance.index') }}">Back to Cash Advances</a>
         </div>
         <div class="card-body">
-            <form id="cashAdvanceFilingSettingsForm" class="row g-3 align-items-end">
-                @csrf
-                <div class="col-md-4">
-                    <label class="form-label fw-semibold">Cash Advance Filing</label>
-                    <select class="form-select" name="filing_status" required>
-                        <option value="open" @selected($cashAdvanceFilingStatus === 'open')>Open</option>
-                        <option value="closed" @selected($cashAdvanceFilingStatus === 'closed')>Closed</option>
-                    </select>
+            <div class="row g-4">
+                <div class="col-lg-6">
+                    <form id="cashAdvanceFilingSettingsForm" class="row g-3 align-items-end">
+                        @csrf
+                        <div class="col-md-5">
+                            <label class="form-label fw-semibold" for="cashAdvanceFilingStatus">Employee Filing Availability</label>
+                            <select class="form-select" name="filing_status" id="cashAdvanceFilingStatus" required>
+                                <option value="open" @selected($cashAdvanceEmployeeFilingStatus === 'open')>Open</option>
+                                <option value="closed" @selected($cashAdvanceEmployeeFilingStatus === 'closed')>Closed</option>
+                            </select>
+                        </div>
+                        <div class="col-md-7 small text-muted">Closed prevents employees from opening or submitting any new request, including priority purposes. Existing requests and repayments are unaffected.</div>
+                        <div class="col-12"><button class="btn btn-primary" type="submit">Save Employee Filing</button></div>
+                    </form>
                 </div>
-                <div class="col-md-8">
-                    <div class="small text-muted">Closed filing holds non-priority submissions out of approver queues. Reopening releases held requests and recalculates their payroll-dependent schedule at HR approval.</div>
+                <div class="col-lg-6">
+                    <form id="cashAdvanceApprovalGateSettingsForm" class="row g-3 align-items-end">
+                        @csrf
+                        <div class="col-md-5">
+                            <label class="form-label fw-semibold" for="cashAdvanceApprovalGateStatus">Approval Queue Gate</label>
+                            <select class="form-select" name="approval_gate_status" id="cashAdvanceApprovalGateStatus" required>
+                                <option value="open" @selected($cashAdvanceApprovalGateStatus === 'open')>Open</option>
+                                <option value="closed" @selected($cashAdvanceApprovalGateStatus === 'closed')>Closed</option>
+                            </select>
+                        </div>
+                        <div class="col-md-7 small text-muted">Closed holds new non-priority requests; priority purposes may proceed when employee filing is open. Reopening releases held requests to approvers but does not approve them.</div>
+                        <div class="col-12"><button class="btn btn-primary" type="submit">Save Approval Queue Gate</button></div>
+                    </form>
                 </div>
-                <div class="col-12"><button class="btn btn-primary" type="submit">Save Filing Setting</button></div>
-            </form>
+            </div>
         </div>
     </div>
 
@@ -60,16 +76,38 @@
 <script>
 (() => {
     const csrf = @json(csrf_token());
-    let currentFilingStatus = @json($cashAdvanceFilingStatus);
+    let currentEmployeeFilingStatus = @json($cashAdvanceEmployeeFilingStatus);
+    let currentApprovalGateStatus = @json($cashAdvanceApprovalGateStatus);
     const filingForm = document.getElementById('cashAdvanceFilingSettingsForm');
+    const approvalGateForm = document.getElementById('cashAdvanceApprovalGateSettingsForm');
     const purposeForm = document.getElementById('cashAdvancePurposeForm');
     const reset = () => { purposeForm.reset(); document.getElementById('cashAdvancePurposeId').value = ''; document.getElementById('cashAdvancePurposeActive').checked = true; };
     filingForm.addEventListener('submit', event => {
         event.preventDefault();
         const nextStatus = filingForm.querySelector('[name="filing_status"]').value;
-        const save = () => fetch(@json(route('transaction.cash_advance.setup.filing_status.save')), { method: 'POST', headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' }, body: new FormData(filingForm) }).then(response => response.json()).then(data => { if (data.status) { currentFilingStatus = nextStatus; Swal.fire('Saved', data.message, 'success'); } else { Swal.fire('Error', data.message || 'Unable to save filing setting.', 'error'); } });
-        if (currentFilingStatus === 'closed' && nextStatus === 'open') {
-            Swal.fire({ title: 'Reopen Cash Advance filing?', text: 'Reopening releases currently held non-priority Cash Advance requests to their configured approvers.', icon: 'warning', showCancelButton: true, confirmButtonText: 'Reopen Filing' }).then(result => { if (result.isConfirmed) save(); });
+        const save = () => fetch(@json(route('transaction.cash_advance.setup.filing_status.save')), { method: 'POST', headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' }, body: new FormData(filingForm) }).then(response => response.json()).then(data => { if (data.status) { currentEmployeeFilingStatus = nextStatus; Swal.fire('Saved', data.message, 'success'); } else { Swal.fire('Error', data.message || 'Unable to save filing setting.', 'error'); } });
+        if (currentEmployeeFilingStatus !== nextStatus) {
+            const closing = nextStatus === 'closed';
+            Swal.fire({
+                title: closing ? 'Close employee filing?' : 'Open employee filing?',
+                text: closing
+                    ? 'Employees will not be able to open or submit any new Cash Advance request, including priority purposes. Existing requests and repayments will not be affected.'
+                    : 'Employees will be able to open the form and submit new Cash Advance requests. The approval queue gate remains a separate setting.',
+                icon: 'warning',
+                showCancelButton: true,
+                cancelButtonText: 'No',
+                confirmButtonText: closing ? 'Yes, Close Filing' : 'Yes, Open Filing'
+            }).then(result => { if (result.isConfirmed) save(); });
+            return;
+        }
+        save();
+    });
+    approvalGateForm.addEventListener('submit', event => {
+        event.preventDefault();
+        const nextStatus = approvalGateForm.querySelector('[name="approval_gate_status"]').value;
+        const save = () => fetch(@json(route('transaction.cash_advance.setup.approval_gate_status.save')), { method: 'POST', headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' }, body: new FormData(approvalGateForm) }).then(response => response.json()).then(data => { if (data.status) { currentApprovalGateStatus = nextStatus; Swal.fire('Saved', data.message, 'success'); } else { Swal.fire('Error', data.message || 'Unable to save approval queue gate.', 'error'); } });
+        if (currentApprovalGateStatus === 'closed' && nextStatus === 'open') {
+            Swal.fire({ title: 'Reopen the approval queue?', text: 'Held pending non-priority requests will be released to their configured approvers. They will still need approval.', icon: 'warning', showCancelButton: true, cancelButtonText: 'No', confirmButtonText: 'Yes, Reopen Queue' }).then(result => { if (result.isConfirmed) save(); });
             return;
         }
         save();

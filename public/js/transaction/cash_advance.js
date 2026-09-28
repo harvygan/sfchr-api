@@ -25,7 +25,7 @@ function badge(status) {
 
 function filingGateBadge(row) {
     if (row && row.filing_gate_status === 'held') {
-        return '<span class="badge bg-secondary">Held until filing reopens</span>';
+        return '<span class="badge bg-secondary">Held until approval queue reopens</span>';
     }
 
     return badge(row ? row.status : '');
@@ -82,6 +82,14 @@ function initSelect2() {
         });
     }
 
+    if (!$('#cashAdvanceApprovalGateStatus').hasClass('select2-hidden-accessible')) {
+        $('#cashAdvanceApprovalGateStatus').select2({
+            width: '100%',
+            minimumResultsForSearch: Infinity,
+            dropdownParent: $('#cashAdvanceSetupModal')
+        });
+    }
+
     if (!$('#cashAdvanceCoverageType').hasClass('select2-hidden-accessible')) {
         $('#cashAdvanceCoverageType').select2({
             width: '100%',
@@ -112,10 +120,17 @@ function resetCashAdvancePurposeForm() {
 function initCashAdvanceSetup() {
     if (!$('#cashAdvanceSetupModal').length) return;
 
-    let currentFilingStatus = CFG.cashAdvanceSetup?.filingStatus || 'open';
+    let currentEmployeeFilingStatus = CFG.cashAdvanceSetup?.employeeFilingStatus || 'open';
+    let currentApprovalGateStatus = CFG.cashAdvanceSetup?.approvalGateStatus || 'open';
+    const setupModal = document.getElementById('cashAdvanceSetupModal');
+
+    setupModal?.addEventListener('show.bs.modal', function () {
+        $('#cashAdvanceFilingStatus').val(currentEmployeeFilingStatus).trigger('change');
+        $('#cashAdvanceApprovalGateStatus').val(currentApprovalGateStatus).trigger('change');
+    });
 
     const showSetupModal = function () {
-        const modalElement = document.getElementById('cashAdvanceSetupModal');
+        const modalElement = setupModal;
         if (!modalElement) return;
 
         if (window.bootstrap?.Modal) {
@@ -134,15 +149,10 @@ function initCashAdvanceSetup() {
         .off('click.cashAdvanceSetup', '#cashAdvancePurposeReset')
         .on('click.cashAdvanceSetup', '#cashAdvancePurposeReset', resetCashAdvancePurposeForm);
 
-    $(document)
-        .off('submit.cashAdvanceSetup', '#cashAdvanceFilingSettingsForm')
-        .on('submit.cashAdvanceSetup', '#cashAdvanceFilingSettingsForm', function (event) {
-        event.preventDefault();
-
-        const form = this;
-        const nextStatus = $(form).find('[name="filing_status"]').val();
+    const saveSetting = (form, route, currentStatus, setCurrentStatus, confirmationForChange = null) => {
+        const nextStatus = $(form).find('select').val();
         const save = function () {
-            return fetch(CFG.routes.setupFilingStatus, {
+            return fetch(route, {
                 method: 'POST',
                 headers: { 'X-CSRF-TOKEN': CSRF, Accept: 'application/json' },
                 body: new FormData(form)
@@ -150,30 +160,60 @@ function initCashAdvanceSetup() {
                 .then(response => response.json())
                 .then(data => {
                     if (!data.status) {
-                        throw new Error(data.message || 'Unable to save filing setting.');
+                        throw new Error(data.message || 'Unable to save Cash Advance setting.');
                     }
 
-                    currentFilingStatus = nextStatus;
+                    setCurrentStatus(nextStatus);
                     Swal.fire('Saved', data.message, 'success');
                 })
-                .catch(error => Swal.fire('Error', error.message || 'Unable to save filing setting.', 'error'));
+                .catch(error => Swal.fire('Error', error.message || 'Unable to save Cash Advance setting.', 'error'));
         };
 
-        if (currentFilingStatus === 'closed' && nextStatus === 'open') {
-            Swal.fire({
-                title: 'Reopen Cash Advance filing?',
-                text: 'Reopening releases currently held non-priority Cash Advance requests to their configured approvers.',
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonText: 'Reopen Filing'
-            }).then(result => {
+        const confirmation = confirmationForChange?.(currentStatus, nextStatus);
+        if (confirmation) {
+            Swal.fire({ ...confirmation, showCancelButton: true, cancelButtonText: 'No' }).then(result => {
                 if (result.isConfirmed) save();
             });
             return;
         }
 
         save();
-    });
+    };
+
+    $(document)
+        .off('submit.cashAdvanceSetup', '#cashAdvanceFilingSettingsForm')
+        .on('submit.cashAdvanceSetup', '#cashAdvanceFilingSettingsForm', function (event) {
+            event.preventDefault();
+            saveSetting(this, CFG.routes.setupFilingStatus, currentEmployeeFilingStatus, status => { currentEmployeeFilingStatus = status; }, (current, next) => {
+                if (current === next) return null;
+                const closing = next === 'closed';
+                return {
+                    title: closing ? 'Close employee filing?' : 'Open employee filing?',
+                    text: closing
+                        ? 'Employees will not be able to open or submit any new Cash Advance request, including priority purposes. Existing requests and repayments will not be affected.'
+                        : 'Employees will be able to open the form and submit new Cash Advance requests. The approval queue gate remains a separate setting.',
+                    icon: 'warning',
+                    confirmButtonText: closing ? 'Yes, Close Filing' : 'Yes, Open Filing'
+                };
+            });
+        });
+
+    $(document)
+        .off('submit.cashAdvanceSetup', '#cashAdvanceApprovalGateSettingsForm')
+        .on('submit.cashAdvanceSetup', '#cashAdvanceApprovalGateSettingsForm', function (event) {
+            event.preventDefault();
+            saveSetting(this, CFG.routes.setupApprovalGateStatus, currentApprovalGateStatus, status => { currentApprovalGateStatus = status; }, (current, next) => {
+                if (current === 'closed' && next === 'open') {
+                    return {
+                        title: 'Reopen the approval queue?',
+                        text: 'Held pending non-priority requests will be released to their configured approvers. They will still need approval.',
+                        icon: 'warning',
+                        confirmButtonText: 'Yes, Reopen Queue'
+                    };
+                }
+                return null;
+            });
+        });
 
     $(document)
         .off('submit.cashAdvanceSetup', '#cashAdvancePurposeForm')
