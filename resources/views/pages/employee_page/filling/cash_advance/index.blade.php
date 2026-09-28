@@ -238,12 +238,9 @@
                  <div class="mb-3 cash-advance-field-term">
                      <label class="form-label" for="payableTermMonths">Payable term</label>
                      <select class="form-select js-cash-advance-select2" name="payable_term_months" id="payableTermMonths" required>
-                        <option value="">Select a term</option>
-                        @for($months = 4; $months <= 24; $months++)
-                            <option value="{{ $months }}">{{ $months }} month{{ $months === 1 ? '' : 's' }}</option>
-                        @endfor
+                        <option value="">Loading available terms...</option>
                      </select>
-                     <div class="cash-advance-file-note">The approved amount will be scheduled across this term.</div>
+                     <div class="cash-advance-file-note" id="payableTermMessage">Maximum term is limited to the remaining eligible payroll months of the current year.</div>
                  </div>
                  <div class="cash-advance-authorization">
                      <div class="form-check">
@@ -330,6 +327,7 @@ window.pageConfig = {
         create: @json(route('employee_page.filling.cash_advance.create')),
         list: @json(route('employee_page.filling.cash_advance.list')),
         store: @json(route('employee_page.filling.cash_advance.store')),
+        termOptions: @json(route('employee_page.filling.cash_advance.term_options')),
         show: @json(route('employee_page.filling.cash_advance.show', ['id' => '__ID__']))
         ,employees: @json(route('employee_page.filling.cash_advance.employees'))
         ,print: @json(route('employee_page.filling.cash_advance.print', ['id' => '__ID__']))

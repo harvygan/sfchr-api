@@ -235,6 +235,39 @@ class CashAdvanceController extends Controller
         );
     }
 
+    public function payableTermOptions(Request $request, int $id): JsonResponse
+    {
+        $cashAdvance = CashAdvance::query()->findOrFail($id);
+        $validated = $request->validate([
+            'coverage_type' => ['required', 'string', 'in:cutoff,weekly'],
+            'regular_periods' => ['nullable', 'array'],
+            'regular_periods.*' => ['integer', 'in:1,2'],
+            'weekly_periods' => ['nullable', 'array'],
+            'weekly_periods.*' => ['integer', 'between:1,4'],
+            ...$this->manualStartRules(),
+        ]);
+
+        $selectedPeriods = $this->canonicalSchedule->normalizeSelections(
+            $validated['coverage_type'],
+            regularPeriods: $validated['regular_periods'] ?? null,
+            weeklyPeriods: $validated['weekly_periods'] ?? null,
+        );
+        $manualStart = $this->usesManualStart($validated)
+            ? $this->canonicalSchedule->resolveManualStart($validated['coverage_type'], $validated, $selectedPeriods)
+            : null;
+
+        return response()->json([
+            'status' => true,
+            'data' => $this->canonicalSchedule->payableTermOptions(
+                (int) $cashAdvance->employee_id,
+                $validated['coverage_type'],
+                $selectedPeriods,
+                now(),
+                $manualStart,
+            ),
+        ]);
+    }
+
     public function approve(Request $request, int $id): JsonResponse
     {
         $cashAdvance = CashAdvance::query()->with('employee')->findOrFail($id);
@@ -247,11 +280,12 @@ class CashAdvanceController extends Controller
                 'regular_periods.*' => ['integer', 'in:1,2'],
                 'weekly_periods' => ['nullable', 'array'],
                 'weekly_periods.*' => ['integer', 'between:1,4'],
-                'payable_term_months' => ['required', 'integer', 'between:4,24'],
+                'payable_term_months' => ['required', 'integer', 'min:1', 'max:24'],
                 'deduction_id' => ['nullable', 'integer', 'exists:deduction,id'],
                 'remarks' => ['nullable', 'string', 'max:4000'],
                 ...$this->manualStartRules(),
             ]);
+            $this->assertNewTermPolicy($cashAdvance, (int) $validated['payable_term_months']);
 
             $charge = $this->accountChargeService->approveCashAdvance($cashAdvance, $validated, Auth::id());
 
@@ -307,13 +341,16 @@ class CashAdvanceController extends Controller
                 'regular_periods.*' => ['integer', 'in:1,2'],
                 'weekly_periods' => ['nullable', 'array'],
                 'weekly_periods.*' => ['integer', 'between:1,4'],
-                'payable_term_months' => ['required', 'integer', 'between:4,24'],
+                'payable_term_months' => ['required', 'integer', 'min:1', 'max:24'],
                 ...$this->manualStartRules(),
             ]);
 
             if ((float) $validated['approved_amount'] > (float) $cashAdvance->requested_amount) {
                 return response()->json(['message' => 'Approved amount cannot exceed the requested amount.'], 422);
             }
+
+            $allowHistoricalTerm = $this->isUnchangedHistoricalTerm($cashAdvance, (int) $validated['payable_term_months']);
+            $this->assertNewTermPolicy($cashAdvance, (int) $validated['payable_term_months']);
 
             $selectedPeriods = $this->canonicalSchedule->normalizeSelections(
                 $validated['coverage_type'],
@@ -331,6 +368,7 @@ class CashAdvanceController extends Controller
                 (int) $validated['payable_term_months'],
                 now(),
                 $manualStart,
+                $allowHistoricalTerm,
             );
 
             return response()->json(['status' => true, 'data' => [
@@ -401,6 +439,22 @@ class CashAdvanceController extends Controller
     {
         return array_key_exists('auto_start_period', $data)
             && filter_var($data['auto_start_period'], FILTER_VALIDATE_BOOLEAN) === false;
+    }
+
+    private function isUnchangedHistoricalTerm(CashAdvance $cashAdvance, int $termMonths): bool
+    {
+        return (int) ($cashAdvance->payable_term_months ?? 0) > CashAdvanceCanonicalScheduleService::MAX_NEW_TERM_MONTHS
+            && $termMonths === (int) $cashAdvance->payable_term_months;
+    }
+
+    private function assertNewTermPolicy(CashAdvance $cashAdvance, int $termMonths): void
+    {
+        if ($termMonths > CashAdvanceCanonicalScheduleService::MAX_NEW_TERM_MONTHS
+            && ! $this->isUnchangedHistoricalTerm($cashAdvance, $termMonths)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'payable_term_months' => 'New Cash Advance terms cannot exceed 12 months.',
+            ]);
+        }
     }
 
     private function manualStartRules(): array

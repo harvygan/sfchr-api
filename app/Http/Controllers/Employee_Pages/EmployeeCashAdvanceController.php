@@ -10,6 +10,7 @@ use App\Models\EmployeeModel;
 use App\Models\EmployeeAccountCharge;
 use App\Services\CashAdvanceAdditionalDeductionService;
 use App\Services\CashAdvanceAttachmentService;
+use App\Services\CashAdvanceCanonicalScheduleService;
 use App\Services\CashAdvanceFilingService;
 use App\Services\CashAdvancePurposeService;
 use App\Services\EmployeeAccountChargeService;
@@ -34,6 +35,7 @@ class EmployeeCashAdvanceController extends Controller
         private readonly DepartmentApproverResolver $departmentApproverResolver,
         private readonly CashAdvancePurposeService $purposeService,
         private readonly CashAdvanceFilingService $filingService,
+        private readonly CashAdvanceCanonicalScheduleService $canonicalSchedule,
     ) {
         $this->middleware('permission:view employee cash advance');
     }
@@ -100,6 +102,22 @@ class EmployeeCashAdvanceController extends Controller
         ]);
     }
 
+    public function payableTermOptions(): JsonResponse
+    {
+        $employee = $this->currentEmployee();
+        $options = $this->canonicalSchedule->payableTermOptions(
+            (int) $employee->id,
+            'cutoff',
+            [1, 2],
+            now(),
+        );
+
+        return response()->json([
+            'status' => true,
+            'data' => $options,
+        ]);
+    }
+
     public function store(Request $request): JsonResponse
     {
         $employee = $this->currentEmployee();
@@ -120,7 +138,7 @@ class EmployeeCashAdvanceController extends Controller
             'requested_amount' => ['required', 'numeric', 'min:1'],
             'purpose_id' => ['required', 'integer'],
             'purpose_specify' => ['nullable', 'string', 'max:4000'],
-            'payable_term_months' => ['required', 'integer', 'between:4,24'],
+            'payable_term_months' => ['required', 'integer', 'min:1', 'max:12'],
             'cash_advance_letter' => $this->attachmentService->validationRules(),
             'authorization_confirmed' => ['accepted'],
             'operations_manager_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
@@ -130,6 +148,22 @@ class EmployeeCashAdvanceController extends Controller
             'purpose_id.integer' => 'Please select a valid Purpose / Reason.',
             'authorization_confirmed.accepted' => 'Please authorize the salary deduction before submitting the request.',
         ]);
+
+        $termOptions = $this->canonicalSchedule->payableTermOptions(
+            (int) $employee->id,
+            'cutoff',
+            [1, 2],
+            now(),
+        );
+        if (! $termOptions['available']) {
+            throw ValidationException::withMessages([
+                'payable_term_months' => CashAdvanceCanonicalScheduleService::NO_ELIGIBLE_TERM_MESSAGE,
+            ]);
+        }
+        $this->canonicalSchedule->validateTerm(
+            $validated['payable_term_months'],
+            (int) $termOptions['maximum_term_months'],
+        );
 
         $purpose = $this->purposeService->resolveForFiling(
             (int) $validated['purpose_id'],

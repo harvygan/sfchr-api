@@ -8,6 +8,7 @@ let additionalRequestTable = null;
 let selectedAdditional = null;
 let activeCashAdvanceView = 'cash_advances';
 let cashAdvanceScheduleRequestSequence = 0;
+let cashAdvanceTermOptionsRequestSequence = 0;
 
 function money(value) {
     return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -559,6 +560,78 @@ function syncDeductionFrequency() {
     amortizationPreview();
 }
 
+function renderCashAdvanceTermOptions(data) {
+    const $select = $('#cashAdvancePayableTerm');
+    const options = Array.isArray(data?.options) ? data.options : [];
+    const historicalTerm = Number(selectedRequest?.payable_term_months || 0);
+    const current = String($select.val() || '');
+    const values = new Set(options.map(value => String(value)));
+    const displayOptions = options.slice();
+    const retainingHistoricalTerm = historicalTerm > 12 && !values.has(String(historicalTerm));
+
+    if (retainingHistoricalTerm) {
+        displayOptions.push(historicalTerm);
+    }
+
+    $select.empty().append(new Option(displayOptions.length ? 'Select an eligible term' : 'No eligible term available', ''));
+    displayOptions.forEach(months => {
+        const isHistorical = Number(months) > 12;
+        const label = `${months} month${Number(months) === 1 ? '' : 's'}${isHistorical ? ' (historical)' : ''}`;
+        $select.append(new Option(label, months));
+    });
+
+    const selectedValue = values.has(current) || (retainingHistoricalTerm && current === String(historicalTerm))
+        ? current
+        : '';
+    $select.val(selectedValue);
+    $select.prop('disabled', displayOptions.length === 0).trigger('change.select2');
+    $('#cashAdvanceTermOptionsMessage').text(
+        retainingHistoricalTerm
+            ? 'The stored historical term is retained; new term changes are limited to the remaining eligible payroll months of the current year.'
+            : (data?.message || 'Maximum term is limited to the remaining eligible payroll months of the current year.')
+    );
+    $('#approveCashAdvanceForm button[type="submit"]').prop('disabled', displayOptions.length === 0);
+}
+
+function refreshCashAdvanceTermOptions() {
+    const id = $('#approveCashAdvanceId').val();
+    const coverageType = $('#cashAdvanceCoverageType').val();
+    if (!id || coverageType === 'whole_month') {
+        return;
+    }
+
+    const regularSelected = $('#regularPeriodSelection input[name="regular_periods[]"]:checked').length > 0;
+    const weeklySelected = $('#weeklyPeriodSelection input[name="weekly_periods[]"]:checked').length > 0;
+    if ((coverageType === 'cutoff' && !regularSelected) || (coverageType === 'weekly' && !weeklySelected)) {
+        renderCashAdvanceTermOptions({
+            options: [],
+            message: 'Select at least one payroll period to determine the eligible Payable Term options.'
+        });
+        return;
+    }
+
+    const requestSequence = ++cashAdvanceTermOptionsRequestSequence;
+    $('#cashAdvancePayableTerm').prop('disabled', true);
+    $.ajax({
+        type: 'POST',
+        url: ROUTES.termOptions.replace('__ID__', id),
+        data: $('#approveCashAdvanceForm').serialize(),
+        headers: { 'X-CSRF-TOKEN': CSRF },
+        success: response => {
+            if (requestSequence !== cashAdvanceTermOptionsRequestSequence) return;
+            renderCashAdvanceTermOptions(response.data || {});
+            calculateCashAdvanceSchedule();
+        },
+        error: xhr => {
+            if (requestSequence !== cashAdvanceTermOptionsRequestSequence) return;
+            renderCashAdvanceTermOptions({
+                options: [],
+                message: xhr.responseJSON?.message || 'Unable to determine the remaining eligible payroll months for this Cash Advance.'
+            });
+        }
+    });
+}
+
 function calculateLegacyCashAdvanceSchedule() {
     amortizationPreview();
     const id = $('#approveCashAdvanceId').val();
@@ -603,7 +676,7 @@ function syncCashAdvanceCoverageInputs() {
     });
     $('#cashAdvanceEndPeriodLabel').text(weekly ? 'End Week' : legacyWholeMonth ? 'End Period' : 'End Cut-Off');
     syncCashAdvanceManualStartFields();
-    calculateCashAdvanceSchedule();
+    refreshCashAdvanceTermOptions();
 }
 
 function calculateCashAdvanceSchedule() {
@@ -723,7 +796,17 @@ function openApprove(id) {
         const selectedPeriods = new Set((selectedRequest.selected_periods || []).map(Number));
         const hasPersistedFrequency = Boolean(selectedRequest.coverage_type || selectedPeriods.size);
         $('#cashAdvanceCoverageType').val(coverageType).trigger('change.select2');
-        $('#cashAdvancePayableTerm').val(String(selectedRequest.payable_term_months || 4)).trigger('change.select2');
+        $('#cashAdvancePayableTerm').val(String(selectedRequest.payable_term_months || '')).trigger('change.select2');
+        if (selectedRequest.payable_term_months
+            && !$('#cashAdvancePayableTerm option[value="' + selectedRequest.payable_term_months + '"]').length) {
+            const historicalTerm = Number(selectedRequest.payable_term_months);
+            $('#cashAdvancePayableTerm').append(new Option(
+                `${historicalTerm} months (historical)`,
+                historicalTerm,
+                true,
+                true,
+            ));
+        }
         $('#regularPeriodSelection input[name="regular_periods[]"]').each(function () {
             const period = Number(this.value);
             this.checked = coverageType === 'cutoff'
@@ -754,7 +837,7 @@ function openApprove(id) {
         $('#approveCashAdvanceInfo').html(renderCashAdvanceApprovalSummary(selectedRequest));
         syncCashAdvanceCoverageInputs();
         syncCashAdvanceManualStartFields();
-        calculateCashAdvanceSchedule();
+        refreshCashAdvanceTermOptions();
         $('#approveCashAdvanceModal').modal('show');
     });
 }
@@ -980,8 +1063,9 @@ $(function () {
         $('#cashAdvanceCoverageType').val('cutoff');
         syncCashAdvanceCoverageInputs();
     });
-    $('#cashAdvancePayableTerm, #approvedAmount, input[name="regular_periods[]"], .cash-advance-week, #cashAdvanceStartMonth, #cashAdvanceStartPayPeriod').on('change input', calculateCashAdvanceSchedule);
-    $('#cashAdvanceAutoStartPeriod').on('change', function () { syncCashAdvanceManualStartFields(); calculateCashAdvanceSchedule(); });
+    $('#cashAdvancePayableTerm, #approvedAmount').on('change input', calculateCashAdvanceSchedule);
+    $('input[name="regular_periods[]"], .cash-advance-week, #cashAdvanceStartMonth, #cashAdvanceStartPayPeriod').on('change input', refreshCashAdvanceTermOptions);
+    $('#cashAdvanceAutoStartPeriod').on('change', function () { syncCashAdvanceManualStartFields(); refreshCashAdvanceTermOptions(); });
     $('#cashAdvanceSelectAllWeeks').on('change', function () {
         $('.cash-advance-week').prop('checked', this.checked).trigger('change');
     });

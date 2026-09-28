@@ -6,6 +6,7 @@ const EMPLOYEE_FILING_OPEN = CFG.employeeCashAdvanceFilingOpen !== false;
 const CAN_PRINT = Boolean(CFG.canPrint);
 let cashAdvanceTable = null;
 let additionalRequestRow = null;
+let cashAdvanceTermOptionsRequestSequence = 0;
 
 function money(value) {
     return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -346,6 +347,46 @@ function initCashAdvanceSelect2() {
     });
 }
 
+function renderEmployeeCashAdvanceTermOptions(data) {
+    const $select = $('#payableTermMonths');
+    const options = Array.isArray(data?.options) ? data.options : [];
+    const current = String($select.val() || '');
+    const availableValues = new Set(options.map(value => String(value)));
+
+    $select.empty().append(new Option(options.length ? 'Select a term' : 'No eligible term available', ''));
+    options.forEach(months => {
+        const label = `${months} month${Number(months) === 1 ? '' : 's'}`;
+        $select.append(new Option(label, months));
+    });
+
+    $select.val(availableValues.has(current) ? current : '');
+    $select.prop('disabled', options.length === 0).trigger('change.select2');
+    $('#payableTermMessage').text(data?.message || 'Maximum term is limited to the remaining eligible payroll months of the current year.');
+    $('#btnSubmitCashAdvance').prop('disabled', options.length === 0);
+}
+
+function loadEmployeeCashAdvanceTermOptions() {
+    const requestSequence = ++cashAdvanceTermOptionsRequestSequence;
+    $('#payableTermMonths').prop('disabled', true).empty().append(new Option('Loading available terms...', ''));
+    $('#btnSubmitCashAdvance').prop('disabled', true);
+
+    request({
+        method: 'GET',
+        url: ROUTES.termOptions,
+        successCallback: response => {
+            if (requestSequence !== cashAdvanceTermOptionsRequestSequence) return;
+            renderEmployeeCashAdvanceTermOptions(response.data || {});
+        },
+        errorCallback: xhr => {
+            if (requestSequence !== cashAdvanceTermOptionsRequestSequence) return;
+            renderEmployeeCashAdvanceTermOptions({
+                options: [],
+                message: xhr.responseJSON?.message || 'Unable to determine the remaining eligible payroll months for this Cash Advance.'
+            });
+        }
+    });
+}
+
 $(function () {
     initTable();
     loadRows();
@@ -381,6 +422,7 @@ $(function () {
             successCallback: response => {
                 if (response.status) {
                     $('#cashAdvanceModal').modal('show');
+                    loadEmployeeCashAdvanceTermOptions();
                     return;
                 }
                 Swal.fire('Unavailable', response.message || 'The Cash Advance request form is unavailable.', 'warning');
@@ -404,6 +446,11 @@ $(function () {
 
         if (!CAN_FILE_CASH_ADVANCE) {
             Swal.fire('Not Allowed', 'Only regular employees can file a cash advance request.', 'warning');
+            return;
+        }
+
+        if (!$('#payableTermMonths').val() || $('#payableTermMonths').prop('disabled')) {
+            Swal.fire('Payable Term Required', 'Select an eligible Payable Term before submitting the request.', 'warning');
             return;
         }
 

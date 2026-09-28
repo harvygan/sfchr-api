@@ -1913,10 +1913,9 @@
                                 <div class="approval-field">
                                     <label class="approval-field-label" for="cashAdvancePayableTerm">Payable term</label>
                                     <select class="form-select" id="cashAdvancePayableTerm" name="payable_term_months" required>
-                                        @for($months = 4; $months <= 24; $months++)
-                                            <option value="{{ $months }}">{{ $months }} months</option>
-                                        @endfor
+                                        <option value="">Select an eligible term</option>
                                     </select>
+                                    <small class="text-muted" id="cashAdvanceTermOptionsMessage">Maximum term is limited to the remaining eligible payroll months of the current year.</small>
                                 </div>
                                 <input type="hidden" name="end_year" id="cashAdvanceEndYearValue">
                                 <input type="hidden" name="end_month" id="cashAdvanceEndMonthValue">
@@ -2154,6 +2153,7 @@ window.pageConfig = {
         show: @json(route('transaction.cash_advance.show', ['id' => '__ID__'])),
         approve: @json(route('transaction.cash_advance.approve', ['id' => '__ID__'])),
         preview: @json(route('transaction.cash_advance.preview', ['id' => '__ID__'])),
+        termOptions: @json(route('transaction.cash_advance.term_options', ['id' => '__ID__'])),
         reject: @json(route('transaction.cash_advance.reject', ['id' => '__ID__'])),
         deductions: @json(route('transaction.cash_advance.deductions')),
         print: @json(route('transaction.cash_advance.print', ['id' => '__ID__'])),

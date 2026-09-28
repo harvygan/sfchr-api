@@ -304,7 +304,12 @@ class EmployeeAccountChargeService
             weeklyPeriods: isset($data['weekly_periods']) ? (array) $data['weekly_periods'] : null,
             canonicalPeriods: isset($data['selected_periods']) ? (array) $data['selected_periods'] : null,
         );
-        $termMonths = $this->canonicalCashAdvanceSchedule->validateTerm($data['payable_term_months'] ?? null);
+        $requestedTermMonths = (int) ($data['payable_term_months'] ?? 0);
+        $allowHistoricalTerm = (int) ($cashAdvance->payable_term_months ?? 0) > CashAdvanceCanonicalScheduleService::MAX_NEW_TERM_MONTHS
+            && $requestedTermMonths === (int) $cashAdvance->payable_term_months;
+        $termMonths = $allowHistoricalTerm
+            ? $this->canonicalCashAdvanceSchedule->validateHistoricalTerm($requestedTermMonths)
+            : $this->canonicalCashAdvanceSchedule->validateTerm($requestedTermMonths);
         $manualStart = $this->usesManualStart($data)
             ? $this->canonicalCashAdvanceSchedule->resolveManualStart($coverageType, $data, $selectedPeriods)
             : null;
@@ -321,6 +326,7 @@ class EmployeeAccountChargeService
             $remarks,
             $actorUserId,
             $manualStart,
+            $allowHistoricalTerm,
         ): EmployeeAccountCharge {
             $cashAdvance = CashAdvance::query()
                 ->whereKey($cashAdvance->id)
@@ -351,6 +357,7 @@ class EmployeeAccountChargeService
                 $termMonths,
                 now(),
                 $manualStart,
+                $allowHistoricalTerm,
             );
 
             $existingBalance = EmployeeAccountCharge::query()

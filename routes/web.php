@@ -489,6 +489,7 @@ Route::prefix('employee_page')
                         Route::get('/list', 'list')->name('list');
                         Route::get('/employees', 'employees')->middleware('permission:employee cash advance filing')->name('employees');
                         Route::post('/store', 'store')->middleware('permission:employee cash advance filing')->name('store');
+                        Route::get('/term-options', 'payableTermOptions')->middleware('permission:employee cash advance filing')->name('term_options');
                         Route::get('/{id}/letter', 'letter')->whereNumber('id')->name('letter');
                         Route::get('/{id}/additional-deduction-cutoffs', 'additionalDeductionCutoffs')->whereNumber('id')->middleware('permission:employee cash advance additional deduction request')->name('additional_deduction_cutoffs');
                         Route::post('/{id}/additional-deduction', 'requestAdditionalDeduction')->whereNumber('id')->middleware('permission:employee cash advance additional deduction request')->name('additional_deduction');
@@ -2540,6 +2541,11 @@ Route::prefix('transaction')
             Route::post('/{id}/preview', 'preview')
                 ->whereNumber('id')
                 ->name('preview')
+                ->middleware('permission:transaction cash advance approve');
+
+            Route::post('/{id}/term-options', 'payableTermOptions')
+                ->whereNumber('id')
+                ->name('term_options')
                 ->middleware('permission:transaction cash advance approve');
 
             Route::post('/{id}/reject', 'reject')
