@@ -969,3 +969,12 @@
         font-weight: 600;
         color: #475569;
     }
+
+/* Keep the employee name inline with the theme-colored banner instead of a field box. */
+#leaveModal .leave-employee-banner-name {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--theme-text) !important;
+  outline: 0 !important;
+}

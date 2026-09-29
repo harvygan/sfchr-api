@@ -36,7 +36,7 @@ final class EmployeeGeneralChargeAuthorizationController extends Controller
             default => null,
         };
         $rows = EmployeeChargeAuthorizationRequest::query()
-            ->with(['filedBy'])
+            ->with(['filedBy', 'employee.department', 'categoryRecord'])
             ->where('employee_id', $employee->id)
             ->where(function ($visible): void {
                 $visible->whereIn('status', [
@@ -68,7 +68,7 @@ final class EmployeeGeneralChargeAuthorizationController extends Controller
     {
         $employee = $this->currentEmployee();
         $record = EmployeeChargeAuthorizationRequest::query()
-            ->with(['filedBy', 'accountCharge.schedules', 'histories.actorUser'])
+            ->with(['filedBy', 'employee.department', 'categoryRecord', 'accountCharge.schedules', 'histories.actorUser'])
             ->where('employee_id', $employee->id)->whereKey($id)->firstOrFail();
         return response()->json(['status' => true, 'data' => $this->payload($record, true)]);
     }
@@ -112,8 +112,15 @@ final class EmployeeGeneralChargeAuthorizationController extends Controller
             'status' => $record->status,
             'request_status' => $record->status,
             'deduction_display' => number_format((float) $record->total_amount, 2),
+            'category' => $record->category,
+            'category_label' => $category,
+            'number_of_installments' => (int) ($record->number_of_installments ?: count($terms['schedule'] ?? [])),
+            'frequency_label' => $frequencyLabel,
             'created_at' => optional($record->filed_at)->format('Y-m-d H:i'),
             'requested_by' => $record->filedBy?->fullname ?? $record->filedBy?->username ?? '',
+            'employee_name' => $record->employee?->full_name ?? '',
+            'employee_code' => $record->employee?->employee_code ?? '',
+            'department' => $record->employee?->department?->name ?? '',
             'can_approve' => $record->isEmployeeActionable(),
             'can_reject' => $record->isEmployeeActionable(),
             'department_approval_status' => $record->departmentApprovalStatus(),
@@ -121,14 +128,11 @@ final class EmployeeGeneralChargeAuthorizationController extends Controller
         if (! $details) return $payload;
 
         $payload += [
-            'category' => $record->category,
-            'category_label' => $category,
             'description' => $record->description,
             'incident_date' => optional($record->incident_date)->toDateString(),
             'total_amount' => (string) $record->total_amount,
-            'number_of_installments' => (int) ($record->number_of_installments ?: count($terms['schedule'] ?? [])),
+            'installment_amount' => (string) $record->installment_amount,
             'frequency' => $frequency,
-            'frequency_label' => $frequencyLabel,
             'start_period' => $terms['schedule'][0]['label'] ?? '',
             'filed_at' => optional($record->filed_at)->format('Y-m-d H:i'),
             'filed_by' => $record->filedBy?->fullname ?? $record->filedBy?->username ?? '',

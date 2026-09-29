@@ -35,8 +35,26 @@
     }
 
     #employeeRetentionApprovalsPage .approval-page-card {
+        display: flex;
+        min-height: clamp(420px, calc(100vh - 350px), 860px);
+        flex-direction: column;
         overflow: hidden;
         border-radius: 16px;
+    }
+
+    #employeeRetentionApprovalsPage .approval-page-card > .card-header {
+        flex: 0 0 auto;
+        padding: 16px 20px;
+    }
+
+    #employeeRetentionApprovalsPage .approval-page-card > .card-body {
+        display: flex;
+        min-width: 0;
+        min-height: 0;
+        flex: 1 1 auto;
+        flex-direction: column;
+        overflow: hidden;
+        padding: 16px 20px 20px;
     }
 
     #employeeRetentionApprovalsPage .approval-page-header {
@@ -58,7 +76,8 @@
     }
 
     #employeeRetentionApprovalsPage .approval-filter-panel {
-        margin-bottom: 18px;
+        flex: 0 0 auto;
+        margin-bottom: 14px;
         padding: 16px;
         background: #f6f8fb;
         border: 1px solid #e6ebf1;
@@ -96,31 +115,240 @@
         right: 7px;
     }
 
+    #employeeRetentionApprovalsPage .approval-type-tabs {
+        flex: 0 0 auto;
+        margin-bottom: 14px;
+        border-bottom-color: #dee2e6;
+    }
+
+    #employeeRetentionApprovalsPage .approval-type-tabs .approval-type-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        color: #0d6efd;
+        font-weight: 500;
+    }
+
+    #employeeRetentionApprovalsPage .approval-type-tabs .approval-type-tab.active {
+        color: #212529;
+        border-color: var(--theme-border) var(--theme-border) var(--theme-surface) !important;
+        border-bottom-color: var(--theme-surface) !important;
+        border-radius: .5rem .5rem 0 0 !important;
+    }
+
     #employeeRetentionApprovalsPage .approval-table-card {
+        display: flex;
+        width: 100%;
+        min-width: 0;
+        min-height: 220px;
+        flex: 1 1 auto;
+        flex-direction: column;
         overflow: hidden;
         border: 1px solid #e6ebf1;
-        border-radius: 14px;
+        border-radius: 12px;
         background: #fff;
     }
 
+    #employeeRetentionApprovalsPage .approval-table-viewport {
+        display: flex;
+        min-width: 0;
+        min-height: 0;
+        flex: 1 1 auto;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    #employeeRetentionApprovalsPage .approval-table-scroll {
+        position: relative;
+        height: 0;
+        min-width: 0;
+        min-height: 0;
+        flex: 1 1 0;
+        overflow: auto;
+        background: #fff;
+        scrollbar-gutter: stable;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    #employeeRetentionApprovalsPage .approval-table-scroll .dt-container,
+    #employeeRetentionApprovalsPage .approval-table-scroll .dt-scroll {
+        display: block;
+        width: max-content;
+        min-width: 100%;
+        overflow: visible;
+    }
+
+    #employeeRetentionApprovalsPage .approval-table-scroll .dt-container {
+        display: flex;
+        flex-direction: column;
+    }
+
     #employeeRetentionApprovalsPage #retentionApprovalsTable {
-        min-width: 900px;
-        margin-bottom: 0 !important;
+        width: 100%;
+        min-width: 1120px;
+        margin: 0 !important;
+        border-collapse: separate;
+        border-spacing: 0;
+        table-layout: auto;
     }
 
     #employeeRetentionApprovalsPage #retentionApprovalsTable thead th {
-        padding: 13px 12px;
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        padding: 12px 14px;
         color: #172033;
         background: #f7f9fb;
         border-bottom: 1px solid #dfe5ec;
         font-size: .76rem;
         font-weight: 700;
+        line-height: 1.25;
         white-space: nowrap;
     }
 
     #employeeRetentionApprovalsPage #retentionApprovalsTable tbody td {
-        padding: 13px 12px;
+        padding: 12px 14px;
+        border-color: #edf1f5;
         white-space: nowrap;
+    }
+
+    #employeeRetentionApprovalsPage #retentionApprovalsTable tbody tr:nth-child(even) td {
+        background: #fcfcfd;
+    }
+
+    #employeeRetentionApprovalsPage #retentionApprovalsTable .dataTables_empty,
+    #employeeRetentionApprovalsPage #retentionApprovalsTable .dt-empty {
+        padding: 32px 16px !important;
+        color: #64748b;
+        text-align: center;
+    }
+
+    #employeeRetentionApprovalsPage .dt-bottom-host {
+        flex: 0 0 auto;
+        overflow: hidden;
+        border-top: 1px solid #e5ebf2;
+        background: #fff;
+    }
+
+    #employeeRetentionApprovalsPage .dt-bottom-host:empty {
+        display: none;
+    }
+
+    #employeeRetentionApprovalsPage .dt-bottom {
+        display: grid;
+        width: 100%;
+        grid-template-columns: max-content 1fr max-content;
+        align-items: center;
+        column-gap: 16px;
+        row-gap: 8px;
+        box-sizing: border-box;
+        margin: 0;
+        padding: 8px 10px;
+    }
+
+    #employeeRetentionApprovalsPage .dt-footer__label {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        color: #374151;
+        font-size: 13px;
+        font-weight: 500;
+        white-space: nowrap;
+    }
+
+    #employeeRetentionApprovalsPage .dt-footer__select {
+        width: 70px;
+        min-width: 70px;
+        height: 38px;
+        padding: 0 30px 0 12px;
+        border: 1px solid rgba(15, 23, 42, .14);
+        border-radius: 8px;
+        background-color: #fff;
+        box-shadow: none !important;
+        font-size: 14px;
+        font-weight: 500;
+    }
+
+    #employeeRetentionApprovalsPage .dt-footer__info {
+        min-width: 0;
+        color: #374151;
+        font-size: 14px;
+        font-weight: 500;
+        text-align: center;
+        white-space: nowrap;
+    }
+
+    #employeeRetentionApprovalsPage .dt-footer__paginate {
+        display: flex;
+        align-items: center;
+        justify-self: end;
+        gap: 4px;
+        white-space: nowrap;
+    }
+
+    #employeeRetentionApprovalsPage .dt-page-btn {
+        display: inline-flex;
+        min-width: 34px;
+        height: 38px;
+        align-items: center;
+        justify-content: center;
+        padding: 0 10px;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        background: #fff;
+        color: #475569;
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 1;
+        cursor: pointer;
+    }
+
+    #employeeRetentionApprovalsPage .dt-page-btn:hover:not(.is-disabled):not(.is-active),
+    #employeeRetentionApprovalsPage .dt-page-btn.is-active {
+        border-color: rgba(15, 23, 42, .14);
+        background: #f8fafc;
+        color: #111827;
+    }
+
+    #employeeRetentionApprovalsPage .dt-page-btn.is-disabled {
+        cursor: not-allowed;
+        opacity: .45;
+    }
+
+    @media (max-width: 767.98px) {
+        #employeeRetentionApprovalsPage .approval-page-card {
+            min-height: clamp(520px, calc(100vh - 300px), 860px);
+        }
+
+        #employeeRetentionApprovalsPage .approval-page-card > .card-header {
+            align-items: flex-start !important;
+            flex-direction: column;
+            padding: 14px !important;
+        }
+
+        #employeeRetentionApprovalsPage .approval-page-card > .card-body {
+            padding: 12px !important;
+        }
+
+        #employeeRetentionApprovalsPage .approval-page-actions {
+            width: 100%;
+            justify-content: flex-start;
+        }
+
+        #employeeRetentionApprovalsPage .approval-page-search {
+            width: auto;
+            flex: 1 1 auto;
+        }
+
+        #employeeRetentionApprovalsPage .dt-bottom {
+            grid-template-columns: 1fr;
+            justify-items: center;
+        }
+
+        #employeeRetentionApprovalsPage .dt-footer__paginate {
+            justify-self: center;
+        }
     }
 
     #employeeRetentionApprovalsPage .retention-approval-action-btn {
@@ -204,12 +432,31 @@
     #retentionApprovalDetailsModal .retention-details-history-table th { color: #475569; background: #f8fafc; font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
     #retentionApprovalDetailsModal .retention-details-history-table td,
     #retentionApprovalDetailsModal .retention-details-history-table th { padding: 10px 11px; vertical-align: middle; border-color: #e2e8f0; }
+    #retentionApprovalDetailsModal .general-charge-details .retention-details-hero { margin-bottom: 14px; padding: 16px 18px; }
+    #retentionApprovalDetailsModal .general-charge-details-identity { min-width: 0; }
+    #retentionApprovalDetailsModal .general-charge-details-summary { display: flex; flex: 0 0 auto; flex-direction: column; align-items: flex-end; gap: 5px; text-align: right; }
+    #retentionApprovalDetailsModal .general-charge-details-summary strong { color: #1769ff; font-size: 1.55rem; line-height: 1.15; }
+    #retentionApprovalDetailsModal .general-charge-details .retention-details-content-grid { gap: 14px; margin-bottom: 14px; }
+    #retentionApprovalDetailsModal .general-charge-details .retention-details-content-grid .retention-details-card { height: auto; }
+    #retentionApprovalDetailsModal .general-charge-details .retention-details-card { margin-bottom: 14px; }
+    #retentionApprovalDetailsModal .general-charge-details .retention-details-card-header { padding: 12px 16px; }
+    #retentionApprovalDetailsModal .general-charge-details .retention-details-card-body { padding: 14px 16px; }
+    #retentionApprovalDetailsModal .general-charge-details .retention-details-info-grid { gap: 13px 18px; }
+    #retentionApprovalDetailsModal .general-charge-schedule-wrap { max-height: 270px; overflow: auto; border: 1px solid #e2e8f0; border-radius: 8px; }
+    #retentionApprovalDetailsModal .general-charge-schedule-table { min-width: 560px; margin: 0; }
+    #retentionApprovalDetailsModal .general-charge-schedule-table th { position: sticky; top: 0; z-index: 1; color: #475569; background: #f1f5f9; font-size: .76rem; white-space: nowrap; }
+    #retentionApprovalDetailsModal .general-charge-schedule-table td,
+    #retentionApprovalDetailsModal .general-charge-schedule-table th { padding: 9px 11px; border-color: #e2e8f0; }
+    #retentionApprovalDetailsModal .general-charge-details .retention-approval-statement-card { margin: 0; }
+    #retentionApprovalDetailsModal .general-charge-remarks { margin-top: 12px; }
+    #retentionApprovalDetailsModal .general-charge-remarks .form-label { margin-bottom: 5px; color: #475569; font-size: .84rem; font-weight: 600; }
     @media (max-width: 900px) {
         #retentionApprovalDetailsModal .retention-details-content-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 575.98px) {
         #retentionApprovalDetailsModal .retention-details-hero { align-items: flex-start; flex-direction: column; }
         #retentionApprovalDetailsModal .retention-details-hero-status { align-items: flex-start; text-align: left; }
+        #retentionApprovalDetailsModal .general-charge-details-summary { align-items: flex-start; text-align: left; }
         #retentionApprovalDetailsModal .retention-details-info-grid { grid-template-columns: 1fr; }
         #retentionApprovalDetailsModal .retention-details-info-item--wide { grid-column: auto; }
     }
@@ -244,15 +491,31 @@
                 </div>
             </div>
 
-            <div class="approval-table-card">
-                <div class="table-responsive">
+            <ul class="nav nav-tabs approval-type-tabs" role="tablist" aria-label="Authorization request type">
+                <li class="nav-item" role="presentation">
+                    <button type="button" class="nav-link approval-type-tab active" id="retentionApprovalRetentionTab" role="tab" aria-selected="true" aria-controls="retentionApprovalTabPanel" tabindex="0" data-approval-type="retention">
+                        <span>Retention</span>
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button type="button" class="nav-link approval-type-tab" id="retentionApprovalAccountChargeTab" role="tab" aria-selected="false" aria-controls="retentionApprovalTabPanel" tabindex="-1" data-approval-type="account_charge">
+                        <span>Account Charges</span>
+                    </button>
+                </li>
+            </ul>
+
+            <div class="approval-table-card" id="retentionApprovalTabPanel" role="tabpanel" aria-labelledby="retentionApprovalRetentionTab" tabindex="0">
+                <div class="approval-table-viewport">
+                    <div class="approval-table-scroll" role="region" aria-label="Authorization requests" tabindex="0">
                     <table class="table table-hover align-middle w-100" id="retentionApprovalsTable">
                         <thead class="table-light text-uppercase small">
                             <tr>
-                                <th>Source / Type</th>
                                 <th>Reference No.</th>
-                                <th>Amount</th>
-                                <th>Acknowledgment Status</th>
+                                <th>Type / Category</th>
+                                <th class="text-end">Amount</th>
+                                <th class="text-center">Installments</th>
+                                <th>Frequency</th>
+                                <th>Status</th>
                                 <th>Created Date</th>
                                 <th>Requested By</th>
                                 <th class="text-end">Actions</th>
@@ -260,7 +523,9 @@
                         </thead>
                         <tbody></tbody>
                     </table>
+                    </div>
                 </div>
+                <div class="dt-bottom-host" data-table-host="retentionApprovalsTable"></div>
             </div>
         </div>
     </div>
@@ -309,6 +574,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script>
 window.pageConfig = {
     routes: {
@@ -326,5 +592,5 @@ window.pageConfig = {
     csrfToken: @json(csrf_token())
 };
 </script>
-<script src="{{ asset('js/employee_page/retention/retention_approvals.js') }}"></script>
+<script src="{{ asset('js/employee_page/retention/retention_approvals.js') }}?v={{ filemtime(public_path('js/employee_page/retention/retention_approvals.js')) }}"></script>
 @endpush

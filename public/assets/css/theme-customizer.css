@@ -302,6 +302,13 @@ body,
     color: var(--theme-text) !important;
 }
 
+/* Keep the colored employee summary cards visible beneath their content. */
+#employeePayablesPage .payables-summary-card > .card-body,
+#employeeRetentionPage .retention-summary-card > .card-body {
+    background: transparent !important;
+    color: inherit !important;
+}
+
 .card > .card-header.bg-white {
     border-color: var(--theme-border) !important;
 }
@@ -696,6 +703,13 @@ table > tbody > tr:hover > * {
     border-color: var(--theme-border) var(--theme-border) var(--theme-surface) !important;
     border-bottom-color: var(--theme-primary) !important;
     color: var(--theme-primary) !important;
+}
+
+/* Cash Advance uses a continuous tab rail with a rounded active tab. */
+#cashAdvancePageShell .cash-advance-tabs .nav-link.active {
+    border-color: var(--theme-border) var(--theme-border) var(--theme-surface) !important;
+    border-bottom-color: var(--theme-surface) !important;
+    border-radius: .5rem .5rem 0 0 !important;
 }
 
 .click-pill,
@@ -1369,6 +1383,16 @@ input[type="range"] {
     [class*="-card "],
     [class$="-panel"],
     [class*="-panel "],
+    [class$="-subpanel"],
+    [class*="-subpanel "],
+    [class$="-balance-box"],
+    [class*="-balance-box "],
+    [class$="-radio-option"],
+    [class*="-radio-option "],
+    [class$="-info-badge"],
+    [class*="-info-badge "],
+    [class$="-banner"],
+    [class*="-banner "],
     [class$="-section"],
     [class*="-section "],
     [class$="-summary"],
@@ -1484,7 +1508,11 @@ input[type="range"] {
     color: var(--theme-danger) !important;
 }
 
-.modal :is([class$="-description"], [class*="-description "]) {
+.modal :is(
+    [class$="-description"], [class*="-description "],
+    [class$="-help"], [class*="-help "],
+    [class$="-meta"], [class*="-meta "]
+) {
     color: var(--theme-muted) !important;
 }
 
@@ -1543,8 +1571,7 @@ input[type="range"] {
     color: var(--theme-text) !important;
 }
 
-.modal :is([class$="-type-option"], [class*="-type-option "]) small,
-.modal :is([class$="-help"], [class*="-help "]) {
+.modal :is([class$="-type-option"], [class*="-type-option "]) small {
     color: var(--theme-muted) !important;
 }
 

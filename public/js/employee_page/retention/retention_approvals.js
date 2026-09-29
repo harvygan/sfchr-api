@@ -3,6 +3,8 @@ const ROUTES = CFG.routes || {};
 const CSRF = CFG.csrfToken || '';
 let retentionApprovalsTable = null;
 let selectedRequest = null;
+let approvalRowsByType = { retention: [], account_charge: [] };
+let activeApprovalType = 'retention';
 
 function money(value) {
     return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -73,12 +75,20 @@ function initTable() {
         searching: true,
         ordering: false,
         autoWidth: false,
-        scrollX: true,
-        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-        language: { emptyTable: 'No retention authorization requests found.' }
+        responsive: false,
+        lengthChange: true,
+        pageLength: 10,
+        columnDefs: [
+            { targets: 2, className: 'text-end' },
+            { targets: 3, className: 'text-center' },
+            { targets: 8, className: 'text-end' }
+        ],
+        dom: "<'dt-scroll'tr>",
+        language: { emptyTable: 'No authorization requests found in this tab.' }
     });
+    window.LeaveCreditDataTableFooter?.bind(retentionApprovalsTable);
 
-    $('#retentionApprovalSearch').on('keyup', function () {
+    $('#retentionApprovalSearch').on('input', function () {
         retentionApprovalsTable.search(this.value).draw();
     });
 }
@@ -88,8 +98,8 @@ function actionButtons(row) {
     const isGeneral = row.source_type === 'general_charge';
     const printUrl = isGeneral ? ROUTES.generalPrint.replace('__ID__', row.id) : ROUTES.print.replace('__ID__', row.id);
     const buttons = [
-        `<button type="button" class="btn btn-sm btn-outline-primary retention-approval-action-btn btn-view-retention-approval" data-source="${isGeneral ? 'general_charge' : 'retention'}" data-id="${id}" title="View details" aria-label="View details"><i class="bi bi-eye"></i></button>`,
-        `<a class="btn btn-sm btn-outline-secondary retention-approval-action-btn" href="${printUrl}" target="_blank" rel="noopener noreferrer" title="Print" aria-label="Print"><i class="bi bi-printer"></i></a>`
+        `<button type="button" class="btn btn-sm btn-outline-primary retention-approval-action-btn btn-view-retention-approval" data-source="${isGeneral ? 'general_charge' : 'retention'}" data-id="${id}" title="View details" aria-label="View details"><i class="fas fa-eye" aria-hidden="true"></i></button>`,
+        `<a class="btn btn-sm btn-outline-secondary retention-approval-action-btn" href="${printUrl}" target="_blank" rel="noopener noreferrer" title="Print" aria-label="Print"><i class="fas fa-print" aria-hidden="true"></i></a>`
     ];
 
     return `<div class="retention-approval-actions">${buttons.join('')}</div>`;
@@ -105,9 +115,9 @@ function loadRows() {
                 method: 'GET', url: ROUTES.generalList,
                 data: { status: $('#retentionApprovalStatus').val() || 'all' },
                 successCallback: function (generalResponse) {
-                    drawRows([...(response.data || []), ...(generalResponse.data || [])]);
+                    drawRows(response.data || [], generalResponse.data || []);
                 },
-                errorCallback: function () { drawRows(response.data || []); }
+                errorCallback: function () { drawRows(response.data || [], []); }
             });
         },
         errorCallback: function (xhr) {
@@ -116,13 +126,19 @@ function loadRows() {
     });
 }
 
-function drawRows(rows) {
+function drawRows(retentionRows, accountChargeRows) {
+    approvalRowsByType = {
+        retention: retentionRows || [],
+        account_charge: accountChargeRows || []
+    };
     retentionApprovalsTable.clear();
-    rows.forEach(function (row) {
+    (approvalRowsByType[activeApprovalType] || []).forEach(function (row) {
         retentionApprovalsTable.row.add([
-            escapeHtml(row.source_label || 'Retention'),
             escapeHtml(row.reference_no || ''),
+            escapeHtml(row.category_label || row.category || ''),
             escapeHtml(row.deduction_display || ''),
+            escapeHtml(row.number_of_installments ?? '—'),
+            escapeHtml(row.frequency_label || row.deduction_frequency_label || '—'),
             badge(row.status),
             escapeHtml(row.created_at || ''),
             escapeHtml(row.requested_by || ''),
@@ -130,6 +146,23 @@ function drawRows(rows) {
         ]);
     });
     retentionApprovalsTable.draw();
+}
+
+function activateApprovalTab(tab) {
+    activeApprovalType = tab.data('approval-type') === 'account_charge' ? 'account_charge' : 'retention';
+    const activeTabId = activeApprovalType === 'account_charge'
+        ? 'retentionApprovalAccountChargeTab'
+        : 'retentionApprovalRetentionTab';
+
+    $('.approval-type-tab').each(function () {
+        const isActive = this.id === activeTabId;
+        $(this).toggleClass('active', isActive)
+            .attr('aria-selected', isActive ? 'true' : 'false')
+            .attr('tabindex', isActive ? '0' : '-1');
+    });
+
+    $('#retentionApprovalTabPanel').attr('aria-labelledby', activeTabId);
+    drawRows(approvalRowsByType.retention, approvalRowsByType.account_charge);
 }
 
 function readable(value) {
@@ -303,24 +336,91 @@ function renderDetails(row) {
 }
 
 function renderGeneralChargeDetails(row) {
-    const scheduleRows = (row.schedule || []).map(item => `<tr><td>${escapeHtml(item.period)}</td><td>${money(item.amount)}</td><td>${escapeHtml(item.status || 'Preview')}</td></tr>`).join('');
+    const employeeName = row.employee_name || 'Employee';
+    const employeeMeta = [row.employee_code, row.department].filter(Boolean).join(' · ');
+    const scheduleRows = (row.schedule || []).map((item, index) => `
+        <tr>
+            <td>${index + 1}</td>
+            <td>${escapeHtml(item.period || '-')}</td>
+            <td class="text-end text-nowrap">PHP ${money(item.amount)}</td>
+            <td>${escapeHtml(readable(item.status || 'Preview'))}</td>
+        </tr>
+    `).join('');
+    const schedule = scheduleRows || '<tr><td colspan="4" class="text-center text-muted py-3">No payroll schedule preview is available.</td></tr>';
+    const statement = row.authorization_statement || 'I confirm that I reviewed this Account Charge, including its reason, total amount, number of installments, and payroll schedule, and authorize the company to deduct the specified amount from my salary according to these terms.';
+
     $('#retentionApprovalDetailsBody').html(`
-        <div class="retention-details-hero"><div class="retention-details-hero-main"><div class="retention-details-avatar"><i class="fas fa-file-signature" aria-hidden="true"></i></div><div><div class="retention-details-eyebrow">General Charge Authorization to Deduct</div><h3 class="retention-details-reference">${escapeHtml(row.reference_no || '-')}</h3><div>${escapeHtml(row.category_label || '')}</div></div></div><div class="retention-details-hero-status">${badge(row.status)}<small>Request status</small></div></div>
-        <div class="retention-details-content-grid">
-            ${retentionDetailsCard('Charge request', 'Frozen terms filed by HR/Admin.', 'fa-file-alt', `<div class="retention-details-info-grid">${retentionDetailsInfo('Category', row.category_label)}${retentionDetailsInfo('Reason', row.description, { wide: true })}${retentionDetailsInfo('Incident date', row.incident_date)}${retentionDetailsInfo('Total amount', money(row.total_amount))}${retentionDetailsInfo('Deduction method', row.deduction_method_label)}${retentionDetailsInfo('Installment', money(row.installment_amount))}${retentionDetailsInfo('Frequency', row.frequency_label)}${retentionDetailsInfo('First deduction period', row.start_period)}${retentionDetailsInfo('Filed date', row.filed_at)}${retentionDetailsInfo('Filed by', row.filed_by)}${retentionDetailsInfo('Remarks', row.filing_remarks, { wide: true })}</div>`)}
-            ${retentionDetailsCard('Schedule preview', 'No financial charge is active unless you authorize these terms.', 'fa-calendar-check', `<div class="table-responsive"><table class="table table-sm"><thead><tr><th>Payroll period</th><th>Amount</th><th>Status</th></tr></thead><tbody>${scheduleRows || '<tr><td colspan="3">No schedule rows</td></tr>'}</tbody></table></div>`)}
+        <div class="general-charge-details">
+            <div class="retention-details-hero">
+                <div class="retention-details-hero-main">
+                    <div class="retention-details-avatar"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i></div>
+                    <div class="general-charge-details-identity">
+                        <div class="retention-details-eyebrow">Account Charge Request</div>
+                        <div class="retention-details-person-name">${escapeHtml(employeeName)}</div>
+                        <div class="retention-details-meta">${escapeHtml(employeeMeta || row.category_label || '')}</div>
+                        <div class="retention-details-reference">${escapeHtml(row.reference_no || '-')}</div>
+                    </div>
+                </div>
+                <div class="general-charge-details-summary">
+                    <div class="retention-details-eyebrow">Total charge</div>
+                    <strong>PHP ${money(row.total_amount)}</strong>
+                    ${badge(row.status)}
+                </div>
+            </div>
+
+            <div class="retention-details-content-grid">
+                ${retentionDetailsCard('Charge details', 'Review the category and reason filed for this charge.', 'fa-file-alt', `
+                    <div class="retention-details-info-grid">
+                        ${retentionDetailsInfo('Category', row.category_label)}
+                        ${retentionDetailsInfo('Incident date', row.incident_date)}
+                        ${retentionDetailsInfo('Reason', row.description, { wide: true })}
+                        ${retentionDetailsInfo('Filing remarks', row.filing_remarks, { wide: true })}
+                    </div>
+                `)}
+                ${retentionDetailsCard('Deduction terms', 'The schedule starts only after you acknowledge these terms.', 'fa-calendar-check', `
+                    <div class="retention-details-info-grid">
+                        ${retentionDetailsInfo('Department approver', row.department_approver)}
+                        ${retentionDetailsInfo('Installments', row.number_of_installments)}
+                        ${retentionDetailsInfo('Amount per installment', `PHP ${money(row.installment_amount)}`)}
+                        ${retentionDetailsInfo('Payroll frequency', row.frequency_label)}
+                        ${retentionDetailsInfo('First deduction period', row.start_period, { wide: true })}
+                        ${retentionDetailsInfo('Filed date', row.filed_at)}
+                        ${retentionDetailsInfo('Filed by', row.filed_by)}
+                    </div>
+                `)}
+            </div>
+
+            ${retentionDetailsCard('Proposed payroll schedule', 'Review each planned deduction before acknowledging.', 'fa-list-ol', `
+                <div class="general-charge-schedule-wrap" role="region" aria-label="Proposed payroll schedule" tabindex="0">
+                    <table class="table table-sm align-middle general-charge-schedule-table">
+                        <thead><tr><th>Installment</th><th>Payroll period</th><th class="text-end">Amount</th><th>Status</th></tr></thead>
+                        <tbody>${schedule}</tbody>
+                    </table>
+                </div>
+            `)}
+
+            ${retentionDetailsCard('Authorization statement', 'Acknowledge only if you agree to these exact terms.', 'fa-shield-alt', `
+                <div class="retention-approval-statement-card">
+                    ${row.can_approve ? `
+                        <label class="approval-confirmation mb-0" for="retentionApprovalConfirmed">
+                            <input class="form-check-input" type="checkbox" value="1" id="retentionApprovalConfirmed">
+                            <span>${escapeHtml(statement)}</span>
+                        </label>
+                    ` : `<div>${escapeHtml(statement)}</div>`}
+                    ${row.can_approve ? `
+                        <div class="general-charge-remarks">
+                            <label class="form-label" for="generalChargeEmployeeRemarks">Optional remarks</label>
+                            <textarea class="form-control" id="generalChargeEmployeeRemarks" rows="2" maxlength="2000"></textarea>
+                        </div>
+                    ` : ''}
+                </div>
+            `)}
         </div>
-        ${retentionDetailsCard('Authorization statement', 'This statement applies to the exact terms shown above.', 'fa-shield-alt', `<div class="retention-approval-statement-card">${row.can_approve ? `<label class="approval-confirmation mb-0" for="retentionApprovalConfirmed"><input class="form-check-input" type="checkbox" value="1" id="retentionApprovalConfirmed"><span>${escapeHtml(row.authorization_statement || '')}</span></label>` : `<div>${escapeHtml(row.authorization_statement || '')}</div>`}</div>`)}
-        ${retentionDetailsCard('Decision / balance', 'The financial balance changes only after released payroll deductions.', 'fa-user-check', `<div class="retention-details-info-grid">${retentionDetailsInfo('Employee decision', row.employee_decision || 'Pending')}${retentionDetailsInfo('Decision date', row.employee_decided_at)}${retentionDetailsInfo('Employee remarks', row.employee_remarks, { wide: true })}${retentionDetailsInfo('Paid', money(row.paid_amount))}${retentionDetailsInfo('Remaining', money(row.remaining_balance))}</div>`)}
-        ${retentionDetailsCard('Activity history', 'Request events recorded for audit.', 'fa-history', historyTable(row.histories))}
     `);
-    if (row.can_approve) {
-        $('#retentionApprovalDetailsBody').append(`<div class="mt-3"><label class="form-label" for="generalChargeEmployeeRemarks">Optional remarks</label><textarea class="form-control" id="generalChargeEmployeeRemarks" rows="2" maxlength="2000"></textarea></div>`);
-    }
     const footer = [];
-    if (row.can_approve) footer.push(`<button type="button" class="btn btn-success btn-acknowledge-retention" data-source="general_charge" data-id="${escapeHtml(row.id)}"><i class="fas fa-check-circle me-1"></i>Authorize Deduction</button>`);
-    if (row.can_reject) footer.push(`<button type="button" class="btn btn-outline-danger btn-open-reject-retention" data-source="general_charge" data-id="${escapeHtml(row.id)}">Decline / Disagree</button>`);
-    footer.push('<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>');
+    if (row.can_approve) footer.push(`<button type="button" class="btn btn-success btn-acknowledge-retention" data-source="general_charge" data-id="${escapeHtml(row.id)}"><i class="fas fa-check me-1" aria-hidden="true"></i>Acknowledge</button>`);
+    if (row.can_reject) footer.push(`<button type="button" class="btn btn-outline-danger btn-open-reject-retention" data-source="general_charge" data-id="${escapeHtml(row.id)}"><i class="fas fa-ban me-1" aria-hidden="true"></i>Disapprove</button>`);
+    footer.push('<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i>Close</button>');
     $('#retentionApprovalDetailsFooter').html(footer.join(''));
 }
 
@@ -361,7 +461,7 @@ function acknowledge(id) {
 
     const isGeneral = selectedRequest?.source_type === 'general_charge';
     const button = $('.btn-acknowledge-retention[data-id="' + id + '"]');
-    button.prop('disabled', true).text(isGeneral ? 'Authorizing...' : 'Acknowledging...');
+    button.prop('disabled', true).text('Acknowledging...');
 
     request({
         method: 'POST',
@@ -371,14 +471,14 @@ function acknowledge(id) {
             : { _token: CSRF, purpose: selectedRequest?.purpose || 'Authorization acknowledged.', approval_confirmed: 1 },
         successCallback: function (response) {
             $('#retentionApprovalDetailsModal').modal('hide');
-            Swal.fire(isGeneral ? 'Authorized' : 'Acknowledged', response.message || 'Authorization to Deduct acknowledged successfully.', 'success');
+            Swal.fire('Acknowledged', response.message || 'Authorization to Deduct acknowledged successfully.', 'success');
             loadRows();
         },
         errorCallback: function (xhr) {
             validationError(xhr, 'Unable to acknowledge this authorization.');
         },
         complete: function () {
-            button.prop('disabled', false).text(selectedRequest?.source_type === 'general_charge' ? 'Authorize Deduction' : 'Acknowledge');
+            button.prop('disabled', false).html('<i class="fas fa-check me-1" aria-hidden="true"></i>Acknowledge');
         }
     });
 }
@@ -395,6 +495,26 @@ $(function () {
     loadRows();
 
     $('#retentionApprovalStatus').on('change', loadRows);
+
+    $(document).on('click', '.approval-type-tab', function () {
+        activateApprovalTab($(this));
+    });
+
+    $(document).on('keydown', '.approval-type-tab', function (event) {
+        const tabs = $('.approval-type-tab');
+        const currentIndex = tabs.index(this);
+        let nextIndex = null;
+
+        if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabs.length;
+        if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+        if (event.key === 'Home') nextIndex = 0;
+        if (event.key === 'End') nextIndex = tabs.length - 1;
+
+        if (nextIndex !== null) {
+            event.preventDefault();
+            tabs.eq(nextIndex).trigger('focus').trigger('click');
+        }
+    });
 
     $(document).on('change', '#retentionApprovalConfirmed', function () {
         $(this).removeClass('is-invalid');

@@ -10,7 +10,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/employee_page/leave.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/leave.css') }}?v={{ filemtime(public_path('assets/css/employee_page/leave.css')) }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
 @endpush
 

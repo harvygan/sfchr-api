@@ -35,10 +35,16 @@
     </div>
 </div>
 
-<div class="modal fade" id="accountChargeApprovalDetailModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
-        <div class="modal-header"><div><h5 class="modal-title">Account Charge Review</h5><small class="text-muted">Department review occurs before the employee is asked to authorize deduction.</small></div><button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-        <div class="modal-body" id="accountChargeApprovalDetailBody"></div>
+<div class="modal fade" id="accountChargeApprovalDetailModal" tabindex="-1" aria-labelledby="accountChargeApprovalDetailTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content account-charge-review-modal">
+        <div class="modal-header account-charge-review-modal__header">
+            <div class="account-charge-review-modal__heading">
+                <span class="account-charge-review-modal__icon"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i></span>
+                <span><h5 class="modal-title" id="accountChargeApprovalDetailTitle">Account Charge Review</h5><small>Review the request and proposed payroll schedule before deciding.</small></span>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body account-charge-review-modal__body" id="accountChargeApprovalDetailBody"></div>
         <div class="modal-footer" id="accountChargeApprovalDetailFooter"></div>
     </div></div>
 </div>

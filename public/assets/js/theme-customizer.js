@@ -135,7 +135,7 @@
             text: '#f3f4f6', muted: '#cbd5e1', border: '#374151', primary: '#3b82f6', primaryText: '#ffffff',
             secondary: '#64748b', secondaryText: '#ffffff', inputBg: '#111827', inputText: '#f9fafb',
             tableHead: '#273449', tableHeadText: '#f8fafc', modalHeader: '#1f2937', modalHeaderText: '#f8fafc', backdrop: '#020617',
-            success: '#34d399', warning: '#fbbf24', danger: '#fb7185', info: '#38bdf8', heroStart: '#1e3a8a', heroEnd: '#312e81',
+            success: '#34d399', warning: '#fbbf24', danger: '#fb7185', info: '#38bdf8', heroStart: '#334155', heroEnd: '#1f2937',
             heroText: '#ffffff', kpiEmployees: '#3b82f6', kpiBranches: '#22d3ee', kpiDepartments: '#818cf8',
             kpiMale: '#60a5fa', kpiFemale: '#f472b6', active: '#34d399', inactive: '#fb7185'
         })
@@ -201,6 +201,11 @@
         modalHeader: ['#f5f3ff', '#faf8fc'],
         modalHeaderText: ['#2d2144', '#172338'],
         backdrop: ['#1d1234', '#101827']
+    };
+
+    const legacyDarkSlateColors = {
+        heroStart: ['#1e3a8a', '#334155'],
+        heroEnd: ['#312e81', '#1f2937']
     };
 
     function migrateLegacyThemeTokens(candidate) {
@@ -272,7 +277,9 @@
                     ? applyLegacyPaletteColors(savedTheme, legacyOceanTealColors)
                     : id === 'violet'
                         ? applyLegacyPaletteColors(savedTheme, legacyRoyalVioletColors)
-                        : migrateLegacyThemeTokens(savedTheme);
+                        : id === 'dark'
+                            ? applyLegacyPaletteColors(savedTheme, legacyDarkSlateColors)
+                            : migrateLegacyThemeTokens(savedTheme);
             return {
                 id,
                 name: editable ? (saved?.name.trim().slice(0, 36) || builtinPresetNames[id]) : builtinPresetNames[id],
@@ -304,6 +311,8 @@
                 theme = applyLegacyPaletteColors(theme, legacyOceanTealColors);
             } else if (theme.navStart === '#5b21b6') {
                 theme = applyLegacyPaletteColors(theme, legacyRoyalVioletColors);
+            } else if (theme.navStart === '#111827' && theme.navEnd === '#0f172a') {
+                theme = applyLegacyPaletteColors(theme, legacyDarkSlateColors);
             }
             const isLegacyClassicBlue = Object.entries(defaults).every(([key, value]) => {
                 if (key === 'warning') return ['#d99a00', value].includes(theme.warning);

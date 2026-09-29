@@ -99,6 +99,10 @@ const DT_DOM =
     "<'dt-scroll'tr>" +
     "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
 
+const DTR_DOM =
+    "<'dtr-main-scroll'tr>" +
+    "<'dtr-main-footer'lip>";
+
 const dtrTable = $('#dtrTable').DataTable({
     deferRender: true,
     processing: true,
@@ -109,7 +113,7 @@ const dtrTable = $('#dtrTable').DataTable({
     autoWidth: false,
     responsive: false,
     scrollX: false,
-    dom: DT_DOM,
+    dom: DTR_DOM,
     pageLength: 10,
     language: {
         emptyTable: 'No final DTR records found.'
@@ -509,6 +513,11 @@ function initSelect2() {
     $('#lateLeavePostMonth, #lateLeavePostYear, #lateLeavePostCoverageType, #lateLeavePostCutoff').select2({
         ...s2Base,
         dropdownParent: $('#latePostModal')
+    });
+
+    $('#dtrrecord .dtr-main-footer select').select2({
+        width: '72px',
+        minimumResultsForSearch: Infinity
     });
 
     $('#otPostMonth, #otPostYear, #otPostSchedule, #otPostCutoff').select2({
@@ -1086,7 +1095,7 @@ function loadDtrRecords() {
                 const postedOtCount = Number(r.posted_ot_count || 0);
                 const postedOtLabel = r.posted_ot_label || (ot || 'Posted');
                 const latePostShortcut = PERMISSIONS.postLate && (lateMinutes > 0 || remainingLateMinutes > 0 || displayedLateHasMinutes)
-                    ? ` <button type="button" class="btn btn-sm btn-outline-primary ms-1 dtr-late-post-shortcut" title="Post late as salary" aria-label="Post late as salary" onclick="openLatePostModal('${escapeJs(dtrid)}','${escapeJs(name)}','')"><span aria-hidden="true">+</span></button>`
+                    ? ` <button type="button" class="btn btn-sm btn-outline-primary ms-1 dtr-late-post-shortcut" title="Post late as salary" aria-label="Post late as salary for ${escapeHtml(name)}" onclick="openLatePostModal('${escapeJs(dtrid)}','${escapeJs(name)}','')"><i class="fas fa-plus" aria-hidden="true"></i></button>`
                     : '';
 
                 const lateHtml = postedLateCount > 0
@@ -1098,7 +1107,7 @@ function loadDtrRecords() {
                         : `<span class="click-pill disabled">${escapeHtml(late)}</span>`);
 
                 const otHtml = postedOtCount > 0
-                    ? `<span class="click-pill posted" onclick="openOtPostedList('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(postedOtLabel)}</span>${PERMISSIONS.postOt && otMinutes > 0 ? ` <button type="button" class="btn btn-sm btn-outline-primary ms-1" title="Post remaining OT rows" onclick="openOtPostModal('${escapeJs(dtrid)}','${escapeJs(name)}')"><i class="bi bi-plus"></i></button>` : ''}`
+                    ? `<span class="click-pill posted" onclick="openOtPostedList('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(postedOtLabel)}</span>${PERMISSIONS.postOt && otMinutes > 0 ? ` <button type="button" class="btn btn-sm btn-outline-primary ms-1" title="Post remaining OT rows" aria-label="Post remaining overtime rows for ${escapeHtml(name)}" onclick="openOtPostModal('${escapeJs(dtrid)}','${escapeJs(name)}')"><i class="fas fa-plus" aria-hidden="true"></i></button>` : ''}`
                     : (otMinutes > 0
                         ? (PERMISSIONS.postOt
                             ? `<span class="click-pill" onclick="openOtPostModal('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(ot)}</span>`
@@ -1109,30 +1118,30 @@ function loadDtrRecords() {
 
                 const actions = `
                     <div class="d-flex justify-content-center gap-1">
-                        <button type="button" class="btn btn-outline-secondary" title="DTR Detail" onclick="openDtrAll('${escapeJs(dtrid)}','${escapeJs(name)}')">
-                            <i class="bi bi-list-ul"></i>
+                        <button type="button" class="btn btn-outline-primary" title="DTR Detail" aria-label="View DTR details for ${escapeHtml(name)}" onclick="openDtrAll('${escapeJs(dtrid)}','${escapeJs(name)}')">
+                            <i class="fas fa-eye" aria-hidden="true"></i>
                         </button>
                         ${PERMISSIONS.adjust ? `
-                            <button type="button" class="btn btn-outline-success" title="Adjust" onclick="openAdjustPassword('${escapeJs(dtrid)}','${escapeJs(name)}')">
-                                <i class="bi bi-pencil-square"></i>
+                            <button type="button" class="btn btn-outline-success" title="Adjust" aria-label="Adjust DTR for ${escapeHtml(name)}" onclick="openAdjustPassword('${escapeJs(dtrid)}','${escapeJs(name)}')">
+                                <i class="fas fa-edit" aria-hidden="true"></i>
                             </button>
                         ` : ''}
                         ${PERMISSIONS.evaluate ? `
-                            <button type="button" class="btn btn-outline-info" title="Evaluate" onclick="evaluateOneMonthly('${escapeJs(dtrid)}','${escapeJs(name)}')">
-                              <i class="bi bi-clipboard-check-fill me-1"></i>
+                            <button type="button" class="btn btn-outline-success" title="Evaluate" aria-label="Evaluate DTR for ${escapeHtml(name)}" onclick="evaluateOneMonthly('${escapeJs(dtrid)}','${escapeJs(name)}')">
+                              <i class="fas fa-clipboard-check" aria-hidden="true"></i>
                             </button>
-                            <button type="button" class="btn btn-outline-primary" title="OT Evaluate" onclick="evaluateOneOt('${escapeJs(dtrid)}')">
-                                 <i class="bi bi-patch-check-fill me-1"></i>
+                            <button type="button" class="btn btn-outline-success" title="OT Evaluate" aria-label="Evaluate overtime for ${escapeHtml(name)}" onclick="evaluateOneOt('${escapeJs(dtrid)}')">
+                                 <i class="fas fa-check-circle" aria-hidden="true"></i>
                             </button>
                         ` : ''}
                         ${PERMISSIONS.print ? `
-                            <button type="button" class="btn btn-outline-success" title="Print" onclick="window.open('${printOneUrl}', '_blank')">
-                                <i class="bi bi-printer-fill"></i>
+                            <button type="button" class="btn btn-outline-secondary" title="Print" aria-label="Print DTR for ${escapeHtml(name)}" onclick="window.open('${printOneUrl}', '_blank')">
+                                <i class="fas fa-print" aria-hidden="true"></i>
                             </button>
                         ` : ''}
                         ${PERMISSIONS.delete ? `
-                            <button type="button" class="btn btn-outline-danger" title="Delete" onclick="deleteOneDtr('${escapeJs(dtrid)}','${escapeJs(name)}')">
-                                <i class="fas fa-trash"></i>
+                            <button type="button" class="btn btn-outline-danger" title="Delete" aria-label="Delete DTR for ${escapeHtml(name)}" onclick="deleteOneDtr('${escapeJs(dtrid)}','${escapeJs(name)}')">
+                                <i class="fas fa-trash" aria-hidden="true"></i>
                             </button>
                         ` : ''}
                     </div>
@@ -1877,7 +1886,8 @@ function syncLateLeaveBucketCards() {
 
 function toggleLateLeavePostingMode() {
     const leaveCredit = Boolean(lateLeaveCreditState.enabled && lateLeaveCreditState.eligibleBuckets.length > 0);
-    $('#lateLeaveBucketWrap, #lateLeaveCreditBalances').addClass('d-none');
+    $('#lateLeaveBucketWrap').toggleClass('d-none', !leaveCredit);
+    $('#lateLeaveCreditBalances').addClass('d-none');
     $('#lateLeaveMinutesWrap, #lateLeaveModeHelp').toggleClass('d-none', !leaveCredit);
     $('#lateLeaveMinutesToPost').prop('disabled', !leaveCredit);
     syncLateLeaveBucketCards();
@@ -1906,7 +1916,7 @@ function renderLateLeavePreview(preview) {
     $('#lateLeavePreviewWarning').toggleClass('d-none', warning === '').text(warning);
     $('#lateLeaveModeHelp .form-text').text(!conversionReady
         ? 'Leave Credit conversion is not enabled for this employee policy. Review the leave-credit policy settings before posting.'
-        : 'The preview uses the authoritative schedule and pooled balance. Posting revalidates both inside the transaction.');
+        : 'The preview uses server-verified balances. Posting checks the balance again before saving.');
     $('#btnSubmitLateLeavePost').prop('disabled', !conversionReady || !Boolean(data.can_post));
 }
 

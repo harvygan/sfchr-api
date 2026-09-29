@@ -31,27 +31,79 @@
         }).fail(xhr => showError(xhr, 'Could not load assigned Account Charges.'));
     }
 
+    function detailField(label, value, wide = false) {
+        const text = value === null || value === undefined || String(value).trim() === '' ? '-' : value;
+        return `<div class="account-charge-review-field${wide ? ' account-charge-review-field--wide' : ''}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(text)}</strong></div>`;
+    }
+
+    function detailPanel(title, subtitle, icon, fields) {
+        return `<section class="account-charge-review-card">
+            <header class="account-charge-review-card__header"><span class="account-charge-review-card__icon"><i class="fas ${icon}" aria-hidden="true"></i></span><div><h6>${escapeHtml(title)}</h6><p>${escapeHtml(subtitle)}</p></div></header>
+            <div class="account-charge-review-card__body"><div class="account-charge-review-fields">${fields}</div></div>
+        </section>`;
+    }
+
     function detailRows(row) {
-        const fields = [
-            ['Reference', row.reference_no], ['Employee', `${row.employee_code || ''} ${row.employee_name || ''}`.trim()],
-            ['Department', row.department], ['Category', row.category_label], ['Reason', row.description],
-            ['Incident date', row.incident_date || '—'], ['Total charge', `PHP ${money(row.total_amount)}`],
-            ['Installments', row.number_of_installments], ['Frequency', row.frequency_label],
-            ['First payroll period', row.start_period], ['Filed by', row.filed_by], ['Filed at', row.filed_at],
-            ['Filing remarks', row.filing_remarks || '—']
-        ];
-        const schedule = (row.schedule || []).map(item => `<tr><td>${escapeHtml(item.installment)}</td><td>${escapeHtml(item.period || item.label)}</td><td class="text-end">PHP ${money(item.amount)}</td></tr>`).join('');
-        return `<dl class="row mb-3">${fields.map(([label, value]) => `<dt class="col-sm-4 text-muted">${escapeHtml(label)}</dt><dd class="col-sm-8">${escapeHtml(value ?? '—')}</dd>`).join('')}</dl>
-            <h6>Proposed payroll schedule</h6><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Installment</th><th>Payroll period</th><th class="text-end">Amount</th></tr></thead><tbody>${schedule || '<tr><td colspan="3">No schedule preview is available.</td></tr>'}</tbody></table></div>`;
+        const employee = `${row.employee_code || ''} ${row.employee_name || ''}`.trim() || 'Employee';
+        const scheduleRows = (row.schedule || []).map((item, index) => `<tr>
+            <td>${escapeHtml(item.installment ?? index + 1)}</td>
+            <td>${escapeHtml(item.period || item.label || '-')}</td>
+            <td class="text-end text-nowrap">PHP ${money(item.amount)}</td>
+        </tr>`).join('');
+        const schedule = scheduleRows || '<tr><td colspan="3" class="text-center text-muted py-3">No payroll schedule preview is available.</td></tr>';
+        const installmentCount = row.number_of_installments ?? (row.schedule || []).length;
+        const visibleScheduleRows = Math.min(Math.max((row.schedule || []).length, 1), 4);
+        const scheduleViewportHeight = 44 + (visibleScheduleRows * 44);
+
+        return `<section class="account-charge-review-hero">
+            <div class="account-charge-review-identity">
+                <span class="account-charge-review-avatar"><i class="fas fa-user" aria-hidden="true"></i></span>
+                <div>
+                    <span class="account-charge-review-eyebrow">Account charge request</span>
+                    <h6>${escapeHtml(employee)}</h6>
+                    <div class="account-charge-review-meta">${escapeHtml([row.department, row.category_label].filter(Boolean).join(' · ') || '-')}</div>
+                    <span class="account-charge-review-reference">${escapeHtml(row.reference_no || '-')}</span>
+                </div>
+            </div>
+            <div class="account-charge-review-amount">
+                <span>Total charge</span>
+                <strong>PHP ${money(row.total_amount)}</strong>
+                <span class="account-charge-review-status">Pending Department Review</span>
+            </div>
+        </section>
+
+        <div class="account-charge-review-panels">
+            ${detailPanel('Charge details', 'The reason and category submitted for review.', 'fa-file-alt', `
+                ${detailField('Category', row.category_label)}
+                ${detailField('Incident date', row.incident_date)}
+                ${detailField('Reason', row.description, true)}
+                ${detailField('Filing remarks', row.filing_remarks, true)}
+            `)}
+            ${detailPanel('Review and payroll terms', 'Filing information and proposed deduction terms.', 'fa-user-check', `
+                ${detailField('Department approver', row.department_approver)}
+                ${detailField('Filed by', row.filed_by)}
+                ${detailField('Filed at', row.filed_at)}
+                ${detailField('Installments', installmentCount)}
+                ${detailField('Payroll frequency', row.frequency_label)}
+            `)}
+        </div>
+
+        <section class="account-charge-review-schedule">
+            <header class="account-charge-review-schedule__header"><i class="fas fa-calendar-alt" aria-hidden="true"></i><h6>Proposed payroll schedule</h6><span class="account-charge-review-schedule__count">${escapeHtml(installmentCount)} installments</span></header>
+            <div class="table-responsive account-charge-review-schedule__viewport" role="region" aria-label="Proposed payroll schedule" tabindex="0" style="height: ${scheduleViewportHeight}px"><table class="table table-sm align-middle">
+                <thead><tr><th>Installment</th><th>Payroll period</th><th class="text-end">Amount</th></tr></thead>
+                <tbody>${schedule}</tbody>
+            </table></div>
+        </section>`;
     }
 
     function showDetails(row) {
         $('#accountChargeApprovalDetailBody').html(detailRows(row));
         const actions = [];
-        if (config.canReject) actions.push(`<button type="button" class="btn btn-outline-danger" id="accountChargeReject" data-id="${escapeHtml(row.id)}">Disapprove</button>`);
-        if (config.canApprove) actions.push(`<button type="button" class="btn btn-primary" id="accountChargeApprove" data-id="${escapeHtml(row.id)}">Approve for employee authorization</button>`);
-        actions.push('<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>');
-        $('#accountChargeApprovalDetailFooter').html(actions.join(' '));
+        if (config.canReject) actions.push(`<button type="button" class="btn btn-outline-danger" id="accountChargeReject" data-id="${escapeHtml(row.id)}"><i class="fas fa-ban me-1" aria-hidden="true"></i>Disapprove</button>`);
+        if (config.canApprove) actions.push(`<button type="button" class="btn btn-success" id="accountChargeApprove" data-id="${escapeHtml(row.id)}"><i class="fas fa-check me-1" aria-hidden="true"></i>Approve</button>`);
+        actions.push('<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i>Close</button>');
+        $('#accountChargeApprovalDetailFooter').addClass('account-charge-review-modal__footer').html(actions.join(''));
         $('#accountChargeApprovalDetailModal').modal('show');
     }
 
