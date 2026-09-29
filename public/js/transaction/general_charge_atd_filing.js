@@ -109,7 +109,7 @@
             incident_date: $('#gcIncidentDate').val(), total_amount: $('#gcTotalAmount').val(),
             number_of_installments: $('#gcInstallmentCount').val(), frequency: weekly ? 'weekly' : 'regular_cutoff',
             payroll_coverage_type: weekly ? 'weekly' : 'cutoff', auto_start_period: automatic ? 1 : 0,
-            filing_remarks: $('#gcFilingRemarks').val(), _token: CSRF
+            _token: CSRF
         };
         if (automatic) {
             if (weekly) data.weekly_periods = selectedWeeklyPeriods();
@@ -122,11 +122,16 @@
         }
         return data;
     }
+    function storeData() {
+        const data = new FormData($('#gcAccountChargeForm')[0]);
+        data.append('_token', CSRF);
+        return data;
+    }
     function refreshPreview() {
         const data = formData();
         const selectedPeriods = data.frequency === 'weekly' ? selectedWeeklyPeriods() : selectedRegularPeriods();
         const manualReady = Number(data.auto_start_period) === 1 || (Boolean(data.start_month) && Boolean(data.start_pay_period));
-        if (!data.employee_id || !data.category || !data.total_amount || !data.number_of_installments || !data.frequency || selectedPeriods.length === 0 || !manualReady) {
+        if (!data.employee_id || !data.total_amount || !data.number_of_installments || !data.frequency || selectedPeriods.length === 0 || !manualReady) {
             previewMessage('Enter the charge and deduction schedule details to preview.');
             return;
         }
@@ -318,6 +323,10 @@
         const employeeCode = esc(row.employee_code || '');
         const category = esc(row.category_label || 'Uncategorized');
         const amount = `PHP ${money(row.total_amount)}`;
+        const document = row.supporting_document;
+        const documentPanel = document?.download_url
+            ? `<section class="gc-detail-panel"><header><i class="fas fa-paperclip" aria-hidden="true"></i><div><h6>Supporting Document</h6><p>Document filed with this Account Charge</p></div></header><a href="${esc(document.download_url)}" target="_blank" rel="noopener">View / Download Document</a><div class="small text-muted mt-1">${esc(document.original_filename || 'Supporting document')}</div></section>`
+            : '<section class="gc-detail-panel"><header><i class="fas fa-paperclip" aria-hidden="true"></i><div><h6>Supporting Document</h6><p>Document filed with this Account Charge</p></div></header><span class="text-muted">No supporting document</span></section>';
         $('#gcManagementDetailBody').html(`
             <section class="gc-detail-hero">
                 <span class="gc-detail-hero__avatar" aria-hidden="true"><i class="fas fa-user"></i></span>
@@ -329,7 +338,7 @@
                 <section class="gc-detail-panel"><header><i class="fas fa-file-alt" aria-hidden="true"></i><div><h6>Request details</h6><p>Submitted charge information</p></div></header>${fields([['Installments', esc(row.number_of_installments || '—')], ['Deduction frequency', esc(row.frequency_label || '—')], ['First deduction period', esc(row.start_period || '—')], ['Incident date', esc(row.incident_date || '—')], ['Filed by', esc(row.filed_by || '—')], ['Filed at', esc(row.filed_at || '—')], ['Reason / description', esc(row.description || '—')], ['Filing remarks', esc(row.filing_remarks || '—')]])}</section>
                 <section class="gc-detail-panel"><header><i class="fas fa-route" aria-hidden="true"></i><div><h6>Approval progress</h6><p>Department review and employee authorization</p></div></header>${fields([['Department approval', status(row.department_approval_status)], ['Department approver', esc(row.department_approver || '—')], ['Department decision', esc(row.department_decided_at || '—')], ['Approver remarks', esc(row.department_approval_remarks || '—')], ['Employee authorization', status(row.employee_authorization_status || row.status)], ['Employee decision', esc(row.employee_decided_at || '—')], ['Employee remarks', esc(row.employee_remarks || '—')]])}</section>
                 <section class="gc-detail-panel gc-detail-panel--financial"><header><i class="fas fa-coins" aria-hidden="true"></i><div><h6>Charge balance</h6><p>Current financial progress</p></div></header>${fields([['Paid', row.paid_amount == null ? '—' : `PHP ${money(row.paid_amount)}`], ['Remaining', row.remaining_balance == null ? '—' : `PHP ${money(row.remaining_balance)}`], ['Financial status', status(row.financial_status)]])}</section>
-                <section class="gc-detail-panel gc-detail-panel--schedule"><header><i class="fas fa-calendar-alt" aria-hidden="true"></i><div><h6>Installment schedule</h6><p>Payroll periods assigned to this charge</p></div></header><div class="table-responsive gc-detail-table-wrap"><table class="table table-sm align-middle mb-0"><thead><tr><th>No.</th><th>Payroll period</th><th class="text-end">Amount</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="gc-detail-empty">No installment schedule has been created yet.</td></tr>'}</tbody></table></div></section>
+                ${documentPanel}<section class="gc-detail-panel gc-detail-panel--schedule"><header><i class="fas fa-calendar-alt" aria-hidden="true"></i><div><h6>Installment schedule</h6><p>Payroll periods assigned to this charge</p></div></header><div class="table-responsive gc-detail-table-wrap"><table class="table table-sm align-middle mb-0"><thead><tr><th>No.</th><th>Payroll period</th><th class="text-end">Amount</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="gc-detail-empty">No installment schedule has been created yet.</td></tr>'}</tbody></table></div></section>
             </div>`);
         showModal('gcManagementDetailModal');
     }
@@ -411,7 +420,7 @@
             event.preventDefault();
             if (!this.reportValidity()) return;
             const $button = $('#gcSubmitButton').prop('disabled', true).text('Filing...');
-            $.post(R.store, formData()).done(response => {
+            $.ajax({ method: 'POST', url: R.store, data: storeData(), processData: false, contentType: false }).done(response => {
                 hideModal('accountChargeFilingModal');
                 window.Swal?.fire('Filed', `Account Charge ${response.data?.reference_no || ''} is awaiting Department Approval.`, 'success');
                 loadManagementRows();

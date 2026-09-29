@@ -7,10 +7,12 @@ namespace App\Http\Controllers\Pages\Transactions;
 use Carbon\Carbon;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeChargeAuthorizationHistory;
+use App\Models\EmployeeChargeAuthorizationAttachment;
 use App\Models\EmployeeChargeAuthorizationRequest;
 use App\Models\EmployeeChargeCategory;
 use App\Models\EmployeeModel;
 use App\Services\GeneralChargeAuthorizationService;
+use App\Services\GeneralChargeAttachmentService;
 use App\ValueObjects\PayrollCutoff;
 use App\ValueObjects\WeeklyPayrollPeriod;
 use Illuminate\Contracts\View\View;
@@ -21,7 +23,10 @@ use Illuminate\Validation\Rule;
 
 final class GeneralChargeAuthorizationController extends Controller
 {
-    public function __construct(private readonly GeneralChargeAuthorizationService $service) {}
+    public function __construct(
+        private readonly GeneralChargeAuthorizationService $service,
+        private readonly GeneralChargeAttachmentService $attachments,
+    ) {}
 
     public function filingPage(): View
     {
@@ -147,14 +152,18 @@ final class GeneralChargeAuthorizationController extends Controller
 
     public function preview(Request $request): JsonResponse
     {
-        return response()->json(['status' => true, 'data' => $this->service->preview($this->validatedTerms($request))]);
+        return response()->json(['status' => true, 'data' => $this->service->preview($request->validate($this->previewRules()))]);
     }
 
     public function store(Request $request): JsonResponse
     {
-        $validated = $this->validatedTerms($request);
-        $validated['employee_id'] = (int) $request->validate(['employee_id' => ['required', 'integer', 'exists:employee,id']])['employee_id'];
-        $validated['filing_remarks'] = $request->input('filing_remarks');
+        $validated = $request->validate([
+            ...$this->previewRules(),
+            'category' => ['required', 'string', 'max:60', 'exists:employee_charge_categories,code'],
+            'description' => ['required', 'string', 'min:3', 'max:5000'],
+            'incident_date' => ['nullable', 'date'],
+            'supporting_document' => $this->attachments->validationRules(),
+        ]);
         $record = $this->service->file($validated, (int) Auth::id());
         return response()->json(['status' => true, 'message' => 'Account Charge filed for Department Approver review.', 'data' => ['id' => (int) $record->id, 'reference_no' => $record->reference_no]], 201);
     }
@@ -165,7 +174,7 @@ final class GeneralChargeAuthorizationController extends Controller
             'search' => ['nullable', 'string', 'max:120'], 'status' => ['nullable', 'string', 'max:40'],
             'date_from' => ['nullable', 'date'], 'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
         ]);
-        $query = EmployeeChargeAuthorizationRequest::query()->with(['employee.department', 'filedBy', 'departmentApprover'])->orderByDesc('filed_at')->orderByDesc('id');
+        $query = EmployeeChargeAuthorizationRequest::query()->with(['employee.department', 'filedBy', 'departmentApprover', 'supportingDocument'])->orderByDesc('filed_at')->orderByDesc('id');
         if (filled($filters['search'] ?? null)) {
             $term = trim((string) $filters['search']);
             $query->where(fn ($q) => $q->where('reference_no', 'like', "%{$term}%")->orWhereHas('employee', fn ($employee) => $employee
@@ -183,7 +192,7 @@ final class GeneralChargeAuthorizationController extends Controller
         $row = EmployeeChargeAuthorizationRequest::query()->with([
             'employee.department', 'employee.branchDetail', 'filedBy', 'decisionUser', 'cancelledBy', 'departmentApprover',
             'departmentApproverEmployee', 'departmentActionUser', 'accountCharge.schedules', 'accountCharge.deductions.schedule',
-            'accountCharge.histories.actorUser', 'histories.actorUser',
+            'accountCharge.histories.actorUser', 'histories.actorUser', 'supportingDocument',
         ])->findOrFail($id);
         return response()->json(['status' => true, 'data' => $this->payload($row, true)]);
     }
@@ -198,7 +207,7 @@ final class GeneralChargeAuthorizationController extends Controller
     public function departmentList(Request $request): JsonResponse
     {
         $managerEmployeeId = (int) (Auth::user()?->employee_id ?? 0);
-        $rows = EmployeeChargeAuthorizationRequest::query()->with(['employee.department', 'departmentApprover'])
+        $rows = EmployeeChargeAuthorizationRequest::query()->with(['employee.department', 'departmentApprover', 'supportingDocument'])
             ->where('department_approver_employee_id', $managerEmployeeId)
             ->where('status', EmployeeChargeAuthorizationRequest::STATUS_PENDING_DEPARTMENT)
             ->where('workflow_stage', EmployeeChargeAuthorizationRequest::STAGE_DEPARTMENT_APPROVAL)
@@ -211,13 +220,34 @@ final class GeneralChargeAuthorizationController extends Controller
     public function departmentShow(int $id): JsonResponse
     {
         $managerEmployeeId = (int) (Auth::user()?->employee_id ?? 0);
-        $row = EmployeeChargeAuthorizationRequest::query()->with(['employee.department', 'departmentApprover'])
+        $row = EmployeeChargeAuthorizationRequest::query()->with(['employee.department', 'departmentApprover', 'supportingDocument'])
             ->where('department_approver_employee_id', $managerEmployeeId)
             ->where('status', EmployeeChargeAuthorizationRequest::STATUS_PENDING_DEPARTMENT)
             ->where('workflow_stage', EmployeeChargeAuthorizationRequest::STAGE_DEPARTMENT_APPROVAL)
             ->where('department_approval_status', 'pending')
             ->whereKey($id)->firstOrFail();
         return response()->json(['status' => true, 'data' => $this->payload($row, true)]);
+    }
+
+    public function managementAttachment(int $id)
+    {
+        $attachment = EmployeeChargeAuthorizationAttachment::query()
+            ->whereHas('request', fn ($query) => $query->whereKey($id))
+            ->firstOrFail();
+
+        return $this->attachments->download($attachment);
+    }
+
+    public function departmentAttachment(int $id)
+    {
+        $managerEmployeeId = (int) (Auth::user()?->employee_id ?? 0);
+        $attachment = EmployeeChargeAuthorizationAttachment::query()
+            ->whereHas('request', fn ($query) => $query
+                ->whereKey($id)
+                ->where('department_approver_employee_id', $managerEmployeeId))
+            ->firstOrFail();
+
+        return $this->attachments->download($attachment);
     }
 
     public function departmentApprove(Request $request, int $id): JsonResponse
@@ -236,13 +266,10 @@ final class GeneralChargeAuthorizationController extends Controller
         return response()->json(['status' => true, 'message' => 'Account Charge disapproved. No financial charge was activated.', 'data' => ['id' => (int) $record->id, 'status' => $record->status]]);
     }
 
-    private function validatedTerms(Request $request): array
+    private function previewRules(): array
     {
-        return $request->validate([
+        return [
             'employee_id' => ['required', 'integer', 'exists:employee,id'],
-            'category' => ['required', 'string', 'max:60', 'exists:employee_charge_categories,code'],
-            'description' => ['required', 'string', 'min:3', 'max:5000'],
-            'incident_date' => ['nullable', 'date'],
             'total_amount' => ['required', 'regex:/^\\d{1,10}(?:\\.\\d{1,2})?$/'],
             'number_of_installments' => ['required', 'integer', 'between:1,1200'],
             'frequency' => ['required', Rule::in([EmployeeChargeAuthorizationRequest::FREQUENCY_REGULAR, EmployeeChargeAuthorizationRequest::FREQUENCY_WEEKLY])],
@@ -257,8 +284,7 @@ final class GeneralChargeAuthorizationController extends Controller
             'regular_periods.*' => ['integer', Rule::in([1, 2])],
             'weekly_periods' => ['nullable', 'array'],
             'weekly_periods.*' => ['integer', 'between:1,4'],
-            'filing_remarks' => ['nullable', 'string', 'max:2000'],
-        ]);
+        ];
     }
 
     private function payload(EmployeeChargeAuthorizationRequest $row, bool $details = false): array
@@ -310,6 +336,7 @@ final class GeneralChargeAuthorizationController extends Controller
             'can_cancel' => in_array($row->workflow_stage, [EmployeeChargeAuthorizationRequest::STAGE_DEPARTMENT_APPROVAL, EmployeeChargeAuthorizationRequest::STAGE_EMPLOYEE_AUTHORIZATION], true)
                 && $row->employee_account_charge_id === null && (Auth::user()?->can('transaction general charge atd cancel') ?? false),
             'can_print' => Auth::user()?->can('transaction employee account charges view') ?? false,
+            'supporting_document' => $this->supportingDocumentPayload($row),
         ];
         if (! $details) return $payload;
         $payload['total_amount'] = (string) $row->total_amount;
@@ -343,5 +370,22 @@ final class GeneralChargeAuthorizationController extends Controller
             'remarks' => $history->description, 'actor' => $history->actorUser?->fullname ?? $history->actorUser?->username ?? '',
         ])->values() ?? [];
         return $payload;
+    }
+
+    private function supportingDocumentPayload(EmployeeChargeAuthorizationRequest $row): ?array
+    {
+        $attachment = $row->supportingDocument;
+        if (! $attachment) return null;
+
+        $url = request()->routeIs('employee_page.approval.account_charge_requests.*')
+            ? route('employee_page.approval.account_charge_requests.attachment', ['id' => $row->id])
+            : route('transaction.account_charge.management.attachment', ['id' => $row->id]);
+
+        return [
+            'original_filename' => $attachment->original_filename,
+            'mime_type' => $attachment->mime_type,
+            'size_bytes' => (int) $attachment->size_bytes,
+            'download_url' => $url,
+        ];
     }
 }

@@ -19,7 +19,9 @@ use App\ValueObjects\WeeklyPayrollPeriod;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 final class GeneralChargeAuthorizationService
 {
@@ -30,6 +32,7 @@ final class GeneralChargeAuthorizationService
         private readonly DepartmentApproverResolver $approverResolver,
         private readonly PayrollDeductionScheduleService $cutoffSchedule,
         private readonly ManualPayrollStartPeriodResolver $manualStartPeriodResolver,
+        private readonly GeneralChargeAttachmentService $attachments,
     ) {}
 
     public function activeCategories(): Collection
@@ -39,63 +42,78 @@ final class GeneralChargeAuthorizationService
 
     public function file(array $data, int $actorUserId): EmployeeChargeAuthorizationRequest
     {
-        return DB::transaction(function () use ($data, $actorUserId): EmployeeChargeAuthorizationRequest {
-            $employee = EmployeeModel::query()->whereKey((int) $data['employee_id'])->lockForUpdate()->firstOrFail();
-            $terms = $this->normalizeTerms($data, (int) $data['employee_id']);
-            $resolution = $this->approverResolver->resolveOrFail($employee, 'general_charge');
-            $approver = $resolution->approver;
-            $periods = $this->periods($terms, MoneyCents::fromDecimal($terms['total_amount']), (int) $terms['number_of_installments']);
-            $first = $periods[0];
+        $storedPaths = [];
 
-            $request = EmployeeChargeAuthorizationRequest::query()->create([
-                'reference_no' => $this->nextReference((int) now()->year),
-                'employee_id' => (int) $employee->id,
-                'category' => $terms['category'],
-                'description' => $terms['description'],
-                'filing_remarks' => trim((string) ($data['filing_remarks'] ?? '')) ?: null,
-                'incident_date' => $terms['incident_date'],
-                'total_amount' => $terms['total_amount'],
-                // Retained V1 storage fields remain populated for old readers;
-                // V2 semantics are governed by number_of_installments.
-                'deduction_method' => EmployeeChargeAuthorizationRequest::METHOD_FIXED_INSTALLMENT,
-                'installment_amount' => MoneyCents::toDecimal($first['amount_cents']),
-                'number_of_installments' => (int) $terms['number_of_installments'],
-                'frequency' => $terms['frequency'],
-                'payroll_coverage_type' => $terms['payroll_coverage_type'],
-                'start_year' => $terms['start_year'],
-                'start_month' => $terms['start_month'],
-                'start_cutoff' => $terms['start_cutoff'],
-                'start_week' => $terms['start_week'],
-                'status' => EmployeeChargeAuthorizationRequest::STATUS_PENDING_DEPARTMENT,
-                'workflow_stage' => EmployeeChargeAuthorizationRequest::STAGE_DEPARTMENT_APPROVAL,
-                'department_approver_employee_id' => (int) $approver->id,
-                'department_approver_assignment_id' => $resolution->assignment?->id,
-                'department_approver_source' => $resolution->approverType,
-                'department_approver_snapshot' => [
-                    'employee_id' => (int) $approver->id,
-                    'employee_code' => $approver->ecode,
-                    'name' => $approver->full_name,
-                    'department_id' => (int) ($employee->dept ?? 0),
-                    'branch_id' => (int) ($employee->branch ?? 0),
-                    'resolved_at' => now()->toIso8601String(),
-                    'resolution' => $resolution->toArray(),
-                ],
-                'department_approval_status' => 'pending',
-                'filed_by_user_id' => $actorUserId,
-                'filed_at' => now(),
-                'frozen_terms' => $terms,
-            ]);
+        try {
+            return DB::transaction(function () use ($data, $actorUserId, &$storedPaths): EmployeeChargeAuthorizationRequest {
+                $employee = EmployeeModel::query()->whereKey((int) $data['employee_id'])->lockForUpdate()->firstOrFail();
+                $terms = $this->normalizeTerms($data, (int) $data['employee_id']);
+                $resolution = $this->approverResolver->resolveOrFail($employee, 'general_charge');
+                $approver = $resolution->approver;
+                $periods = $this->periods($terms, MoneyCents::fromDecimal($terms['total_amount']), (int) $terms['number_of_installments']);
+                $first = $periods[0];
 
-            $this->history($request, 'filed', null, $request->status, null, $request->workflow_stage, 'Account Charge filed for Department Approver review.', $actorUserId, metadata: ['department_approver_employee_id' => (int) $approver->id]);
+                $request = EmployeeChargeAuthorizationRequest::query()->create([
+                    'reference_no' => $this->nextReference((int) now()->year),
+                    'employee_id' => (int) $employee->id,
+                    'category' => $terms['category'],
+                    'description' => $terms['description'],
+                    'filing_remarks' => trim((string) ($data['filing_remarks'] ?? '')) ?: null,
+                    'incident_date' => $terms['incident_date'],
+                    'total_amount' => $terms['total_amount'],
+                    // Retained V1 storage fields remain populated for old readers;
+                    // V2 semantics are governed by number_of_installments.
+                    'deduction_method' => EmployeeChargeAuthorizationRequest::METHOD_FIXED_INSTALLMENT,
+                    'installment_amount' => MoneyCents::toDecimal($first['amount_cents']),
+                    'number_of_installments' => (int) $terms['number_of_installments'],
+                    'frequency' => $terms['frequency'],
+                    'payroll_coverage_type' => $terms['payroll_coverage_type'],
+                    'start_year' => $terms['start_year'],
+                    'start_month' => $terms['start_month'],
+                    'start_cutoff' => $terms['start_cutoff'],
+                    'start_week' => $terms['start_week'],
+                    'status' => EmployeeChargeAuthorizationRequest::STATUS_PENDING_DEPARTMENT,
+                    'workflow_stage' => EmployeeChargeAuthorizationRequest::STAGE_DEPARTMENT_APPROVAL,
+                    'department_approver_employee_id' => (int) $approver->id,
+                    'department_approver_assignment_id' => $resolution->assignment?->id,
+                    'department_approver_source' => $resolution->approverType,
+                    'department_approver_snapshot' => [
+                        'employee_id' => (int) $approver->id,
+                        'employee_code' => $approver->ecode,
+                        'name' => $approver->full_name,
+                        'department_id' => (int) ($employee->dept ?? 0),
+                        'branch_id' => (int) ($employee->branch ?? 0),
+                        'resolved_at' => now()->toIso8601String(),
+                        'resolution' => $resolution->toArray(),
+                    ],
+                    'department_approval_status' => 'pending',
+                    'filed_by_user_id' => $actorUserId,
+                    'filed_at' => now(),
+                    'frozen_terms' => $terms,
+                ]);
 
-            return $request->fresh(['employee', 'filedBy', 'departmentApprover']);
-        }, 3);
+                $document = $data['supporting_document'] ?? null;
+                if ($document instanceof UploadedFile) {
+                    $attachment = $this->attachments->store($request, $document, $actorUserId);
+                    $storedPaths[] = $attachment->storage_path;
+                }
+
+                $this->history($request, 'filed', null, $request->status, null, $request->workflow_stage, 'Account Charge filed for Department Approver review.', $actorUserId, metadata: ['department_approver_employee_id' => (int) $approver->id]);
+
+                return $request->fresh(['employee', 'filedBy', 'departmentApprover', 'supportingDocument']);
+            }, 3);
+        } catch (Throwable $exception) {
+            foreach (array_unique($storedPaths) as $path) {
+                $this->attachments->deletePath($path);
+            }
+            throw $exception;
+        }
     }
 
     /** @return list<array<string, mixed>> */
     public function preview(array $data): array
     {
-        $terms = $this->normalizeTerms($data, (int) ($data['employee_id'] ?? 0));
+        $terms = $this->normalizeTerms($data, (int) ($data['employee_id'] ?? 0), false);
         return $this->previewPeriodsFromTerms($terms);
     }
 
@@ -328,12 +346,12 @@ final class GeneralChargeAuthorizationService
     }
 
     /** @return array<string, mixed> */
-    private function normalizeTerms(array $data, ?int $employeeId = null): array
+    private function normalizeTerms(array $data, ?int $employeeId = null, bool $requireFilingMetadata = true): array
     {
         $category = EmployeeChargeCategory::query()->where('code', (string) ($data['category'] ?? ''))->where('is_active', true)->first();
-        if (! $category) throw ValidationException::withMessages(['category' => 'Select an active Account Charge category.']);
+        if ($requireFilingMetadata && ! $category) throw ValidationException::withMessages(['category' => 'Select an active Account Charge category.']);
         $description = trim((string) ($data['description'] ?? ''));
-        if ($description === '') throw ValidationException::withMessages(['description' => 'Enter the reason for the charge.']);
+        if ($requireFilingMetadata && $description === '') throw ValidationException::withMessages(['description' => 'Enter the reason for the charge.']);
 
         try {
             $amountCents = MoneyCents::fromDecimal((string) ($data['total_amount'] ?? ''));
@@ -394,8 +412,8 @@ final class GeneralChargeAuthorizationService
         $week = $start instanceof WeeklyPayrollPeriod ? $start->period : null;
         $terms = [
             'version' => 2,
-            'category' => $category->code,
-            'category_label' => $category->label,
+            'category' => $category?->code ?? (string) ($data['category'] ?? ''),
+            'category_label' => $category?->label ?? '',
             'description' => $description,
             'incident_date' => trim((string) ($data['incident_date'] ?? '')) ?: null,
             'total_amount' => MoneyCents::toDecimal($amountCents),

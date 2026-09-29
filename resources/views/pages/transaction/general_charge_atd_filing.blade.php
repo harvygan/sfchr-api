@@ -54,10 +54,27 @@
             <div class="col-12"><label class="form-label" for="gcDescription">Reason / Description</label><textarea class="form-control" id="gcDescription" name="description" rows="3" maxlength="5000" required></textarea></div>
             <div class="col-md-6"><label class="form-label" for="gcIncidentDate">Incident Date (optional)</label><input class="form-control" type="date" id="gcIncidentDate" name="incident_date"></div>
             <div class="col-md-6"><label class="form-label" for="gcTotalAmount">Total Charge (PHP)</label><input class="form-control" type="number" id="gcTotalAmount" name="total_amount" min="0.01" step="0.01" inputmode="decimal" required></div>
+            <div class="col-12"><label class="form-label" for="gcSupportingDocument">Document Attachment <span class="text-danger" aria-hidden="true">*</span></label><input class="form-control" type="file" id="gcSupportingDocument" name="supporting_document" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required><div class="form-text">Attach the supporting document for this Account Charge. Accepted formats: PDF, JPG, JPEG, PNG. Maximum size: 10 MB.</div></div>
         </div></section></div>
         <div class="col-lg-6"><section class="gc-form-section gc-form-section--schedule"><div class="gc-form-section__heading"><span class="gc-form-section__icon" aria-hidden="true"><i class="fas fa-calendar-alt"></i></span><div><h6 class="gc-form-section__title">Deduction schedule</h6><p class="gc-form-section__description">Set payroll periods and review the calculated installments.</p></div></div><div class="row g-3">
             <div class="col-md-6"><label class="form-label" for="gcInstallmentCount">Number of Installments</label><input class="form-control" type="number" id="gcInstallmentCount" name="number_of_installments" min="1" step="1" value="1" required></div>
             <div class="col-md-6"><label class="form-label" for="gcFrequency">Payroll Frequency / Coverage</label><select class="form-select" id="gcFrequency" name="frequency" required><option value="regular_cutoff">Regular Cut-off</option><option value="weekly">Weekly</option></select><input type="hidden" id="gcCoverageType" name="payroll_coverage_type" value="cutoff"></div>
+            <div class="col-12" id="gcRegularFrequencyControls" data-frequency-panel="regular">
+                <label class="form-label fw-semibold d-block">Deduction Frequency</label>
+                <div class="gc-frequency-options">
+                    <label class="form-check mb-0"><input class="form-check-input gc-regular-frequency" type="checkbox" name="regular_periods[]" value="1"> <span class="form-check-label">15th Cut-off</span></label>
+                    <label class="form-check mb-0"><input class="form-check-input gc-regular-frequency" type="checkbox" name="regular_periods[]" value="2"> <span class="form-check-label">30th Cut-off</span></label>
+                </div>
+            </div>
+            <div class="col-12 d-none" id="gcWeeklyFrequencyControls" data-frequency-panel="weekly">
+                <label class="form-label fw-semibold d-block">Deduction Frequency</label>
+                <div class="gc-frequency-options">
+                    @foreach ([1 => '1st Week', 2 => '2nd Week', 3 => '3rd Week', 4 => '4th Week'] as $week => $label)
+                        <label class="form-check mb-0"><input class="form-check-input gc-weekly-period" type="checkbox" name="weekly_periods[]" value="{{ $week }}" id="gcWeeklyPeriod{{ $week }}"> <span class="form-check-label">{{ $label }}</span></label>
+                    @endforeach
+                    <label class="form-check mb-0"><input class="form-check-input" type="checkbox" id="gcSelectAllWeeklyPeriods"> <span class="form-check-label">Select All Weeks</span></label>
+                </div>
+            </div>
             <div class="col-12">
                 <label class="form-label" for="gcAutoStartPeriod">Start of Deduction</label>
                 <input type="hidden" name="auto_start_period" value="0">
@@ -75,25 +92,8 @@
                     <div class="col-sm-6"><small class="text-muted d-block">Last Deduction Period</small><div class="form-control bg-light gc-calculated-period" id="gcCalculatedEndPeriod" aria-live="polite">Calculated from installment count</div></div>
                 </div>
             </div>
-            <div class="col-12" id="gcRegularFrequencyControls" data-frequency-panel="regular">
-                <label class="form-label fw-semibold d-block">Deduction Frequency</label>
-                <div class="gc-frequency-options">
-                    <label class="form-check mb-0"><input class="form-check-input gc-regular-frequency" type="checkbox" name="regular_periods[]" value="1"> <span class="form-check-label">15th Cut-off</span></label>
-                    <label class="form-check mb-0"><input class="form-check-input gc-regular-frequency" type="checkbox" name="regular_periods[]" value="2"> <span class="form-check-label">30th Cut-off</span></label>
-                </div>
-            </div>
-            <div class="col-12 d-none" id="gcWeeklyFrequencyControls" data-frequency-panel="weekly">
-                <label class="form-label fw-semibold d-block">Deduction Weeks</label>
-                <div class="gc-frequency-options">
-                    @foreach ([1 => '1st Week', 2 => '2nd Week', 3 => '3rd Week', 4 => '4th Week'] as $week => $label)
-                        <label class="form-check mb-0"><input class="form-check-input gc-weekly-period" type="checkbox" name="weekly_periods[]" value="{{ $week }}" id="gcWeeklyPeriod{{ $week }}"> <span class="form-check-label">{{ $label }}</span></label>
-                    @endforeach
-                    <label class="form-check mb-0"><input class="form-check-input" type="checkbox" id="gcSelectAllWeeklyPeriods"> <span class="form-check-label">Select All Weeks</span></label>
-                </div>
-            </div>
-            <div class="col-12"><div class="gc-schedule-preview__heading"><strong><i class="fas fa-list-ol me-1" aria-hidden="true"></i>Schedule preview</strong><span>Updates automatically when charge or schedule terms change.</span></div><div class="gc-schedule-preview mt-2"><table class="table table-sm mb-0"><thead><tr><th>No.</th><th>Payroll Period</th><th class="text-end">Amount (PHP)</th></tr></thead><tbody id="gcSchedulePreview" aria-live="polite"><tr><td colspan="3" class="text-muted">Enter the charge and deduction schedule details to preview.</td></tr></tbody></table></div></div>
+            <div class="col-12"><div class="gc-schedule-preview__heading"><strong><i class="fas fa-list-ol me-1" aria-hidden="true"></i>Schedule Preview</strong><span>Updates automatically when charge or schedule terms change.</span></div><div class="gc-schedule-preview mt-2"><table class="table table-sm mb-0"><thead><tr><th>No.</th><th>Payroll Period</th><th class="text-end">Amount (PHP)</th></tr></thead><tbody id="gcSchedulePreview" aria-live="polite"><tr><td colspan="3" class="text-muted">Enter the charge and deduction schedule details to preview.</td></tr></tbody></table></div></div>
         </div></section></div>
-        <div class="col-12"><section class="gc-form-section gc-form-section--remarks"><label class="form-label mb-2" for="gcFilingRemarks"><i class="fas fa-comment-alt me-1" aria-hidden="true"></i>Filing remarks <span class="text-muted fw-normal">(optional)</span></label><textarea class="form-control" id="gcFilingRemarks" name="filing_remarks" rows="2" maxlength="2000"></textarea></section></div>
     </div></div>
     <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i>Close</button><button type="submit" class="btn btn-primary" id="gcSubmitButton"><i class="fas fa-paper-plane me-1" aria-hidden="true"></i>File Account Charge</button></div>
 </form></div></div>

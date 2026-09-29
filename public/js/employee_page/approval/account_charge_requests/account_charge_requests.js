@@ -97,8 +97,15 @@
         </section>`;
     }
 
+    function supportingDocumentHtml(row) {
+        const document = row.supporting_document;
+        return document?.download_url
+            ? `<div class="border rounded p-3 mb-3"><h6>Supporting Document</h6><a class="btn btn-sm btn-outline-primary" href="${escapeHtml(document.download_url)}" target="_blank" rel="noopener">View / Download Document</a><div class="small text-muted mt-1">${escapeHtml(document.original_filename || 'Supporting document')}</div></div>`
+            : '<div class="border rounded p-3 mb-3"><h6>Supporting Document</h6><span class="text-muted">No supporting document</span></div>';
+    }
+
     function showDetails(row) {
-        $('#accountChargeApprovalDetailBody').html(detailRows(row));
+        $('#accountChargeApprovalDetailBody').html(detailRows(row)).prepend(supportingDocumentHtml(row));
         const actions = [];
         if (config.canReject) actions.push(`<button type="button" class="btn btn-outline-danger" id="accountChargeReject" data-id="${escapeHtml(row.id)}"><i class="fas fa-ban me-1" aria-hidden="true"></i>Disapprove</button>`);
         if (config.canApprove) actions.push(`<button type="button" class="btn btn-success" id="accountChargeApprove" data-id="${escapeHtml(row.id)}"><i class="fas fa-check me-1" aria-hidden="true"></i>Approve</button>`);

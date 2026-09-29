@@ -17,9 +17,11 @@ use App\Services\Approval\DepartmentApproverResolver;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Database\Schema\Blueprint;
 use Tests\Support\Authorization\DestructiveDatabaseGuard;
 use Tests\TestCase;
@@ -2992,13 +2994,15 @@ final class DepartmentApproverIntegrationTest extends TestCase
 
         Auth::login($fileUser);
         $this->get(route('transaction.account_charge.index'))->assertOk()->assertSee('Account Charge Management')->assertSee('File Account Charge')->assertDontSee('id="accountChargeSetupModal"');
-        $fileResponse = $this->postJson(route('transaction.account_charge.store'), [
+        Storage::fake('local');
+        $fileResponse = $this->post(route('transaction.account_charge.store'), [
             'employee_id' => $this->filer->id,
             'category' => \App\Models\EmployeeChargeAuthorizationRequest::CATEGORY_PROPERTY_DAMAGE,
             'description' => 'Permission-isolated filing test',
             'total_amount' => '90.00',
             'number_of_installments' => 1,
             'frequency' => 'regular_cutoff', 'start_period' => '2026-09', 'start_cutoff' => 1,
+            'supporting_document' => UploadedFile::fake()->create('account-charge.pdf', 20, 'application/pdf'),
         ])->assertCreated();
         $pending = (int) $fileResponse->json('data.id');
         self::assertSame('pending', \App\Models\EmployeeChargeAuthorizationRequest::query()->findOrFail($pending)->status);
@@ -3857,6 +3861,10 @@ final class DepartmentApproverIntegrationTest extends TestCase
     private function createGeneralChargeAuthorizationSchema(): int
     {
         if (Schema::hasTable('employee_charge_authorization_requests')) {
+            if (! Schema::hasTable('employee_charge_authorization_attachments')) {
+                $attachmentMigration = require database_path('migrations/2026_09_29_000001_create_employee_charge_authorization_attachments.php');
+                $attachmentMigration->up();
+            }
             return (int) DB::table('deduction')->where('code', 'GENERAL_EMPLOYEE_CHARGE')->value('id');
         }
         if (! Schema::hasTable('backoffice_notification_reads')) {
@@ -3927,6 +3935,8 @@ final class DepartmentApproverIntegrationTest extends TestCase
         ]);
         $v2Migration = require database_path('migrations/2026_09_27_000002_upgrade_general_charge_to_v2.php');
         $v2Migration->up();
+        $attachmentMigration = require database_path('migrations/2026_09_29_000001_create_employee_charge_authorization_attachments.php');
+        $attachmentMigration->up();
 
         return $deductionId;
     }

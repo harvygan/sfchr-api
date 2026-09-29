@@ -160,6 +160,58 @@ final class GeneralChargeAuthorizationMigrationTest extends TestCase
         self::assertSame(1, DB::table('payroll_deduction_arrears')->where('source_type', 'general_charge')->count());
     }
 
+    public function test_permission_display_name_forward_migration_preserves_identity_and_assignments(): void
+    {
+        Schema::create('roles', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('guard_name');
+            $table->boolean('is_employee_role')->default(false);
+        });
+        Schema::create('role_has_permissions', function (Blueprint $table): void {
+            $table->unsignedBigInteger('permission_id');
+            $table->unsignedBigInteger('role_id');
+            $table->unique(['permission_id', 'role_id']);
+        });
+
+        DB::table('permissions')->where('name', 'report general charge atd view')->update([
+            'fname' => 'Unused Legacy Account Charge Report Permission',
+        ]);
+        DB::table('permissions')->where('name', 'report general charge atd print')->update([
+            'fname' => 'Unused Legacy Account Charge Print Permission',
+        ]);
+        DB::table('roles')->insert([
+            ['id' => 501, 'name' => 'Account Charge Reporter', 'guard_name' => 'web', 'is_employee_role' => false],
+            ['id' => 502, 'name' => 'Account Charge Printer', 'guard_name' => 'web', 'is_employee_role' => false],
+        ]);
+
+        $permissionIds = DB::table('permissions')->whereIn('name', [
+            'report general charge atd view',
+            'report general charge atd print',
+        ])->orderBy('name')->pluck('id', 'name')->all();
+        DB::table('role_has_permissions')->insert([
+            ['permission_id' => $permissionIds['report general charge atd view'], 'role_id' => 501],
+            ['permission_id' => $permissionIds['report general charge atd print'], 'role_id' => 502],
+        ]);
+        $assignmentSnapshot = DB::table('role_has_permissions')->orderBy('permission_id')->orderBy('role_id')->get()->map(fn ($row) => (array) $row)->all();
+
+        $migration = require database_path('migrations/2026_09_29_000002_rename_general_charge_permission_display_names.php');
+        $migration->up();
+
+        self::assertSame($permissionIds, DB::table('permissions')->whereIn('name', array_keys($permissionIds))->orderBy('name')->pluck('id', 'name')->all());
+        self::assertSame('Account Charge Report Permission', DB::table('permissions')->where('name', 'report general charge atd view')->value('fname'));
+        self::assertSame('Account Charge Print Permission', DB::table('permissions')->where('name', 'report general charge atd print')->value('fname'));
+        self::assertSame($assignmentSnapshot, DB::table('role_has_permissions')->orderBy('permission_id')->orderBy('role_id')->get()->map(fn ($row) => (array) $row)->all());
+        self::assertSame(1, DB::table('permissions')->where('fname', 'Account Charge Report Permission')->count());
+        self::assertSame(1, DB::table('permissions')->where('fname', 'Account Charge Print Permission')->count());
+
+        $migration->down();
+
+        self::assertSame('Unused Legacy Account Charge Report Permission', DB::table('permissions')->where('name', 'report general charge atd view')->value('fname'));
+        self::assertSame('Unused Legacy Account Charge Print Permission', DB::table('permissions')->where('name', 'report general charge atd print')->value('fname'));
+        self::assertSame($assignmentSnapshot, DB::table('role_has_permissions')->orderBy('permission_id')->orderBy('role_id')->get()->map(fn ($row) => (array) $row)->all());
+    }
+
     private function baselineSchema(): void
     {
         Schema::create('permissions', function (Blueprint $table): void {

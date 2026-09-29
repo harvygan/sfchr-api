@@ -6,11 +6,13 @@ namespace App\Http\Controllers\Employee_Pages;
 
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeChargeAuthorizationHistory;
+use App\Models\EmployeeChargeAuthorizationAttachment;
 use App\Models\EmployeeChargeAuthorizationRequest;
 use App\Models\EmployeeModel;
 use App\Models\UserManagement\UserModel;
 use App\Services\GeneralChargeAtdPrintService;
 use App\Services\GeneralChargeAuthorizationService;
+use App\Services\GeneralChargeAttachmentService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,7 +22,8 @@ final class EmployeeGeneralChargeAuthorizationController extends Controller
 {
     public function __construct(
         private readonly GeneralChargeAuthorizationService $service,
-        private readonly GeneralChargeAtdPrintService $printService
+        private readonly GeneralChargeAtdPrintService $printService,
+        private readonly GeneralChargeAttachmentService $attachments,
     ) {}
 
     public function list(Request $request): JsonResponse
@@ -36,7 +39,7 @@ final class EmployeeGeneralChargeAuthorizationController extends Controller
             default => null,
         };
         $rows = EmployeeChargeAuthorizationRequest::query()
-            ->with(['filedBy', 'employee.department', 'categoryRecord'])
+            ->with(['filedBy', 'employee.department', 'categoryRecord', 'supportingDocument'])
             ->where('employee_id', $employee->id)
             ->where(function ($visible): void {
                 $visible->whereIn('status', [
@@ -68,9 +71,19 @@ final class EmployeeGeneralChargeAuthorizationController extends Controller
     {
         $employee = $this->currentEmployee();
         $record = EmployeeChargeAuthorizationRequest::query()
-            ->with(['filedBy', 'employee.department', 'categoryRecord', 'accountCharge.schedules', 'histories.actorUser'])
+            ->with(['filedBy', 'employee.department', 'categoryRecord', 'accountCharge.schedules', 'histories.actorUser', 'supportingDocument'])
             ->where('employee_id', $employee->id)->whereKey($id)->firstOrFail();
         return response()->json(['status' => true, 'data' => $this->payload($record, true)]);
+    }
+
+    public function attachment(int $id)
+    {
+        $employee = $this->currentEmployee();
+        $attachment = EmployeeChargeAuthorizationAttachment::query()
+            ->whereHas('request', fn ($query) => $query->whereKey($id)->where('employee_id', $employee->id))
+            ->firstOrFail();
+
+        return $this->attachments->download($attachment);
     }
 
     public function print(int $id): View
@@ -124,6 +137,7 @@ final class EmployeeGeneralChargeAuthorizationController extends Controller
             'can_approve' => $record->isEmployeeActionable(),
             'can_reject' => $record->isEmployeeActionable(),
             'department_approval_status' => $record->departmentApprovalStatus(),
+            'supporting_document' => $this->supportingDocumentPayload($record),
         ];
         if (! $details) return $payload;
 
@@ -161,6 +175,19 @@ final class EmployeeGeneralChargeAuthorizationController extends Controller
             ])->values(),
         ];
         return $payload;
+    }
+
+    private function supportingDocumentPayload(EmployeeChargeAuthorizationRequest $record): ?array
+    {
+        $attachment = $record->supportingDocument;
+        if (! $attachment) return null;
+
+        return [
+            'original_filename' => $attachment->original_filename,
+            'mime_type' => $attachment->mime_type,
+            'size_bytes' => (int) $attachment->size_bytes,
+            'download_url' => route('employee_page.general_charge_authorizations.attachment', ['id' => $record->id]),
+        ];
     }
 
     private function currentEmployee(): EmployeeModel

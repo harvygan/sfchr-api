@@ -614,6 +614,7 @@ Route::prefix('employee_page')
             ->group(function () {
                 Route::get('/list', 'list')->name('list');
                 Route::get('/{id}/print', 'print')->whereNumber('id')->name('print');
+                Route::get('/{id}/attachment', 'attachment')->whereNumber('id')->name('attachment');
                 Route::get('/{id}', 'show')->whereNumber('id')->name('show');
                 Route::post('/{id}/authorize', 'authorizeRequest')->whereNumber('id')->name('authorize');
                 Route::post('/{id}/decline', 'decline')->whereNumber('id')->name('decline');
@@ -651,6 +652,7 @@ Route::prefix('employee_page')
                     ->group(function () {
                         Route::get('/', 'departmentIndex')->middleware('permission:employee general charge approvals view')->name('index');
                         Route::get('/list', 'departmentList')->middleware('permission:employee general charge approvals view')->name('list');
+                        Route::get('/{id}/attachment', 'departmentAttachment')->whereNumber('id')->middleware('permission:employee general charge approvals view')->name('attachment');
                         Route::get('/{id}', 'departmentShow')->whereNumber('id')->middleware('permission:employee general charge approvals view')->name('show');
                         Route::post('/{id}/approve', 'departmentApprove')->whereNumber('id')->middleware('permission:employee general charge approvals approve')->name('approve');
                         Route::post('/{id}/reject', 'departmentReject')->whereNumber('id')->middleware('permission:employee general charge approvals reject')->name('reject');
@@ -1623,6 +1625,7 @@ Route::prefix('transaction')
             ->group(function () {
                 Route::get('/', 'filingPage')->middleware('permission:transaction general charge atd file|transaction general charge atd cancel|transaction general charge setup manage')->name('index');
                 Route::get('/management/list', 'managementList')->middleware('permission:transaction general charge atd file|transaction general charge atd cancel')->name('management.list');
+                Route::get('/management/{id}/attachment', 'managementAttachment')->whereNumber('id')->middleware('permission:transaction general charge atd file|transaction general charge atd cancel')->name('management.attachment');
                 Route::get('/management/{id}', 'managementShow')->whereNumber('id')->middleware('permission:transaction general charge atd file|transaction general charge atd cancel')->name('management.show');
                 Route::get('/employees', 'employees')->middleware('permission:transaction general charge atd file')->name('employees');
                 Route::get('/weekly-periods', 'weeklyPeriods')->middleware('permission:transaction general charge atd file')->name('weekly-periods');

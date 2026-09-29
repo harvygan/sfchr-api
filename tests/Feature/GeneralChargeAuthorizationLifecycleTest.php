@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Http\Middleware\EnsureBackOfficeContext;
+use App\Http\Middleware\EnsureEmployeeAccountIsActive;
+use App\Http\Middleware\EnsureEmployeeContext;
 use App\Http\Middleware\MarkBackOfficeNotificationRead;
 use App\Models\EmployeeAccountCharge;
 use App\Models\EmployeeAccountChargeSchedule;
@@ -16,8 +18,10 @@ use App\Services\Payroll\PayrollProtectedDeductionFinalizationService;
 use App\Services\Payroll\PayrollProtectedDeductionOrchestrator;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\PermissionRegistrar;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -40,6 +44,8 @@ final class GeneralChargeAuthorizationLifecycleTest extends TestCase
         $migration->up();
         $v2Migration = require database_path('migrations/2026_09_27_000002_upgrade_general_charge_to_v2.php');
         $v2Migration->up();
+        $attachmentMigration = require database_path('migrations/2026_09_29_000001_create_employee_charge_authorization_attachments.php');
+        $attachmentMigration->up();
 
     }
 
@@ -55,6 +61,16 @@ final class GeneralChargeAuthorizationLifecycleTest extends TestCase
         self::assertSame(0, DB::table('employee_account_charge_schedules')->count());
         self::assertSame('ATD-CHG-2026-000001', $request->reference_no);
         self::assertSame(1, DB::table('employee_charge_authorization_histories')->where('event', 'filed')->count());
+    }
+
+    public function test_historical_filing_remarks_remain_readable_without_being_part_of_new_form_submission(): void
+    {
+        $request = app(GeneralChargeAuthorizationService::class)->file($this->terms([
+            'filing_remarks' => 'Historical filing note retained for audit.',
+        ]), 7);
+
+        self::assertSame('Historical filing note retained for audit.', $request->fresh()->filing_remarks);
+        self::assertSame('Historical filing note retained for audit.', EmployeeChargeAuthorizationRequest::query()->findOrFail($request->id)->filing_remarks);
     }
 
     public function test_authorization_activates_once_with_terms_evidence_and_canonical_schedules(): void
@@ -191,7 +207,12 @@ final class GeneralChargeAuthorizationLifecycleTest extends TestCase
 
     public function test_filing_employee_search_http_payload_and_store_accept_the_selected_active_employee(): void
     {
-        $this->withoutMiddleware([EnsureBackOfficeContext::class, MarkBackOfficeNotificationRead::class]);
+        $this->withoutMiddleware([
+            EnsureBackOfficeContext::class,
+            EnsureEmployeeAccountIsActive::class,
+            EnsureEmployeeContext::class,
+            MarkBackOfficeNotificationRead::class,
+        ]);
         DB::table('employee')->insert([
             'id' => 13, 'ecode' => 'SYN-013', 'fname' => 'Inactive', 'lname' => 'Employee',
             'dept' => 1, 'branch' => 1, 'emrem' => 0,
@@ -267,7 +288,7 @@ final class GeneralChargeAuthorizationLifecycleTest extends TestCase
             ->assertJsonPath('data.0.key', '2026-02-1');
 
         $this->actingAs($filer)
-            ->postJson(route('transaction.account_charge.store'), $regularBrowserPayload)
+            ->post(route('transaction.account_charge.store'), [...$regularBrowserPayload, 'description' => 'A valid charge description.', 'supporting_document' => UploadedFile::fake()->create('supporting-document.pdf', 20, 'application/pdf')])
             ->assertCreated()
             ->assertJsonPath('data.id', 1);
         self::assertSame(11, (int) DB::table('employee_charge_authorization_requests')->value('employee_id'));
@@ -275,6 +296,151 @@ final class GeneralChargeAuthorizationLifecycleTest extends TestCase
         $employeeAccount = UserModel::query()->findOrFail(11);
         $this->actingAs($employeeAccount)
             ->getJson(route('transaction.account_charge.employees'))
+            ->assertForbidden();
+    }
+
+    public function test_preview_does_not_require_description_or_attachment_but_filing_does(): void
+    {
+        $this->withoutMiddleware([EnsureBackOfficeContext::class, MarkBackOfficeNotificationRead::class]);
+        $this->grantDirectPermission(7, 'transaction general charge atd file');
+        $filer = UserModel::query()->findOrFail(7);
+        $payload = $this->terms([
+            'description' => '',
+            'total_amount' => '1000.00',
+            'number_of_installments' => 2,
+            'regular_periods' => [1, 2],
+            'auto_start_period' => 1,
+            'start_period' => '2026-09',
+            'start_pay_period' => 1,
+        ]);
+
+        $this->actingAs($filer)
+            ->postJson(route('transaction.account_charge.preview'), $payload)
+            ->assertOk()
+            ->assertJsonPath('data.0.amount', '500.00')
+            ->assertJsonPath('data.1.amount', '500.00');
+
+        $this->actingAs($filer)
+            ->postJson(route('transaction.account_charge.store'), $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['description', 'supporting_document']);
+
+        Storage::fake('local');
+        $complete = array_replace($payload, [
+            'description' => 'A valid charge description.',
+            'supporting_document' => UploadedFile::fake()->create('supporting-document.pdf', 20, 'application/pdf'),
+        ]);
+        $this->actingAs($filer)
+            ->post(route('transaction.account_charge.store'), $complete)
+            ->assertCreated();
+
+        $attachment = DB::table('employee_charge_authorization_attachments')->first();
+        self::assertNotNull($attachment);
+        self::assertSame('supporting-document.pdf', $attachment->original_filename);
+        self::assertTrue(Storage::disk('local')->exists($attachment->storage_path));
+    }
+
+    public function test_attachment_migration_enforces_one_document_and_rolls_back_without_touching_requests(): void
+    {
+        $request = app(GeneralChargeAuthorizationService::class)->file($this->terms(), 7);
+        $metadata = [
+            'employee_charge_authorization_request_id' => $request->id,
+            'storage_path' => 'private/account-charges/1/checksum.pdf',
+            'original_filename' => 'supporting-document.pdf',
+            'mime_type' => 'application/pdf',
+            'size_bytes' => 128,
+            'checksum_sha256' => str_repeat('a', 64),
+            'uploaded_by_user_id' => 7,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ];
+
+        DB::table('employee_charge_authorization_attachments')->insert($metadata);
+        self::assertSame(1, DB::table('employee_charge_authorization_attachments')->count());
+
+        try {
+            DB::table('employee_charge_authorization_attachments')->insert($metadata);
+            self::fail('A second supporting document was accepted for one Account Charge request.');
+        } catch (\Throwable) {
+            self::assertSame(1, DB::table('employee_charge_authorization_attachments')->count());
+        }
+
+        $migration = require database_path('migrations/2026_09_29_000001_create_employee_charge_authorization_attachments.php');
+        $migration->down();
+
+        self::assertFalse(Schema::hasTable('employee_charge_authorization_attachments'));
+        self::assertTrue(Schema::hasTable('employee_charge_authorization_requests'));
+        self::assertSame(1, DB::table('employee_charge_authorization_requests')->where('id', $request->id)->count());
+
+        $migration->up();
+        self::assertTrue(Schema::hasTable('employee_charge_authorization_attachments'));
+    }
+
+    public function test_new_filing_attachment_policy_accepts_supported_images_and_rejects_invalid_or_oversized_files(): void
+    {
+        $this->withoutMiddleware([EnsureBackOfficeContext::class, MarkBackOfficeNotificationRead::class]);
+        $this->grantDirectPermission(7, 'transaction general charge atd file');
+        Storage::fake('local');
+        $filer = UserModel::query()->findOrFail(7);
+
+        foreach ([
+            ['supporting-document.jpg', 'image/jpeg'],
+            ['supporting-document.jpeg', 'image/jpeg'],
+            ['supporting-document.png', 'image/png'],
+        ] as [$name, $mime]) {
+            $response = $this->actingAs($filer)->post(route('transaction.account_charge.store'), [
+                ...$this->terms(['description' => 'Supported image document.']),
+                'supporting_document' => UploadedFile::fake()->create($name, 20, $mime),
+            ]);
+
+            $response->assertCreated();
+        }
+
+        $this->actingAs($filer)
+            ->post(route('transaction.account_charge.store'), [
+                ...$this->terms(['description' => 'Invalid document type.']),
+                'supporting_document' => UploadedFile::fake()->create('unsupported.txt', 20, 'text/plain'),
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('supporting_document');
+
+        $this->actingAs($filer)
+            ->post(route('transaction.account_charge.store'), [
+                ...$this->terms(['description' => 'Oversized document.']),
+                'supporting_document' => UploadedFile::fake()->create('oversized.pdf', 10241, 'application/pdf'),
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('supporting_document');
+
+        self::assertSame(3, DB::table('employee_charge_authorization_requests')->count());
+        self::assertSame(3, DB::table('employee_charge_authorization_attachments')->count());
+    }
+
+    public function test_attachment_download_is_available_to_filer_and_department_approver_but_not_unauthorized_user(): void
+    {
+        $this->withoutMiddleware([
+            EnsureBackOfficeContext::class,
+            EnsureEmployeeAccountIsActive::class,
+            EnsureEmployeeContext::class,
+            MarkBackOfficeNotificationRead::class,
+        ]);
+        $this->grantDirectPermission(7, 'transaction general charge atd file');
+        Storage::fake('local');
+        $request = app(GeneralChargeAuthorizationService::class)->file([
+            ...$this->terms(),
+            'supporting_document' => UploadedFile::fake()->create('review-document.pdf', 20, 'application/pdf'),
+        ], 7);
+
+        $this->actingAs(UserModel::query()->findOrFail(7))
+            ->get(route('transaction.account_charge.management.attachment', ['id' => $request->id]))
+            ->assertOk();
+
+        $this->actingAs(UserModel::query()->findOrFail(12))
+            ->get(route('employee_page.approval.account_charge_requests.attachment', ['id' => $request->id]))
+            ->assertOk();
+
+        $this->actingAs(UserModel::query()->findOrFail(11))
+            ->get(route('transaction.account_charge.management.attachment', ['id' => $request->id]))
             ->assertForbidden();
     }
 

@@ -348,6 +348,10 @@ function renderGeneralChargeDetails(row) {
     `).join('');
     const schedule = scheduleRows || '<tr><td colspan="4" class="text-center text-muted py-3">No payroll schedule preview is available.</td></tr>';
     const statement = row.authorization_statement || 'I confirm that I reviewed this Account Charge, including its reason, total amount, number of installments, and payroll schedule, and authorize the company to deduct the specified amount from my salary according to these terms.';
+    const document = row.supporting_document;
+    const documentHtml = document?.download_url
+        ? `<a href="${escapeHtml(document.download_url)}" target="_blank" rel="noopener noreferrer">View / Download Document</a><div class="small text-muted mt-1">${escapeHtml(document.original_filename || 'Supporting document')}</div>`
+        : '<span class="text-muted">No supporting document</span>';
 
     $('#retentionApprovalDetailsBody').html(`
         <div class="general-charge-details">
@@ -377,6 +381,7 @@ function renderGeneralChargeDetails(row) {
                         ${retentionDetailsInfo('Filing remarks', row.filing_remarks, { wide: true })}
                     </div>
                 `)}
+                ${retentionDetailsCard('Supporting document', 'Document filed with this Account Charge.', 'fa-paperclip', documentHtml)}
                 ${retentionDetailsCard('Deduction terms', 'The schedule starts only after you acknowledge these terms.', 'fa-calendar-check', `
                     <div class="retention-details-info-grid">
                         ${retentionDetailsInfo('Department approver', row.department_approver)}

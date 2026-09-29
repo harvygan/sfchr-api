@@ -585,6 +585,7 @@ window.pageConfig = {
         reject: @json(route('employee_page.retention_approvals.reject', ['id' => '__ID__']))
         ,generalList: @json(route('employee_page.general_charge_authorizations.list'))
         ,generalShow: @json(route('employee_page.general_charge_authorizations.show', ['id' => '__ID__']))
+        ,generalAttachment: @json(route('employee_page.general_charge_authorizations.attachment', ['id' => '__ID__']))
         ,generalPrint: @json(route('employee_page.general_charge_authorizations.print', ['id' => '__ID__']))
         ,generalAuthorize: @json(route('employee_page.general_charge_authorizations.authorize', ['id' => '__ID__']))
         ,generalDecline: @json(route('employee_page.general_charge_authorizations.decline', ['id' => '__ID__']))

@@ -92,6 +92,7 @@ class EmployeeChargeAuthorizationRequest extends Model
     public function departmentApproverEmployee() { return $this->belongsTo(EmployeeModel::class, 'department_approved_by_employee_id'); }
     public function departmentActionUser() { return $this->belongsTo(UserModel::class, 'department_action_user_id'); }
     public function accountCharge() { return $this->belongsTo(EmployeeAccountCharge::class, 'employee_account_charge_id'); }
+    public function supportingDocument() { return $this->hasOne(EmployeeChargeAuthorizationAttachment::class, 'employee_charge_authorization_request_id'); }
     public function histories() { return $this->hasMany(EmployeeChargeAuthorizationHistory::class, 'request_id')->latest('created_at'); }
 
     public function isEmployeeActionable(): bool
