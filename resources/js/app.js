@@ -122,6 +122,7 @@ document.addEventListener("DOMContentLoaded", () => {
       path.startsWith("/report/retention") ||
       path.startsWith("/report/cash-advance") ||
       path.startsWith("/transaction/employee-account-charges") ||
+      path.startsWith("/transaction/account-charge") ||
       path.startsWith("/transaction/member_obligatory_deduction") ||
       path.startsWith("/transaction/holiday") ||
       path.startsWith("/transaction/loan") ||

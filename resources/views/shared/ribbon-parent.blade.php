@@ -88,6 +88,7 @@
         str_starts_with($path, 'report/retention') => 'utilities',
         str_starts_with($path, 'report/cash-advance') => 'utilities',
         str_starts_with($path, 'transaction/employee-account-charges') => 'utilities',
+        str_starts_with($path, 'transaction/account-charge') => 'utilities',
         str_starts_with($path, 'transaction/member_obligatory_deduction') => 'utilities',
         str_starts_with($path, 'transaction/holiday') => 'utilities',
         str_starts_with($path, 'transaction/loan') => 'utilities',

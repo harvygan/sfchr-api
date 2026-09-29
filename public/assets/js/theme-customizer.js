@@ -29,9 +29,9 @@
         modalHeaderText: '#172338',
         backdrop: '#101827',
         success: '#198754',
-        warning: '#d99a00',
+        warning: '#ffc107',
         danger: '#dc3545',
-        info: '#0b91a8',
+        info: '#0dcaf0',
         heroStart: '#2b579a',
         heroEnd: '#385a80',
         heroText: '#ffffff',
@@ -99,34 +99,38 @@
     const builtinPresets = {
         blue: buildPreset({}),
         teal: buildPreset({
-            navStart: '#0f766e', navEnd: '#115e59', navActive: '#ccfbf1', navActiveText: '#115e59', navText: '#ffffff',
-            ribbonBg: '#f0fdfa', menuBg: '#ffffff', menuText: '#153331', pageBg: '#f4fbf9', surface: '#ffffff',
-            text: '#153331', muted: '#617b77', border: '#cfe4df', primary: '#0d9488', primaryText: '#ffffff',
-            secondary: '#57716d', secondaryText: '#ffffff', inputBg: '#ffffff', inputText: '#153331',
-            tableHead: '#e8f5f2', tableHeadText: '#153331', modalHeader: '#f0fdfa', modalHeaderText: '#153331', backdrop: '#0a2220',
+            navStart: '#0f766e', navEnd: '#115e59', navActive: '#eef8f7', navActiveText: '#115e59', navText: '#ffffff',
+            warning: '#ffc107',
+            ribbonBg: '#f3f8f7', menuBg: '#ffffff', menuText: '#1f2937', pageBg: '#f6fbfa', surface: '#ffffff',
+            text: '#172338', muted: '#6b778c', border: '#d9e6e4', primary: '#0d9488', primaryText: '#ffffff',
+            secondary: '#6c757d', secondaryText: '#ffffff', inputBg: '#ffffff', inputText: '#1f2937',
+            tableHead: '#f3faf9', tableHeadText: '#1f2937', modalHeader: '#f8fcfb', modalHeaderText: '#172338', backdrop: '#101827',
             heroStart: '#0f766e', heroEnd: '#134e4a', heroText: '#ffffff', kpiEmployees: '#0d9488', kpiBranches: '#06b6d4',
             kpiDepartments: '#6366f1', kpiMale: '#3b82f6', kpiFemale: '#db2777', active: '#16a34a', inactive: '#e11d48'
         }),
         green: buildPreset({
-            navStart: '#166534', navEnd: '#14532d', navActive: '#dcfce7', navActiveText: '#14532d', navText: '#ffffff',
-            ribbonBg: '#f0fdf4', menuBg: '#ffffff', menuText: '#173322', pageBg: '#f5fbf6', surface: '#ffffff',
-            text: '#173322', muted: '#667b6c', border: '#d4e6d8', primary: '#16a34a', primaryText: '#ffffff',
-            secondary: '#64746a', secondaryText: '#ffffff', inputBg: '#ffffff', inputText: '#173322',
-            tableHead: '#eaf6ed', tableHeadText: '#173322', modalHeader: '#f0fdf4', modalHeaderText: '#173322', backdrop: '#0b2112',
+            navStart: '#166534', navEnd: '#14532d', navActive: '#eef8f0', navActiveText: '#14532d', navText: '#ffffff',
+            warning: '#ffc107',
+            ribbonBg: '#f3f8f4', menuBg: '#ffffff', menuText: '#1f2937', pageBg: '#f6fcf7', surface: '#ffffff',
+            text: '#172338', muted: '#6b778c', border: '#d9e6db', primary: '#16a34a', primaryText: '#ffffff',
+            secondary: '#6c757d', secondaryText: '#ffffff', inputBg: '#ffffff', inputText: '#1f2937',
+            tableHead: '#f3fbf5', tableHeadText: '#1f2937', modalHeader: '#f8fcf9', modalHeaderText: '#172338', backdrop: '#101827',
             heroStart: '#166534', heroEnd: '#14532d', heroText: '#ffffff', kpiEmployees: '#16a34a', kpiBranches: '#0d9488',
             kpiDepartments: '#6366f1', kpiMale: '#3b82f6', kpiFemale: '#d946ef', active: '#22c55e', inactive: '#ef4444'
         }),
         violet: buildPreset({
-            navStart: '#5b21b6', navEnd: '#4c1d95', navActive: '#ede9fe', navActiveText: '#4c1d95', navText: '#ffffff',
-            ribbonBg: '#f5f3ff', menuBg: '#ffffff', menuText: '#2d2144', pageBg: '#faf9ff', surface: '#ffffff',
-            text: '#2d2144', muted: '#746b88', border: '#e2dcf1', primary: '#7c3aed', primaryText: '#ffffff',
-            secondary: '#766c86', secondaryText: '#ffffff', inputBg: '#ffffff', inputText: '#2d2144',
-            tableHead: '#f1edfc', tableHeadText: '#2d2144', modalHeader: '#f5f3ff', modalHeaderText: '#2d2144', backdrop: '#1d1234',
+            navStart: '#5b21b6', navEnd: '#4c1d95', navActive: '#f3f0fa', navActiveText: '#4c1d95', navText: '#ffffff',
+            warning: '#ffc107',
+            ribbonBg: '#f6f4f9', menuBg: '#ffffff', menuText: '#1f2937', pageBg: '#f8f7fb', surface: '#ffffff',
+            text: '#172338', muted: '#6b778c', border: '#e0ddea', primary: '#7c3aed', primaryText: '#ffffff',
+            secondary: '#6c757d', secondaryText: '#ffffff', inputBg: '#ffffff', inputText: '#1f2937',
+            tableHead: '#f5f2fa', tableHeadText: '#1f2937', modalHeader: '#faf8fc', modalHeaderText: '#172338', backdrop: '#101827',
             heroStart: '#5b21b6', heroEnd: '#312e81', heroText: '#ffffff', kpiEmployees: '#7c3aed', kpiBranches: '#06b6d4',
             kpiDepartments: '#6366f1', kpiMale: '#3b82f6', kpiFemale: '#ec4899', active: '#22c55e', inactive: '#ef4444'
         }),
         dark: buildPreset({
             navStart: '#111827', navEnd: '#0f172a', navActive: '#334155', navActiveText: '#f8fafc', navText: '#f8fafc',
+            warning: '#d99a00',
             ribbonBg: '#1f2937', menuBg: '#111827', menuText: '#f3f4f6', pageBg: '#111827', surface: '#1f2937',
             text: '#f3f4f6', muted: '#cbd5e1', border: '#374151', primary: '#3b82f6', primaryText: '#ffffff',
             secondary: '#64748b', secondaryText: '#ffffff', inputBg: '#111827', inputText: '#f9fafb',
@@ -145,6 +149,107 @@
         dark: 'Dark Slate'
     };
 
+    const legacyForestGreenColors = {
+        navActive: ['#dcfce7', '#eef8f0'],
+        warning: ['#d99a00', '#ffc107'],
+        ribbonBg: ['#f0fdf4', '#f3f8f4'],
+        menuText: ['#173322', '#1f2937'],
+        pageBg: ['#f5fbf6', '#f6fcf7'],
+        text: ['#173322', '#172338'],
+        muted: ['#667b6c', '#6b778c'],
+        border: ['#d4e6d8', '#d9e6db'],
+        secondary: ['#64746a', '#6c757d'],
+        inputText: ['#173322', '#1f2937'],
+        tableHead: ['#eaf6ed', '#f3fbf5'],
+        tableHeadText: ['#173322', '#1f2937'],
+        modalHeader: ['#f0fdf4', '#f8fcf9'],
+        modalHeaderText: ['#173322', '#172338'],
+        backdrop: ['#0b2112', '#101827']
+    };
+
+    const legacyOceanTealColors = {
+        navActive: ['#ccfbf1', '#eef8f7'],
+        warning: ['#d99a00', '#ffc107'],
+        ribbonBg: ['#f0fdfa', '#f3f8f7'],
+        menuText: ['#153331', '#1f2937'],
+        pageBg: ['#f4fbf9', '#f6fbfa'],
+        text: ['#153331', '#172338'],
+        muted: ['#617b77', '#6b778c'],
+        border: ['#cfe4df', '#d9e6e4'],
+        secondary: ['#57716d', '#6c757d'],
+        inputText: ['#153331', '#1f2937'],
+        tableHead: ['#e8f5f2', '#f3faf9'],
+        tableHeadText: ['#153331', '#1f2937'],
+        modalHeader: ['#f0fdfa', '#f8fcfb'],
+        modalHeaderText: ['#153331', '#172338'],
+        backdrop: ['#0a2220', '#101827']
+    };
+
+    const legacyRoyalVioletColors = {
+        navActive: ['#ede9fe', '#f3f0fa'],
+        warning: ['#d99a00', '#ffc107'],
+        ribbonBg: ['#f5f3ff', '#f6f4f9'],
+        menuText: ['#2d2144', '#1f2937'],
+        pageBg: ['#faf9ff', '#f8f7fb'],
+        text: ['#2d2144', '#172338'],
+        muted: ['#746b88', '#6b778c'],
+        border: ['#e2dcf1', '#e0ddea'],
+        secondary: ['#766c86', '#6c757d'],
+        inputText: ['#2d2144', '#1f2937'],
+        tableHead: ['#f1edfc', '#f5f2fa'],
+        tableHeadText: ['#2d2144', '#1f2937'],
+        modalHeader: ['#f5f3ff', '#faf8fc'],
+        modalHeaderText: ['#2d2144', '#172338'],
+        backdrop: ['#1d1234', '#101827']
+    };
+
+    function migrateLegacyThemeTokens(candidate) {
+        const original = normalize(candidate);
+        const theme = { ...original };
+        // Replace the former dark cyan token in stored themes so info buttons
+        // such as Evaluate Raw Logs match the brighter Classic Blue color.
+        if (theme.info === '#0b91a8') theme.info = '#0dcaf0';
+        // Older versions chose dark text for saturated primary colors whenever it
+        // scored slightly better on contrast. Keep those saved themes consistent
+        // with the app's white-on-primary action buttons.
+        if (theme.primaryText === readableText(original.primary) && luminance(original.primary) <= 0.32) {
+            theme.primaryText = '#ffffff';
+        }
+        return theme;
+    }
+
+    function applyLegacyPaletteColors(candidate, legacyColors) {
+        const theme = migrateLegacyThemeTokens(candidate);
+        Object.entries(legacyColors).forEach(([key, [oldColor, balancedColor]]) => {
+            if (theme[key] === oldColor) theme[key] = balancedColor;
+        });
+        return theme;
+    }
+
+    function balanceForestGreenPalette(candidate) {
+        const original = normalize(candidate);
+        const theme = applyLegacyPaletteColors(original, legacyForestGreenColors);
+        const oldDerivedActive = mixHex(
+            original.navStart,
+            original.ribbonBg,
+            luminance(original.ribbonBg) > 0.5 ? 0.78 : 0.48
+        );
+        const shouldBalanceActive = original.navActive === '#dcfce7'
+            || original.navActive === oldDerivedActive;
+        const activeTextWasAuto = original.navActiveText === readableText(original.navActive);
+
+        if (shouldBalanceActive) {
+            const isDefaultForestAccent = original.navStart === '#166534'
+                && original.ribbonBg === '#f0fdf4';
+            theme.navActive = isDefaultForestAccent
+                ? '#eef8f0'
+                : mixHex(theme.navStart, theme.ribbonBg, 0.97);
+            if (activeTextWasAuto) theme.navActiveText = readableText(theme.navActive);
+        }
+
+        return theme;
+    }
+
     function loadQuickThemes() {
         let stored = [];
         try {
@@ -160,10 +265,18 @@
         const builtins = Object.entries(builtinPresets).map(([id, theme]) => {
             const saved = validStored.find((item) => item.id === id && item.custom !== true);
             const editable = id !== 'blue';
+            const savedTheme = editable && saved?.theme ? normalize(saved.theme) : { ...theme };
+            const balancedTheme = id === 'green'
+                ? balanceForestGreenPalette(savedTheme)
+                : id === 'teal'
+                    ? applyLegacyPaletteColors(savedTheme, legacyOceanTealColors)
+                    : id === 'violet'
+                        ? applyLegacyPaletteColors(savedTheme, legacyRoyalVioletColors)
+                        : migrateLegacyThemeTokens(savedTheme);
             return {
                 id,
                 name: editable ? (saved?.name.trim().slice(0, 36) || builtinPresetNames[id]) : builtinPresetNames[id],
-                theme: editable && saved?.theme ? normalize(saved.theme) : { ...theme },
+                theme: balancedTheme,
                 custom: false,
                 editable
             };
@@ -173,7 +286,7 @@
             .map((item) => ({
                 id: item.id,
                 name: item.name.trim().slice(0, 36) || 'My theme',
-                theme: normalize(item.theme),
+                theme: migrateLegacyThemeTokens(item.theme),
                 custom: true,
                 editable: true
             }));
@@ -186,7 +299,22 @@
     function loadTheme() {
         try {
             const saved = window.localStorage.getItem(storageKey);
-            return saved ? normalize(JSON.parse(saved)) : { ...defaults };
+            let theme = balanceForestGreenPalette(saved ? normalize(JSON.parse(saved)) : { ...defaults });
+            if (theme.navStart === '#0f766e') {
+                theme = applyLegacyPaletteColors(theme, legacyOceanTealColors);
+            } else if (theme.navStart === '#5b21b6') {
+                theme = applyLegacyPaletteColors(theme, legacyRoyalVioletColors);
+            }
+            const isLegacyClassicBlue = Object.entries(defaults).every(([key, value]) => {
+                if (key === 'warning') return ['#d99a00', value].includes(theme.warning);
+                if (key === 'info') return ['#0b91a8', defaults.info].includes(theme.info);
+                return theme[key] === value;
+            });
+            if (isLegacyClassicBlue) {
+                theme.warning = defaults.warning;
+                theme.info = defaults.info;
+            }
+            return theme;
         } catch (error) {
             return { ...defaults };
         }
@@ -233,6 +361,12 @@
         return contrast(dark, background) >= contrast(light, background) ? dark : light;
     }
 
+    function readablePrimaryText(background) {
+        // Saturated action colors should retain the familiar white button label.
+        // Use dark text for very light primaries where white would disappear.
+        return luminance(background) <= 0.32 ? '#ffffff' : readableText(background);
+    }
+
     function themeFromMainColors(baseTheme, colors) {
         const navStart = colors.navStart.toLowerCase();
         const primary = colors.primary.toLowerCase();
@@ -254,7 +388,7 @@
             navActive,
             navActiveText: navChanged || ribbonChanged ? readableText(navActive) : baseTheme.navActiveText,
             primary,
-            primaryText: primaryChanged ? readableText(primary) : baseTheme.primaryText,
+            primaryText: primaryChanged ? readablePrimaryText(primary) : baseTheme.primaryText,
             ribbonBg,
             heroStart: navChanged ? navStart : baseTheme.heroStart,
             heroEnd: navChanged ? mixHex(navStart, '#000000', 0.2) : baseTheme.heroEnd,
@@ -351,12 +485,19 @@
     let draftTheme = { ...savedTheme };
     const root = document.documentElement;
     let themeTransitionTimer = null;
+    let activeThemeTransition = null;
     let themeTransitionVersion = 0;
 
     function applyTheme(theme) {
         Object.entries(variables).forEach(([key, variable]) => {
             root.style.setProperty(variable, theme[key]);
         });
+        const inputRgb = [1, 3, 5].map((offset) => parseInt(theme.inputBg.slice(offset, offset + 2), 16) / 255);
+        const inputLuminance = inputRgb
+            .map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+            .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+        const darkInputs = inputLuminance < 0.42;
+        root.style.setProperty('--theme-date-picker-filter', darkInputs ? 'invert(1) opacity(.82)' : 'none');
         root.style.setProperty('--accent', theme.navStart);
         root.style.setProperty('--accent2', theme.navEnd);
         root.style.setProperty('--topBlue', `linear-gradient(180deg, ${theme.navStart}, ${theme.navEnd})`);
@@ -406,38 +547,66 @@
         }
 
         if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+            if (activeThemeTransition) {
+                activeThemeTransition.skipTransition();
+                activeThemeTransition = null;
+            }
             root.classList.remove('theme-color-transitioning');
+            root.style.removeProperty('--theme-transition-x');
+            root.style.removeProperty('--theme-transition-y');
             applyTheme(theme);
             return;
         }
 
-        if (typeof document.startViewTransition === 'function') {
+        const startTransition = () => {
+            if (transitionVersion !== themeTransitionVersion) return;
+
             if (origin?.getBoundingClientRect) {
                 const bounds = origin.getBoundingClientRect();
                 root.style.setProperty('--theme-transition-x', `${bounds.left + (bounds.width / 2)}px`);
                 root.style.setProperty('--theme-transition-y', `${bounds.top + (bounds.height / 2)}px`);
-            }
-
-            const transition = document.startViewTransition(() => applyTheme(theme));
-            const clearRevealOrigin = () => {
-                if (transitionVersion !== themeTransitionVersion) return;
+            } else {
                 root.style.removeProperty('--theme-transition-x');
                 root.style.removeProperty('--theme-transition-y');
-            };
-            transition.finished.then(clearRevealOrigin, clearRevealOrigin);
+            }
+
+            if (typeof document.startViewTransition === 'function') {
+                try {
+                    const transition = document.startViewTransition(() => applyTheme(theme));
+                    activeThemeTransition = transition;
+                    const clearTransition = () => {
+                        if (activeThemeTransition !== transition) return;
+                        activeThemeTransition = null;
+                        if (transitionVersion === themeTransitionVersion) {
+                            root.style.removeProperty('--theme-transition-x');
+                            root.style.removeProperty('--theme-transition-y');
+                        }
+                    };
+                    transition.finished.then(clearTransition, clearTransition);
+                    return;
+                } catch (error) {
+                    // Fall through to the CSS transition if the browser cannot start one.
+                }
+            }
+
+            root.classList.add('theme-color-transitioning');
+            void window.getComputedStyle(root).getPropertyValue('--theme-page-bg');
+            applyTheme(theme);
+            themeTransitionTimer = window.setTimeout(() => {
+                if (transitionVersion !== themeTransitionVersion) return;
+                root.classList.remove('theme-color-transitioning');
+                themeTransitionTimer = null;
+            }, 1300);
+        };
+
+        if (activeThemeTransition) {
+            const previousTransition = activeThemeTransition;
+            previousTransition.skipTransition();
+            previousTransition.finished.then(startTransition, startTransition);
             return;
         }
 
-        root.classList.add('theme-color-transitioning');
-        // Resolve the transition rules before changing the theme variables.
-        void window.getComputedStyle(root).transitionProperty;
-        applyTheme(theme);
-
-        themeTransitionTimer = window.setTimeout(() => {
-            if (transitionVersion !== themeTransitionVersion) return;
-            root.classList.remove('theme-color-transitioning');
-            themeTransitionTimer = null;
-        }, 700);
+        startTransition();
     }
 
     // Apply saved colors before the page paints; controls are wired after the modal exists.

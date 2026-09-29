@@ -48,9 +48,9 @@
     --theme-modal-header-text: #172338;
     --theme-backdrop: #101827;
     --theme-success: #198754;
-    --theme-warning: #d99a00;
+    --theme-warning: #ffc107;
     --theme-danger: #dc3545;
-    --theme-info: #0b91a8;
+    --theme-info: #0dcaf0;
     --theme-hero-start: #2b579a;
     --theme-hero-end: #385a80;
     --theme-hero-text: #ffffff;
@@ -87,9 +87,9 @@
     --bs-danger: var(--theme-danger);
     --bs-info: var(--theme-info);
     --bs-success-rgb: 25, 135, 84;
-    --bs-warning-rgb: 217, 154, 0;
+    --bs-warning-rgb: 255, 193, 7;
     --bs-danger-rgb: 220, 53, 69;
-    --bs-info-rgb: 11, 145, 168;
+    --bs-info-rgb: 13, 202, 240;
     --bs-body-color: var(--theme-text);
     --bs-body-bg: var(--theme-page-bg);
     --bs-border-color: var(--theme-border);
@@ -109,28 +109,16 @@
     html.theme-color-transitioning *::before,
     html.theme-color-transitioning *::after {
         transition:
-            color 650ms cubic-bezier(.22, 1, .36, 1),
-            background-color 650ms cubic-bezier(.22, 1, .36, 1),
-            border-color 650ms cubic-bezier(.22, 1, .36, 1),
-            outline-color 650ms cubic-bezier(.22, 1, .36, 1),
-            box-shadow 650ms cubic-bezier(.22, 1, .36, 1),
-            fill 650ms cubic-bezier(.22, 1, .36, 1),
-            stroke 650ms cubic-bezier(.22, 1, .36, 1) !important;
+            color 1100ms cubic-bezier(.65, 0, .35, 1),
+            background-color 1100ms cubic-bezier(.65, 0, .35, 1),
+            border-color 1100ms cubic-bezier(.65, 0, .35, 1) !important;
     }
 
     html.theme-color-transitioning {
         transition:
-            color 650ms cubic-bezier(.22, 1, .36, 1),
-            background-color 650ms cubic-bezier(.22, 1, .36, 1),
-            border-color 650ms cubic-bezier(.22, 1, .36, 1),
-            outline-color 650ms cubic-bezier(.22, 1, .36, 1),
-            box-shadow 650ms cubic-bezier(.22, 1, .36, 1),
-            fill 650ms cubic-bezier(.22, 1, .36, 1),
-            stroke 650ms cubic-bezier(.22, 1, .36, 1),
-            --theme-nav-start 650ms cubic-bezier(.22, 1, .36, 1),
-            --theme-nav-end 650ms cubic-bezier(.22, 1, .36, 1),
-            --theme-hero-start 650ms cubic-bezier(.22, 1, .36, 1),
-            --theme-hero-end 650ms cubic-bezier(.22, 1, .36, 1) !important;
+            color 1100ms cubic-bezier(.65, 0, .35, 1),
+            background-color 1100ms cubic-bezier(.65, 0, .35, 1),
+            border-color 1100ms cubic-bezier(.65, 0, .35, 1) !important;
     }
 
     ::view-transition-old(root) {
@@ -138,8 +126,9 @@
     }
 
     ::view-transition-new(root) {
-        animation: theme-color-reveal 850ms cubic-bezier(.2, .8, .2, 1) both;
+        animation: theme-color-reveal 1300ms cubic-bezier(.65, 0, .35, 1) both;
         clip-path: circle(0 at var(--theme-transition-x, 50vw) var(--theme-transition-y, 50vh));
+        will-change: clip-path;
     }
 
     @keyframes theme-color-reveal {
@@ -286,6 +275,11 @@ body,
     color: var(--theme-primary) !important;
 }
 
+.select2-container--default .select2-results__option[aria-selected="true"]:not(.select2-results__option--highlighted) {
+    background-color: color-mix(in srgb, var(--theme-primary) 16%, var(--theme-menu-bg)) !important;
+    color: var(--theme-primary) !important;
+}
+
 .card,
 .modal-content,
 .dropdown-menu .dropdown-menu,
@@ -310,6 +304,10 @@ body,
 
 .card > .card-header.bg-white {
     border-color: var(--theme-border) !important;
+}
+
+.card > .card-header :is(h1, h2, h3, h4, h5, h6, .card-title) {
+    color: var(--theme-text) !important;
 }
 
 .employee-filing-page > .card > .card-header {
@@ -390,6 +388,48 @@ textarea {
     border-color: var(--theme-border) !important;
 }
 
+.form-control,
+.form-select,
+.select2-container {
+    min-width: 0;
+    max-width: 100%;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+input[type="month"]::-webkit-calendar-picker-indicator,
+input[type="week"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+    filter: var(--theme-date-picker-filter, none) !important;
+    opacity: .9;
+    cursor: pointer;
+}
+
+/* Native filter menus do not inherit the colors from the closed select field. */
+select option,
+select optgroup,
+.form-select option,
+.form-select optgroup {
+    background-color: var(--theme-input-bg) !important;
+    color: var(--theme-input-text) !important;
+}
+
+select option:checked,
+.form-select option:checked {
+    background-color: var(--theme-primary) !important;
+    color: var(--theme-primary-text) !important;
+}
+
+/* Read-only preview blocks should look like themed fields, not stay white. */
+[class*="readonly"],
+[class*="read-only"],
+[aria-readonly="true"],
+.form-control-plaintext {
+    background-color: var(--theme-input-bg) !important;
+    border-color: var(--theme-border) !important;
+    color: var(--theme-input-text) !important;
+}
+
 /* Page filters sometimes give Select2 controls a stronger fixed-white rule. */
 [class*="filters"] .select2-container .select2-selection--single,
 [class*="filters"] .select2-container .select2-selection--multiple {
@@ -421,6 +461,24 @@ textarea::placeholder {
     color: var(--theme-input-text) !important;
 }
 
+.select2-container--default .select2-selection--single {
+    min-width: 0;
+    overflow: hidden;
+}
+
+.select2-container--default .select2-selection--single .select2-selection__rendered {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.select2-container--default .select2-selection--single .select2-selection__placeholder {
+    color: var(--theme-muted) !important;
+    opacity: 1 !important;
+}
+
 .input-group-text {
     background-color: var(--theme-input-bg) !important;
     border-color: var(--theme-border) !important;
@@ -442,6 +500,19 @@ table.dataTable thead > tr > td {
     background-color: var(--theme-table-head) !important;
     color: var(--theme-table-head-text) !important;
     border-color: var(--theme-border) !important;
+}
+
+/* Payroll Compliance uses a gradient image on its grouped header, which would
+   otherwise cover the active preset's table-header background. */
+#payrollComplianceExport .pc-column-groups th {
+    background: var(--theme-table-head) !important;
+    color: var(--theme-table-head-text) !important;
+    border-color: var(--theme-border) !important;
+    box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--theme-primary) 12%, transparent) !important;
+}
+
+#payrollComplianceExport .pc-group-title::before {
+    background-color: var(--theme-primary) !important;
 }
 
 table th,
@@ -541,7 +612,8 @@ table > tbody > tr:hover > * {
 }
 
 .dt-footer__label,
-.dt-footer__info {
+.dt-footer__info,
+[class*="table-footer-info"] {
     color: var(--theme-text) !important;
 }
 
@@ -678,8 +750,8 @@ table > tbody > tr:hover > * {
 .btn-primary {
     --bs-btn-bg: var(--theme-primary);
     --bs-btn-border-color: var(--theme-primary);
-    --bs-btn-hover-bg: color-mix(in srgb, var(--theme-primary) 88%, black);
-    --bs-btn-hover-border-color: color-mix(in srgb, var(--theme-primary) 88%, black);
+    --bs-btn-hover-bg: color-mix(in srgb, var(--theme-primary) 94%, black);
+    --bs-btn-hover-border-color: color-mix(in srgb, var(--theme-primary) 94%, black);
     --bs-btn-active-bg: var(--theme-primary);
     --bs-btn-active-border-color: var(--theme-primary);
     --bs-btn-color: var(--theme-primary-text);
@@ -691,8 +763,8 @@ table > tbody > tr:hover > * {
 .btn-primary:hover,
 .btn-primary:focus,
 .btn-primary:active {
-    background-color: color-mix(in srgb, var(--theme-primary) 88%, black) !important;
-    border-color: color-mix(in srgb, var(--theme-primary) 88%, black) !important;
+    background-color: color-mix(in srgb, var(--theme-primary) 94%, black) !important;
+    border-color: color-mix(in srgb, var(--theme-primary) 94%, black) !important;
 }
 
 .btn-secondary,
@@ -769,8 +841,8 @@ table > tbody > tr:hover > * {
 .btn-warning:hover,
 .btn-danger:hover,
 .btn-info:hover {
-    background-color: color-mix(in srgb, var(--theme-state-color) 88%, black) !important;
-    border-color: color-mix(in srgb, var(--theme-state-color) 88%, black) !important;
+    background-color: color-mix(in srgb, var(--theme-state-color) 94%, black) !important;
+    border-color: color-mix(in srgb, var(--theme-state-color) 94%, black) !important;
 }
 
 .text-success { color: var(--theme-success) !important; }

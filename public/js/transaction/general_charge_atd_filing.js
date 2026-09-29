@@ -41,10 +41,17 @@
         else window.alert(message);
     }
     const status = value => {
-        const text = String(value || '—').replaceAll('_', ' ');
-        return `<span class="badge bg-${['approved', 'authorized', 'completed', 'fully_paid'].includes(String(value)) ? 'success' : ['rejected', 'declined'].includes(String(value)) ? 'danger' : ['pending', 'pending_employee_authorization'].includes(String(value)) ? 'warning text-dark' : 'secondary'}">${esc(text.replace(/\b\w/g, c => c.toUpperCase()))}</span>`;
-    };
-    function error(xhr, fallback) {
+        const normalized = String(value || '').toLowerCase();
+        const text = normalized ? normalized.replaceAll('_', ' ') : '—';
+        const color = ['approved', 'authorized', 'completed', 'fully_paid', 'active'].includes(normalized)
+            ? 'success'
+            : ['rejected', 'declined'].includes(normalized) || normalized.endsWith('_rejected')
+                ? 'danger'
+                : normalized === 'pending' || normalized.startsWith('pending_')
+                    ? 'warning text-dark'
+                    : 'secondary';
+        return `<span class="badge bg-${color}">${esc(text.replace(/\b\w/g, c => c.toUpperCase()))}</span>`;
+    };    function error(xhr, fallback) {
         const messages = Object.values(xhr?.responseJSON?.errors || {}).flat().filter(Boolean);
         notifyError(messages.join('\n') || xhr?.responseJSON?.message || fallback, xhr?.status === 422 ? 'Validation Error' : 'Unable to complete request');
     }
@@ -219,12 +226,12 @@
             .done(response => {
                 managementTable.clear();
                 (response.data || []).forEach(row => {
-                    const cancel = CFG.permissions?.cancel && row.can_cancel ? `<button class="btn btn-sm btn-outline-danger gc-cancel" data-id="${row.id}" title="Cancel pending request"><i class="fas fa-ban"></i></button>` : '';
-                    const print = CFG.permissions?.print ? `<button class="btn btn-sm btn-outline-secondary gc-print" data-id="${row.id}" title="Print ATD"><i class="fas fa-print"></i></button>` : '';
+                    const cancel = CFG.permissions?.cancel && row.can_cancel ? `<button class="btn btn-sm btn-outline-danger gc-cancel" data-id="${row.id}" title="Cancel pending request" aria-label="Cancel pending request"><i class="fas fa-ban" aria-hidden="true"></i></button>` : '';
+                    const print = CFG.permissions?.print ? `<button class="btn btn-sm btn-outline-secondary gc-print" data-id="${row.id}" title="Print ATD" aria-label="Print Account Charge authorization"><i class="fas fa-print" aria-hidden="true"></i></button>` : '';
                     managementTable.row.add([
                         esc(row.reference_no), `${esc(row.employee_code)} ${esc(row.employee_name)}`.trim(), esc(row.category_label), `PHP ${money(row.total_amount)}`,
                         esc(row.number_of_installments || '—'), esc(row.frequency_label), status(row.department_approval_status), status(row.employee_authorization_status),
-                        esc(row.filed_at), status(row.status), `<div class="d-inline-flex gap-1"><button class="btn btn-sm btn-outline-primary gc-view" data-id="${row.id}" title="View"><i class="fas fa-eye"></i></button>${print}${cancel}</div>`
+                        esc(row.filed_at), status(row.status), `<div class="gc-table-actions"><button class="btn btn-sm btn-outline-primary gc-view" data-id="${row.id}" title="View request" aria-label="View Account Charge request"><i class="fas fa-eye" aria-hidden="true"></i></button>${print}${cancel}</div>`
                     ]);
                 });
                 managementTable.draw();
@@ -242,11 +249,28 @@
         // risk.
         managementTable = $('#gcManagementTable').DataTable({
             pageLength: 10,
+            lengthMenu: [10, 25, 50, 100],
             responsive: false,
             autoWidth: false,
             ordering: false,
-            language: { emptyTable: 'No Account Charge requests found.' }
+            searching: false,
+            columnDefs: [{ targets: [3, 4], className: 'text-end' }, { targets: [10], className: 'text-end' }],
+            dom: '<"gc-management-table-scroll"t><"gc-management-table-footer"<"gc-management-table-length"l><"gc-management-table-info"i><"gc-management-table-pagination"p>>',
+            language: {
+                emptyTable: 'No Account Charge requests found.',
+                zeroRecords: 'No Account Charge requests found.',
+                lengthMenu: '_MENU_ entries per page',
+                info: 'Showing _START_ to _END_ of _TOTAL_ entries',
+                infoEmpty: 'Showing 0 to 0 of 0 entries',
+                paginate: { first: '«', last: '»', previous: '‹', next: '›' }
+            }
         });
+        if ($.fn.select2) {
+            $('.gc-management-table-length select').select2({
+                width: '72px',
+                minimumResultsForSearch: Infinity
+            });
+        }
     }
     function categoryOptions(rows) {
         const active = rows.filter(row => row.is_active);
@@ -270,7 +294,7 @@
             categoryOptions(rows);
             categoryRowsById = Object.fromEntries(rows.map(row => [String(row.id), row]));
             if ($('#gcCategorySetupTable').length) {
-                const body = rows.map(row => `<tr><td>${esc(row.label)}</td><td><code>${esc(row.code)}</code></td><td>${status(row.is_active ? 'active' : 'inactive')}</td><td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary gc-category-edit" data-id="${Number(row.id)}" title="Edit category"><i class="fas fa-edit"></i><span class="visually-hidden">Edit</span></button> ${row.is_active ? `<button type="button" class="btn btn-sm btn-outline-secondary gc-category-deactivate" data-id="${Number(row.id)}" title="Deactivate category"><i class="fas fa-toggle-off"></i><span class="visually-hidden">Deactivate</span></button>` : ''}</td></tr>`).join('');
+                const body = rows.map(row => `<tr><td>${esc(row.label)}</td><td><code>${esc(row.code)}</code></td><td>${status(row.is_active ? 'active' : 'inactive')}</td><td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary gc-category-edit" data-id="${Number(row.id)}" title="Edit category" aria-label="Edit charge category"><i class="fas fa-edit" aria-hidden="true"></i><span class="visually-hidden">Edit</span></button> ${row.is_active ? `<button type="button" class="btn btn-sm btn-outline-secondary gc-category-deactivate" data-id="${Number(row.id)}" title="Deactivate category" aria-label="Deactivate charge category"><i class="fas fa-toggle-off" aria-hidden="true"></i><span class="visually-hidden">Deactivate</span></button>` : ''}</td></tr>`).join('');
                 $('#gcCategorySetupTable tbody').html(body || '<tr><td colspan="4" class="text-muted">No categories are configured.</td></tr>');
             }
         }).fail(xhr => {
@@ -283,14 +307,30 @@
         });
     }
     function showDetail(row) {
-        const fields = (items) => `<div class="row g-2">${items.map(([label, value]) => `<div class="col-md-4"><small class="text-muted d-block">${esc(label)}</small><div>${value ?? '—'}</div></div>`).join('')}</div>`;
-        const rows = (row.schedule || []).map(item => `<tr><td>${esc(item.installment)}</td><td>${esc(item.period)}</td><td>${money(item.amount)}</td><td>${esc(item.status)}</td></tr>`).join('');
+        const field = ([label, value]) => {
+            const wide = ['Reason / description', 'Filing remarks', 'Approver remarks', 'Employee remarks'].includes(label) ? ' gc-detail-field--wide' : '';
+            return `<div class="gc-detail-field${wide}"><span>${esc(label)}</span><strong>${value || '—'}</strong></div>`;
+        };
+        const fields = items => `<div class="gc-detail-grid">${items.map(field).join('')}</div>`;
+        const schedule = Array.isArray(row.schedule) ? row.schedule : [];
+        const rows = schedule.map(item => `<tr><td>${esc(item.installment)}</td><td>${esc(item.period)}</td><td class="text-end">PHP ${money(item.amount)}</td><td>${status(item.status)}</td></tr>`).join('');
+        const employee = esc(row.employee_name || 'Employee not available');
+        const employeeCode = esc(row.employee_code || '');
+        const category = esc(row.category_label || 'Uncategorized');
+        const amount = `PHP ${money(row.total_amount)}`;
         $('#gcManagementDetailBody').html(`
-            <h6>Request</h6>${fields([['Reference',esc(row.reference_no)],['Employee',esc(`${row.employee_code} ${row.employee_name}`)],['Category',esc(row.category_label)],['Reason',esc(row.description)],['Incident date',esc(row.incident_date || '—')],['Filed by',esc(row.filed_by)],['Filed at',esc(row.filed_at)],['Remarks',esc(row.filing_remarks || '—')]])}
-            <hr><h6>Department Approval</h6>${fields([['Status',status(row.department_approval_status)],['Approver',esc(row.department_approver)],['Decision at',esc(row.department_decided_at || '—')],['Remarks',esc(row.department_approval_remarks || '—')]])}
-            <hr><h6>Employee Authorization</h6>${fields([['Status',status(row.status)],['Decision at',esc(row.employee_decided_at || '—')],['Remarks',esc(row.employee_remarks || '—')]])}
-            <hr><h6>Financial Account Charge</h6>${fields([['Original',`PHP ${money(row.total_amount)}`],['Paid',money(row.paid_amount)],['Remaining',money(row.remaining_balance)],['Status',status(row.financial_status)]])}
-            <hr><h6>Installment Schedule</h6><div class="table-responsive"><table class="table table-sm"><thead><tr><th>No.</th><th>Payroll Period</th><th>Amount</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="4">No financial schedule before employee authorization.</td></tr>'}</tbody></table></div>`);
+            <section class="gc-detail-hero">
+                <span class="gc-detail-hero__avatar" aria-hidden="true"><i class="fas fa-user"></i></span>
+                <div class="gc-detail-hero__identity"><span class="gc-detail-eyebrow">Account Charge request</span><h6>${employee}</h6><p>${employeeCode ? `${employeeCode} <span aria-hidden="true">·</span> ` : ''}${category}</p><span class="gc-detail-reference">${esc(row.reference_no || 'Reference unavailable')}</span></div>
+                <div class="gc-detail-hero__amount"><span>Requested charge</span><strong>${amount}</strong></div>
+                <div class="gc-detail-hero__status">${status(row.status)}</div>
+            </section>
+            <div class="gc-detail-panels">
+                <section class="gc-detail-panel"><header><i class="fas fa-file-alt" aria-hidden="true"></i><div><h6>Request details</h6><p>Submitted charge information</p></div></header>${fields([['Installments', esc(row.number_of_installments || '—')], ['Deduction frequency', esc(row.frequency_label || '—')], ['First deduction period', esc(row.start_period || '—')], ['Incident date', esc(row.incident_date || '—')], ['Filed by', esc(row.filed_by || '—')], ['Filed at', esc(row.filed_at || '—')], ['Reason / description', esc(row.description || '—')], ['Filing remarks', esc(row.filing_remarks || '—')]])}</section>
+                <section class="gc-detail-panel"><header><i class="fas fa-route" aria-hidden="true"></i><div><h6>Approval progress</h6><p>Department review and employee authorization</p></div></header>${fields([['Department approval', status(row.department_approval_status)], ['Department approver', esc(row.department_approver || '—')], ['Department decision', esc(row.department_decided_at || '—')], ['Approver remarks', esc(row.department_approval_remarks || '—')], ['Employee authorization', status(row.employee_authorization_status || row.status)], ['Employee decision', esc(row.employee_decided_at || '—')], ['Employee remarks', esc(row.employee_remarks || '—')]])}</section>
+                <section class="gc-detail-panel gc-detail-panel--financial"><header><i class="fas fa-coins" aria-hidden="true"></i><div><h6>Charge balance</h6><p>Current financial progress</p></div></header>${fields([['Paid', row.paid_amount == null ? '—' : `PHP ${money(row.paid_amount)}`], ['Remaining', row.remaining_balance == null ? '—' : `PHP ${money(row.remaining_balance)}`], ['Financial status', status(row.financial_status)]])}</section>
+                <section class="gc-detail-panel gc-detail-panel--schedule"><header><i class="fas fa-calendar-alt" aria-hidden="true"></i><div><h6>Installment schedule</h6><p>Payroll periods assigned to this charge</p></div></header><div class="table-responsive gc-detail-table-wrap"><table class="table table-sm align-middle mb-0"><thead><tr><th>No.</th><th>Payroll period</th><th class="text-end">Amount</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="gc-detail-empty">No installment schedule has been created yet.</td></tr>'}</tbody></table></div></section>
+            </div>`);
         showModal('gcManagementDetailModal');
     }
     function resetCategoryForm() {

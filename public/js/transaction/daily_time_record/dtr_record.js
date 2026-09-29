@@ -3,12 +3,14 @@ const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
 const DTR_DATE_STATE_KEY = 'hrmis.dtr-record.date-state.v1';
+const DTR_EVALUATION_CHUNK_SIZE = 5;
 
 let dtrAutoTimer = null;
 let dtrOperationProgressTimer = null;
 let dtrOperationProgressValue = 0;
 let dtrOperationStartedAt = 0;
 let dtrOperationControls = '';
+let dtrOperationProgressDeterminate = false;
 let importModal = null;
 let monthlyModal = null;
 let dtrAllModal = null;
@@ -543,9 +545,10 @@ function request(options) {
     });
 }
 
-function startDtrOperationProgress(title, message, controls) {
+function startDtrOperationProgress(title, message, controls, options = {}) {
     stopDtrOperationProgressTimer();
-    dtrOperationProgressValue = 6;
+    dtrOperationProgressDeterminate = options.determinate === true;
+    dtrOperationProgressValue = dtrOperationProgressDeterminate ? 0 : 6;
     dtrOperationStartedAt = Date.now();
     dtrOperationControls = controls || '';
 
@@ -567,14 +570,14 @@ function startDtrOperationProgress(title, message, controls) {
                      aria-label="${escapeHtml(title)}"
                      aria-valuemin="0"
                      aria-valuemax="100"
-                     aria-valuenow="6">
-                    <div class="dtr-operation-progress__bar" id="dtrOperationProgressBar" style="width:6%"></div>
+                     aria-valuenow="${dtrOperationProgressValue}">
+                    <div class="dtr-operation-progress__bar" id="dtrOperationProgressBar" style="width:${dtrOperationProgressValue}%"></div>
                 </div>
                 <div class="dtr-operation-progress__meta">
-                    <span id="dtrOperationProgressPercent">6%</span>
+                    <span id="dtrOperationProgressPercent">${dtrOperationProgressValue}%</span>
                     <span id="dtrOperationProgressElapsed">Elapsed: 0s</span>
                 </div>
-                <small class="dtr-operation-progress__hint">Please keep this page open.</small>
+                <small class="dtr-operation-progress__hint">${escapeHtml(options.hint || 'Please keep this page open.')}</small>
             </div>
         `,
         showConfirmButton: false,
@@ -582,6 +585,11 @@ function startDtrOperationProgress(title, message, controls) {
         allowEscapeKey: false,
         didOpen: function () {
             dtrOperationProgressTimer = window.setInterval(function () {
+                if (dtrOperationProgressDeterminate) {
+                    updateDtrOperationProgress(dtrOperationProgressValue);
+                    return;
+                }
+
                 const step = dtrOperationProgressValue < 55 ? 3 : (dtrOperationProgressValue < 80 ? 2 : 1);
                 updateDtrOperationProgress(Math.min(92, dtrOperationProgressValue + step));
             }, 700);
@@ -590,7 +598,10 @@ function startDtrOperationProgress(title, message, controls) {
 }
 
 function updateDtrOperationProgress(percent, message) {
-    dtrOperationProgressValue = Math.max(dtrOperationProgressValue, Math.min(100, Math.round(Number(percent) || 0)));
+    const nextValue = Math.min(100, Math.max(0, Math.round(Number(percent) || 0)));
+    dtrOperationProgressValue = dtrOperationProgressDeterminate
+        ? nextValue
+        : Math.max(dtrOperationProgressValue, nextValue);
 
     const bar = document.getElementById('dtrOperationProgressBar');
     const track = document.getElementById('dtrOperationProgressTrack');
@@ -617,6 +628,7 @@ function releaseDtrOperationControls() {
         $(dtrOperationControls).prop('disabled', false);
         dtrOperationControls = '';
     }
+    dtrOperationProgressDeterminate = false;
 }
 
 function finishDtrOperationProgress(title, message) {
@@ -2682,24 +2694,96 @@ function evaluateDtrAll() {
 
         startDtrOperationProgress(
             'Evaluating Raw Logs',
-            `Building employee DTR records for ${f.base_from} to ${f.base_to}...`,
-            '#btnEvaluateDtrAll, #btnImportDtr'
+            'Preparing the employee list...',
+            '#btnEvaluateDtrAll, #btnImportDtr',
+            {
+                determinate: true,
+                hint: 'Employees are saved in small batches. Completed batches remain evaluated if a later batch fails.'
+            }
         );
 
         request({
             method: 'POST',
-            url: ROUTES.evaluate,
+            url: ROUTES.evaluatePlan,
             data: Object.assign({ _token: CSRF }, f),
             success: function (res) {
-                if (res.status) {
-                    loadDtrRecords();
-                    finishDtrOperationProgress('Evaluation successful!', res.message || 'DTR evaluation completed.');
-                } else {
-                    failDtrOperationProgress(res.message || 'Evaluate failed.');
+                if (!res?.status) {
+                    failDtrOperationProgress(res?.message || 'Unable to prepare the DTR evaluation batches.');
+                    return;
                 }
+
+                const plan = res.data || {};
+                const employeeIds = Array.isArray(plan.employee_ids) ? plan.employee_ids : [];
+                const totalEmployees = employeeIds.length;
+                const evaluationFilters = Object.assign({}, f, {
+                    base_from: plan.from || f.base_from,
+                    base_to: plan.to || f.base_to
+                });
+
+                if (totalEmployees === 0) {
+                    finishDtrOperationProgress('Nothing to evaluate', 'No active employees match the selected branch and department.');
+                    return;
+                }
+
+                let nextIndex = 0;
+
+                function evaluateNextBatch() {
+                    if (nextIndex >= totalEmployees) {
+                        loadDtrRecords();
+                        finishDtrOperationProgress(
+                            'Evaluation successful!',
+                            `Evaluated ${totalEmployees} employee(s) for ${evaluationFilters.base_from} to ${evaluationFilters.base_to}.`
+                        );
+                        return;
+                    }
+
+                    const batch = employeeIds.slice(nextIndex, nextIndex + DTR_EVALUATION_CHUNK_SIZE);
+                    const batchStart = nextIndex + 1;
+                    const batchEnd = nextIndex + batch.length;
+                    updateDtrOperationProgress(
+                        (nextIndex / totalEmployees) * 100,
+                        `Evaluating employees ${batchStart}-${batchEnd} of ${totalEmployees}...`
+                    );
+
+                    request({
+                        method: 'POST',
+                        url: ROUTES.evaluateBatch,
+                        data: Object.assign({ _token: CSRF, employee_ids: batch }, evaluationFilters),
+                        success: function (batchResponse) {
+                            if (!batchResponse?.status) {
+                                const cause = batchResponse?.message || 'The server did not complete this batch.';
+                                failDtrOperationProgress(
+                                    `Evaluation stopped at employees ${batchStart}-${batchEnd} of ${totalEmployees}. ` +
+                                    `${nextIndex} employee(s) were completed; those results remain saved. Cause: ${cause}`
+                                );
+                                return;
+                            }
+
+                            nextIndex = batchEnd;
+                            updateDtrOperationProgress(
+                                (nextIndex / totalEmployees) * 100,
+                                `Evaluated ${nextIndex} of ${totalEmployees} employees...`
+                            );
+                            evaluateNextBatch();
+                        },
+                        error: function (xhr) {
+                            const cause = xhr?.responseJSON?.message
+                                || (xhr?.statusText === 'timeout'
+                                    ? 'This batch timed out. Try again; completed batches remain saved.'
+                                    : `The server returned HTTP ${xhr?.status || 'unknown'} without a specific error message.`);
+                            failDtrOperationProgress(
+                                `Evaluation stopped at employees ${batchStart}-${batchEnd} of ${totalEmployees}. ` +
+                                `${nextIndex} employee(s) were completed; those results remain saved. Cause: ${cause}`
+                            );
+                        }
+                    });
+                }
+
+                updateDtrOperationProgress(0, `Prepared ${totalEmployees} employee(s); starting evaluation...`);
+                evaluateNextBatch();
             },
             error: function (xhr) {
-                failDtrOperationProgress(xhr?.responseJSON?.message || 'Evaluate failed.');
+                failDtrOperationProgress(xhr?.responseJSON?.message || 'Unable to prepare the DTR evaluation batches.');
             }
         });
     });

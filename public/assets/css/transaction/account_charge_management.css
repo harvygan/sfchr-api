@@ -1,0 +1,1013 @@
+#accountChargeManagementPage {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+}
+
+#accountChargeManagementPage > .card {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid rgba(15, 23, 42, .06) !important;
+    border-radius: 16px;
+    background: #fff;
+}
+
+#accountChargeManagementPage > .card > .card-header {
+    flex: 0 0 auto;
+    padding: 18px 20px;
+    border-bottom: 1px solid #e5eaf0;
+}
+
+#accountChargeManagementPage .gc-management-heading h5 {
+    color: #172033;
+    font-size: 1.25rem;
+}
+
+#accountChargeManagementPage .gc-management-title {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: .8rem;
+}
+
+#accountChargeManagementPage .gc-management-title__icon,
+.gc-account-charge-modal .gc-modal-heading__icon,
+.gc-account-charge-modal .gc-form-section__icon {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    color: #0d6efd;
+    background: #eaf2ff;
+}
+
+#accountChargeManagementPage .gc-management-title__icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    font-size: 1.05rem;
+}
+
+#accountChargeManagementPage .gc-management-heading small {
+    display: block;
+    margin-top: 3px;
+    color: #64748b !important;
+    font-size: .88rem;
+}
+
+#accountChargeManagementPage .gc-management-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: .5rem;
+}
+
+#accountChargeManagementPage .gc-management-actions .btn {
+    min-height: 38px;
+    white-space: nowrap;
+}
+
+#accountChargeManagementPage .gc-management-search {
+    flex: 0 1 310px;
+    min-width: 250px;
+}
+
+#accountChargeManagementPage .gc-management-search .input-group {
+    flex-wrap: nowrap;
+}
+
+#accountChargeManagementPage .gc-management-search .input-group-text,
+#accountChargeManagementPage .gc-management-search .form-control {
+    min-height: 38px;
+    border-color: #dce3eb;
+    background: #fff;
+}
+
+#accountChargeManagementPage .gc-management-search .input-group-text {
+    border-right: 0;
+    border-radius: 8px 0 0 8px;
+    color: #64748b;
+}
+
+#accountChargeManagementPage .gc-management-search .form-control {
+    border-left: 0;
+    border-radius: 0 8px 8px 0;
+}
+
+#accountChargeManagementPage > .card > .card-body {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px 20px 20px !important;
+    overflow: hidden;
+}
+
+#accountChargeManagementPage .gc-management-filters {
+    flex: 0 0 auto;
+    padding: 14px;
+    border: 1px solid #e5eaf0;
+    border-radius: 12px;
+    background: #f8fafc;
+}
+
+#accountChargeManagementPage .gc-management-filters .form-label {
+    margin-bottom: .4rem;
+    color: #475569;
+    font-size: .83rem;
+    font-weight: 600;
+}
+
+#accountChargeManagementPage .gc-management-filters .form-control,
+#accountChargeManagementPage .gc-management-filters .form-select,
+#accountChargeManagementPage .gc-management-filters .select2-container--default .select2-selection--single {
+    min-height: 40px;
+    border-color: #dce3eb;
+    border-radius: 8px;
+    background-color: #fff;
+}
+
+#accountChargeManagementPage .gc-management-filters .select2-container {
+    width: 100% !important;
+}
+
+#accountChargeManagementPage .gc-management-filters .select2-container--default .select2-selection--single {
+    display: flex;
+    align-items: center;
+}
+
+#accountChargeManagementPage .gc-management-filters .select2-container--default .select2-selection--single .select2-selection__rendered {
+    padding-left: .75rem;
+    color: #212529;
+    font-size: .92rem;
+    line-height: 38px;
+}
+
+#accountChargeManagementPage .gc-management-filters .select2-container--default .select2-selection--single .select2-selection__arrow {
+    top: 2px;
+    right: 7px;
+    height: 36px;
+}
+
+#accountChargeManagementPage .gc-management-filters .select2-container--default.select2-container--focus .select2-selection--single,
+#accountChargeManagementPage .gc-management-filters .select2-container--default.select2-container--open .select2-selection--single {
+    border-color: #86b7fe;
+    box-shadow: 0 0 0 .2rem rgba(13, 110, 253, .12);
+}
+
+#accountChargeManagementPage .gc-management-table-card {
+    display: flex;
+    min-width: 0;
+    min-height: 300px;
+    flex: 1 1 auto;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid #e5eaf0;
+    border-radius: 12px;
+    background: #fff;
+}
+
+#accountChargeManagementPage .gc-management-table-card .dataTables_wrapper,
+#accountChargeManagementPage .gc-management-table-card .dt-container {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+#accountChargeManagementPage .gc-management-table-scroll {
+    position: relative;
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow: auto;
+    scrollbar-gutter: stable;
+    -webkit-overflow-scrolling: touch;
+}
+
+#accountChargeManagementPage #gcManagementTable {
+    width: 100% !important;
+    min-width: 1480px;
+    margin: 0 !important;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+#accountChargeManagementPage #gcManagementTable thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: .72rem .78rem;
+    border-bottom: 1px solid #dce3eb;
+    background: #f8fafc;
+    color: #172033;
+    font-size: .76rem;
+    font-weight: 700;
+    line-height: 1.3;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+#accountChargeManagementPage #gcManagementTable tbody td {
+    padding: .7rem .78rem;
+    border-color: #edf1f5;
+    color: #263449;
+    font-size: .86rem;
+    line-height: 1.35;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+#accountChargeManagementPage #gcManagementTable tbody tr:hover > * {
+    background: #f8fbff;
+}
+
+#accountChargeManagementPage #gcManagementTable tbody .dataTables_empty,
+#accountChargeManagementPage #gcManagementTable tbody td.dt-empty {
+    padding: 1.15rem;
+    color: #64748b;
+    text-align: center;
+    vertical-align: middle;
+}
+
+#accountChargeManagementPage #gcManagementTable th:last-child,
+#accountChargeManagementPage #gcManagementTable td:last-child {
+    min-width: 112px;
+    text-align: right;
+}
+
+#accountChargeManagementPage #gcManagementTable tbody td.dataTables_empty,
+#accountChargeManagementPage #gcManagementTable tbody td.dt-empty {
+    width: 100%;
+    text-align: center;
+}
+
+#accountChargeManagementPage .gc-management-table-footer {
+    display: flex;
+    min-height: 58px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: .65rem .8rem;
+    border-top: 1px solid #e5eaf0;
+    background: #fff;
+}
+
+#accountChargeManagementPage .gc-management-table-length,
+#accountChargeManagementPage .gc-management-table-info,
+#accountChargeManagementPage .gc-management-table-pagination {
+    color: #475569;
+    font-size: .88rem;
+}
+
+#accountChargeManagementPage .gc-management-table-length {
+    flex: 0 0 245px;
+    min-width: 245px;
+    white-space: nowrap;
+}
+
+#accountChargeManagementPage .gc-management-table-length .dt-length {
+    width: max-content;
+    max-width: 100%;
+}
+
+#accountChargeManagementPage .gc-management-table-length label {
+    display: inline-flex;
+    width: max-content;
+    max-width: 100%;
+    align-items: center;
+    gap: .45rem;
+    margin: 0;
+    white-space: nowrap;
+}
+
+#accountChargeManagementPage .gc-table-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: .35rem;
+}
+
+#accountChargeManagementPage .gc-table-actions .btn {
+    display: inline-flex;
+    width: 34px;
+    height: 34px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border-radius: 8px;
+}
+
+#accountChargeManagementPage .gc-management-table-length select {
+    width: 72px;
+    min-width: 72px;
+    min-height: 38px;
+    padding: .35rem 1.6rem .35rem .65rem;
+    border: 1px solid #dce3eb;
+    border-radius: 8px;
+    background-color: #fff;
+}
+
+#accountChargeManagementPage .gc-management-table-length .select2-container {
+    width: 72px !important;
+    min-width: 72px;
+}
+
+#accountChargeManagementPage .gc-management-table-length .select2-container--default .select2-selection--single {
+    display: flex;
+    height: 38px;
+    align-items: center;
+    border: 1px solid #dce3eb;
+    border-radius: 8px;
+    background: #fff;
+}
+
+#accountChargeManagementPage .gc-management-table-length .select2-container--default .select2-selection--single .select2-selection__rendered {
+    padding-left: .55rem;
+    color: #263449;
+    line-height: 36px;
+}
+
+#accountChargeManagementPage .gc-management-table-length .select2-container--default .select2-selection--single .select2-selection__arrow {
+    top: 1px;
+    right: 4px;
+    height: 36px;
+}
+
+#accountChargeManagementPage .gc-management-table-info {
+    flex: 1 1 auto;
+    text-align: center;
+    white-space: nowrap;
+}
+
+#accountChargeManagementPage .gc-management-table-pagination {
+    display: flex;
+    justify-content: flex-end;
+    white-space: nowrap;
+}
+
+#accountChargeManagementPage .gc-management-table-pagination .dt-paging,
+#accountChargeManagementPage .gc-management-table-pagination nav,
+#accountChargeManagementPage .gc-management-table-pagination ul.pagination {
+    margin: 0;
+}
+
+#accountChargeManagementPage .gc-management-table-pagination button.dt-paging-button,
+#accountChargeManagementPage .gc-management-table-pagination .page-link {
+    min-width: 34px;
+    min-height: 36px;
+    margin: 0 .1rem;
+    padding: .35rem .6rem;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: #64748b;
+    box-shadow: none;
+}
+
+#accountChargeManagementPage .gc-management-table-pagination button.dt-paging-button:hover:not(.disabled),
+#accountChargeManagementPage .gc-management-table-pagination .page-link:hover {
+    border-color: #dbe3ec;
+    background: #f8fafc;
+    color: #1e293b;
+}
+
+#accountChargeManagementPage .gc-management-table-pagination button.current,
+#accountChargeManagementPage .gc-management-table-pagination .page-item.active .page-link {
+    border-color: #dbe3ec;
+    background: #f8fafc;
+    color: #1e293b;
+}
+
+#accountChargeManagementPage .gc-management-table-pagination button.disabled,
+#accountChargeManagementPage .gc-management-table-pagination .page-item.disabled .page-link {
+    cursor: not-allowed;
+    opacity: .45;
+}
+
+@media (max-width: 767.98px) {
+    #accountChargeManagementPage > .card > .card-header,
+    #accountChargeManagementPage > .card > .card-body {
+        padding-right: 14px !important;
+        padding-left: 14px !important;
+    }
+
+    #accountChargeManagementPage > .card > .card-header {
+        align-items: flex-start !important;
+        flex-direction: column;
+    }
+
+    #accountChargeManagementPage .gc-management-actions {
+        width: 100%;
+        flex-wrap: wrap;
+        justify-content: flex-start;
+    }
+
+    #accountChargeManagementPage .gc-management-search {
+        width: 100%;
+        flex: 1 1 100%;
+    }
+
+    #accountChargeManagementPage .gc-management-table-card {
+        min-height: 280px;
+    }
+
+    #accountChargeManagementPage .gc-management-table-footer {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: .55rem;
+    }
+
+    #accountChargeManagementPage .gc-management-table-length {
+        flex-basis: auto;
+        min-width: 0;
+    }
+
+    #accountChargeManagementPage .gc-management-table-info {
+        text-align: left;
+    }
+
+    #accountChargeManagementPage .gc-management-table-pagination {
+        width: 100%;
+        justify-content: flex-start;
+    }
+}
+
+@media (min-width: 768px) and (max-width: 1199.98px) {
+    #accountChargeManagementPage > .card > .card-header {
+        align-items: flex-start !important;
+        flex-direction: column;
+    }
+
+    #accountChargeManagementPage .gc-management-actions {
+        width: 100%;
+        flex-wrap: wrap;
+        justify-content: flex-start;
+    }
+
+    #accountChargeManagementPage .gc-management-search {
+        margin-left: auto;
+    }
+}
+
+/* Account Charge filing, setup, and review dialogs share the same modal frame. */
+.gc-account-charge-modal .modal-dialog {
+    width: min(1200px, calc(100vw - 2rem));
+    max-width: 1200px;
+}
+
+#accountChargeSetupModal .modal-dialog {
+    width: min(960px, calc(100vw - 2rem));
+    max-width: 960px;
+}
+
+.gc-account-charge-modal .modal-content {
+    overflow: hidden;
+    border: 1px solid rgba(15, 23, 42, .08);
+    border-radius: 18px;
+    background: #f4f7fb;
+    box-shadow: 0 24px 70px rgba(15, 23, 42, .22);
+}
+
+.gc-account-charge-modal .modal-header {
+    min-height: 78px;
+    padding: 16px 22px;
+    border-bottom: 1px solid #e5eaf0;
+    background: #fff;
+}
+
+.gc-account-charge-modal .gc-modal-heading {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: .85rem;
+}
+
+.gc-account-charge-modal .gc-modal-heading__icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    font-size: 1.08rem;
+}
+
+.gc-account-charge-modal .modal-title {
+    color: #172033;
+    font-size: 1.18rem;
+}
+
+.gc-account-charge-modal .gc-modal-heading p {
+    margin-top: .18rem;
+    color: #64748b;
+    font-size: .88rem;
+}
+
+.gc-account-charge-modal .modal-body {
+    min-height: 0;
+    padding: 18px 22px;
+    background: #f4f7fb;
+}
+
+.gc-account-charge-modal .modal-footer {
+    min-height: 68px;
+    gap: .55rem;
+    padding: 12px 22px;
+    border-top: 1px solid #e5eaf0;
+    background: #fff;
+}
+
+.gc-account-charge-modal .modal-footer .btn {
+    min-height: 40px;
+    padding: .5rem .9rem;
+    border-radius: 9px;
+    font-weight: 600;
+}
+
+.gc-account-charge-modal .gc-form-section,
+.gc-account-charge-modal .gc-detail-panel {
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid #e5eaf0;
+    border-radius: 13px;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, .025);
+}
+
+.gc-account-charge-modal .gc-form-section__heading,
+.gc-account-charge-modal .gc-detail-panel > header {
+    display: flex;
+    align-items: flex-start;
+    gap: .7rem;
+    margin-bottom: 14px;
+}
+
+.gc-account-charge-modal .gc-form-section__icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+}
+
+.gc-account-charge-modal .gc-form-section__title {
+    margin: 0;
+    color: #263449;
+    font-size: .98rem;
+    font-weight: 700;
+}
+
+.gc-account-charge-modal .gc-form-section__description {
+    margin: .18rem 0 0;
+    color: #64748b;
+    font-size: .82rem;
+}
+
+.gc-account-charge-modal .form-label {
+    margin-bottom: .38rem;
+    color: #475569;
+    font-size: .84rem;
+    font-weight: 600;
+}
+
+.gc-account-charge-modal .form-control,
+.gc-account-charge-modal .form-select,
+.gc-account-charge-modal .select2-container--default .select2-selection--single {
+    min-height: 40px;
+    border-color: #dce3eb;
+    border-radius: 8px;
+    color: #263449;
+}
+
+.gc-account-charge-modal .form-control:focus,
+.gc-account-charge-modal .form-select:focus,
+.gc-account-charge-modal .select2-container--default.select2-container--focus .select2-selection--single {
+    border-color: #86b7fe;
+    box-shadow: 0 0 0 .18rem rgba(13, 110, 253, .12);
+}
+
+.gc-account-charge-modal .form-control.bg-light {
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    color: #475569;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.gc-account-charge-modal .form-control.bg-light.gc-calculated-period {
+    display: block;
+    min-height: 40px;
+    height: auto;
+    padding: .55rem .7rem;
+    line-height: 1.35;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+.gc-account-charge-modal .form-text {
+    font-size: .77rem;
+}
+
+.gc-account-charge-modal .gc-approver-preview {
+    display: flex;
+    min-height: 58px;
+    align-items: center;
+    gap: .7rem;
+    padding: .7rem .8rem !important;
+    border-color: #dce7f8 !important;
+    border-radius: 10px !important;
+    background: #f7faff !important;
+    color: #334155;
+}
+
+.gc-account-charge-modal .gc-approver-preview__icon {
+    display: inline-flex;
+    width: 34px;
+    height: 34px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    background: #eaf2ff;
+    color: #0d6efd;
+}
+
+.gc-account-charge-modal .gc-frequency-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+}
+
+.gc-account-charge-modal .gc-frequency-options .form-check {
+    position: relative;
+    display: inline-flex;
+    min-height: 38px;
+    align-items: center;
+    justify-content: flex-start;
+    gap: .35rem;
+    margin: 0;
+    padding: .4rem .7rem;
+    border: 1px solid #dce3eb;
+    border-radius: 8px;
+    background: #fff;
+}
+
+.gc-account-charge-modal .gc-frequency-options .form-check-input {
+    position: static;
+    flex: 0 0 auto;
+    float: none;
+    margin: 0 !important;
+}
+
+.gc-account-charge-modal .gc-frequency-options .form-check-label {
+    margin: 0;
+    cursor: pointer;
+}
+
+.gc-account-charge-modal .gc-schedule-preview__heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .35rem .75rem;
+    color: #334155;
+}
+
+.gc-account-charge-modal .gc-schedule-preview__heading i,
+.gc-account-charge-modal .gc-schedule-preview__heading span {
+    color: #64748b;
+}
+
+.gc-account-charge-modal .gc-schedule-preview {
+    max-height: 280px;
+    overflow: auto;
+    border: 1px solid #e5eaf0;
+    border-radius: 9px;
+    background: #fff;
+}
+
+.gc-account-charge-modal .gc-schedule-preview table,
+.gc-account-charge-modal .gc-detail-table-wrap table {
+    min-width: 450px;
+}
+
+.gc-account-charge-modal .gc-schedule-preview thead th,
+.gc-account-charge-modal .gc-category-table-wrap thead th,
+.gc-account-charge-modal .gc-detail-table-wrap thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: .65rem .7rem;
+    border-bottom: 1px solid #dce3eb;
+    background: #f8fafc;
+    color: #334155;
+    font-size: .76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.gc-account-charge-modal .gc-schedule-preview tbody td,
+.gc-account-charge-modal .gc-category-table-wrap tbody td,
+.gc-account-charge-modal .gc-detail-table-wrap tbody td {
+    padding: .6rem .7rem;
+    border-color: #edf1f5;
+    color: #334155;
+    font-size: .84rem;
+    vertical-align: middle;
+}
+
+.gc-account-charge-modal .gc-category-form {
+    padding: 14px;
+    border: 1px solid #e5eaf0;
+    border-radius: 11px;
+    background: #f8fafc;
+}
+
+.gc-account-charge-modal .gc-category-active {
+    display: flex;
+    min-height: 40px;
+    align-items: center;
+    gap: .5rem;
+    margin: 0;
+}
+
+.gc-account-charge-modal .gc-setup-section__heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 14px;
+}
+
+.gc-account-charge-modal .gc-setup-section__heading h6 {
+    color: #263449;
+    font-weight: 700;
+}
+
+.gc-account-charge-modal .gc-setup-section__heading p {
+    color: #64748b;
+    font-size: .84rem;
+}
+
+.gc-account-charge-modal .gc-category-table-wrap {
+    max-height: 360px;
+    margin-top: 14px;
+    overflow: auto;
+    border: 1px solid #e5eaf0;
+    border-radius: 9px;
+}
+
+.gc-account-charge-modal .gc-category-table-wrap table {
+    min-width: 540px;
+}
+
+.gc-account-charge-modal #gcManagementDetailBody {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.gc-account-charge-modal .gc-detail-hero {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 18px;
+    border: 1px solid #dbe8ff;
+    border-radius: 13px;
+    background: linear-gradient(110deg, #f0f6ff, #fff 78%);
+}
+
+.gc-account-charge-modal .gc-detail-hero__avatar {
+    display: inline-flex;
+    width: 48px;
+    height: 48px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    border-radius: 13px;
+    background: #0d6efd;
+    color: #fff;
+    font-size: 1.1rem;
+}
+
+.gc-account-charge-modal .gc-detail-hero__identity {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.gc-account-charge-modal .gc-detail-eyebrow,
+.gc-account-charge-modal .gc-detail-hero__amount > span {
+    color: #64748b;
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+.gc-account-charge-modal .gc-detail-hero__identity h6 {
+    margin: .15rem 0;
+    color: #1e293b;
+    font-size: 1.03rem;
+    font-weight: 700;
+}
+
+.gc-account-charge-modal .gc-detail-hero__identity p {
+    margin: 0;
+    color: #64748b;
+    font-size: .86rem;
+}
+
+.gc-account-charge-modal .gc-detail-reference {
+    display: inline-block;
+    margin-top: .3rem;
+    color: #64748b;
+    font-size: .78rem;
+}
+
+.gc-account-charge-modal .gc-detail-hero__amount {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: .15rem;
+    padding-left: 14px;
+    border-left: 1px solid #dce7f8;
+}
+
+.gc-account-charge-modal .gc-detail-hero__amount strong {
+    color: #0d6efd;
+    font-size: 1.65rem;
+    line-height: 1.2;
+}
+
+.gc-account-charge-modal .gc-detail-hero__status {
+    flex: 0 0 auto;
+}
+
+.gc-account-charge-modal .gc-detail-panels {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.gc-account-charge-modal .gc-detail-panel > header {
+    align-items: center;
+    padding-bottom: 11px;
+    border-bottom: 1px solid #edf1f5;
+}
+
+.gc-account-charge-modal .gc-detail-panel > header > i {
+    display: inline-flex;
+    width: 34px;
+    height: 34px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    background: #eaf2ff;
+    color: #0d6efd;
+}
+
+.gc-account-charge-modal .gc-detail-panel > header h6 {
+    margin: 0;
+    color: #263449;
+    font-size: .95rem;
+    font-weight: 700;
+}
+
+.gc-account-charge-modal .gc-detail-panel > header p {
+    margin: .15rem 0 0;
+    color: #64748b;
+    font-size: .78rem;
+}
+
+.gc-account-charge-modal .gc-detail-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.gc-account-charge-modal .gc-detail-field {
+    min-width: 0;
+    padding: .55rem .65rem;
+    border: 1px solid #edf1f5;
+    border-radius: 9px;
+    background: #fbfcfe;
+}
+
+.gc-account-charge-modal .gc-detail-field > span {
+    display: block;
+    margin-bottom: .22rem;
+    color: #718096;
+    font-size: .7rem;
+    font-weight: 700;
+    letter-spacing: .025em;
+    text-transform: uppercase;
+}
+
+.gc-account-charge-modal .gc-detail-field > strong {
+    display: block;
+    color: #334155;
+    font-size: .86rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.gc-account-charge-modal .gc-detail-field--wide {
+    grid-column: 1 / -1;
+}
+
+.gc-account-charge-modal .gc-detail-panel--financial .gc-detail-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.gc-account-charge-modal .gc-detail-panel--schedule {
+    grid-column: 1 / -1;
+}
+
+.gc-account-charge-modal .gc-detail-table-wrap {
+    max-height: 320px;
+    overflow: auto;
+    border: 1px solid #e5eaf0;
+    border-radius: 9px;
+}
+
+.gc-account-charge-modal .gc-detail-table-wrap table {
+    min-width: 620px;
+}
+
+.gc-account-charge-modal .gc-detail-empty {
+    padding: 1rem !important;
+    color: #64748b !important;
+    text-align: center;
+}
+
+@media (max-width: 767.98px) {
+    .gc-account-charge-modal .modal-dialog {
+        width: auto;
+        margin: .5rem;
+    }
+
+    .gc-account-charge-modal .modal-header,
+    .gc-account-charge-modal .modal-body,
+    .gc-account-charge-modal .modal-footer {
+        padding-right: 14px;
+        padding-left: 14px;
+    }
+
+    .gc-account-charge-modal .gc-detail-hero {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .gc-account-charge-modal .gc-detail-hero__identity {
+        flex-basis: calc(100% - 64px);
+    }
+
+    .gc-account-charge-modal .gc-detail-hero__amount {
+        flex: 1 1 auto;
+        padding: 0;
+        border: 0;
+    }
+
+    .gc-account-charge-modal .gc-detail-hero__amount strong {
+        font-size: 1.3rem;
+    }
+
+    .gc-account-charge-modal .gc-detail-panels {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .gc-account-charge-modal .gc-detail-panel--schedule {
+        grid-column: auto;
+    }
+
+    .gc-account-charge-modal .gc-detail-panel--financial .gc-detail-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 480px) {
+    .gc-account-charge-modal .gc-detail-grid,
+    .gc-account-charge-modal .gc-detail-panel--financial .gc-detail-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .gc-account-charge-modal .gc-setup-section__heading {
+        align-items: stretch;
+        flex-direction: column;
+    }
+}

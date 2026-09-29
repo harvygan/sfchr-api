@@ -24,7 +24,7 @@
                 escapeHtml(row.number_of_installments),
                 escapeHtml(row.frequency_label),
                 escapeHtml(row.filed_at),
-                `<button type="button" class="btn btn-sm btn-outline-primary account-charge-review" data-id="${escapeHtml(row.id)}" title="Review"><i class="bi bi-eye"></i></button>`
+                `<button type="button" class="btn btn-sm btn-outline-primary account-charge-review account-charge-approval-action" data-id="${escapeHtml(row.id)}" title="Review account charge" aria-label="Review account charge"><i class="fas fa-eye" aria-hidden="true"></i></button>`
             ]));
             table.draw();
             window.refreshNotifications?.();
@@ -67,7 +67,18 @@
     }
 
     $(function () {
-        table = $('#accountChargeApprovalsTable').DataTable({ pageLength: 10, responsive: false, autoWidth: false, ordering: false, language: { emptyTable: 'No Account Charges are currently assigned to you.' } });
+        table = $('#accountChargeApprovalsTable').DataTable({
+            pageLength: 10,
+            responsive: false,
+            autoWidth: false,
+            ordering: false,
+            searching: true,
+            lengthChange: true,
+            dom: "<'dt-scroll'tr>",
+            language: { emptyTable: 'No Account Charges are currently assigned to you.' }
+        });
+        window.LeaveCreditDataTableFooter?.bind(table);
+        $('#accountChargeApprovalSearch').on('input', function () { table.search(this.value).draw(); });
         loadRows();
         $('#accountChargeApprovalRefresh').on('click', loadRows);
         $(document).on('click', '.account-charge-review', function () {

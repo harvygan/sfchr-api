@@ -1,0 +1,316 @@
+#accountChargeApprovalsPage {
+    min-width: 0;
+    min-height: 0;
+}
+
+#accountChargeApprovalsPage > .card {
+    display: flex;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: clamp(420px, calc(100vh - 350px), 860px);
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid rgba(15, 23, 42, .06) !important;
+    border-radius: 16px;
+    background: #fff;
+}
+
+#accountChargeApprovalsPage > .card > .card-header {
+    flex: 0 0 auto;
+    padding: 16px 20px;
+    border-bottom: 1px solid #e5eaf0;
+}
+
+#accountChargeApprovalsPage .card-header h5 {
+    color: #172033;
+    font-size: 1.25rem;
+}
+
+#accountChargeApprovalsPage .card-header small {
+    display: block;
+    margin-top: 3px;
+    color: #64748b !important;
+    font-size: .88rem;
+}
+
+#accountChargeApprovalsPage .account-charge-approval-header-actions {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: flex-end;
+    gap: .55rem;
+}
+
+#accountChargeApprovalsPage #accountChargeApprovalSearch {
+    width: 300px;
+    max-width: min(42vw, 100%);
+    min-height: 40px;
+    border-color: #dce3eb;
+    border-radius: 8px;
+}
+
+#accountChargeApprovalsPage #accountChargeApprovalRefresh {
+    display: inline-flex;
+    min-height: 40px;
+    align-items: center;
+    gap: .45rem;
+    white-space: nowrap;
+}
+
+#accountChargeApprovalsPage > .card > .card-body {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    padding: 16px 20px 20px !important;
+    overflow: hidden;
+}
+
+#accountChargeApprovalsPage .account-charge-approval-table-shell {
+    display: flex;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid #e5ebf2;
+    border-radius: 12px;
+    background: #fff;
+}
+
+#accountChargeApprovalsPage .account-charge-approval-table-viewport {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+#accountChargeApprovalsPage .account-charge-approval-table-scroll {
+    position: relative;
+    height: 0;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 0;
+    overflow: auto;
+    background: #fff;
+    scrollbar-gutter: stable;
+    -webkit-overflow-scrolling: touch;
+}
+
+#accountChargeApprovalsPage .account-charge-approval-table-shell .dataTables_wrapper,
+#accountChargeApprovalsPage .account-charge-approval-table-shell .dt-scroll {
+    display: block;
+    width: max-content;
+    min-width: 100%;
+    overflow: visible;
+}
+
+#accountChargeApprovalsPage .account-charge-approval-table-shell .dataTables_wrapper {
+    display: flex;
+    flex-direction: column;
+}
+
+#accountChargeApprovalsPage #accountChargeApprovalsTable {
+    min-width: 1080px;
+    margin: 0 !important;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: auto;
+}
+
+#accountChargeApprovalsPage #accountChargeApprovalsTable th,
+#accountChargeApprovalsPage #accountChargeApprovalsTable td {
+    padding: .68rem .78rem;
+    vertical-align: middle;
+}
+
+#accountChargeApprovalsPage #accountChargeApprovalsTable thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    border-bottom: 1px solid #cfd7e1;
+    background: #f8fafc;
+    background-clip: padding-box;
+    color: #172033;
+    font-size: .78rem;
+    font-weight: 700;
+    line-height: 1.25;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+#accountChargeApprovalsPage #accountChargeApprovalsTable tbody td {
+    border-color: #edf1f5;
+    background: #fff;
+    color: #263449;
+    font-size: .87rem;
+    line-height: 1.35;
+    white-space: nowrap;
+}
+
+#accountChargeApprovalsPage #accountChargeApprovalsTable tbody tr:nth-child(even) td {
+    background: #fcfcfd;
+}
+
+#accountChargeApprovalsPage #accountChargeApprovalsTable tbody tr:hover td {
+    background: #f8fafc;
+}
+
+#accountChargeApprovalsPage #accountChargeApprovalsTable td:nth-child(3),
+#accountChargeApprovalsPage #accountChargeApprovalsTable td:nth-child(4) {
+    min-width: 140px;
+    white-space: normal;
+}
+
+#accountChargeApprovalsPage #accountChargeApprovalsTable th:last-child,
+#accountChargeApprovalsPage #accountChargeApprovalsTable td:last-child {
+    min-width: 88px;
+    text-align: right;
+}
+
+#accountChargeApprovalsPage .account-charge-approval-action {
+    display: inline-flex;
+    width: 36px;
+    height: 36px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border-radius: 8px;
+}
+
+#accountChargeApprovalsPage .dt-bottom-host {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    flex: 0 0 auto;
+    overflow: hidden;
+    border-top: 1px solid rgba(15, 23, 42, .08);
+    background: #fff;
+}
+
+#accountChargeApprovalsPage .dt-bottom-host:empty {
+    display: none;
+}
+
+#accountChargeApprovalsPage .dt-bottom {
+    display: grid;
+    width: 100%;
+    grid-template-columns: max-content 1fr max-content;
+    align-items: center;
+    column-gap: 16px;
+    row-gap: 8px;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 8px 10px;
+}
+
+#accountChargeApprovalsPage .dt-footer__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: #374151;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+#accountChargeApprovalsPage .dt-footer__select {
+    width: 70px;
+    min-width: 70px;
+    height: 38px;
+    padding: 0 30px 0 12px;
+    border: 1px solid rgba(15, 23, 42, .14);
+    border-radius: 8px;
+    background-color: #fff;
+    box-shadow: none !important;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+#accountChargeApprovalsPage .dt-footer__info {
+    min-width: 0;
+    color: #374151;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: center;
+    white-space: nowrap;
+}
+
+#accountChargeApprovalsPage .dt-footer__paginate {
+    display: flex;
+    align-items: center;
+    justify-self: end;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+#accountChargeApprovalsPage .dt-page-btn {
+    display: inline-flex;
+    min-width: 34px;
+    height: 38px;
+    align-items: center;
+    justify-content: center;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: #fff;
+    color: #475569;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1;
+    cursor: pointer;
+}
+
+#accountChargeApprovalsPage .dt-page-btn:hover:not(.is-disabled):not(.is-active),
+#accountChargeApprovalsPage .dt-page-btn.is-active {
+    border-color: rgba(15, 23, 42, .14);
+    background: #f8fafc;
+    color: #111827;
+}
+
+#accountChargeApprovalsPage .dt-page-btn.is-disabled {
+    cursor: not-allowed;
+    opacity: .45;
+}
+
+@media (max-width: 767.98px) {
+    #accountChargeApprovalsPage > .card {
+        min-height: clamp(520px, calc(100vh - 300px), 860px);
+    }
+
+    #accountChargeApprovalsPage > .card > .card-header {
+        align-items: flex-start !important;
+        flex-direction: column;
+        padding: 14px !important;
+    }
+
+    #accountChargeApprovalsPage > .card > .card-body {
+        padding: 12px !important;
+    }
+
+    #accountChargeApprovalsPage .account-charge-approval-header-actions {
+        width: 100%;
+    }
+
+    #accountChargeApprovalsPage #accountChargeApprovalSearch {
+        width: auto;
+        max-width: none;
+        flex: 1 1 auto;
+    }
+
+    #accountChargeApprovalsPage .dt-bottom {
+        grid-template-columns: 1fr;
+        justify-items: center;
+    }
+
+    #accountChargeApprovalsPage .dt-footer__paginate {
+        justify-self: center;
+    }
+}

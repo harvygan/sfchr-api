@@ -1816,6 +1816,14 @@ Route::prefix('transaction')
                             ->name('evaluate')
                             ->middleware('permission:transdtr dtrrecord evaluate');
 
+                        Route::post('/evaluate-plan', 'evaluatePlan')
+                            ->name('evaluate.plan')
+                            ->middleware('permission:transdtr dtrrecord evaluate');
+
+                        Route::post('/evaluate-batch', 'evaluateBatch')
+                            ->name('evaluate.batch')
+                            ->middleware('permission:transdtr dtrrecord evaluate');
+
                         Route::post('/evaluate-monthly-all', 'evaluateMonthlyAll')
                             ->name('evaluate.monthly.all')
                             ->middleware('permission:transdtr dtrrecord evaluate');

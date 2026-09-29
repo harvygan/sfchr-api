@@ -20,6 +20,31 @@
     font-size:.88rem;
   }
 
+  #dtrrecord .card-header .btn-dtr-cyan{
+    color:#055160;
+    background-color:var(--theme-info);
+    border-color:var(--theme-info);
+  }
+
+  #dtrrecord .card-header .btn-dtr-cyan:hover{
+    color:#055160;
+    background-color:color-mix(in srgb, var(--theme-info) 94%, black);
+    border-color:color-mix(in srgb, var(--theme-info) 94%, black);
+  }
+
+  #dtrrecord .card-header .btn-dtr-cyan:focus-visible{
+    color:#055160;
+    background-color:color-mix(in srgb, var(--theme-info) 94%, black);
+    border-color:color-mix(in srgb, var(--theme-info) 94%, black);
+    box-shadow:0 0 0 .2rem color-mix(in srgb, var(--theme-info) 35%, transparent);
+  }
+
+  #dtrrecord .card-header .btn-dtr-cyan:active{
+    color:#055160;
+    background-color:color-mix(in srgb, var(--theme-info) 94%, black);
+    border-color:color-mix(in srgb, var(--theme-info) 94%, black);
+  }
+
   #dtrrecord .dtr-header-actions{
     margin-left:auto;
     justify-content:flex-end;
@@ -743,7 +768,7 @@
           <i class="bi bi-trash"></i> Delete DTR
         </button>
 
-        <button class="btn btn-info btn-sm" type="button" id="btnEvaluateDtrAll">
+        <button class="btn btn-dtr-cyan btn-sm" type="button" id="btnEvaluateDtrAll">
           <i class="bi bi-check2-square"></i>
           <span class="dtr-btn-full">Evaluate Raw Logs</span>
           <span class="dtr-btn-short">Evaluate Logs</span>
@@ -1503,6 +1528,8 @@ window.pageConfig = {
     printOne: "{{ route('transaction.daily_time_record.dtr_record.print_one') }}",
     printAll: "{{ route('transaction.daily_time_record.dtr_record.print_all') }}",
     evaluate: "{{ route('transaction.daily_time_record.dtr_record.evaluate') }}",
+    evaluatePlan: "{{ route('transaction.daily_time_record.dtr_record.evaluate.plan') }}",
+    evaluateBatch: "{{ route('transaction.daily_time_record.dtr_record.evaluate.batch') }}",
     evaluateMonthlyAll: "{{ route('transaction.daily_time_record.dtr_record.evaluate.monthly.all') }}",
     evaluateMonthlyOne: "{{ route('transaction.daily_time_record.dtr_record.evaluate.monthly.one') }}",
     revertMonthlyOne: "{{ route('transaction.daily_time_record.dtr_record.revert.monthly.one') }}",
