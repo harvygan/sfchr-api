@@ -714,7 +714,7 @@ function resetLatePostModal() {
     $('#lateSalaryRateDays, #lateSalaryRateHours, #lateSalaryRateMinutes').val(0);
     $('#lateSalaryTotalDays, #lateSalaryTotalHours, #lateSalaryTotalMinutes, #lateSalaryGrandTotal').text('0.00');
 
-    $('#lateLeaveBucket').val('vl');
+    $('#lateLeaveBucket').val('');
     $('#lateLeaveBucket option[value="sil"]').prop('disabled', true);
     $('#lateLeaveTotalEligibleMinutes').text('0');
     $('#lateLeaveMinutesToPost').val('0');
@@ -735,24 +735,25 @@ function resetLatePostModal() {
 
 function toggleLateLeavePostingMode() {
     const leaveCredit = Boolean(lateLeaveCreditState.enabled && lateLeaveCreditState.eligibleBuckets.length > 0);
-    $('#lateLeaveBucketWrap, #lateLeaveMinutesWrap, #lateLeaveModeHelp').toggleClass('d-none', !leaveCredit);
-    $('#lateLeavePolicySummary, #lateLeaveCreditBalances').toggleClass('d-none', !leaveCredit);
-    $('#lateLeaveBucket').prop('disabled', !leaveCredit);
+    $('#lateLeaveBucketWrap').addClass('d-none');
+    $('#lateLeaveMinutesWrap, #lateLeaveModeHelp').toggleClass('d-none', !leaveCredit);
+    $('#lateLeavePolicySummary').toggleClass('d-none', !leaveCredit);
+    $('#lateLeaveCreditBalances').addClass('d-none');
     updateLateLeaveCreditPreview();
 }
 
 function updateLegacyLateLeaveCreditPreview() {
-    const bucket = String($('#lateLeaveBucket').val() || 'vl').toLowerCase();
     const scheduled = Number(lateLeaveCreditState.scheduledMinutes || 0);
     const minutes = Math.max(0, Math.floor(Number(lateLeaveCreditState.sourceMinutes || 0)));
     const units = scheduled > 0 && minutes > 0 ? Math.floor(((minutes * 1000) / scheduled) + 0.5) / 1000 : 0;
-    const available = Number(lateLeaveCreditState.available?.[bucket] || 0);
+    const available = Object.values(lateLeaveCreditState.available || {}).reduce((sum, value) => sum + Number(value || 0), 0);
+    const remaining = Object.values(lateLeaveCreditState.remaining || {}).reduce((sum, value) => sum + Number(value || 0), 0);
     setText('#lateLeaveModeHelp .form-text', scheduled > 0
-        ? 'Uses the authoritative schedule and one selected bucket from the frozen eligible set. The server derives the source minutes and validates Available.'
+        ? 'Uses the authoritative schedule and automatically allocates pooled leave credit from the frozen eligible sources. The server derives the source minutes and validates Available.'
         : 'Leave Credit conversion unavailable: no authoritative scheduled workday exists for this DTR source date.');
     setText('#lateLeaveScheduledMinutes', scheduled > 0 ? scheduled : '—');
     setText('#lateLeaveUnitsPreview', units.toFixed(3));
-    setText('#lateLeaveSelectedRemaining', Number(lateLeaveCreditState.remaining?.[bucket] || 0).toFixed(3));
+    setText('#lateLeaveSelectedRemaining', remaining.toFixed(3));
     setText('#lateLeaveSelectedAvailable', available.toFixed(3));
     setText('#lateLeaveSelectedAvailableAfter', Math.max(0, available - units).toFixed(3));
     $('#btnLateLeavePost').prop('disabled', scheduled <= 0 || units <= 0 || !lateLeaveCreditState.enabled);
@@ -761,7 +762,6 @@ function updateLegacyLateLeaveCreditPreview() {
 // Aggregate Leave Credit preview: allocate requested minutes oldest-source-first
 // and calculate each source's rounded units independently.
 function updateLateLeaveCreditPreview() {
-    const bucket = String($('#lateLeaveBucket').val() || 'vl').toLowerCase();
     const requested = Math.max(0, Math.floor(Number($('#lateLeaveMinutesToPost').val() || 0)));
     const rows = Array.isArray(lateLeaveCreditState.breakdown) ? lateLeaveCreditState.breakdown : [];
     let remaining = requested;
@@ -791,16 +791,17 @@ function updateLateLeaveCreditPreview() {
     }
 
     const units = unitsThousandths / 1000;
-    const available = Number(lateLeaveCreditState.available?.[bucket] || 0);
+    const available = Object.values(lateLeaveCreditState.available || {}).reduce((sum, value) => sum + Number(value || 0), 0);
+    const remainingBalance = Object.values(lateLeaveCreditState.remaining || {}).reduce((sum, value) => sum + Number(value || 0), 0);
     const hasSchedule = allocated > 0 && units > 0;
     setText('#lateLeaveModeHelp .form-text', hasSchedule
-        ? 'Uses the authoritative schedule for each source date and one selected bucket from the frozen eligible set. The server derives the source minutes and validates Available.'
+        ? 'Uses the authoritative schedule for each source date and automatically allocates pooled leave credit from the frozen eligible sources. The server derives the source minutes and validates Available.'
         : 'Leave Credit conversion unavailable: no authoritative scheduled workday exists for an eligible source in this frame.');
     setText('#lateLeaveScheduledMinutes', rows.length > 1
         ? 'Per source date'
         : (Number(lateLeaveCreditState.scheduledMinutes || 0) || '—'));
     setText('#lateLeaveUnitsPreview', units.toFixed(3));
-    setText('#lateLeaveSelectedRemaining', Number(lateLeaveCreditState.remaining?.[bucket] || 0).toFixed(3));
+    setText('#lateLeaveSelectedRemaining', remainingBalance.toFixed(3));
     setText('#lateLeaveSelectedAvailable', available.toFixed(3));
     setText('#lateLeaveSelectedAvailableAfter', Math.max(0, available - units).toFixed(3));
     setText('#lateLeaveRemainingSalaryMinutes', Math.max(0, Number(lateLeaveCreditState.salaryRemainingMinutes || 0) - allocated));
@@ -895,7 +896,7 @@ function submitLateLeavePost() {
             posting_token: latePostState.allocationToken,
             base_from: frame.base_date_from || '',
             base_to: frame.base_date_to || '',
-            bucket: $('#lateLeaveBucket').val() || ''
+            bucket: ''
         },
         successCallback: function (res) {
             Swal.fire('Success', res?.message || 'Record was successfully saved.', 'success');

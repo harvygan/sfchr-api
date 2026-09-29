@@ -149,13 +149,11 @@
                                 <div><span class="la-info-label">Inclusive To</span><strong class="la-info-value" id="view_inclusive_to"></strong></div>
                             </div>
 
-                            <div class="la-subsection-label">Requested Leave Credits</div>
+                            <div class="la-subsection-label">Leave Days &amp; Automatic Funding</div>
                             <div class="la-credit-grid la-credit-grid-requested">
-                                <div><span>SL</span><strong id="view_apply_sl"></strong></div>
-                                <div><span>VL</span><strong id="view_apply_vl"></strong></div>
-                                <div><span>Total</span><strong id="view_apply_total"></strong></div>
-                                <div><span>SIL</span><strong id="view_apply_sil"></strong></div>
-                                <div><span>Unpaid / Other</span><strong id="view_apply_unpaid"></strong></div>
+                                <div><span>Total Leave Days</span><strong id="view_apply_total"></strong></div>
+                                <div><span>Paid</span><strong id="view_apply_paid"></strong></div>
+                                <div><span>Unpaid</span><strong id="view_apply_unpaid"></strong></div>
                             </div>
 
                             <div class="la-request-notes">
@@ -187,19 +185,16 @@
                             <div><h6>Funding &amp; Leave Credits</h6><small>Requested, available and reserved balances</small></div>
                         </div>
                         <div class="la-card-body la-funding-body">
-                            <div class="la-subsection-label">Funding Requested</div>
+                            <div class="la-subsection-label">Automatic Funding Requested</div>
                             <div class="la-credit-grid">
-                                <div><span>VL</span><strong id="view_requested_vl"></strong></div>
-                                <div><span>SL</span><strong id="view_requested_sl"></strong></div>
-                                <div><span>SIL</span><strong id="view_requested_sil"></strong></div>
                                 <div><span>Paid</span><strong id="view_requested_paid"></strong></div>
                                 <div><span>Unpaid</span><strong id="view_requested_unpaid"></strong></div>
                                 <div><span>Other</span><strong id="view_requested_other"></strong></div>
                             </div>
                             <div class="la-subsection-label la-balance-heading">Credit Balances</div>
                             <div class="la-balance-grid">
-                                <div class="la-balance-row"><span>Available</span><strong>VL <span id="view_available_vl"></span></strong><strong>SL <span id="view_available_sl"></span></strong><strong>SIL <span id="view_available_sil"></span></strong></div>
-                                <div class="la-balance-row"><span>Reserved</span><strong>VL <span id="view_reserved_vl"></span></strong><strong>SL <span id="view_reserved_sl"></span></strong><strong>SIL <span id="view_reserved_sil"></span></strong></div>
+                                <div class="la-balance-row"><span>Available pooled credit</span><strong id="view_available_total"></strong></div>
+                                <div class="la-balance-row"><span>Reserved pooled credit</span><strong id="view_reserved_total"></strong></div>
                             </div>
                             <div class="la-final-funding"><span>Final Approved Funding</span><strong id="view_final_funding">Pending HR approval</strong></div>
                         </div>

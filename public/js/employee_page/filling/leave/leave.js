@@ -8,6 +8,10 @@ let leaveTable = null;
 let leaveModalInstance = null;
 let leaveDtrModalInstance = null;
 let leaveDetailsModalInstance = null;
+let balanceRequest = null;
+let balanceRequestSequence = 0;
+let proposalRequest = null;
+let proposalRequestSequence = 0;
 let currentLeaveBalance = {
     configured: false,
     integrity_error: false,
@@ -230,38 +234,6 @@ $(function () {
         $('#leaveSpendDefault').removeClass('leave-hidden');
     }
 
-    function computeApplyTotal() {
-        const sl = parseFloat($('#apply_sl').val()) || 0;
-        const vl = parseFloat($('#apply_vl').val()) || 0;
-        const sil = parseFloat($('#apply_sil').val()) || 0;
-        const unpaid = parseFloat($('#requested_unpaid').val()) || 0;
-        const other = parseFloat($('#requested_other').val()) || 0;
-        let total = sl + vl + sil;
-        total += unpaid + other;
-
-        $('#apply_total').val(total > 0 ? total.toFixed(3) : '');
-    }
-
-    function autoFillApplyByLeaveType() {
-        const type = $('input[name="leave_type"]:checked').val() || '';
-        const nwd = parseFloat($('#nwd').val()) || 0;
-
-        if (type === 'Sick Leave') {
-            $('#apply_sl').val(nwd ? nwd.toFixed(3) : '');
-            $('#apply_vl, #apply_sil').val('');
-        } else if (type === 'Vacation Leave' || (type === 'Forced Leave' && !currentLeaveBalance.is_sil_aware)) {
-            $('#apply_vl').val(nwd ? nwd.toFixed(3) : '');
-            $('#apply_sl, #apply_sil').val('');
-        } else if (type === 'Forced Leave' || type === 'Service Incentive Leave') {
-            $('#apply_sil').val(nwd ? nwd.toFixed(3) : '');
-            $('#apply_sl, #apply_vl').val('');
-        } else {
-            $('#apply_sl, #apply_vl, #apply_sil').val('');
-        }
-
-        computeApplyTotal();
-    }
-
     function fillSpentLeave(row) {
         const spentCode = parseInt(row.spentleave_code || 0, 10);
 
@@ -326,13 +298,7 @@ $(function () {
             available_sil: parseFloat(data?.available_sil || 0)
         };
 
-        $('#remaining_sl').text(parseFloat(data?.remaining_sl || 0).toFixed(3));
-        $('#remaining_vl').text(parseFloat(data?.remaining_vl || 0).toFixed(3));
-        $('#remaining_sil').text(parseFloat(data?.remaining_sil || 0).toFixed(3));
         $('#remaining_total').text(parseFloat(data?.remaining_total || 0).toFixed(3));
-        $('#available_sl').text(currentLeaveBalance.available_sl.toFixed(3));
-        $('#available_vl').text(currentLeaveBalance.available_vl.toFixed(3));
-        $('#available_sil').text(currentLeaveBalance.available_sil.toFixed(3));
         $('#available_total').text(parseFloat(data?.available_total || 0).toFixed(3));
         $('#remaining_leave_value').text(`PHP ${parseFloat(data?.remaining_leave_value || 0).toFixed(2)}`);
         $('#balance_as_of').text(data?.balance_as_of || DEFAULTS.balanceMonth || '');
@@ -344,33 +310,30 @@ $(function () {
     }
 
     function applyLeaveTypeAvailability() {
-        const vlUnavailable = !currentLeaveBalance.configured
-            || currentLeaveBalance.integrity_error
-            || currentLeaveBalance.available_vl <= 0;
-        const slUnavailable = !currentLeaveBalance.configured
-            || currentLeaveBalance.integrity_error
-            || currentLeaveBalance.available_sl <= 0;
-        const silUnavailable = !currentLeaveBalance.configured
-            || currentLeaveBalance.integrity_error
-            || !currentLeaveBalance.is_sil_aware
-            || currentLeaveBalance.available_sil <= 0;
-
-        $('#leave_vacation').prop('disabled', vlUnavailable);
-        $('#leave_forced').prop('disabled', currentLeaveBalance.is_sil_aware ? silUnavailable : vlUnavailable);
-        $('#leave_sick').prop('disabled', slUnavailable);
-        $('#leave_service_incentive').prop('disabled', silUnavailable);
-        $('#leaveServiceIncentiveChoice').toggleClass('leave-hidden', !currentLeaveBalance.is_sil_aware);
+        // SIL visibility is a server-authoritative domain/setup rule. Credit
+        // balances never disable a leave type; an empty SIL bucket is handled
+        // by the pooled funding allocator and its unpaid remainder.
+        $('#leaveServiceIncentiveChoice')
+            .toggleClass('leave-hidden', !currentLeaveBalance.is_sil_aware)
+            .find('input[name="leave_type"]')
+            .prop('disabled', !currentLeaveBalance.is_sil_aware);
 
         const $selectedType = $('input[name="leave_type"]:checked');
         if ($selectedType.length && $selectedType.prop('disabled')) {
             $selectedType.prop('checked', false);
             renderLeaveSpendPanel('');
-            $('#apply_sl, #apply_vl, #apply_sil, #apply_total').val('');
+            $('#apply_total').val('');
+            $('#requested_paid, #requested_unpaid_display').text('0.000');
         }
     }
 
     function fetchBalance() {
-        ajaxRequest({
+        const sequence = ++balanceRequestSequence;
+        if (balanceRequest && typeof balanceRequest.abort === 'function') {
+            balanceRequest.abort();
+        }
+
+        balanceRequest = ajaxRequest({
             url: ROUTES.balance,
             method: 'GET',
             data: {
@@ -379,11 +342,17 @@ $(function () {
             }
         })
             .done(function (res) {
+                if (sequence !== balanceRequestSequence) {
+                    return;
+                }
                 if (res?.success) {
                     updateBalanceView(res.data || {});
                 }
             })
-            .fail(function () {
+            .fail(function (xhr, status) {
+                if (status === 'abort' || sequence !== balanceRequestSequence) {
+                    return;
+                }
                 updateBalanceView({
                     remaining_sl: 0,
                     remaining_vl: 0,
@@ -400,15 +369,44 @@ $(function () {
             });
     }
 
+    function clearFundingPreview() {
+        $('#nwd').val('');
+        $('#apply_total').val('');
+        $('#requested_paid, #requested_unpaid_display').text('0.000');
+        $('#funding_version').val('0');
+    }
+
+    function proposalKey() {
+        return [
+            $('input[name="leave_type"]:checked').val() || '',
+            $('#inclusive_from').val() || '',
+            $('#inclusive_to').val() || '',
+            $('#filing_date').val() || '',
+            $('#duration_type').val() || 'whole_day',
+            $('#leave_id').val() || ''
+        ].join('|');
+    }
+
     function fetchProposal() {
         const type = $('input[name="leave_type"]:checked').val();
         const from = $('#inclusive_from').val();
         const to = $('#inclusive_to').val();
+        const sequence = ++proposalRequestSequence;
+        const requestedKey = proposalKey();
+
+        if (proposalRequest && typeof proposalRequest.abort === 'function') {
+            proposalRequest.abort();
+        }
+
         if (!type || !from || !to || !$('#filing_date').val()) {
+            clearFundingPreview();
             return;
         }
 
-        ajaxRequest({
+        // The endpoint calculates working days, reservation-aware balance,
+        // and funding as one authoritative proposal. Do not send or reuse a
+        // browser-computed working-day value.
+        proposalRequest = ajaxRequest({
             url: ROUTES.proposal,
             method: 'GET',
             data: {
@@ -420,18 +418,22 @@ $(function () {
                 leave_id: $('#leave_id').val()
             }
         }).done(function (res) {
+            if (sequence !== proposalRequestSequence || requestedKey !== proposalKey()) {
+                return;
+            }
             const data = res?.data || {};
             $('#nwd').val(Number(data.number_of_working_days || 0).toFixed(3));
             $('#funding_version').val(data.funding_version || 0);
             const funding = data.funding || {};
-            $('#apply_sl').val(Number(funding.sl || 0).toFixed(3));
-            $('#apply_vl').val(Number(funding.vl || 0).toFixed(3));
-            $('#apply_sil').val(Number(funding.sil || 0).toFixed(3));
-            $('#requested_unpaid').val(Number(funding.unpaid || 0).toFixed(3));
-            $('#requested_other').val(Number(funding.other || 0).toFixed(3));
             $('#apply_total').val(Number(funding.total || data.number_of_working_days || 0).toFixed(3));
+            $('#requested_paid').text(Number(funding.paid_total ?? 0).toFixed(3));
+            $('#requested_unpaid_display').text(Number(funding.unpaid ?? 0).toFixed(3));
             updateBalanceView(data.balance || {});
-            computeApplyTotal();
+        }).fail(function (xhr, status) {
+            if (status === 'abort' || sequence !== proposalRequestSequence) {
+                return;
+            }
+            clearFundingPreview();
         });
     }
 
@@ -504,12 +506,8 @@ $(function () {
         $('input[name="leave_type"]').prop('checked', false);
         $('#employee_name').val(DEFAULTS.employeeName || '');
 
-        $('#apply_sl').val('');
-        $('#apply_vl').val('');
-        $('#apply_sil').val('');
-        $('#requested_unpaid').val('');
-        $('#requested_other').val('');
         $('#apply_total').val('');
+        $('#requested_paid, #requested_unpaid_display').text('0.000');
         $('#funding_version').val('0');
 
         $('#leave_spent_vacation_note').val('');
@@ -564,11 +562,9 @@ $(function () {
                 $('#duration_type').val(row.duration_type || 'whole_day').trigger('change.select2');
                 $('#purpose').val(row.purpose || '');
                 $('#leave_type_other').val(row.leave_type_other || '');
-                $('#apply_sl').val(row.apply_sl || '');
-                $('#apply_vl').val(row.apply_vl || '');
-                $('#apply_sil').val(row.apply_sil || '');
-                $('#requested_unpaid').val(row.requested_unpaid || '0.000');
-                $('#requested_other').val(row.requested_other || '0.000');
+                $('#apply_total').val(Number(row.apply_total || row.nwd || 0).toFixed(3));
+                $('#requested_unpaid_display').text(Number(row.requested_unpaid || 0).toFixed(3));
+                $('#requested_paid').text(Math.max(0, Number(row.apply_total || row.nwd || 0) - Number(row.requested_unpaid || 0)).toFixed(3));
                 $('#funding_version').val(row.funding_version || 0);
 
                 if (row.leave_type) {
@@ -580,7 +576,6 @@ $(function () {
                 renderLeaveSpendPanel(row.leave_type || '');
                 syncDurationDateFields();
                 fillSpentLeave(row);
-                computeApplyTotal();
                 updateBalanceView({
                     remaining_sl: row.remaining_sl,
                     remaining_vl: row.remaining_vl,
@@ -791,11 +786,9 @@ $(function () {
 
     function renderFundingAmounts(funding) {
         const amounts = [
-            ['VL', funding?.vl],
-            ['SL', funding?.sl],
-            ['SIL', funding?.sil],
             ['Paid', funding?.paid_total],
-            ['Unpaid', funding?.unpaid]
+            ['Unpaid', funding?.unpaid],
+            ['Total', funding?.total]
         ];
 
         return `<dl class="leave-detail-funding-values">${amounts.map(function ([label, value]) {
@@ -851,12 +844,7 @@ $(function () {
         $(document).on('change', '.leave-type', function () {
             renderLeaveSpendPanel($(this).val());
             syncDurationDateFields();
-            autoFillApplyByLeaveType();
             fetchProposal();
-        });
-
-        $('#apply_sl, #apply_vl, #apply_sil, #requested_unpaid, #requested_other').on('input', function () {
-            computeApplyTotal();
         });
 
         $('#inclusive_from').on('change', function () {

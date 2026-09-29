@@ -356,6 +356,7 @@ class LeaveCreditBalanceService
         $dtrIds = $employees->pluck('dtrid')->filter()->map(fn ($id) => (int) $id)->unique()->values();
         $hasSilTransactionSchema = $this->hasSilTransactionSchema();
         $hasLeavefileModleave = Schema::hasColumn('leavefile', 'modleave');
+        $hasNormalizedFundingSchema = Schema::hasTable('leave_request_funding_allocations');
         $credits = $dtrIds->isEmpty()
             ? collect()
             : DB::table('emleaverec')->whereIn('emid', $dtrIds)->where('yrleave', $creditYear)->get();
@@ -406,7 +407,7 @@ class LeaveCreditBalanceService
                     ->whereIn('consumed.emid', $employeeIds)
                     ->whereDate('consumed.dateeffect', '>=', sprintf('%d-01-01', $creditYear))
                     ->whereDate('consumed.dateeffect', '<=', $consumptionThrough->toDateString())
-                    ->selectRaw($this->consumptionAggregateSql('consumed', 'filing', true, $hasLeavefileModleave))
+                    ->selectRaw($this->consumptionAggregateSql('consumed', 'filing', true, $hasLeavefileModleave, $hasNormalizedFundingSchema))
                     ->groupBy('consumed.emid')
                     ->get()
                     ->keyBy(fn ($row) => (string) $row->emid);
@@ -487,6 +488,7 @@ class LeaveCreditBalanceService
                 null,
                 $hasSilTransactionSchema,
                 $hasLeavefileModleave,
+                $hasNormalizedFundingSchema,
             );
         }
 
@@ -1319,7 +1321,13 @@ class LeaveCreditBalanceService
             });
         }
 
-        $row = $query->selectRaw($this->consumptionAggregateSql('consumed', 'filing', false))->first();
+        $row = $query->selectRaw($this->consumptionAggregateSql(
+            'consumed',
+            'filing',
+            false,
+            null,
+            Schema::hasTable('leave_request_funding_allocations'),
+        ))->first();
 
         return [$this->toUnits($row->vl ?? 0), $this->toUnits($row->sl ?? 0), $this->toUnits($row->sil ?? 0)];
     }
@@ -1395,6 +1403,7 @@ class LeaveCreditBalanceService
             $excludeLeaveRequestId,
             null,
             null,
+            null,
         )->get((string) $employeeId);
 
         return [
@@ -1412,6 +1421,7 @@ class LeaveCreditBalanceService
         ?int $excludeLeaveRequestId = null,
         ?bool $hasSilTransactionSchema = null,
         ?bool $hasLeavefileModleave = null,
+        ?bool $hasNormalizedFundingSchema = null,
     ): Collection {
         $employeeIds = array_values(array_unique(array_map('intval', $employeeIds)));
         $reservations = collect();
@@ -1445,6 +1455,7 @@ class LeaveCreditBalanceService
 
         $hasSilTransactionSchema ??= $this->hasSilTransactionSchema();
         $hasLeavefileModleave ??= Schema::hasColumn('leavefile', 'modleave');
+        $hasNormalizedFundingSchema ??= Schema::hasTable('leave_request_funding_allocations');
         $filingColumns = [
             'filing.id',
             'filing.emid',
@@ -1462,7 +1473,7 @@ class LeaveCreditBalanceService
         $filings = $query->orderBy('filing.id')->get($filingColumns);
 
         $normalizedByLeave = collect();
-        if (Schema::hasTable('leave_request_funding_allocations') && $filings->isNotEmpty()) {
+        if ($hasNormalizedFundingSchema && $filings->isNotEmpty()) {
             $normalizedByLeave = DB::table('leave_request_funding_allocations')
                 ->whereIn('leavefile_id', $filings->pluck('id')->all())
                 ->where('stage', 'requested')
@@ -1528,10 +1539,20 @@ class LeaveCreditBalanceService
         return $reservations;
     }
 
-    private function consumptionAggregateSql(string $consumed, string $filing, bool $includeEmployee = true, ?bool $hasLegacyTypeMapping = null): string
+    private function consumptionAggregateSql(
+        string $consumed,
+        string $filing,
+        bool $includeEmployee = true,
+        ?bool $hasLegacyTypeMapping = null,
+        ?bool $hasNormalizedFundingSchema = null,
+    ): string
     {
         $prefix = $includeEmployee ? $consumed.'.emid AS emid, ' : '';
         $legacyTypeMapping = $hasLegacyTypeMapping ?? Schema::hasColumn('leavefile', 'modleave');
+        $normalizedFunding = $hasNormalizedFundingSchema ?? Schema::hasTable('leave_request_funding_allocations');
+        $hasActiveFinalAllocation = $normalizedFunding
+            ? "EXISTS (SELECT 1 FROM leave_request_funding_allocations AS normalized_final WHERE normalized_final.leavefile_id = {$filing}.id AND normalized_final.stage = 'final' AND normalized_final.status = 'active')"
+            : '0 = 1';
         $legacyVl = $legacyTypeMapping
             ? " OR ({$filing}.leave_credit_bucket IS NULL AND {$filing}.modleave IN (1, 4))"
             : '';
@@ -1540,9 +1561,9 @@ class LeaveCreditBalanceService
             : '';
 
         return $prefix
-            ."COALESCE(SUM(CASE WHEN {$filing}.id IS NULL OR {$filing}.leave_credit_bucket = 'vl'{$legacyVl} THEN {$consumed}.vl ELSE 0 END), 0) AS vl, "
-            ."COALESCE(SUM(CASE WHEN {$filing}.id IS NULL OR {$filing}.leave_credit_bucket = 'sl'{$legacySl} THEN {$consumed}.sl ELSE 0 END), 0) AS sl, "
-            ."COALESCE(SUM(CASE WHEN {$filing}.id IS NOT NULL AND {$filing}.leave_credit_bucket = 'sil' THEN {$consumed}.sil ELSE 0 END), 0) AS sil";
+            ."COALESCE(SUM(CASE WHEN {$filing}.id IS NULL OR {$hasActiveFinalAllocation} OR {$filing}.leave_credit_bucket = 'vl'{$legacyVl} THEN {$consumed}.vl ELSE 0 END), 0) AS vl, "
+            ."COALESCE(SUM(CASE WHEN {$filing}.id IS NULL OR {$hasActiveFinalAllocation} OR {$filing}.leave_credit_bucket = 'sl'{$legacySl} THEN {$consumed}.sl ELSE 0 END), 0) AS sl, "
+            ."COALESCE(SUM(CASE WHEN {$filing}.id IS NOT NULL AND ({$hasActiveFinalAllocation} OR {$filing}.leave_credit_bucket = 'sil') THEN {$consumed}.sil ELSE 0 END), 0) AS sil";
     }
 
     private function reservationAggregateSql(string $filing, bool $includeEmployee = true, ?bool $hasLegacyTypeMapping = null): string

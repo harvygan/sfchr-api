@@ -1181,20 +1181,16 @@
                 <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border" id="lateLeaveModeBadge">Leave Credit</span>
               </div>
               <div class="row g-3 align-items-stretch">
-                <div class="col-lg-7" id="lateLeaveBucketWrap">
+                <div class="col-lg-7 d-none" id="lateLeaveBucketWrap">
                   <div class="late-leave-selection-card">
-                    <div class="selection-title">Selected leave credit type</div>
-                    <div class="small text-muted mt-1">Choose the leave bucket that will receive the calculated units.</div>
+                    <div class="selection-title">Pooled leave credit</div>
+                    <div class="small text-muted mt-1">Eligible leave-credit sources receive the calculated units automatically.</div>
                     <div class="late-leave-selected-bucket">
                       <span class="bucket-name" id="lateLeaveSelectedBucketLabel">Vacation Leave</span>
                       <span class="bucket-code" id="lateLeaveSelectedBucketCode">VL</span>
                     </div>
-                    <select class="d-none" id="lateLeaveBucket" aria-label="Leave credit type">
-                      <option value="vl">Vacation Leave (VL)</option>
-                      <option value="sl">Sick Leave (SL)</option>
-                      <option value="sil">Service Incentive Leave (SIL)</option>
-                    </select>
-                    <div class="form-text mt-2" id="lateLeaveBucketHint">Only leave types allowed by the employee's policy can be selected.</div>
+                    <input type="hidden" id="lateLeaveBucket" value="">
+                    <div class="form-text mt-2" id="lateLeaveBucketHint">Eligible sources are selected automatically from the frozen policy.</div>
                   </div>
                 </div>
                 <div class="col-lg-5" id="lateLeaveMinutesWrap">
@@ -1208,6 +1204,22 @@
                     </div>
                   </div>
                 </div>
+              </div>
+              <div class="late-leave-panel late-leave-summary-card mt-3" id="lateLeaveCreditSummary" aria-live="polite">
+                <div class="late-leave-section-title mb-2">
+                  <div>
+                    <div class="fw-semibold">Leave Credit Summary</div>
+                    <div class="small text-muted">Server-authoritative preview; posting revalidates the current balance.</div>
+                  </div>
+                </div>
+                <div class="row g-2">
+                  <div class="col-md-4"><div class="small text-muted">Total Available Leave Credit</div><div class="fw-semibold"><span id="lateLeaveAvailableBefore">0.000</span> days</div></div>
+                  <div class="col-md-4"><div class="small text-muted">Minutes to Convert</div><div class="fw-semibold"><span id="lateLeaveMinutesPreview">0</span> min</div></div>
+                  <div class="col-md-4"><div class="small text-muted">Leave Credit to Use</div><div class="fw-semibold"><span id="lateLeaveCreditToUse">0.000</span> days</div></div>
+                  <div class="col-md-4"><div class="small text-muted">Remaining After Posting</div><div class="fw-semibold"><span id="lateLeaveRemainingAfter">0.000</span> days</div></div>
+                  <div class="col-md-4"><div class="small text-muted">Uncovered Minutes</div><div class="fw-semibold"><span id="lateLeaveUncoveredMinutes">0</span> min</div></div>
+                </div>
+                <div class="alert alert-warning py-2 px-3 mt-3 mb-0 d-none" id="lateLeavePreviewWarning" role="alert"></div>
               </div>
               <div id="lateLeaveModeHelp">
                 <div class="form-text mt-3">The total is server-derived. Leave Credit minutes are allocated oldest eligible source first; each source keeps its own schedule basis.</div>

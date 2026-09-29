@@ -17,6 +17,9 @@ let dtrAllModal = null;
 let adjustPasswordModal = null;
 let adjustModal = null;
 let latePostModal = null;
+let lateLeavePreviewRequest = null;
+let lateLeavePreviewSequence = 0;
+let lateLeavePreviewTimer = null;
 let otPostModal = null;
 let bulkPostModal = null;
 let postListModal = null;
@@ -311,6 +314,7 @@ function bindEvents() {
     $('#lateLeavePostCoverageType').on('change select2:select', function () {
         syncDtrPostPeriodOptions('#lateLeavePostCoverageType', '#lateLeavePostCutoff');
         syncLateLeavePostCoverageType();
+        updateLateLeaveCreditPreview();
     });
 
     $('#late-salary-tab').on('shown.bs.tab', function () {
@@ -1705,7 +1709,7 @@ function openLatePostModal(dtrid, name, dtrRecordId) {
     }
     $('#btnSubmitLateSalaryPost').removeClass('d-none');
     $('#btnSubmitLateLeavePost').addClass('d-none');
-    $('#lateLeaveBucket').val('vl');
+    $('#lateLeaveBucket').val('');
     toggleLateLeavePostingMode();
 
     latePostModal.show();
@@ -1820,6 +1824,8 @@ function fillLatePostModal(data) {
         $('#lateLeaveBucket').val(lateLeaveCreditState.eligibleBuckets[0]);
     }
     toggleLateLeavePostingMode();
+    renderLateLeavePreview(leaveCredit.preview || null);
+    updateLateLeaveCreditPreview();
 
     computeLateSalaryTotals();
 }
@@ -1847,11 +1853,6 @@ function syncLateLeaveBucketCards() {
     const selectedBucket = String($('#lateLeaveBucket').val() || 'vl').toLowerCase();
     const eligibleBuckets = lateLeaveCreditState.eligibleBuckets || [];
     const silAware = Boolean($('#lateLeaveCreditSilBalance').is(':visible'));
-    const labels = {
-        vl: { name: 'Vacation Leave', code: 'VL' },
-        sl: { name: 'Sick Leave', code: 'SL' },
-        sil: { name: 'Service Incentive Leave', code: 'SIL' }
-    };
 
     $('.late-leave-bucket-card').each(function () {
         const bucket = String($(this).data('bucket') || '').toLowerCase();
@@ -1866,78 +1867,101 @@ function syncLateLeaveBucketCards() {
             .attr('aria-pressed', active ? 'true' : 'false');
     });
 
-    const selected = labels[selectedBucket] || labels.vl;
-    $('#lateLeaveSelectedBucketLabel').text(selected.name);
-    $('#lateLeaveSelectedBucketCode').text(selected.code);
+    $('#lateLeaveSelectedBucketLabel').text('Pooled Leave Credit');
+    $('#lateLeaveSelectedBucketCode').text('POOL');
     $('#lateLeaveBucketHint').text(lateLeaveCreditState.enabled
-        ? 'Only leave types allowed by the employee\'s policy can be selected.'
-        : 'Leave Credit conversion is not enabled for this employee policy. The balance cards are read-only.');
+        ? 'Eligible leave-credit sources are allocated automatically; no source selection is required.'
+        : 'Leave Credit conversion is not enabled for this employee policy.');
+    $('.late-leave-bucket-card').addClass('d-none');
 }
 
 function toggleLateLeavePostingMode() {
     const leaveCredit = Boolean(lateLeaveCreditState.enabled && lateLeaveCreditState.eligibleBuckets.length > 0);
-    $('#lateLeaveBucketWrap, #lateLeaveMinutesWrap, #lateLeaveModeHelp, #lateLeaveCreditBalances').removeClass('d-none');
-    $('#lateLeaveBucket').prop('disabled', !leaveCredit);
+    $('#lateLeaveBucketWrap, #lateLeaveCreditBalances').addClass('d-none');
+    $('#lateLeaveMinutesWrap, #lateLeaveModeHelp').toggleClass('d-none', !leaveCredit);
     $('#lateLeaveMinutesToPost').prop('disabled', !leaveCredit);
     syncLateLeaveBucketCards();
-    updateLateLeaveCreditPreview();
+    if (latePostState.payload) {
+        updateLateLeaveCreditPreview();
+    }
 }
 
-// Aggregate Leave Credit preview: allocate requested minutes oldest-source-first
-// and calculate each source's rounded units independently.
-function updateLateLeaveCreditPreview() {
-    const bucket = String($('#lateLeaveBucket').val() || 'vl').toLowerCase();
-    const requested = Math.max(0, Math.floor(Number($('#lateLeaveMinutesToPost').val() || 0)));
-    const rows = Array.isArray(lateLeaveCreditState.breakdown) ? lateLeaveCreditState.breakdown : [];
-    let remaining = requested;
-    let allocated = 0;
-    let unitsThousandths = 0;
-
-    rows.forEach(function (row) {
-        if (remaining <= 0) return;
-        const availableMinutes = Math.max(0, Number(row.remaining_unallocated_minutes || 0));
-        const scheduled = Math.max(0, Number(row.scheduled_workday_minutes || 0));
-        if (availableMinutes <= 0 || scheduled <= 0) return;
-        const portion = Math.min(remaining, availableMinutes);
-        allocated += portion;
-        remaining -= portion;
-        unitsThousandths += Math.floor(((portion * 1000) / scheduled) + 0.5);
-    });
-
-    if (rows.length === 0) {
-        const scheduled = Number(lateLeaveCreditState.scheduledMinutes || 0);
-        const sourceMinutes = Math.max(0, Math.floor(Number(lateLeaveCreditState.sourceMinutes || 0)));
-        const portion = Math.min(requested, sourceMinutes);
-        allocated = portion;
-        remaining = requested - portion;
-        unitsThousandths = scheduled > 0 && portion > 0
-            ? Math.floor(((portion * 1000) / scheduled) + 0.5)
-            : 0;
-    }
-
-    const units = unitsThousandths / 1000;
-    const available = Number(lateLeaveCreditState.available?.[bucket] || 0);
-    const hasSchedule = allocated > 0 && units > 0;
+function renderLateLeavePreview(preview) {
+    const data = preview || {};
+    const available = Number(data.total_available_leave_credit ?? data.available_units ?? 0);
+    const requested = Number(data.requested_minutes || 0);
+    const units = Number(data.leave_credit_to_use ?? data.credit_units_to_use ?? 0);
+    const remaining = Number(data.remaining_after_posting ?? data.remaining_units_after_posting ?? 0);
+    const uncovered = Number(data.uncovered_minutes || 0);
     const conversionReady = Boolean(lateLeaveCreditState.enabled && lateLeaveCreditState.eligibleBuckets.length > 0);
-    const selectedAfter = Math.max(0, available - units);
-    const afterValues = {
-        vl: Number(lateLeaveCreditState.available?.vl || 0),
-        sl: Number(lateLeaveCreditState.available?.sl || 0),
-        sil: Number(lateLeaveCreditState.available?.sil || 0)
-    };
-    if (conversionReady) {
-        afterValues[bucket] = selectedAfter;
-    }
-    $('#lateLeaveCreditVlAfter').text(afterValues.vl.toFixed(3));
-    $('#lateLeaveCreditSlAfter').text(afterValues.sl.toFixed(3));
-    $('#lateLeaveCreditSilAfter').text(afterValues.sil.toFixed(3));
+
+    $('#lateLeaveAvailableBefore').text(available.toFixed(3));
+    $('#lateLeaveMinutesPreview').text(Math.max(0, Math.round(requested)));
+    $('#lateLeaveCreditToUse').text(units.toFixed(3));
+    $('#lateLeaveRemainingAfter').text(Math.max(0, remaining).toFixed(3));
+    $('#lateLeaveUncoveredMinutes').text(Math.max(0, Math.round(uncovered)));
+    $('#lateLeaveRemainingSalaryMinutes').text(Math.max(0, Number(lateLeaveCreditState.salaryRemainingMinutes || 0) - Number(data.coverable_minutes || 0)));
+
+    const warning = String(data.message || (uncovered > 0 ? 'Available Leave Credit is insufficient. Posting the whole conversion is not allowed.' : '')).trim();
+    $('#lateLeavePreviewWarning').toggleClass('d-none', warning === '').text(warning);
     $('#lateLeaveModeHelp .form-text').text(!conversionReady
         ? 'Leave Credit conversion is not enabled for this employee policy. Review the leave-credit policy settings before posting.'
-        : (hasSchedule
-            ? 'Uses the authoritative schedule for each source date and one selected bucket from the frozen eligible set. The server derives the source minutes and validates Available.'
-            : 'Leave Credit conversion unavailable: no authoritative scheduled workday exists for an eligible source in this frame.'));
-    $('#lateLeaveRemainingSalaryMinutes').text(Math.max(0, Number(lateLeaveCreditState.salaryRemainingMinutes || 0) - allocated));
-    $('#btnSubmitLateLeavePost').prop('disabled', !conversionReady || requested < 1 || remaining > 0 || units <= 0 || available < units);
+        : 'The preview uses the authoritative schedule and pooled balance. Posting revalidates both inside the transaction.');
+    $('#btnSubmitLateLeavePost').prop('disabled', !conversionReady || !Boolean(data.can_post));
+}
+
+function updateLateLeaveCreditPreview() {
+    if (lateLeavePreviewTimer) {
+        clearTimeout(lateLeavePreviewTimer);
+    }
+    lateLeavePreviewTimer = setTimeout(requestLateLeaveCreditPreview, 150);
+}
+
+function requestLateLeaveCreditPreview() {
+    const sequence = ++lateLeavePreviewSequence;
+    if (lateLeavePreviewRequest && typeof lateLeavePreviewRequest.abort === 'function') {
+        lateLeavePreviewRequest.abort();
+    }
+
+    const requested = Math.max(0, Math.floor(Number($('#lateLeaveMinutesToPost').val() || 0)));
+    const f = getFilters();
+    lateLeavePreviewRequest = request({
+        method: 'GET',
+        url: ROUTES.latePostForm,
+        data: Object.assign({
+            dtrid: latePostState.dtrid,
+            dtr_record_id: latePostState.dtrRecordId || '',
+            preview_minutes: requested,
+            post_month: selectedDtrPostMonth('#lateLeavePostMonth'),
+            post_year: $('#lateLeavePostYear').val(),
+            post_cutoff: $('#lateLeavePostCutoff').val()
+        }, f),
+        success: function (res) {
+            if (sequence !== lateLeavePreviewSequence) {
+                return;
+            }
+            const data = res.data || {};
+            const preview = data.leave_credit?.preview || null;
+            if (preview) {
+                lateLeaveCreditState.salaryRemainingMinutes = Number(data.leave_credit?.remaining_unallocated_minutes || lateLeaveCreditState.salaryRemainingMinutes || 0);
+                renderLateLeavePreview(preview);
+            }
+        },
+        error: function (xhr, status) {
+            if (status === 'abort' || sequence !== lateLeavePreviewSequence) {
+                return;
+            }
+            renderLateLeavePreview({
+                requested_minutes: requested,
+                available_units: 0,
+                credit_units_to_use: 0,
+                remaining_units_after_posting: 0,
+                uncovered_minutes: requested,
+                can_post: false,
+                message: xhr?.responseJSON?.message || 'Unable to load the authoritative Leave Credit preview.'
+            });
+        }
+    });
 }
 
 function submitLateSalaryPost() {
@@ -2012,7 +2036,7 @@ function submitLateLeavePost() {
             allocation_mode: 'aggregate',
             leave_credit_minutes: $('#lateLeaveMinutesToPost').val() || 0,
             posting_token: latePostState.allocationToken,
-            bucket: $('#lateLeaveBucket').val() || ''
+            bucket: ''
         },
         success: function (res) {
             if (res.status) {

@@ -796,6 +796,22 @@ class DtrRecordController extends Controller
             ? 0.0
             : $this->leaveCreditBalances->fromUnits($this->leaveCreditConversions->minutesToUnits(max(0, $leaveSourceMinutes), $scheduledWorkdayMinutes));
         $dtrEligibleBuckets = $this->leaveCreditConversions->eligibleBuckets($leaveCredit);
+        $previewMinutes = $request->filled('preview_minutes')
+            ? max(0, (int) $request->input('preview_minutes'))
+            : max(0, (int) $aggregate['remaining_unallocated_minutes']);
+        $previewYear = is_numeric($request->input('post_year'))
+            ? (int) $request->input('post_year')
+            : $year;
+        $leaveCreditPreview = $this->minuteAllocations->isAvailable()
+            ? $this->minuteAllocations->previewLeave(
+                employee: $employee,
+                from: $from,
+                to: $to,
+                minutes: $previewMinutes,
+                bucket: null,
+                creditYear: $previewYear,
+            )
+            : null;
 
         $halfDays = round($split['days'] / 2, 3);
         $halfHours = round(($split['hours'] / 2) / 10, 3);
@@ -899,6 +915,7 @@ class DtrRecordController extends Controller
                     'remaining_unallocated_minutes' => (int) $aggregate['remaining_unallocated_minutes'],
                     'source_count' => (int) $aggregate['source_count'],
                     'source_breakdown' => $aggregate['sources'],
+                    'preview' => $leaveCreditPreview,
                 ],
             ],
         ]);
@@ -1626,7 +1643,9 @@ class DtrRecordController extends Controller
                 from: (string) $validated['base_from'],
                 to: (string) $validated['base_to'],
                 minutes: $minutes,
-                bucket: (string) ($validated['bucket'] ?? ''),
+                bucket: trim((string) ($validated['bucket'] ?? '')) !== ''
+                    ? (string) $validated['bucket']
+                    : null,
                 creditYear: $creditYear,
                 creditMonth: $creditMonth,
                 creditCutoff: $creditCutoff,

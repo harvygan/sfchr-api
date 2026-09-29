@@ -175,7 +175,7 @@
                                                 </label>
 
                                                 <label class="leave-radio-option leave-hidden" id="leaveServiceIncentiveChoice" for="leave_service_incentive">
-                                                    <input class="form-check-input leave-type" type="radio" name="leave_type" id="leave_service_incentive" value="Service Incentive Leave" disabled>
+                                                    <input class="form-check-input leave-type" type="radio" name="leave_type" id="leave_service_incentive" value="Service Incentive Leave">
                                                     <span>Service Incentive Leave</span>
                                                 </label>
 
@@ -347,25 +347,16 @@
                                             <thead>
                                                 <tr>
                                                     <th></th>
-                                                    <th>SL</th>
-                                                    <th>VL</th>
-                                                    <th class="leave-sil-column d-none">SIL</th>
-                                                    <th>Total</th>
+                                                    <th>Total Leave Credit</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
                                                 <tr>
                                                     <td class="fw-semibold">Remaining</td>
-                                                    <td id="remaining_sl">0.00</td>
-                                                    <td id="remaining_vl">0.00</td>
-                                                    <td id="remaining_sil" class="leave-sil-column d-none">0.00</td>
                                                     <td id="remaining_total">0.00</td>
                                                 </tr>
                                                 <tr>
                                                     <td class="fw-semibold">Available to File</td>
-                                                    <td id="available_sl">0.00</td>
-                                                    <td id="available_vl">0.00</td>
-                                                    <td id="available_sil" class="leave-sil-column d-none">0.00</td>
                                                     <td id="available_total">0.00</td>
                                                 </tr>
                                             </tbody>
@@ -374,35 +365,23 @@
 
                                         <div class="alert alert-warning py-2 px-3 mt-2 mb-3 d-none" id="leaveCreditWarning" role="alert"></div>
 
-                                        <label class="form-label" for="apply_sl">Requested Funding</label>
+                                        <label class="form-label">Automatic Funding</label>
                                         <div class="row g-2 mb-3">
                                             <div class="col-4">
-                                                <label class="small text-muted" for="apply_sl">SL</label>
-                                                <input type="number" step="0.001" min="0" class="form-control" name="requested_sl" id="apply_sl" placeholder="SL">
+                                                <label class="small text-muted">Paid</label>
+                                                <div class="form-control bg-light" id="requested_paid" aria-readonly="true">0.000</div>
                                             </div>
                                             <div class="col-4">
-                                                <label class="small text-muted" for="apply_vl">VL</label>
-                                                <input type="number" step="0.001" min="0" class="form-control" name="requested_vl" id="apply_vl" placeholder="VL">
-                                            </div>
-                                            <div class="col-4 leave-sil-column d-none">
-                                                <label class="small text-muted" for="apply_sil">SIL</label>
-                                                <input type="number" step="0.001" min="0" class="form-control" name="requested_sil" id="apply_sil" placeholder="SIL">
+                                                <label class="small text-muted">Unpaid</label>
+                                                <div class="form-control bg-light" id="requested_unpaid_display" aria-readonly="true">0.000</div>
                                             </div>
                                             <div class="col-4">
-                                                <label class="small text-muted" for="requested_unpaid">Unpaid</label>
-                                                <input type="number" step="0.001" min="0" class="form-control" name="requested_unpaid" id="requested_unpaid" placeholder="Unpaid">
-                                            </div>
-                                            <div class="col-4">
-                                                <label class="small text-muted" for="requested_other">Other</label>
-                                                <input type="number" step="0.001" min="0" class="form-control" name="requested_other" id="requested_other" placeholder="Other">
-                                            </div>
-                                            <div class="col-4">
-                                                <label class="small text-muted" for="apply_total">Total</label>
+                                                <label class="small text-muted">Total Leave Days</label>
                                                 <input type="number" step="0.001" min="0" class="form-control" name="apply_total" id="apply_total" placeholder="Total" readonly>
                                             </div>
                                         </div>
                                         <input type="hidden" name="funding_version" id="funding_version" value="0">
-                                        <div class="small text-muted">The server recalculates working days from the effective schedule and holidays.</div>
+                                        <div class="small text-muted">Available leave credit is applied automatically. Any uncovered leave is treated as unpaid.</div>
                                 </div>
                             </div>
                     </div>

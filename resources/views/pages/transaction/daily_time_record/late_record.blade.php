@@ -233,13 +233,9 @@
 
           <div class="tab-pane fade" id="lateLeavePane" role="tabpanel">
             <div class="row g-2 align-items-end mb-3">
-              <div class="col-md-3" id="lateLeaveBucketWrap">
-                <label class="form-label" for="lateLeaveBucket">Bucket</label>
-                <select class="form-select" id="lateLeaveBucket">
-                  <option value="vl">VL</option>
-                  <option value="sl">SL</option>
-                  <option value="sil">SIL</option>
-                </select>
+              <div class="col-md-3 d-none" id="lateLeaveBucketWrap">
+                <label class="form-label" for="lateLeaveBucket">Pooled Leave Credit</label>
+                <input type="hidden" id="lateLeaveBucket" value="">
               </div>
               <div class="col-md-3" id="lateLeaveMinutesWrap">
                 <label class="form-label">Total Eligible Late / Undertime Minutes</label>
@@ -270,12 +266,12 @@
             </div>
             <div class="row g-2 mb-3" id="lateLeavePolicySummary">
               <div class="col-md-3"><div class="small text-muted">Posting Method</div><div class="fw-semibold">Leave Credit</div></div>
-              <div class="col-md-3"><div class="small text-muted">Allowed bucket</div><div class="fw-semibold" id="lateLeaveAllowedBucket">Not configured</div></div>
+              <div class="col-md-3"><div class="small text-muted">Automatic source order</div><div class="fw-semibold" id="lateLeaveAllowedBucket">Not configured</div></div>
               <div class="col-md-3"><div class="small text-muted">Scheduled workday minutes</div><div class="fw-semibold" id="lateLeaveScheduledMinutes">—</div></div>
               <div class="col-md-3"><div class="small text-muted">Leave Credit units</div><div class="fw-semibold" id="lateLeaveUnitsPreview">0.000</div></div>
-              <div class="col-md-3"><div class="small text-muted">Selected bucket Remaining</div><div class="fw-semibold" id="lateLeaveSelectedRemaining">0.000</div></div>
-              <div class="col-md-3"><div class="small text-muted">Available Before</div><div class="fw-semibold" id="lateLeaveSelectedAvailable">0.000</div></div>
-              <div class="col-md-3"><div class="small text-muted">Available After</div><div class="fw-semibold" id="lateLeaveSelectedAvailableAfter">0.000</div></div>
+              <div class="col-md-3"><div class="small text-muted">Pooled Remaining</div><div class="fw-semibold" id="lateLeaveSelectedRemaining">0.000</div></div>
+              <div class="col-md-3"><div class="small text-muted">Pooled Available Before</div><div class="fw-semibold" id="lateLeaveSelectedAvailable">0.000</div></div>
+              <div class="col-md-3"><div class="small text-muted">Pooled Available After</div><div class="fw-semibold" id="lateLeaveSelectedAvailableAfter">0.000</div></div>
             </div>
             <div class="row g-2 mb-3" id="lateLeaveCreditBalances">
               <div class="col-md-4"><div class="small text-muted">VL Remaining / Available</div><div class="fw-semibold"><span id="lateLeaveCreditVlRemaining">0.000</span> / <span id="lateLeaveCreditVlAvailable">0.000</span></div></div>

@@ -134,6 +134,12 @@ class LeaveController extends Controller
         $fundingDisplay = $this->leaveFundingProposalService->displaySummary($leave, $fundingSummary);
         $scheduleReview = $this->leaveScheduleReviewService->review($leave);
         $finalFunding = $fundingDisplay['final'];
+        $availableTotal = (float) ($balance['display_available_vl'] ?? 0)
+            + (float) ($balance['display_available_sl'] ?? 0)
+            + (float) ($balance['display_available_sil'] ?? 0);
+        $reservedTotal = (float) ($balance['reserved_vl'] ?? 0)
+            + (float) ($balance['reserved_sl'] ?? 0)
+            + (float) ($balance['reserved_sil'] ?? 0);
 
         return response()->json([
             'status' => true,
@@ -162,9 +168,11 @@ class LeaveController extends Controller
                 'available_vl'         => (float) ($balance['display_available_vl'] ?? 0),
                 'available_sl'         => (float) ($balance['display_available_sl'] ?? 0),
                 'available_sil'        => (float) ($balance['display_available_sil'] ?? 0),
+                'available_total'      => round($availableTotal, 3),
                 'reserved_vl'          => (float) ($balance['reserved_vl'] ?? 0),
                 'reserved_sl'          => (float) ($balance['reserved_sl'] ?? 0),
                 'reserved_sil'         => (float) ($balance['reserved_sil'] ?? 0),
+                'reserved_total'       => round($reservedTotal, 3),
                 'spentname'            => $leave->spentname ?? '',
                 'status'               => $this->resolveFinalStatus($leave),
                 'recommended_by'       => $leave->headApprover?->full_name ?? '',
@@ -298,7 +306,6 @@ class LeaveController extends Controller
             $finalFunding = null;
             if ($hasNormalizedFunding) {
                 $finalFunding = $this->finalFundingFromRequest($lockedLeave, $validated, $fundingSummary);
-                $this->assertFinalFundingReason($fundingSummary, $finalFunding, $validated['funding_reason'] ?? $validated['hr_remark'] ?? null);
             }
 
             if ($hasNormalizedFunding) {
@@ -420,22 +427,6 @@ class LeaveController extends Controller
             }
         }
 
-        $hasExplicitFinal = collect(['approved_vl', 'approved_sl', 'approved_sil', 'approved_unpaid', 'approved_other'])
-            ->contains(fn (string $key): bool => array_key_exists($key, $validated));
-        $input = $hasExplicitFinal ? [
-            'requested_vl' => $validated['approved_vl'] ?? 0,
-            'requested_sl' => $validated['approved_sl'] ?? 0,
-            'requested_sil' => $validated['approved_sil'] ?? 0,
-            'requested_unpaid' => $validated['approved_unpaid'] ?? 0,
-            'requested_other' => $validated['approved_other'] ?? 0,
-        ] : [
-            'requested_vl' => $requestedValues['vl'],
-            'requested_sl' => $requestedValues['sl'],
-            'requested_sil' => $requestedValues['sil'],
-            'requested_unpaid' => $requestedValues['unpaid'],
-            'requested_other' => $requestedValues['other'],
-        ];
-
         $filingDate = Carbon::parse($leave->filingdate);
         $balance = $this->leaveCreditBalanceService->calculate(
             $leave->employee,
@@ -449,7 +440,7 @@ class LeaveController extends Controller
         return $this->leaveFundingProposalService->validateRequestedFunding(
             $this->leaveTypeName($leave),
             (float) $leave->noworkday,
-            $input,
+            [],
             $balance,
         ) + ['requested_values' => $requestedValues];
     }

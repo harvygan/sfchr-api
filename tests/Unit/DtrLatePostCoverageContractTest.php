@@ -105,10 +105,10 @@ class DtrLatePostCoverageContractTest extends TestCase
         foreach ([
             'Posting Method',
             'Leave Credit',
-            'Allowed bucket',
+            'Automatic source order',
             'Scheduled workday minutes',
             'Leave Credit units',
-            'Available Before',
+            'Pooled Available Before',
             'lateLeavePolicySummary',
         ] as $label) {
             self::assertStringContainsString($label, $view);
@@ -116,7 +116,12 @@ class DtrLatePostCoverageContractTest extends TestCase
         self::assertStringContainsString('updateLateLeaveCreditPreview', $script);
         self::assertStringContainsString('eligibleBuckets', $controller);
         self::assertStringContainsString('eligibleBuckets', $script);
-        self::assertStringContainsString("$('#lateLeaveCreditBalances').toggleClass('d-none', !leaveCredit?.configured || !leaveCredit?.dtr_leave_credit_conversion_enabled)", $script);
+        self::assertStringContainsString("$('#lateLeaveCreditBalances').addClass('d-none')", $script);
+        self::assertStringContainsString("bucket: ''", $script);
+        self::assertStringContainsString("bucket: trim((string) (\$validated['bucket'] ?? '')) !== ''", $controller);
+        $allocator = $this->source('app/Services/DTR/DtrMinuteAllocationService.php');
+        self::assertStringContainsString('?string $bucket', $allocator);
+        self::assertStringContainsString('pooledBucketOrder($balance, $eligibleBuckets)', $allocator);
         self::assertStringNotContainsString('lateLeaveLegacyConversionTable', $view);
         self::assertStringNotContainsString('SL Post', $view);
         self::assertStringNotContainsString('VL Post', $view);
@@ -151,6 +156,40 @@ class DtrLatePostCoverageContractTest extends TestCase
         self::assertStringNotContainsString('id="lateLeavePostPeriodSummary"', $view);
         self::assertStringContainsString('syncLateLeavePostCoverageType', $this->source('public/js/transaction/daily_time_record/dtr_record.js'));
         self::assertStringContainsString("window.bootstrap.Tab.getOrCreateInstance(salaryTab).show()", $this->source('public/js/transaction/daily_time_record/dtr_record.js'));
+    }
+
+    public function test_active_dtr_record_leave_credit_tab_renders_and_refreshes_the_server_preview_summary(): void
+    {
+        $controller = $this->source('app/Http/Controllers/Pages/Transactions/DailyTimeRecord/DtrRecordController.php');
+        $view = $this->source('resources/views/pages/transaction/daily_time_record/dtr_record.blade.php');
+        $script = $this->source('public/js/transaction/daily_time_record/dtr_record.js');
+
+        foreach ([
+            'Total Available Leave Credit',
+            'Minutes to Convert',
+            'Leave Credit to Use',
+            'Remaining After Posting',
+            'Uncovered Minutes',
+        ] as $label) {
+            self::assertStringContainsString($label, $view);
+        }
+        foreach ([
+            'lateLeaveAvailableBefore',
+            'lateLeaveMinutesPreview',
+            'lateLeaveCreditToUse',
+            'lateLeaveRemainingAfter',
+            'lateLeaveUncoveredMinutes',
+        ] as $id) {
+            self::assertStringContainsString('id="'.$id.'"', $view);
+            self::assertStringContainsString('#'.$id, $script);
+        }
+        self::assertStringContainsString("'preview' => \$leaveCreditPreview", $controller);
+        self::assertStringContainsString('preview_minutes: requested', $script);
+        self::assertStringContainsString('renderLateLeavePreview', $script);
+        self::assertStringContainsString('total_available_leave_credit', $this->source('app/Services/DTR/DtrMinuteAllocationService.php'));
+        self::assertStringContainsString('leave_credit_to_use', $this->source('app/Services/DTR/DtrMinuteAllocationService.php'));
+        self::assertStringContainsString('remaining_after_posting', $this->source('app/Services/DTR/DtrMinuteAllocationService.php'));
+        self::assertStringContainsString("Boolean(data.can_post)", $script);
     }
 
     public function test_leave_credit_source_date_is_display_only_and_exact_source_identity_drives_posting(): void
@@ -188,14 +227,9 @@ class DtrLatePostCoverageContractTest extends TestCase
         );
         self::assertStringContainsString('scheduled <= 0 || units <= 0', $lateScript);
 
-        self::assertStringContainsString(
-            'Leave Credit conversion unavailable: no authoritative scheduled workday exists for an eligible source in this frame.',
-            $dtrScript
-        );
-        self::assertStringContainsString(
-            '!conversionReady || requested < 1 || remaining > 0 || units <= 0 || available < units',
-            $dtrScript
-        );
+        self::assertStringContainsString('Leave Credit conversion is not enabled for this employee policy.', $dtrScript);
+        self::assertStringContainsString('The preview uses the authoritative schedule and pooled balance.', $dtrScript);
+        self::assertStringContainsString("'uncovered_minutes' =>", $this->source('app/Services/DTR/DtrMinuteAllocationService.php'));
     }
 
     public function test_minute_allocation_status_and_grouped_history_contract_are_shared_by_both_pages(): void
