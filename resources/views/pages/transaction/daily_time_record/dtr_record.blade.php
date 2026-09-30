@@ -63,16 +63,6 @@
     display:none;
   }
 
-  #dtrrecord .dataTables_wrapper,
-  #dtrrecord .dataTables_scroll,
-  #dtrrecord .dataTables_scrollBody{
-    width:100% !important;
-  }
-
-  #dtrrecord .dataTables_scrollBody{
-    overflow:visible !important;
-  }
-
   #dtrTable,
   #monthlyTable,
   #dtrAllTable,
@@ -750,33 +740,29 @@
 
       <div class="dtr-header-actions d-flex align-items-center gap-2">
         <button class="btn btn-warning btn-sm" type="button" id="btnImportDtr">
-          <i class="fas fa-file-upload" aria-hidden="true"></i>
+          <i class="bi bi-file-earmark-arrow-up"></i>
           <span class="dtr-btn-full">Import Raw Machine Logs</span>
           <span class="dtr-btn-short">Import Logs</span>
         </button>
 
         <button class="btn btn-primary btn-sm" type="button" id="btnMonthlyDtr">
-          <i class="fas fa-calendar-alt" aria-hidden="true"></i>
+          <i class="bi bi-calendar3"></i>
           <span class="dtr-btn-full">Monthly Schedule Evaluation</span>
           <span class="dtr-btn-short">Monthly DTR</span>
         </button>
 
-        <button class="btn btn-outline-secondary btn-sm" type="button" id="btnPrintAllDtr">
-          <i class="fas fa-print" aria-hidden="true"></i> Print All
+        <button class="btn btn-success btn-sm text-white" type="button" id="btnPrintAllDtr">
+          <i class="bi bi-printer"></i> Print All
         </button>
 
         <button class="btn btn-danger btn-sm" type="button" id="btnDeleteDtrBatch">
-          <i class="fas fa-trash" aria-hidden="true"></i> Delete DTR
+          <i class="bi bi-trash"></i> Delete DTR
         </button>
 
-        <button class="btn btn-success btn-sm text-white" type="button" id="btnEvaluateDtrAll">
-          <i class="fas fa-check-square" aria-hidden="true"></i>
+        <button class="btn btn-dtr-cyan btn-sm" type="button" id="btnEvaluateDtrAll">
+          <i class="bi bi-check2-square"></i>
           <span class="dtr-btn-full">Evaluate Raw Logs</span>
           <span class="dtr-btn-short">Evaluate Logs</span>
-        </button>
-
-        <button class="btn btn-outline-secondary btn-sm" type="button" id="btnRefreshDtr">
-          <i class="fas fa-sync-alt" aria-hidden="true"></i> Refresh
         </button>
 
         <input
@@ -842,29 +828,34 @@
       </div>
 
       <div class="dtr-table-shell">
-        <table class="table table-hover align-middle mb-0 w-100" id="dtrTable">
-          <thead class="table-light text-uppercase small">
-            <tr>
-              <th width="70">No.</th>
-              <th width="120">DTR ID</th>
-              <th width="120">Em ID</th>
-              <th>Name</th>
-              <th width="120">Status</th>
-              <th width="100" class="text-center">
-                <button type="button" class="dtr-header-post-btn" id="btnBulkLatePost" title="Select all late rows and post" aria-label="Post late rows for all filtered employees">
-                  <i class="fas fa-paper-plane" aria-hidden="true"></i> Late
-                </button>
-              </th>
-              <th width="100" class="text-center">
-                <button type="button" class="dtr-header-post-btn" id="btnBulkOtPost" title="Select all OT rows and post" aria-label="Post overtime rows for all filtered employees">
-                  <i class="fas fa-paper-plane" aria-hidden="true"></i> OT
-                </button>
-              </th>
-              <th width="220" class="text-center">Action</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+        <div class="dtr-table-responsive">
+          <div class="dtr-table-scroll">
+            <table class="table table-hover align-middle mb-0 w-100" id="dtrTable">
+              <thead class="table-light text-uppercase small">
+                <tr>
+                  <th width="70">No.</th>
+                  <th width="120">DTR ID</th>
+                  <th width="120">Em ID</th>
+                  <th>Name</th>
+                  <th width="120">Status</th>
+                  <th width="100" class="text-center">
+                    <button type="button" class="dtr-header-post-btn" id="btnBulkLatePost" title="Select all late rows and post" aria-label="Post late rows for all filtered employees">
+                      <i class="fas fa-paper-plane" aria-hidden="true"></i> Late
+                    </button>
+                  </th>
+                  <th width="100" class="text-center">
+                    <button type="button" class="dtr-header-post-btn" id="btnBulkOtPost" title="Select all OT rows and post" aria-label="Post overtime rows for all filtered employees">
+                      <i class="fas fa-paper-plane" aria-hidden="true"></i> OT
+                    </button>
+                  </th>
+                  <th width="220" class="text-end">Action</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="dt-bottom-host" data-table-host="dtrTable"></div>
       </div>
 
     </div>
@@ -1072,37 +1063,25 @@
 </div>
 
 <div class="modal fade" id="latePostModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable dtr-post-dialog">
-    <div class="modal-content border-0 shadow-lg late-post-wrap dtr-post-modal">
-      <div class="modal-header px-4 py-3 dtr-post-header">
-        <div class="dtr-modal-heading">
-          <span class="dtr-modal-icon"><i class="fas fa-clipboard-list" aria-hidden="true"></i></span>
-          <div>
-            <h5 class="modal-title fw-semibold mb-1">Late Posting</h5>
-            <div class="small text-muted">Post eligible late time to salary or convert it to pooled leave credit.</div>
-          </div>
-        </div>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg late-post-wrap">
+      <div class="modal-header px-4 py-3">
+        <h5 class="modal-title fw-semibold mb-0">Post Form</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
 
-      <div class="modal-body px-4 py-3 dtr-post-body">
-        <div class="dtr-post-employee mb-3">
-          <span class="dtr-employee-icon"><i class="fas fa-user" aria-hidden="true"></i></span>
-          <div>
-            <div class="dtr-employee-label">Employee</div>
-            <div class="dtr-employee-name" id="latePostEmployeeName">Employee</div>
-          </div>
-        </div>
+      <div class="modal-body px-4 py-3">
+        <div class="fw-semibold mb-2" id="latePostEmployeeName">Employee</div>
 
-        <ul class="nav nav-tabs dtr-post-tabs mb-3" id="latePostTabs" role="tablist">
+        <ul class="nav nav-tabs mb-3" id="latePostTabs" role="tablist">
           <li class="nav-item" role="presentation">
             <button class="nav-link active" id="late-salary-tab" data-bs-toggle="tab" data-bs-target="#lateSalaryPane" type="button" role="tab">
-              <i class="fas fa-money-bill-wave" aria-hidden="true"></i> Salary
+              Salary
             </button>
           </li>
           <li class="nav-item" role="presentation">
             <button class="nav-link" id="late-leave-tab" data-bs-toggle="tab" data-bs-target="#lateLeavePane" type="button" role="tab">
-              <i class="fas fa-calendar-check" aria-hidden="true"></i> Leave Credit
+              Leave Credit
             </button>
           </li>
         </ul>
@@ -1179,24 +1158,24 @@
                 <select class="form-select" id="lateSalaryDeductionType"></select>
               </div>
               <div class="col-md-2 d-grid">
-                <button type="button" class="btn btn-success" id="btnSubmitLateSalaryPost"><i class="fas fa-check me-1" aria-hidden="true"></i>Post</button>
+                <button type="button" class="btn btn-success" id="btnSubmitLateSalaryPost">Post</button>
               </div>
             </div>
           </div>
 
-          <div class="tab-pane fade" id="lateLeavePane" role="tabpanel">
+          <div class="tab-pane fade late-leave-pane" id="lateLeavePane" role="tabpanel">
             <div class="late-leave-panel mb-3">
               <div class="late-leave-section-title">
                 <div>
-                  <div class="fw-semibold"><i class="fas fa-calendar-check me-2 text-primary" aria-hidden="true"></i>Leave Credit Allocation</div>
+                  <div class="fw-semibold">Leave Credit Allocation</div>
                   <div class="small text-muted">Set how many eligible late minutes to convert. Eligible sources are pooled automatically, oldest first, while retaining each source date's schedule basis.</div>
                 </div>
                 <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border" id="lateLeaveModeBadge">Leave Credit</span>
               </div>
               <div class="row g-3 align-items-stretch">
-                <div class="col-lg-5 d-none" id="lateLeaveBucketWrap">
+                <div class="col-lg-7 d-none" id="lateLeaveBucketWrap">
                   <div class="late-leave-selection-card">
-                    <div class="selection-title"><i class="fas fa-layer-group me-1" aria-hidden="true"></i>Allocation method</div>
+                    <div class="selection-title">Allocation method</div>
                     <div class="small text-muted mt-1">The system applies leave credit automatically from eligible source dates.</div>
                     <div class="late-leave-selected-bucket">
                       <span class="bucket-name" id="lateLeaveSelectedBucketLabel">Pooled Leave Credit</span>
@@ -1206,9 +1185,9 @@
                     <div class="form-text mt-2" id="lateLeaveBucketHint">Eligible sources are selected automatically from the frozen policy.</div>
                   </div>
                 </div>
-                <div class="col-lg-7" id="lateLeaveMinutesWrap">
+                <div class="col-lg-5" id="lateLeaveMinutesWrap">
                   <div class="late-leave-selection-card">
-                    <div class="selection-title"><i class="fas fa-stopwatch me-1" aria-hidden="true"></i>Minutes to convert</div>
+                    <div class="selection-title">Minutes to convert</div>
                     <label class="form-label fw-semibold mt-2 mb-1" for="lateLeaveMinutesToPost">Leave credit minutes to post</label>
                     <input type="number" min="1" step="1" class="form-control form-control-lg" id="lateLeaveMinutesToPost" value="0">
                     <div class="d-flex justify-content-between gap-3 mt-2 small text-muted">
@@ -1219,25 +1198,25 @@
                 </div>
               </div>
             </div>
-            <div class="late-leave-panel late-leave-summary-card mb-3" id="lateLeaveCreditSummary" aria-live="polite">
-                <div class="late-leave-section-title mb-2">
-                  <div>
-                    <div class="fw-semibold">Leave Credit Summary</div>
-                    <div class="small text-muted">Server-authoritative preview; posting revalidates the current balance.</div>
-                  </div>
+            <div class="late-leave-panel late-leave-summary-card" id="lateLeaveCreditSummary" aria-live="polite">
+              <div class="late-leave-section-title mb-2">
+                <div>
+                  <div class="fw-semibold">Leave Credit Summary</div>
+                  <div class="small text-muted">Server-authoritative preview; posting revalidates the current balance.</div>
                 </div>
-              <div class="late-leave-summary-grid">
-                <div class="late-leave-summary-item"><div class="small text-muted">Total Available Leave Credit</div><div class="fw-semibold"><span id="lateLeaveAvailableBefore">0.000</span> days</div></div>
-                <div class="late-leave-summary-item"><div class="small text-muted">Minutes to Convert</div><div class="fw-semibold"><span id="lateLeaveMinutesPreview">0</span> min</div></div>
-                <div class="late-leave-summary-item"><div class="small text-muted">Leave Credit to Use</div><div class="fw-semibold"><span id="lateLeaveCreditToUse">0.000</span> days</div></div>
-                <div class="late-leave-summary-item"><div class="small text-muted">Remaining After Posting</div><div class="fw-semibold"><span id="lateLeaveRemainingAfter">0.000</span> days</div></div>
-                <div class="late-leave-summary-item"><div class="small text-muted">Uncovered Minutes</div><div class="fw-semibold"><span id="lateLeaveUncoveredMinutes">0</span> min</div></div>
-                </div>
-                <div class="alert alert-warning py-2 px-3 mt-3 mb-0 d-none" id="lateLeavePreviewWarning" role="alert"></div>
-                <div id="lateLeaveModeHelp">
+              </div>
+              <div class="row g-3">
+                <div class="late-leave-summary-item col-md-4"><div class="small text-muted">Total Available Leave Credit</div><div class="fw-semibold"><span id="lateLeaveAvailableBefore">0.000</span> days</div></div>
+                <div class="late-leave-summary-item col-md-4"><div class="small text-muted">Minutes to Convert</div><div class="fw-semibold"><span id="lateLeaveMinutesPreview">0</span> min</div></div>
+                <div class="late-leave-summary-item col-md-4"><div class="small text-muted">Leave Credit to Use</div><div class="fw-semibold"><span id="lateLeaveCreditToUse">0.000</span> days</div></div>
+                <div class="late-leave-summary-item col-md-4"><div class="small text-muted">Remaining After Posting</div><div class="fw-semibold"><span id="lateLeaveRemainingAfter">0.000</span> days</div></div>
+                <div class="late-leave-summary-item col-md-4"><div class="small text-muted">Uncovered Minutes</div><div class="fw-semibold"><span id="lateLeaveUncoveredMinutes">0</span> min</div></div>
+              </div>
+              <div class="alert alert-warning py-2 px-3 mt-3 mb-0 d-none" id="lateLeavePreviewWarning" role="alert"></div>
+              <div id="lateLeaveModeHelp">
                 <div class="form-text mt-3">The preview uses server-verified balances. Posting checks the balance again before saving.</div>
               </div>
-              </div>
+            </div>
             <div class="late-leave-panel mb-3 d-none" id="lateLeaveCreditBalances">
               <div class="late-leave-section-title mb-2">
                 <div>
@@ -1266,14 +1245,14 @@
                 </button>
               </div>
             </div>
-            <div class="late-leave-panel mb-3">
+            <div class="late-leave-panel late-leave-source-panel mb-3">
               <div class="late-leave-section-title mb-2">
                 <div>
-                  <div class="fw-semibold"><i class="fas fa-calendar-alt me-2 text-primary" aria-hidden="true"></i>Source coverage</div>
+                  <div class="fw-semibold">Source coverage</div>
                   <div class="small text-muted">Review the DTR dates included in this allocation.</div>
                 </div>
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="lateLeaveSourceBreakdownToggle">
-                  <i class="fas fa-list-alt me-1" aria-hidden="true"></i> View source breakdown
+                  <i class="bi bi-list-columns-reverse me-1"></i> View source breakdown
                 </button>
               </div>
               <div class="row g-3 mb-0">
@@ -1291,7 +1270,7 @@
             <div class="late-leave-post-period mb-3">
               <div class="late-leave-section-title">
                 <div>
-                  <div class="fw-semibold"><i class="fas fa-calendar-alt me-2 text-primary" aria-hidden="true"></i>Payroll Posting Period</div>
+                  <div class="fw-semibold">Payroll Posting Period</div>
                   <div class="small text-muted">Select the payroll month, year, coverage type, and period that will receive this DTR posting.</div>
                 </div>
               </div>
@@ -1332,12 +1311,10 @@
 
       <div class="modal-footer px-4 py-3 border-top justify-content-between">
         <div class="d-flex align-items-center gap-2 ms-auto">
-          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
-            <i class="fas fa-times me-1" aria-hidden="true"></i>Close
-          </button>
           <button type="button" class="btn btn-success d-none" id="btnSubmitLateLeavePost">
-            <i class="fas fa-check-circle me-1" aria-hidden="true"></i> Post Leave Credit
+            <i class="bi bi-check2-circle me-1"></i> Post Leave Credit
           </button>
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
         </div>
       </div>
     </div>
@@ -1591,5 +1568,6 @@ window.pageConfig = {
   }
 };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/transaction/daily_time_record/dtr_record.js') }}?v={{ filemtime(public_path('js/transaction/daily_time_record/dtr_record.js')) }}"></script>
 @endpush

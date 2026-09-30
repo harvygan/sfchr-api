@@ -201,7 +201,7 @@
 
     #retentionFilingModal .retention-start-period-switch .form-check-input {
         flex: 0 0 auto;
-        margin-top: 3px;
+        margin: 3px 0 0 !important;
     }
 
     #retentionFilingModal .retention-start-period-switch .form-check-label {

@@ -15,7 +15,6 @@
         <small class="text-muted">Immutable cutoff evaluations, payroll linkage, and reversal history.</small>
       </div>
       <div class="d-flex align-items-center gap-2 flex-wrap">
-        <button class="btn btn-success btn-sm px-3" id="lcmhRefresh" type="button"><i class="bi bi-arrow-clockwise me-1"></i> Refresh</button>
         <input type="text" id="lcmhSearch" class="form-control form-control-sm table-search" placeholder="Search monetization..." aria-label="Search monetization history">
       </div>
     </div>
@@ -51,30 +50,29 @@
       </div>
 
       <div class="leave-credit-monetization-table-shell">
-        <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0 w-100" id="lcmhTable">
-            <thead class="table-light text-uppercase small">
-              <tr>
-                <th>Employee</th>
-                <th>Cutoff</th>
-                <th>Bucket</th>
-                <th class="text-end">Available</th>
-                <th class="text-end">Units</th>
-                <th class="text-end">Daily salary</th>
-                <th class="text-end">Value</th>
-                <th>Classification</th>
-                <th>Payroll</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td colspan="11" class="text-center text-muted py-4">Loading monetization history...</td>
-              </tr>
-            </tbody>
-          </table>
+        <div class="leave-credit-monetization-table-responsive">
+          <div class="leave-credit-monetization-table-scroll">
+            <table class="table table-hover align-middle mb-0 w-100" id="lcmhTable">
+              <thead class="table-light text-uppercase small">
+                <tr>
+                  <th>Employee</th>
+                  <th>Cutoff</th>
+                  <th>Bucket</th>
+                  <th class="text-end">Available</th>
+                  <th class="text-end">Units</th>
+                  <th class="text-end">Daily salary</th>
+                  <th class="text-end">Value</th>
+                  <th>Classification</th>
+                  <th>Payroll</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
+        <div class="dt-bottom-host" data-table-host="lcmhTable"></div>
       </div>
     </div>
   </div>
@@ -83,5 +81,6 @@
 
 @push('scripts')
 <script>window.pageConfig = { canReverse: @json(auth()->user()?->can('adjust leave credits') ?? false), csrfToken: @json(csrf_token()), routes: { list: @json(route('report.LeaveCredit.monetization-history.list')), reverse: @json(route('report.LeaveCredit.monetization-history.reverse', ['event' => '__EVENT__'])) } };</script>
-<script src="{{ asset('js/report/LeaveCredit/monetization_history.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/report/LeaveCredit/monetization_history.js') }}?v={{ filemtime(public_path('js/report/LeaveCredit/monetization_history.js')) }}"></script>
 @endpush

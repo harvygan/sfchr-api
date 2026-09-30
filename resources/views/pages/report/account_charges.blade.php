@@ -13,7 +13,6 @@
         <div class="card-header bg-white account-charges-report-header">
             <div class="account-charges-report-heading">
                 <div class="account-charges-report-title-row">
-                    <span class="account-charges-report-icon" aria-hidden="true"><i class="fas fa-file-invoice-dollar"></i></span>
                     <div>
                         <h5 class="mb-0 fw-semibold" id="accountChargesReportTitle">Account Charges</h5>
                         <small class="text-muted" id="accountChargesReportSubtitle">Monitor General Account Charge requests, employee authorization, and released payroll balances.</small>
@@ -45,11 +44,7 @@
                     </tr></thead><tbody></tbody>
                 </table>
                 </div>
-                <div class="account-charges-table-footer">
-                    <div class="account-charges-table-footer-length" data-account-table-length="accountChargesTable"></div>
-                    <div class="account-charges-table-footer-info" data-account-table-info="accountChargesTable" aria-live="polite"></div>
-                    <nav class="account-charges-table-footer-pagination" data-account-table-pagination="accountChargesTable" aria-label="Account charge table pages"></nav>
-                </div>
+                <div class="dt-bottom-host" data-table-host="accountChargesTable"></div>
             </div>
         </div>
     </div>
@@ -70,5 +65,6 @@ window.pageConfig = { routes: {
     print: @json(route('report.account_charges.print', ['id' => '__ID__']))
 } };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/report/account_charges.js') }}"></script>
 @endpush

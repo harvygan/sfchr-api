@@ -26,22 +26,66 @@
         height:38px;
     }
 
+    #cashAdvanceAdminPage{
+        display:flex;
+        flex-direction:column;
+        min-width:0;
+        min-height:clamp(460px, calc(100vh - 350px), 860px);
+    }
+
+    #cashAdvancePageShell .card-header{
+        flex:0 0 auto;
+        min-height:76px;
+        padding:1rem 1.25rem;
+        border-bottom:1px solid var(--bs-border-color);
+    }
+
+    #cashAdvancePageShell .card-header > div:first-child{
+        min-width:0;
+        flex:1 1 auto;
+    }
+
+    #cashAdvancePageShell .card-header .btn{
+        min-height:38px;
+        padding:0 14px;
+        display:inline-flex;
+        align-items:center;
+        gap:6px;
+        white-space:nowrap;
+    }
+
     #cashAdvancePageTitle:focus{
         outline:none;
         box-shadow:none;
     }
 
     .admin-cash-advance-filters{
+        display:grid;
+        grid-template-columns:repeat(3, minmax(0, 260px));
+        gap:.85rem 1rem;
+        justify-content:start;
         background:#f8fafc;
         border:1px solid rgba(15,23,42,.08);
         border-radius:12px;
-        padding:14px;
-        margin-bottom:14px;
+        padding:.85rem 1rem;
+        margin-bottom:1rem;
+    }
+
+    .admin-cash-advance-filters .cash-advance-filter-field{
+        min-width:0;
     }
 
     .admin-cash-advance-filters .form-select,
     .admin-cash-advance-filters .form-control{
         height:38px;
+    }
+
+    .admin-cash-advance-filters .form-label{
+        display:block;
+        margin-bottom:.35rem !important;
+        color:#475569;
+        font-size:.85rem;
+        font-weight:600;
     }
 
     .admin-cash-advance-filters .select2-container .select2-selection--single{
@@ -62,6 +106,33 @@
     .admin-cash-advance-filters .select2-container--default .select2-selection--single .select2-selection__arrow{
         height:36px !important;
         right:8px !important;
+    }
+
+    @media (max-width: 991.98px){
+        #cashAdvancePageShell .cash-advance-page-toolbar{
+            width:100%;
+            justify-content:flex-end;
+        }
+
+        .admin-cash-advance-filters{
+            grid-template-columns:repeat(2, minmax(0, 260px));
+        }
+    }
+
+    @media (max-width: 767.98px){
+        #cashAdvancePageShell .card-header{
+            align-items:flex-start !important;
+            flex-direction:column;
+        }
+
+        #cashAdvancePageShell .cash-advance-page-toolbar{
+            width:100%;
+            justify-content:flex-start;
+        }
+
+        .admin-cash-advance-filters{
+            grid-template-columns:1fr;
+        }
     }
 
     @media (max-width: 575.98px){
@@ -1280,14 +1351,8 @@
         }
     }
 
-    #cashAdvanceAdminPage {
-        display:flex;
-        flex-direction:column;
-        min-width:0;
-        min-height:0;
-    }
-
     #cashAdvancePageShell {
+        display:flex;
         flex:1 1 auto;
         min-width:0;
         min-height:0;
@@ -1301,6 +1366,7 @@
         min-width:0;
         min-height:0;
         overflow:hidden;
+        padding:1rem 1.25rem 1.25rem;
     }
 
     #cashAdvancePageShell .cash-advance-view-panel {
@@ -1336,7 +1402,7 @@
         width:100%;
         max-width:100%;
         min-width:0;
-        min-height:0;
+        min-height:220px;
         overflow:hidden;
         border:1px solid var(--bs-border-color);
         border-radius:.65rem;
@@ -1369,6 +1435,7 @@
     }
 
     #cashAdvancePageShell .cash-advance-table-shell .dataTables_wrapper,
+    #cashAdvancePageShell .cash-advance-table-shell .dt-container,
     #cashAdvancePageShell .cash-advance-table-shell .dt-scroll {
         display:block;
         width:max-content;
@@ -1376,7 +1443,8 @@
         overflow:visible;
     }
 
-    #cashAdvancePageShell .cash-advance-table-shell .dataTables_wrapper {
+    #cashAdvancePageShell .cash-advance-table-shell .dataTables_wrapper,
+    #cashAdvancePageShell .cash-advance-table-shell .dt-container {
         display:flex;
         flex-direction:column;
     }
@@ -1428,6 +1496,18 @@
 
     #cashAdvancePageShell .cash-advance-table-shell tbody tr:nth-child(even) td {
         background:#fcfcfd;
+    }
+
+    #cashAdvancePageShell .cash-advance-table-shell tbody tr td.dataTables_empty,
+    #cashAdvancePageShell .cash-advance-table-shell tbody tr td.dt-empty {
+        width:100%;
+        min-width:0 !important;
+        height:52px;
+        padding:12px 16px !important;
+        text-align:center !important;
+        vertical-align:middle;
+        line-height:1.4;
+        white-space:normal !important;
     }
 
     #cashAdvancePageShell .cash-advance-table-shell td:last-child,
@@ -1537,7 +1617,7 @@
     }
 
     @media (max-width:767.98px) {
-        #cashAdvancePageShell .card-body {
+        #cashAdvancePageShell > .card-body {
             padding:.75rem !important;
         }
 
@@ -1584,8 +1664,7 @@
 
         <div class="card-body" id="cashAdvancePageBody">
             <div class="admin-cash-advance-filters" id="cashAdvanceMainFilters" aria-hidden="false">
-                <div class="row g-3 align-items-end">
-                    <div class="col-md-3">
+                    <div class="cash-advance-filter-field">
                         <label class="form-label fw-semibold mb-1">Status</label>
                         <select class="form-select" id="adminCashAdvanceStatus">
                             <option value="">All</option>
@@ -1596,20 +1675,18 @@
                             <option value="rejected">Disapproved</option>
                         </select>
                     </div>
-                    <div class="col-md-3">
+                    <div class="cash-advance-filter-field">
                         <label class="form-label fw-semibold mb-1">Requested From</label>
                         <input type="date" class="form-control" id="adminCashAdvanceDateFrom">
                     </div>
-                    <div class="col-md-3">
+                    <div class="cash-advance-filter-field">
                         <label class="form-label fw-semibold mb-1">To</label>
                         <input type="date" class="form-control" id="adminCashAdvanceDateTo">
                     </div>
-                </div>
             </div>
 
             <div class="admin-cash-advance-filters d-none" id="additionalDeductionFilters" aria-hidden="true">
-                <div class="row g-3 align-items-end">
-                    <div class="col-lg-3 col-md-6">
+                    <div class="cash-advance-filter-field">
                         <label class="form-label fw-semibold mb-1" for="additionalRequestStatus">Status</label>
                         <select class="form-select" id="additionalRequestStatus">
                             <option value="pending">Pending</option>
@@ -1618,7 +1695,6 @@
                             <option value="all">All</option>
                         </select>
                     </div>
-                </div>
             </div>
 
             <ul class="nav nav-tabs cash-advance-tabs mb-3" id="cashAdvanceViewTabs" role="tablist">
@@ -1640,7 +1716,7 @@
             <div class="cash-advance-view-panel" id="cashAdvanceManagementView" role="tabpanel" aria-hidden="false">
                 <div class="cash-advance-table-shell">
                     <div class="cash-advance-table-responsive">
-                        <div class="cash-advance-table-scroll">
+                        <div class="cash-advance-table-scroll" role="region" aria-label="Cash advance requests" tabindex="0">
                             <table class="table table-hover align-middle w-100" id="adminCashAdvanceTable">
                                 <thead class="table-light text-uppercase small">
                                     <tr>
@@ -1666,7 +1742,7 @@
             <div class="cash-advance-view-panel d-none" id="additionalDeductionRequestsView" role="tabpanel" aria-hidden="true">
                 <div class="cash-advance-table-shell">
                     <div class="cash-advance-table-responsive">
-                        <div class="cash-advance-table-scroll">
+                        <div class="cash-advance-table-scroll" role="region" aria-label="Additional deduction requests" tabindex="0">
                             <table class="table table-hover align-middle mb-0 w-100" id="additionalDeductionRequestTable">
                                 <thead class="table-light text-uppercase small">
                                     <tr>

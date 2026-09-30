@@ -959,6 +959,56 @@
     min-width: 100% !important;
 }
 
+/* Keep both report tabs on the compact Retention page layout. */
+#retentionReportPage {
+    min-height: clamp(460px, calc(100vh - 350px), 860px);
+}
+
+#retentionReportPage > .card > .card-body {
+    gap: 1rem;
+}
+
+#retentionReportPage .retention-report-filters {
+    margin-bottom: .85rem;
+    padding: .85rem 1rem;
+    border-radius: 14px;
+}
+
+#retentionReportPage .retention-report-filter-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 260px));
+    align-items: end;
+    gap: .85rem 1rem;
+    justify-content: start;
+}
+
+#retentionReportPage #retentionPayrollSummaryPanel .retention-report-filter-grid {
+    grid-template-columns: repeat(4, minmax(0, 260px));
+}
+
+#retentionReportPage .retention-report-filter-field {
+    min-width: 0;
+}
+
+#retentionReportPage .retention-report-filter-field .form-label {
+    display: block;
+    margin-bottom: 5px;
+    color: #64748b;
+    font-size: .82rem;
+    font-weight: 600;
+}
+
+#retentionReportPage #retentionReportTable td.dataTables_empty,
+#retentionReportPage #retentionPayrollSummaryTable td.dataTables_empty,
+#retentionReportPage #retentionReportTable td.dt-empty,
+#retentionReportPage #retentionPayrollSummaryTable td.dt-empty {
+    height: 120px;
+    padding: 2rem 1rem;
+    color: #64748b;
+    text-align: center !important;
+    white-space: normal;
+}
+
 #retentionReportPage #retentionReportTable thead th,
 #retentionReportPage #retentionPayrollSummaryTable thead th {
     position: sticky;
@@ -1098,6 +1148,20 @@
 @media (max-width: 768px) {
     #retentionReportPage > .card > .card-body {
         overflow: visible;
+    }
+}
+
+@media (max-width: 991.98px) {
+    #retentionReportPage #retentionPayrollSummaryPanel .retention-report-filter-grid,
+    #retentionReportPage .retention-report-filter-grid {
+        grid-template-columns: repeat(2, minmax(0, 260px));
+    }
+}
+
+@media (max-width: 575.98px) {
+    #retentionReportPage .retention-report-filter-grid,
+    #retentionReportPage #retentionPayrollSummaryPanel .retention-report-filter-grid {
+        grid-template-columns: 1fr;
     }
 }
 

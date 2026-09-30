@@ -219,7 +219,6 @@
     #employeeRetentionApprovalsPage #retentionApprovalsTable .dataTables_empty,
     #employeeRetentionApprovalsPage #retentionApprovalsTable .dt-empty {
         padding: 32px 16px !important;
-        color: #64748b;
         text-align: center;
     }
 

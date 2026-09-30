@@ -2,12 +2,17 @@
   'use strict';
 
   function pageButtons(currentPage, totalPages) {
-    const pages = [];
-    const start = Math.max(0, currentPage - 1);
-    const end = Math.min(totalPages - 1, currentPage + 1);
+    // Keep short lists fully visible. For longer lists, retain the first and
+    // last page while showing a five-page window around the active page.
+    if (totalPages <= 7) return Array.from({ length: totalPages }, (_, page) => page);
 
-    for (let page = start; page <= end; page += 1) pages.push(page);
-    return pages;
+    if (currentPage <= 3) return [0, 1, 2, 3, 4, 'ellipsis-end', totalPages - 1];
+
+    if (currentPage >= totalPages - 4) {
+      return [0, 'ellipsis-start', totalPages - 5, totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1];
+    }
+
+    return [0, 'ellipsis-start', currentPage - 1, currentPage, currentPage + 1, 'ellipsis-end', totalPages - 1];
   }
 
   function infoText(info) {
@@ -21,7 +26,9 @@
     const currentPage = info.page;
     const totalPages = Math.max(info.pages, 1);
     const numberButtons = pageButtons(currentPage, totalPages)
-      .map(page => `<button type="button" class="dt-page-btn${page === currentPage ? ' is-active' : ''}" data-page="${page}">${page + 1}</button>`)
+      .map(page => typeof page === 'number'
+        ? `<button type="button" class="dt-page-btn${page === currentPage ? ' is-active' : ''}" data-page="${page}">${page + 1}</button>`
+        : '<span class="dt-page-ellipsis" aria-hidden="true">…</span>')
       .join('');
 
     host.innerHTML = `

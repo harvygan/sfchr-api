@@ -3,9 +3,7 @@ const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
 
-const dtDom =
-    "<'dt-scroll'tr>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
+const dtDom = "<'dt-scroll'tr>";
 
 let holidayDT = null;
 let hTimer = null;
@@ -67,6 +65,7 @@ function initDataTable() {
         responsive: false,
         scrollX: false,
         dom: dtDom,
+        layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
         pageLength: 25,
         language: {
             emptyTable: 'No holiday records found.'
@@ -77,6 +76,7 @@ function initDataTable() {
             { targets: [13, 14, 15, 16, 17, 18, 19, 20, 21, 22], visible: false, searchable: false }
         ]
     });
+    window.LeaveCreditDataTableFooter?.bind(holidayDT);
 }
 
 function initSelect2() {

@@ -3,7 +3,8 @@
 @section('title', 'Leave Credit Individual')
 
 @push('styles')
-<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}?v={{ filemtime(public_path('assets/css/report/payslip.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/LeaveCredit/Individual.css') }}?v={{ filemtime(public_path('assets/css/report/LeaveCredit/Individual.css')) }}">
 
 <style>
   #lciSearch{
@@ -162,9 +163,10 @@
       <div class="tab-content pt-3" id="lciTabContent">
 
         <div class="tab-pane fade show active" id="pane-summary" role="tabpanel" aria-labelledby="tab-summary">
-          <div class="table-responsive">
-            <div class="table-scroll">
-              <table class="table table-hover align-middle mb-0 w-100" id="summaryTable">
+          <div class="table-shell">
+            <div class="table-responsive">
+              <div class="table-scroll">
+                <table class="table table-hover align-middle mb-0 w-100" id="summaryTable">
                 <thead class="table-light text-uppercase small">
                   <tr>
                     <th width="90">No.</th>
@@ -183,15 +185,17 @@
                   </tr>
                 </thead>
                 <tbody></tbody>
-              </table>
+                </table>
+              </div>
             </div>
           </div>
         </div>
 
         <div class="tab-pane fade" id="pane-sl" role="tabpanel" aria-labelledby="tab-sl">
-          <div class="table-responsive">
-            <div class="table-scroll">
-              <table class="table table-hover align-middle mb-0 w-100" id="sickTable">
+          <div class="table-shell">
+            <div class="table-responsive">
+              <div class="table-scroll">
+                <table class="table table-hover align-middle mb-0 w-100" id="sickTable">
                 <thead class="table-light text-uppercase small">
                   <tr>
                     <th width="90">No.</th>
@@ -200,15 +204,17 @@
                   </tr>
                 </thead>
                 <tbody></tbody>
-              </table>
+                </table>
+              </div>
             </div>
           </div>
         </div>
 
         <div class="tab-pane fade" id="pane-vl" role="tabpanel" aria-labelledby="tab-vl">
-          <div class="table-responsive">
-            <div class="table-scroll">
-              <table class="table table-hover align-middle mb-0 w-100" id="vacationTable">
+          <div class="table-shell">
+            <div class="table-responsive">
+              <div class="table-scroll">
+                <table class="table table-hover align-middle mb-0 w-100" id="vacationTable">
                 <thead class="table-light text-uppercase small">
                   <tr>
                     <th width="90">No.</th>
@@ -217,15 +223,17 @@
                   </tr>
                 </thead>
                 <tbody></tbody>
-              </table>
+                </table>
+              </div>
             </div>
           </div>
         </div>
 
         <div class="tab-pane fade" id="pane-sil" role="tabpanel" aria-labelledby="tab-sil">
-          <div class="table-responsive">
-            <div class="table-scroll">
-              <table class="table table-hover align-middle mb-0 w-100" id="silTable">
+          <div class="table-shell">
+            <div class="table-responsive">
+              <div class="table-scroll">
+                <table class="table table-hover align-middle mb-0 w-100" id="silTable">
                 <thead class="table-light text-uppercase small">
                   <tr>
                     <th width="90">No.</th>
@@ -234,7 +242,8 @@
                   </tr>
                 </thead>
                 <tbody></tbody>
-              </table>
+                </table>
+              </div>
             </div>
           </div>
         </div>
@@ -282,8 +291,10 @@
           </div>
         </div>
 
-        <div class="table-responsive">
-          <table class="table table-hover align-middle w-100" id="employeeTable">
+        <div class="employee-list-shell">
+          <div class="table-responsive">
+            <div class="table-scroll">
+              <table class="table table-hover align-middle w-100" id="employeeTable">
             <thead class="table-light text-uppercase small">
               <tr>
                 <th width="70">No.</th>
@@ -296,7 +307,9 @@
               </tr>
             </thead>
             <tbody></tbody>
-          </table>
+              </table>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -324,5 +337,5 @@
     }
   };
 </script>
-<script src="{{ asset('js/report/LeaveCredit/individual.js') }}"></script>
+<script src="{{ asset('js/report/LeaveCredit/individual.js') }}?v={{ filemtime(public_path('js/report/LeaveCredit/individual.js')) }}"></script>
 @endpush

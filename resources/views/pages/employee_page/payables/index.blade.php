@@ -487,7 +487,6 @@
     }
     #employeePayablesPage .dataTables_wrapper .dataTables_empty {
         padding: 1.25rem;
-        color: #64748b;
     }
 
     #employeePayablesPage #payablesTable th,

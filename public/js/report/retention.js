@@ -3,6 +3,7 @@ const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
 let retentionReportTable = null;
+let retentionPayrollSummaryTable = null;
 
 function money(value) {
     return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -76,8 +77,15 @@ function activeExportParams() { return currentRetentionMode() === 'summary' ? re
 
 function loadRetentionPayrollSummary() {
     request({method: 'GET', url: ROUTES.payrollSummary, data: Object.fromEntries(new URLSearchParams(retentionSummaryParams())), successCallback: function (response) {
-        const body = $('#retentionPayrollSummaryTable tbody').empty();
-        (response.data?.rows || []).forEach(row => body.append(`<tr><td>${escapeHtml(row.employee_no)}</td><td>${escapeHtml(row.employee_name)}</td><td>${escapeHtml(row.retention_type)}</td><td class="text-end">${money(row.amount)}</td></tr>`));
+        if (!retentionPayrollSummaryTable) return;
+        retentionPayrollSummaryTable.clear();
+        (response.data?.rows || []).forEach(row => retentionPayrollSummaryTable.row.add([
+            escapeHtml(row.employee_no),
+            escapeHtml(row.employee_name),
+            escapeHtml(row.retention_type),
+            `<span class="d-block text-end">${money(row.amount)}</span>`
+        ]));
+        retentionPayrollSummaryTable.draw();
         $('#retentionPayrollSummaryTotal').text(money(response.data?.total));
     }, errorCallback: function (xhr) { validationError(xhr, 'Failed to load retention payroll summary.'); }});
 }
@@ -190,11 +198,26 @@ function initTable() {
         pageLength: 10,
         dom: "<'dt-scroll'tr>",
         columnDefs: [{ targets: [-1], orderable: false, searchable: false, className: 'text-end' }],
-        drawCallback: renderRetentionFooter,
         language: { emptyTable: 'No retention authorization requests found.' }
     });
 
-    renderRetentionFooter();
+    window.LeaveCreditDataTableFooter?.bind(retentionReportTable);
+
+    retentionPayrollSummaryTable = $('#retentionPayrollSummaryTable').DataTable({
+        processing: true,
+        paging: true,
+        searching: false,
+        ordering: false,
+        lengthChange: true,
+        autoWidth: false,
+        responsive: false,
+        scrollX: false,
+        pageLength: 10,
+        dom: "<'dt-scroll'tr>",
+        language: { emptyTable: 'No retention payroll deductions found.' }
+    });
+
+    window.LeaveCreditDataTableFooter?.bind(retentionPayrollSummaryTable);
 
     $('#retentionReportSearch').on('keyup', function () {
         retentionReportTable.search(this.value).draw();
@@ -554,6 +577,8 @@ $(function () {
         $('#retentionAuthorizationFilters').toggleClass('d-none', summary);
         $('#btnRetentionPrintSettings').toggleClass('d-none', summary);
         $('#retentionReportSearch').toggleClass('d-none', summary);
+        const tabsHost = $(`[data-retention-tabs-host="${summary ? 'summary' : 'authorization'}"]`);
+        tabsHost.append($('#retentionReportTabs'));
         $('#retentionReportTabs .nav-link').each(function () {
             const active = $(this).data('retention-mode') === mode;
             $(this).toggleClass('active', active).attr('aria-selected', active ? 'true' : 'false');
@@ -561,6 +586,7 @@ $(function () {
         $('#retentionReportTitle').text(summary ? 'Retention Payroll Deduction Summary' : 'Retention Authorization Report');
         $('#retentionReportSubtitle').text(summary ? 'Actual posted retention payroll deductions only.' : 'Monitor Authorization to Deduct requests and print historical Authorization to Deduct forms from snapshots.');
         if (retentionReportTable) retentionReportTable.columns.adjust().draw(false);
+        if (retentionPayrollSummaryTable) retentionPayrollSummaryTable.columns.adjust().draw(false);
         if (summary) loadRetentionPayrollSummary();
     }
     $('#retentionReportTabs').on('click', '[data-retention-mode]', function () {

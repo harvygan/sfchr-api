@@ -176,8 +176,8 @@ function bindEvents() {
         const params = new URLSearchParams({
             branch_id: $('#filterBranch').val() || '',
             department_id: $('#filterDepartment').val() || '',
-            date_from: $('#reportDateFrom').val() || `${year}-${month}-01`,
-            date_to: $('#reportDateTo').val() || `${year}-${month}-${daysInMonth(month, year)}`,
+            date_from: `${year}-${month}-01`,
+            date_to: `${year}-${month}-${daysInMonth(month, year)}`,
             employee: $('#lcmSearch').val() || ''
         });
         window.location.href = `${route}?${params.toString()}`;

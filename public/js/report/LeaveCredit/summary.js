@@ -28,9 +28,7 @@ function initializeTable() {
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom:
-            "<'dt-scroll'tr>" +
-            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        dom: 't',
         columnDefs: [
             {
                 targets: [3, 4, 5, 6, 7, 8, 9, 10],
@@ -46,6 +44,8 @@ function initializeTable() {
             }
         ],
     });
+
+    window.LeaveCreditDataTableFooter?.bind(leaveCreditSummaryTable);
 }
 
 function initializeSelect2() {
@@ -78,7 +78,6 @@ function initializeSelect2() {
 
 function applyPermissionUI() {
     if (!PERMISSIONS.view) {
-        $('#btnRefresh').prop('disabled', true).addClass('disabled');
         $('#filterBranch').prop('disabled', true);
         $('#filterDepartment').prop('disabled', true);
         $('#filterYear').prop('disabled', true);
@@ -96,14 +95,6 @@ function bindEvents() {
     });
 
     $('#filterBranch, #filterDepartment, #filterYear').on('change', function () {
-        if (!PERMISSIONS.view) {
-            return;
-        }
-
-        loadSummary();
-    });
-
-    $('#btnRefresh').on('click', function () {
         if (!PERMISSIONS.view) {
             return;
         }

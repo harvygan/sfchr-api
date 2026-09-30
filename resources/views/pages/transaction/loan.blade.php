@@ -401,6 +401,343 @@
       width:100%;
     }
   }
+
+  /* Keep the main loan list aligned with the shared Retention table shell. */
+  #loanpage{
+    display:flex;
+    flex-direction:column;
+    min-width:0;
+    min-height:clamp(460px, calc(100vh - 350px), 860px);
+  }
+
+  #loanpage > .card{
+    display:flex;
+    flex:1 1 auto;
+    flex-direction:column;
+    min-width:0;
+    min-height:0;
+    overflow:hidden;
+    border:0 !important;
+  }
+
+  #loanpage > .card > .card-header{
+    flex:0 0 auto;
+    min-height:76px;
+    padding:1rem 1.25rem;
+    border-bottom:1px solid #e5eaf1;
+  }
+
+  #loanpage .loan-page-tools{
+    min-width:0;
+  }
+
+  #loanpage > .card > .card-body{
+    display:flex;
+    flex:1 1 auto;
+    flex-direction:column;
+    gap:1rem;
+    min-height:0;
+    min-width:0;
+    overflow:hidden;
+    padding:1rem 1.25rem 1.25rem !important;
+  }
+
+  #loanpage .page-filters{
+    flex:0 0 auto;
+    margin:0;
+    padding:.85rem 1rem;
+    border:1px solid #e3eaf3;
+    border-radius:14px;
+    background:#f8fafc;
+  }
+
+  #loanpage .loan-filter-grid{
+    display:grid;
+    grid-template-columns:repeat(3, minmax(0, 260px));
+    align-items:end;
+    gap:.85rem 1rem;
+    justify-content:start;
+  }
+
+  #loanpage .loan-filter-field{
+    min-width:0;
+  }
+
+  #loanpage .loan-filter-field .form-label{
+    display:block;
+    margin-bottom:5px;
+    color:#64748b;
+    font-size:.82rem;
+    font-weight:600;
+  }
+
+  #loanpage .loan-filter-field .form-control,
+  #loanpage .loan-filter-field .form-select,
+  #loanpage .loan-filter-field .select2-container .select2-selection--single{
+    min-height:40px;
+    border-color:#dbe3ed;
+    border-radius:9px;
+  }
+
+  #loanpage .loan-filter-field .select2-container{
+    width:100% !important;
+  }
+
+  #loanpage .loan-filter-field .select2-container .select2-selection--single{
+    height:40px;
+  }
+
+  #loanpage .loan-filter-field .select2-container .select2-selection__rendered{
+    line-height:38px;
+  }
+
+  #loanpage .loan-filter-field .select2-container .select2-selection__arrow{
+    height:38px;
+  }
+
+  #loanpage .loan-table-shell{
+    display:flex;
+    flex:1 1 0;
+    flex-direction:column;
+    min-height:220px;
+    min-width:0;
+    overflow:hidden;
+    border:1px solid #e3eaf3;
+    border-radius:14px;
+    background:#fff;
+  }
+
+  #loanpage .loan-table-viewport{
+    display:flex;
+    flex:1 1 0;
+    min-height:0;
+    min-width:0;
+    overflow:hidden;
+  }
+
+  #loanpage .loan-table-scroll{
+    position:relative;
+    flex:1 1 0;
+    min-height:0;
+    min-width:0;
+    overflow-x:auto;
+    overflow-y:auto;
+    scrollbar-gutter:stable;
+  }
+
+  #loanpage .loan-table-scroll .dataTables_wrapper,
+  #loanpage .loan-table-scroll .dt-container,
+  #loanpage .loan-table-scroll .dt-scroll{
+    display:block;
+    width:100%;
+    min-width:100%;
+    overflow:visible;
+  }
+
+  #loanpage #loanTable{
+    width:100% !important;
+    min-width:100% !important;
+    margin:0 !important;
+    table-layout:fixed;
+    border-collapse:separate;
+    border-spacing:0;
+  }
+
+  #loanpage #loanTable th,
+  #loanpage #loanTable td{
+    padding:.72rem .8rem;
+    white-space:nowrap;
+    vertical-align:middle;
+    border-bottom:1px solid #e5eaf1;
+  }
+
+  #loanpage #loanTable thead th{
+    position:sticky;
+    top:0;
+    z-index:2;
+    background:#f1f5f9;
+    color:#1e293b;
+    font-size:.8rem;
+    font-weight:700;
+    letter-spacing:.01em;
+  }
+
+  #loanpage #loanTable tbody td{
+    color:#334155;
+    font-size:.9rem;
+  }
+
+  #loanpage #loanTable tbody tr:nth-child(even) td{
+    background:#fbfdff;
+  }
+
+  #loanpage #loanTable tbody tr:hover td{
+    background:#f8fbff;
+  }
+
+  #loanpage #loanTable th:first-child,
+  #loanpage #loanTable td:first-child{
+    padding-left:1rem;
+  }
+
+  #loanpage #loanTable th:last-child,
+  #loanpage #loanTable td:last-child{
+    padding-right:1rem;
+    text-align:center;
+  }
+
+  #loanpage #loanTable td.dataTables_empty,
+  #loanpage #loanTable td.dt-empty{
+    height:120px;
+    padding:2rem 1rem;
+    text-align:center !important;
+    color:#64748b;
+    font-size:.95rem;
+    white-space:normal;
+  }
+
+  #loanpage .loan-table-shell > .dt-bottom-host{
+    flex:0 0 auto;
+    width:100%;
+    min-width:0;
+    border-top:1px solid #e5eaf1;
+    background:#fff;
+    overflow:hidden;
+  }
+
+  #loanpage .loan-table-shell .dt-bottom{
+    display:grid;
+    grid-template-columns:max-content minmax(0, 1fr) max-content;
+    align-items:center;
+    column-gap:1rem;
+    row-gap:.5rem;
+    width:100%;
+    box-sizing:border-box;
+    padding:.5rem .65rem;
+  }
+
+  #loanpage .loan-table-shell .dt-footer__label{
+    display:inline-flex;
+    align-items:center;
+    gap:.5rem;
+    margin:0;
+    color:#334155;
+    font-size:.88rem;
+    font-weight:500;
+    white-space:nowrap;
+  }
+
+  #loanpage .loan-table-shell .dt-footer__select{
+    width:70px;
+    min-width:70px;
+    height:40px;
+    padding:0 1.75rem 0 .7rem;
+    border:1px solid #dbe3ed;
+    border-radius:9px;
+    background-color:#fff;
+    box-shadow:none !important;
+    font-size:.88rem;
+  }
+
+  #loanpage .loan-table-shell .dt-footer__info{
+    min-width:0;
+    color:#334155;
+    font-size:.88rem;
+    font-weight:500;
+    text-align:center;
+    white-space:nowrap;
+  }
+
+  #loanpage .loan-table-shell .dt-footer__paginate{
+    display:flex;
+    align-items:center;
+    justify-self:end;
+    gap:.25rem;
+    white-space:nowrap;
+  }
+
+  #loanpage .loan-table-shell .dt-page-btn{
+    display:inline-flex;
+    min-width:38px;
+    height:40px;
+    align-items:center;
+    justify-content:center;
+    padding:0 .65rem;
+    border:1px solid #e1e8f0;
+    border-radius:9px;
+    background:#fff;
+    color:#64748b;
+    font-size:.88rem;
+    line-height:1;
+    cursor:pointer;
+  }
+
+  #loanpage .loan-table-shell .dt-page-btn:hover:not(.is-disabled):not(.is-active),
+  #loanpage .loan-table-shell .dt-page-btn.is-active{
+    border-color:#0d6efd;
+    background:#0d6efd;
+    color:#fff;
+  }
+
+  #loanpage .loan-table-shell .dt-page-btn.is-disabled{
+    opacity:.45;
+    cursor:not-allowed;
+  }
+
+  @media (max-width: 991.98px){
+    #loanpage .loan-filter-grid{
+      grid-template-columns:repeat(2, minmax(0, 260px));
+    }
+  }
+
+  @media (max-width: 1200px){
+    #loanpage #loanTable{
+      min-width:1250px !important;
+      table-layout:auto;
+    }
+  }
+
+  @media (max-width: 767.98px){
+    #loanpage > .card > .card-header{
+      align-items:stretch !important;
+      flex-direction:column;
+      padding:.85rem 1rem;
+    }
+
+    #loanpage .loan-page-tools{
+      width:100%;
+    }
+
+    #loanpage #loanSearch{
+      flex:1 1 180px;
+      width:auto;
+    }
+
+    #loanpage .loan-filter-grid{
+      grid-template-columns:1fr;
+    }
+
+    #loanpage > .card > .card-body{
+      padding:.75rem 1rem 1rem !important;
+    }
+
+    #loanpage .loan-table-shell .dt-bottom{
+      flex-wrap:wrap;
+      grid-template-columns:1fr;
+      justify-content:center;
+      gap:.65rem;
+    }
+
+    #loanpage .loan-table-shell .dt-footer__length,
+    #loanpage .loan-table-shell .dt-footer__info,
+    #loanpage .loan-table-shell .dt-footer__paginate{
+      justify-self:center;
+    }
+
+    #loanpage .loan-table-shell .dt-footer__info{
+      order:2;
+    }
+  }
 </style>
 @endpush
 
@@ -415,7 +752,7 @@
         <small class="text-muted">Loans auto-load when you change the filters.</small>
       </div>
 
-      <div class="d-flex align-items-center gap-2 flex-wrap">
+      <div class="loan-page-tools d-flex align-items-center gap-2 flex-wrap">
         <input
           type="text"
           id="loanSearch"
@@ -434,19 +771,19 @@
     <div class="card-body p-3">
 
       <div class="page-filters">
-        <div class="row g-3 align-items-end">
+        <div class="loan-filter-grid">
 
-          <div class="col-lg-6 col-md-12 loan-filter-wrap">
+          <div class="loan-filter-field loan-filter-wrap">
             <label class="form-label fw-semibold mb-1">Type of Deduction</label>
             <select id="loanDeduction" class="form-select"></select>
           </div>
 
-          <div class="col-lg-3 col-md-6">
+          <div class="loan-filter-field">
             <label class="form-label fw-semibold mb-1">Date</label>
             <input type="date" id="loanDateFrom" class="form-control">
           </div>
 
-          <div class="col-lg-3 col-md-6">
+          <div class="loan-filter-field">
             <label class="form-label fw-semibold mb-1">&nbsp;</label>
             <input type="date" id="loanDateTo" class="form-control">
           </div>
@@ -454,8 +791,9 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-        <div class="table-scroll">
+      <div class="loan-table-shell">
+        <div class="loan-table-viewport">
+          <div class="loan-table-scroll" role="region" aria-label="Loan records" tabindex="0">
           <table class="table table-hover align-middle mb-0 w-100" id="loanTable">
             <thead class="table-light text-uppercase small">
               <tr>
@@ -472,7 +810,9 @@
             </thead>
             <tbody></tbody>
           </table>
+          </div>
         </div>
+        <div class="dt-bottom-host" data-table-host="loanTable"></div>
       </div>
 
     </div>
@@ -835,5 +1175,6 @@ window.pageConfig = {
     }
 };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/transaction/loan.js') }}"></script>
 @endpush

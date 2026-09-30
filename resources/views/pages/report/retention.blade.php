@@ -41,23 +41,10 @@
             </div>
         </div>
         <div class="card-body p-3">
-            <ul class="nav nav-tabs retention-report-tabs mb-3" id="retentionReportTabs" role="tablist">
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link active" type="button" role="tab" aria-selected="true" data-retention-mode="authorization">
-                        Authorization Report
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link" type="button" role="tab" aria-selected="false" data-retention-mode="summary">
-                        Payroll Deduction Summary
-                    </button>
-                </li>
-            </ul>
-
             <div id="retentionAuthorizationPanel">
                 <div class="retention-report-filters" id="retentionAuthorizationFilters">
-                    <div class="row g-3 align-items-end">
-                        <div class="col-lg-4 col-md-6">
+                    <div class="retention-report-filter-grid">
+                        <div class="retention-report-filter-field">
                             <label class="form-label fw-semibold mb-1" for="retentionReportStatus">Status</label>
                             <select class="form-select" id="retentionReportStatus">
                                 <option value="all">All</option>
@@ -69,15 +56,30 @@
                                 <option value="stopped">Stopped</option>
                             </select>
                         </div>
-                        <div class="col-lg-4 col-md-6">
+                        <div class="retention-report-filter-field">
                             <label class="form-label fw-semibold mb-1" for="retentionReportDateFrom">Date From</label>
                             <input type="date" class="form-control" id="retentionReportDateFrom" value="{{ now()->subMonth()->format('Y-m-d') }}">
                         </div>
-                        <div class="col-lg-4 col-md-6">
+                        <div class="retention-report-filter-field">
                             <label class="form-label fw-semibold mb-1" for="retentionReportDateTo">Date To</label>
                             <input type="date" class="form-control" id="retentionReportDateTo" value="{{ now()->format('Y-m-d') }}">
                         </div>
                     </div>
+                </div>
+
+                <div class="retention-report-tabs-host" data-retention-tabs-host="authorization">
+                    <ul class="nav nav-tabs retention-report-tabs mb-3" id="retentionReportTabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active" type="button" role="tab" aria-selected="true" data-retention-mode="authorization">
+                                Authorization Report
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" type="button" role="tab" aria-selected="false" data-retention-mode="summary">
+                                Payroll Deduction Summary
+                            </button>
+                        </li>
+                    </ul>
                 </div>
 
                 <div class="retention-table-card">
@@ -99,18 +101,14 @@
                             </table>
                         </div>
                     </div>
-                    <div class="retention-table-footer">
-                        <div class="retention-table-footer-length" data-retention-table-length="retentionReportTable"></div>
-                        <div class="retention-table-footer-info" data-retention-table-info="retentionReportTable"></div>
-                        <div class="retention-table-footer-pagination" data-retention-table-pagination="retentionReportTable"></div>
-                    </div>
+                    <div class="dt-bottom-host" data-table-host="retentionReportTable"></div>
                 </div>
             </div>
 
             <div class="d-none" id="retentionPayrollSummaryPanel">
                 <div class="retention-report-filters">
-                    <div class="row g-3 align-items-end">
-                        <div class="col-xl-3 col-lg-4 col-md-6">
+                    <div class="retention-report-filter-grid">
+                        <div class="retention-report-filter-field">
                             <label class="form-label fw-semibold mb-1" for="retentionSummaryMonth">Month</label>
                             <select class="form-select" id="retentionSummaryMonth">
                                 @foreach(range(1, 12) as $month)
@@ -118,18 +116,18 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-xl-3 col-lg-4 col-md-6">
+                        <div class="retention-report-filter-field">
                             <label class="form-label fw-semibold mb-1" for="retentionSummaryYear">Year</label>
                             <input class="form-control" type="number" id="retentionSummaryYear" value="{{ now()->year }}">
                         </div>
-                        <div class="col-xl-3 col-lg-4 col-md-6">
+                        <div class="retention-report-filter-field">
                             <label class="form-label fw-semibold mb-1" for="retentionSummaryScheduleType">Payroll Type</label>
                             <select class="form-select" id="retentionSummaryScheduleType">
                                 <option value="regular">Regular Cut-Off</option>
                                 <option value="weekly">Weekly</option>
                             </select>
                         </div>
-                        <div class="col-xl-3 col-lg-4 col-md-6">
+                        <div class="retention-report-filter-field">
                             <label class="form-label fw-semibold mb-1" for="retentionSummaryPeriod">Post Period</label>
                             <select class="form-select" id="retentionSummaryPeriod">
                                 <option value="1">15th Cutoff</option>
@@ -140,6 +138,8 @@
                     </div>
                     <div class="form-text mt-2">Retention deductions are matched by Year, Month, payroll type, and post period.</div>
                 </div>
+
+                <div class="retention-report-tabs-host" data-retention-tabs-host="summary"></div>
 
                 <div class="retention-table-card retention-summary-table-card">
                     <div class="retention-table-responsive">
@@ -163,6 +163,7 @@
                             </table>
                         </div>
                     </div>
+                    <div class="dt-bottom-host" data-table-host="retentionPayrollSummaryTable"></div>
                 </div>
             </div>
         </div>
@@ -381,5 +382,6 @@ window.pageConfig = {
     csrfToken: @json(csrf_token())
 };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/report/retention.js') }}"></script>
 @endpush

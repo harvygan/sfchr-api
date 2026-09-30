@@ -49,20 +49,16 @@ $(document).ready(function () {
     }
 
     function initTables() {
-        const dtDom =
-            "<'dt-scroll'tr>" +
-            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
-
         summaryTable = $('#summaryTable').DataTable({
             processing: true,
-            paging: true,
+            paging: false,
             searching: true,
             ordering: false,
-            lengthChange: true,
+            lengthChange: false,
             autoWidth: false,
             responsive: false,
             scrollX: false,
-            dom: dtDom,
+            dom: 't',
             columnDefs: [
                 {
                     targets: [3, 4, 5, 6, 7, 8, 9, 10],
@@ -73,14 +69,14 @@ $(document).ready(function () {
 
         sickTable = $('#sickTable').DataTable({
             processing: true,
-            paging: true,
+            paging: false,
             searching: true,
             ordering: false,
-            lengthChange: true,
+            lengthChange: false,
             autoWidth: false,
             responsive: false,
             scrollX: false,
-            dom: dtDom,
+            dom: 't',
             columnDefs: [
                 {
                     targets: [2],
@@ -94,14 +90,14 @@ $(document).ready(function () {
 
         vacationTable = $('#vacationTable').DataTable({
             processing: true,
-            paging: true,
+            paging: false,
             searching: true,
             ordering: false,
-            lengthChange: true,
+            lengthChange: false,
             autoWidth: false,
             responsive: false,
             scrollX: false,
-            dom: dtDom,
+            dom: 't',
             columnDefs: [
                 {
                     targets: [2],
@@ -115,14 +111,14 @@ $(document).ready(function () {
 
         silTable = $('#silTable').DataTable({
             processing: true,
-            paging: true,
+            paging: false,
             searching: true,
             ordering: false,
-            lengthChange: true,
+            lengthChange: false,
             autoWidth: false,
             responsive: false,
             scrollX: false,
-            dom: dtDom,
+            dom: 't',
             columnDefs: [
                 {
                     targets: [2],
@@ -136,14 +132,14 @@ $(document).ready(function () {
 
         employeeTable = $('#employeeTable').DataTable({
             processing: true,
-            paging: true,
+            paging: false,
             searching: true,
             ordering: true,
-            lengthChange: true,
+            lengthChange: false,
             autoWidth: false,
             responsive: false,
             scrollX: false,
-            dom: dtDom,
+            dom: 't',
             columnDefs: [
                 {
                     targets: -1,
@@ -153,6 +149,7 @@ $(document).ready(function () {
                 }
             ]
         });
+
     }
 
     function initSelect2() {
@@ -515,7 +512,8 @@ $(document).ready(function () {
                 loadActiveTab();
             }
 
-            getActiveTable().search($('#lciSearch').val()).draw();
+            const table = getActiveTable();
+            table.search($('#lciSearch').val()).columns.adjust().draw(false);
         });
 
         $('#btnPrint').on('click', function () {

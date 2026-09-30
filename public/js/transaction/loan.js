@@ -75,15 +75,21 @@ function initDataTables() {
         ordering: false,
         autoWidth: false,
         responsive: false,
-        scrollX: true,
-        dom:
-            "<'dt-scroll'tr>" +
-            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        scrollX: false,
+        dom: "<'dt-scroll'tr>",
+        layout: {
+            topStart: null,
+            topEnd: null,
+            bottomStart: null,
+            bottomEnd: null
+        },
         pageLength: 25,
         language: {
             emptyTable: 'No loan records found.'
         }
     });
+
+    window.LeaveCreditDataTableFooter?.bind(loanDT);
 
     employeeDT = $('#employeeTable').DataTable({
         processing: true,

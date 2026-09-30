@@ -66,11 +66,7 @@
                         </table>
                     </div>
                 </div>
-                <div class="government-loan-table-footer">
-                    <div class="government-loan-table-footer-length" data-government-table-length="governmentLoanAdminTable"></div>
-                    <div class="government-loan-table-footer-info" data-government-table-info="governmentLoanAdminTable"></div>
-                    <div class="government-loan-table-footer-pagination" data-government-table-pagination="governmentLoanAdminTable"></div>
-                </div>
+                <div class="dt-bottom-host" data-table-host="governmentLoanAdminTable"></div>
             </div>
         </div>
     </div>
@@ -178,6 +174,7 @@ window.governmentLoanAdminConfig = {
     }
 };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
 <script src="{{ asset('js/transaction/government_loan_action_dispatch.js') }}?v={{ filemtime(public_path('js/transaction/government_loan_action_dispatch.js')) }}"></script>
 <script src="{{ asset('js/transaction/government_loans.js') }}?v={{ filemtime(public_path('js/transaction/government_loans.js')) }}"></script>
 @endsection

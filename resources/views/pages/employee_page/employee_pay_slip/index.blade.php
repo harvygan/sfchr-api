@@ -12,7 +12,25 @@
         border:0;
         border-radius:18px;
         box-shadow:0 16px 40px rgba(15,23,42,.08);
-        overflow:hidden;
+        overflow:visible;
+    }
+
+    /* Let the payslip details grow with the document instead of being clipped
+       by the shared fixed-height page shell. */
+    body:has(#employeePayslipPage) .content{
+        overflow-x:hidden;
+        overflow-y:auto;
+    }
+
+    body:has(#employeePayslipPage) #employeePayslipPage,
+    body:has(#employeePayslipPage) #employeePayslipPage > .employee-payslip-shell,
+    body:has(#employeePayslipPage) #employeePayslipPage > .employee-payslip-shell > .card-body{
+        flex:0 0 auto;
+        min-height:auto;
+    }
+
+    body:has(#employeePayslipPage) #employeePayslipPage > .employee-payslip-shell > .card-body{
+        overflow:visible;
     }
 
     .employee-payslip-header{
@@ -20,12 +38,12 @@
         justify-content:space-between;
         align-items:flex-start;
         gap:16px;
-        padding:20px 22px 0;
+        padding:18px 20px 0;
     }
 
     .employee-payslip-header h4{
-        font-size:2rem;
-        font-weight:800;
+        font-size:1.25rem;
+        font-weight:700;
         color:#0f172a;
     }
 
@@ -33,25 +51,32 @@
         background:#f8fafc;
         border:1px solid rgba(15,23,42,.08);
         border-radius:14px;
-        padding:16px;
-        margin-bottom:18px;
+        padding:.85rem 1rem;
+        margin-bottom:.85rem;
     }
 
     .employee-payslip-filter-row{
         display:grid;
-        grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) 170px;
-        gap:14px;
+        grid-template-columns:repeat(2,minmax(0,260px)) minmax(0,320px) minmax(170px,1fr);
+        gap:.85rem 1rem;
         align-items:end;
     }
 
+    .employee-payslip-filter-card .form-label{
+        display:block;
+        margin-bottom:5px !important;
+        color:#64748b;
+        font-size:.82rem;
+    }
+
     .employee-payslip-filter-card .form-select{
-        height:40px;
-        border-radius:10px;
+        height:38px;
+        border-radius:8px;
     }
 
     .employee-payslip-filter-card .btn{
-        height:40px;
-        border-radius:10px;
+        height:38px;
+        border-radius:8px;
         font-weight:700;
     }
 
@@ -171,11 +196,11 @@
 
     @media (max-width: 575.98px){
         .employee-payslip-header{
-            padding:18px 18px 0;
+            padding:16px 16px 0;
         }
 
         .employee-payslip-header h4{
-            font-size:1.6rem;
+            font-size:1.2rem;
         }
 
         .employee-payslip-filter-row{

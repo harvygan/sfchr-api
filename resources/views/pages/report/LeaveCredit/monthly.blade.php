@@ -3,7 +3,8 @@
 @section('title', 'Leave Credit Monthly')
 
 @push('styles')
-<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}?v={{ filemtime(public_path('assets/css/report/payslip.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/LeaveCredit/Monthly.css') }}?v={{ filemtime(public_path('assets/css/report/LeaveCredit/Monthly.css')) }}">
 
 <style>
 #lcmSearch{
@@ -37,10 +38,6 @@
                     placeholder="Search..."
                 >
 
-                <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnRefresh" type="button">
-                    <i class="bi bi-arrow-clockwise"></i> Refresh
-                </button>
-
                 <button class="btn btn-warning btn-sm px-3 fw-semibold" id="btnDownload" type="button">
                     <i class="bi bi-download"></i> Download
                 </button>
@@ -65,11 +62,11 @@
                         </select>
                     </div>
 
-                    <div class="col-lg-4 col-md-6">
+                    <div class="col-lg-8 col-md-6">
                         <label class="form-label fw-semibold mb-1">Monthly Period</label>
 
-                        <div class="d-flex gap-2">
-                            <select class="form-select" id="filterMonth" style="min-width:160px;">
+                        <div class="lcm-period-controls">
+                            <select class="form-select" id="filterMonth">
                                 <option value="">All Month</option>
                                 <option value="1">January</option>
                                 <option value="2">February</option>
@@ -89,7 +86,7 @@
                                 $currentYear = now()->year;
                             @endphp
 
-                            <select class="form-select" id="filterYear" style="min-width:120px;">
+                            <select class="form-select" id="filterYear">
                                 <option value="">All Year</option>
                                 @for($year = $currentYear; $year >= $currentYear - 15; $year--)
                                     <option value="{{ $year }}">
@@ -100,29 +97,27 @@
                         </div>
                     </div>
 
-                    <div class="col-lg-2 col-md-12">
-                        <label class="form-label fw-semibold mb-1 d-none d-lg-block">&nbsp;</label>
-                        <div class="d-flex justify-content-lg-end"></div>
-                    </div>
-
                 </div>
             </div>
 
-            <div class="table-responsive">
-                <div class="table-scroll">
-                    <table class="table table-hover align-middle mb-0 w-100" id="leaveCreditMonthlyTable">
-                        <thead class="table-light text-uppercase small">
-                            <tr>
-                                <th width="90">No.</th>
-                                <th>Name</th>
-                                <th width="220" class="text-end">Vacation Leave</th>
-                                <th width="220" class="text-end">Sick Leave</th>
-                                <th width="220" class="text-end">Service Incentive Leave</th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
-                    </table>
+            <div class="table-shell">
+                <div class="table-responsive">
+                    <div class="table-scroll">
+                        <table class="table table-hover align-middle mb-0 w-100" id="leaveCreditMonthlyTable">
+                            <thead class="table-light text-uppercase small">
+                                <tr>
+                                    <th width="90">No.</th>
+                                    <th>Name</th>
+                                    <th width="220" class="text-end">Vacation Leave</th>
+                                    <th width="220" class="text-end">Sick Leave</th>
+                                    <th width="220" class="text-end">Service Incentive Leave</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
                 </div>
+                <div class="dt-bottom-host" data-table-host="leaveCreditMonthlyTable"></div>
             </div>
 
         </div>
@@ -146,5 +141,6 @@
         }
     };
 </script>
-<script src="{{ asset('js/report/LeaveCredit/monthly.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/report/LeaveCredit/monthly.js') }}?v={{ filemtime(public_path('js/report/LeaveCredit/monthly.js')) }}"></script>
 @endpush

@@ -28,9 +28,7 @@ function initializeTable() {
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom:
-            "<'dt-scroll'tr>" +
-            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        dom: 't',
         columnDefs: [
             {
                 targets: [2, 3, 4],
@@ -41,6 +39,7 @@ function initializeTable() {
             }
         ]
     });
+    window.LeaveCreditDataTableFooter?.bind(monthlyTable);
 }
 
 function initializeSelect2() {
@@ -76,7 +75,6 @@ function initializeSelect2() {
 
 function applyPermissionUI() {
     if (!PERMISSIONS.view) {
-        $('#btnRefresh').prop('disabled', true).addClass('disabled');
         $('#filterDepartment').prop('disabled', true);
         $('#filterMonth').prop('disabled', true);
         $('#filterYear').prop('disabled', true);
@@ -94,14 +92,6 @@ function bindEvents() {
     });
 
     $('#filterDepartment, #filterMonth, #filterYear').on('change', function () {
-        if (!PERMISSIONS.view) {
-            return;
-        }
-
-        loadMonthly();
-    });
-
-    $('#btnRefresh').on('click', function () {
         if (!PERMISSIONS.view) {
             return;
         }

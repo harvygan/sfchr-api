@@ -104,3 +104,320 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Keep the monetization table aligned with the compact Retention table pattern. */
+#leave_credit_monetization_history {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: clamp(460px, calc(100vh - 350px), 860px);
+}
+
+#leave_credit_monetization_history > .leave-credit-monetization-page-card {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid rgba(15, 23, 42, .06);
+  border-radius: 16px;
+}
+
+#leave_credit_monetization_history > .leave-credit-monetization-page-card > .card-header {
+  flex: 0 0 auto;
+  min-height: 62px;
+  padding: 18px 20px;
+}
+
+#leave_credit_monetization_history > .leave-credit-monetization-page-card > .card-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  gap: .85rem;
+  padding: 14px 18px 18px !important;
+}
+
+#leave_credit_monetization_history .leave-credit-monetization-filters {
+  flex: 0 0 auto;
+  margin-bottom: 0;
+  padding: .85rem 1rem;
+  border-radius: 14px;
+}
+
+#leave_credit_monetization_history .leave-credit-monetization-table-shell {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+}
+
+#leave_credit_monetization_history .leave-credit-monetization-table-responsive {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+#leave_credit_monetization_history .leave-credit-monetization-table-scroll {
+  position: relative;
+  display: block;
+  flex: 1 1 0;
+  width: 100%;
+  height: 0;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: auto;
+  border: 1px solid rgba(15, 23, 42, .08);
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  background: #fff;
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
+}
+
+#leave_credit_monetization_history .leave-credit-monetization-table-scroll .dataTables_wrapper {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  overflow: visible;
+}
+
+#leave_credit_monetization_history #lcmhTable {
+  width: 100% !important;
+  min-width: 1240px;
+  margin: 0 !important;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: auto;
+}
+
+#leave_credit_monetization_history #lcmhTable thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: .7rem .75rem;
+  background: #f8f9fa;
+  color: #0f172a;
+  font-size: .78rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+#leave_credit_monetization_history #lcmhTable tbody td {
+  padding: .7rem .75rem;
+  color: #0f172a;
+  font-size: .84rem;
+  line-height: 1.35;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+#leave_credit_monetization_history #lcmhTable td.dataTables_empty,
+#leave_credit_monetization_history #lcmhTable td.dt-empty {
+  height: 64px;
+  padding: .75rem 1rem;
+  color: #64748b;
+  text-align: center !important;
+  white-space: normal;
+}
+
+#leave_credit_monetization_history .dt-bottom-host {
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid rgba(15, 23, 42, .08);
+  border-top: 1px solid rgba(15, 23, 42, .08);
+  border-radius: 0 0 10px 10px;
+  background: #fff;
+}
+
+#leave_credit_monetization_history .dt-bottom-host:empty {
+  display: none;
+}
+
+#leave_credit_monetization_history .dt-bottom {
+  display: grid;
+  grid-template-columns: max-content 1fr max-content;
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 8px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  background: #fff;
+}
+
+#leave_credit_monetization_history .dt-footer__length,
+#leave_credit_monetization_history .dt-footer__info,
+#leave_credit_monetization_history .dt-footer__paginate {
+  min-width: 0;
+}
+
+#leave_credit_monetization_history .dt-footer__length {
+  justify-self: start;
+}
+
+#leave_credit_monetization_history .dt-footer__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+#leave_credit_monetization_history .dt-footer__select {
+  width: 70px;
+  min-width: 70px;
+  height: 38px;
+  padding: 0 30px 0 12px;
+  border: 1px solid rgba(15, 23, 42, .14);
+  border-radius: 8px;
+  background-color: #fff;
+  box-shadow: none !important;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+#leave_credit_monetization_history .dt-footer__info {
+  min-width: 0;
+  color: #374151;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: center;
+  white-space: nowrap;
+}
+
+#leave_credit_monetization_history .dt-footer__paginate {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+#leave_credit_monetization_history .dt-page-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: #fff;
+  color: #475569;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+}
+
+#leave_credit_monetization_history .dt-page-ellipsis {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 38px;
+  color: #64748b;
+  font-size: 14px;
+}
+
+#leave_credit_monetization_history .dt-page-btn:hover:not(.is-disabled):not(.is-active),
+#leave_credit_monetization_history .dt-page-btn.is-active {
+  border-color: rgba(15, 23, 42, .14);
+  background: #f8fafc;
+  color: #111827;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .06);
+}
+
+#leave_credit_monetization_history .dt-page-btn.is-disabled {
+  cursor: not-allowed;
+  border-color: #edf0f4;
+  background: #fff;
+  color: #adb5bd;
+  opacity: 1;
+}
+
+#leave_credit_monetization_history .dt-page-btn.is-active {
+  border-color: #0d6efd;
+  background: #0d6efd;
+  color: #fff;
+  box-shadow: none;
+}
+
+@media (max-width: 768px) {
+  #leave_credit_monetization_history > .leave-credit-monetization-page-card > .card-body {
+    overflow: visible;
+  }
+
+  #leave_credit_monetization_history .leave-credit-monetization-table-shell,
+  #leave_credit_monetization_history .leave-credit-monetization-table-responsive {
+    flex: 0 0 auto;
+  }
+
+  #leave_credit_monetization_history .leave-credit-monetization-table-scroll {
+    flex: 0 1 auto;
+    height: auto;
+    max-height: 60vh;
+  }
+
+  #leave_credit_monetization_history .dt-bottom {
+    grid-template-columns: 1fr;
+    align-items: start;
+    gap: .65rem;
+  }
+
+  #leave_credit_monetization_history .dt-footer__length,
+  #leave_credit_monetization_history .dt-footer__info,
+  #leave_credit_monetization_history .dt-footer__paginate {
+    justify-self: stretch;
+  }
+
+  #leave_credit_monetization_history .dt-footer__info {
+    text-align: left;
+    white-space: normal;
+  }
+
+  #leave_credit_monetization_history .dt-footer__paginate {
+    justify-self: start;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 991.98px) {
+  #leave_credit_monetization_history > .leave-credit-monetization-page-card > .card-header {
+    align-items: flex-start !important;
+  }
+
+  #leave_credit_monetization_history .card-header > div:last-child {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 575.98px) {
+  #leave_credit_monetization_history #lcmhSearch {
+    width: 100%;
+  }
+}

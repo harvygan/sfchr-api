@@ -1,8 +1,8 @@
 (function () {
     const config = window.pageConfig || {};
-    const table = document.querySelector('#lcmhTable tbody');
     const tableElement = document.querySelector('#lcmhTable');
     const tableSearch = document.querySelector('#lcmhSearch');
+    let dataTable = null;
     const esc = (value) => $('<div>').text(value ?? '').html();
     const num = (value, digits = 3) => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
@@ -30,17 +30,19 @@
         return result;
     }
 
-    function refreshLeaveCreditMonetizationTable() {
-        if (!window.jQuery?.fn?.DataTable || !tableElement) return;
-        if ($.fn.DataTable.isDataTable(tableElement)) $(tableElement).DataTable().destroy();
+    function initializeMonetizationTable() {
+        if (!window.jQuery?.fn?.DataTable || !tableElement || dataTable) return;
 
-        const dataTable = $(tableElement).DataTable({
+        dataTable = $(tableElement).DataTable({
             paging: true,
             searching: true,
             ordering: true,
             lengthChange: true,
+            info: true,
+            responsive: false,
             autoWidth: false,
-            dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+            scrollX: false,
+            dom: 't',
             pageLength: 10,
             lengthMenu: [10, 25, 50, 100],
             language: {
@@ -54,30 +56,33 @@
                 { targets: 10, orderable: false, searchable: false, className: 'text-end' },
             ],
         });
-        if (tableSearch) dataTable.search(tableSearch.value).draw();
+
+        window.LeaveCreditDataTableFooter?.bind(dataTable);
     }
 
     function render(rows) {
         window.lcmhRows = rows;
-        if (!rows.length) {
-            table.innerHTML = '';
-            refreshLeaveCreditMonetizationTable();
-            return;
-        }
-        table.innerHTML = rows.map((row) => `<tr>
-            <td>${esc(row.employee_no)}<br><small class="text-muted">${esc(row.employee_name)}</small></td>
-            <td>${esc(row.cutoff_date)}<br><small class="text-muted">${esc(row.credit_year)}</small></td>
-            <td><span class="badge text-bg-secondary">${esc(row.bucket)}</span></td>
-            <td class="text-end">${num(row.available_units)}</td>
-            <td class="text-end">${num(row.monetized_units)}</td>
-            <td class="text-end">${num(row.daily_salary, 2)}</td>
-            <td class="text-end">${num(row.monetized_value, 2)}</td>
-            <td>${esc(row.classification_label || '—')}<br><small class="text-muted">${row.is_taxable ? 'Taxable' : 'Non-taxable'} / ${row.is_contribution_bearing ? 'Contribution-bearing' : 'Non-contribution-bearing'}</small></td>
-            <td>${esc(row.payroll_run_key || '—')}</td>
-            <td>${esc(row.status)}${row.reversal_of_id ? `<br><small>reversal of #${esc(row.reversal_of_id)}</small>` : ''}</td>
-            <td>${actionHtml(row)}</td>
-        </tr>`).join('');
-        refreshLeaveCreditMonetizationTable();
+        initializeMonetizationTable();
+        if (!dataTable) return;
+
+        const tableRows = rows.map((row) => [
+            `${esc(row.employee_no)}<br><small class="text-muted">${esc(row.employee_name)}</small>`,
+            `${esc(row.cutoff_date)}<br><small class="text-muted">${esc(row.credit_year)}</small>`,
+            `<span class="badge text-bg-secondary">${esc(row.bucket)}</span>`,
+            num(row.available_units),
+            num(row.monetized_units),
+            num(row.daily_salary, 2),
+            num(row.monetized_value, 2),
+            `${esc(row.classification_label || '—')}<br><small class="text-muted">${row.is_taxable ? 'Taxable' : 'Non-taxable'} / ${row.is_contribution_bearing ? 'Contribution-bearing' : 'Non-contribution-bearing'}</small>`,
+            esc(row.payroll_run_key || '—'),
+            `${esc(row.status)}${row.reversal_of_id ? `<br><small>reversal of #${esc(row.reversal_of_id)}</small>` : ''}`,
+            actionHtml(row),
+        ]);
+
+        dataTable.clear();
+        if (tableRows.length) dataTable.rows.add(tableRows);
+        dataTable.draw();
+        if (tableSearch) dataTable.search(tableSearch.value).draw();
     }
 
     function actionHtml(row) {
@@ -160,12 +165,10 @@
 
     $(function () {
         initializeMonetizationFilters();
-        $('#lcmhRefresh').on('click', load);
+        initializeMonetizationTable();
         $('#lcmhEmployee, #lcmhYear, #lcmhBucket, #lcmhStatus').on('change', load);
         $('#lcmhSearch').on('input', function () {
-            if ($.fn.DataTable.isDataTable('#lcmhTable')) {
-                $('#lcmhTable').DataTable().search(this.value).draw();
-            }
+            if (dataTable) dataTable.search(this.value).draw();
         });
         $(document).on('click', '.lcmh-reverse', function () {
             const eventId = Number(this.dataset.event || 0);

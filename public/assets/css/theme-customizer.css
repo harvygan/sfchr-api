@@ -550,6 +550,15 @@ table > tbody > tr:hover > * {
     color: var(--theme-text) !important;
 }
 
+table.dataTable tbody td.dataTables_empty,
+table.dataTable tbody td.dt-empty,
+table tbody td.dataTables_empty,
+table tbody td.dt-empty {
+    background-color: var(--theme-surface) !important;
+    border-color: var(--theme-border) !important;
+    color: var(--theme-muted) !important;
+}
+
 .table-shell,
 .table-scroll,
 .table-card,
@@ -701,7 +710,6 @@ table > tbody > tr:hover > * {
 .nav-tabs .nav-item.show .nav-link {
     background-color: var(--theme-surface) !important;
     border-color: var(--theme-border) var(--theme-border) var(--theme-surface) !important;
-    border-bottom-color: var(--theme-primary) !important;
     color: var(--theme-primary) !important;
 }
 
@@ -1438,6 +1446,12 @@ input[type="range"] {
     background-image: none !important;
     border-color: var(--theme-border) !important;
     color: var(--theme-text) !important;
+}
+
+.modal :is([class$="-section-title"], [class*="-section-title "]) {
+    background-color: transparent !important;
+    background-image: none !important;
+    border-color: transparent !important;
 }
 
 .modal :is(

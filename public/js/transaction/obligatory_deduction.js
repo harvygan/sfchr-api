@@ -8,9 +8,7 @@ let employeeTable;
 let employeeModal;
 let searchTimer = null;
 
-const dtDom =
-    "<'dt-scroll'tr>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
+const dtDom = 't';
 
 function ajaxRequestCompat(options) {
     if (typeof ajaxRequest === 'function') {
@@ -62,6 +60,7 @@ function initDataTables() {
             { targets: [0, 2], className: 'text-center' }
         ]
     });
+    window.LeaveCreditDataTableFooter?.bind(deductionsTable);
 
     employeeTable = $('#employeeTable').DataTable({
         processing: true,
@@ -82,6 +81,7 @@ function initDataTables() {
             { targets: [5], orderable: false, searchable: false }
         ]
     });
+    window.LeaveCreditDataTableFooter?.bind(employeeTable);
 }
 
 function initSelect2() {

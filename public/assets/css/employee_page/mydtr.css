@@ -1,7 +1,25 @@
 #employee_mydtr_page .employee-mydtr-shell{
   border-radius:18px;
   box-shadow:0 16px 40px rgba(15,23,42,.08);
-  overflow:hidden;
+  overflow:visible;
+}
+
+/* This page contains a full printable record, so let the document grow
+   instead of clipping the lower part inside the shared flex shell. */
+body:has(#employee_mydtr_page) .content{
+  overflow-x:hidden;
+  overflow-y:auto;
+}
+
+body:has(#employee_mydtr_page) #employee_mydtr_page,
+body:has(#employee_mydtr_page) #employee_mydtr_page > .employee-mydtr-shell,
+body:has(#employee_mydtr_page) #employee_mydtr_page > .employee-mydtr-shell > .card-body{
+  flex:0 0 auto;
+  min-height:auto;
+}
+
+body:has(#employee_mydtr_page) #employee_mydtr_page > .employee-mydtr-shell > .card-body{
+  overflow:visible;
 }
 
 #employee_mydtr_page .employee-mydtr-header{
@@ -25,7 +43,30 @@
   background:#f8fafc;
   border:1px solid rgba(15,23,42,.08);
   border-radius:14px;
-  padding:16px;
+  padding:.85rem 1rem;
+}
+
+#employee_mydtr_page .dtr-filters .alert{
+  margin-bottom:.85rem !important;
+}
+
+#employee_mydtr_page .dtr-filter-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,260px)) minmax(320px,1fr);
+  align-items:end;
+  gap:.85rem 1rem;
+  margin:0;
+}
+
+#employee_mydtr_page .dtr-filter-field{
+  min-width:0;
+}
+
+#employee_mydtr_page .dtr-filter-field .form-label{
+  display:block;
+  margin-bottom:5px !important;
+  color:#64748b;
+  font-size:.82rem;
 }
 
 #employee_mydtr_page .dtr-filters .form-select,
@@ -43,6 +84,10 @@
 #employee_mydtr_page .dtr-action-row .btn{
   min-height:38px;
   white-space:nowrap;
+}
+
+#employee_mydtr_page .dtr-filter-actions .dtr-action-row{
+  min-width:0;
 }
 
 #employee_mydtr_page .dtr-action-row .btn-outline-dark{
@@ -105,8 +150,8 @@
 }
 
 #employee_mydtr_page .dtr-preview-scroll{
-  max-height:calc(100vh - 310px);
-  min-height:420px;
+  max-height:min(760px,calc(100vh - 410px));
+  min-height:360px;
   overflow:auto;
   overscroll-behavior:contain;
   padding:16px;
@@ -230,13 +275,17 @@
     flex-wrap:wrap;
   }
 
+  #employee_mydtr_page .dtr-filter-grid{
+    grid-template-columns:repeat(2,minmax(0,260px));
+  }
+
   #employee_mydtr_page .dtr-action-row .btn{
     flex:1 1 100%;
   }
 
   #employee_mydtr_page .dtr-preview-scroll{
-    max-height:calc(100vh - 260px);
-    min-height:360px;
+    max-height:calc(100vh - 340px);
+    min-height:300px;
   }
 }
 
@@ -259,10 +308,19 @@
     width:100%;
   }
 
+  #employee_mydtr_page .dtr-filter-grid{
+    grid-template-columns:1fr;
+  }
+
+  #employee_mydtr_page .dtr-filter-actions .dtr-action-row{
+    display:grid !important;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+
   #employee_mydtr_page .dtr-preview-scroll{
     padding:10px;
-    max-height:calc(100vh - 220px);
-    min-height:320px;
+    max-height:calc(100vh - 280px);
+    min-height:260px;
   }
 
   #employee_mydtr_page .dtr-form-preview{

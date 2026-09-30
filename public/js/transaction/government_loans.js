@@ -13,13 +13,13 @@
     autoWidth: false,
     responsive: false,
     scrollX: false,
-    dom: "<'government-loan-dt-scroll'tr>",
+    dom: "<'dt-scroll'tr>",
+    layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
     pageLength: 10,
     language: { emptyTable: 'No Government Loan applications found for the selected filters.' },
-    columnDefs: [{ targets: [0, 7], orderable: false, searchable: false }, { targets: [4, 7], className: 'text-end' }],
-    drawCallback: renderGovernmentLoanFooter,
+    columnDefs: [{ targets: [0, 7], orderable: false, searchable: false }, { targets: [4, 7], className: 'text-end' }]
   });
-  renderGovernmentLoanFooter();
+  window.LeaveCreditDataTableFooter?.bind(table);
   const pageError = document.querySelector('#governmentLoanAdminError');
   const termsError = document.querySelector('#governmentLoanTermsError');
   const requestSummary = document.querySelector('#governmentLoanRequestSummary');
@@ -120,61 +120,6 @@
       actions.push(`<button type="button" class="btn btn-sm government-loan-action-btn government-loan-action-reject" data-reject="${row.id}" title="Disapprove Government Loan" aria-label="Disapprove Government Loan"><i class="fas fa-ban" aria-hidden="true"></i></button>`);
     }
     return `<div class="government-loan-table-actions">${actions.join('')}</div>`;
-  }
-
-  function renderGovernmentLoanFooter() {
-    const $lengthHost = $('[data-government-table-length="governmentLoanAdminTable"]');
-    const $info = $('[data-government-table-info="governmentLoanAdminTable"]');
-    const $pagination = $('[data-government-table-pagination="governmentLoanAdminTable"]');
-    if (!$lengthHost.length || !table) return;
-
-    if (!$lengthHost.find('select').length) {
-      const $lengthSelect = $('<select>', {
-        class: 'form-select form-select-sm government-loan-table-length-select',
-        'aria-label': 'Entries per page'
-      });
-      [10, 25, 50, 100].forEach(value => $lengthSelect.append($('<option>', { value, text: value })));
-      $lengthHost.empty().append(
-        $('<label>', { class: 'mb-0 d-inline-flex align-items-center gap-2' })
-          .append($lengthSelect)
-          .append($('<span>', { text: 'entries per page' }))
-      );
-      $lengthSelect.on('change', function () { table.page.len(Number(this.value)).draw(); });
-    }
-
-    const info = table.page.info();
-    const total = Number(info.recordsDisplay || 0);
-    const start = total ? info.start + 1 : 0;
-    const end = total ? info.end : 0;
-    const currentPage = Number(info.page || 0);
-    const pageCount = Number(info.pages || 0);
-    $info.text(`Showing ${start} to ${end} of ${total} entries`);
-    $lengthHost.find('select').val(String(info.length));
-    $pagination.empty();
-
-    function pageButton(text, page, disabled, active, ariaLabel) {
-      const $button = $('<button>', { type: 'button', class: active ? 'active' : '', text, 'aria-label': ariaLabel || text, disabled });
-      if (!disabled && !active) $button.on('click', () => table.page(page).draw('page'));
-      return $button;
-    }
-
-    $pagination
-      .append(pageButton('«', 0, pageCount === 0 || currentPage === 0, false, 'First page'))
-      .append(pageButton('‹', currentPage - 1, pageCount === 0 || currentPage === 0, false, 'Previous page'));
-
-    if (pageCount > 0) {
-      const pages = pageCount <= 5
-        ? Array.from({ length: pageCount }, (_, page) => page)
-        : [0, ...(currentPage > 2 ? ['ellipsis-start'] : []), ...Array.from({ length: Math.max(0, Math.min(pageCount - 2, currentPage + 1) - Math.max(1, currentPage - 1) + 1) }, (_, index) => Math.max(1, currentPage - 1) + index), ...(currentPage < pageCount - 3 ? ['ellipsis-end'] : []), pageCount - 1];
-      pages.forEach(page => {
-        if (typeof page !== 'number') { $pagination.append($('<span>', { class: 'government-loan-pagination-ellipsis', text: '…' })); return; }
-        $pagination.append(pageButton(String(page + 1), page, false, page === currentPage, `Page ${page + 1}`));
-      });
-    }
-
-    $pagination
-      .append(pageButton('›', currentPage + 1, pageCount === 0 || currentPage >= pageCount - 1, false, 'Next page'))
-      .append(pageButton('»', pageCount - 1, pageCount === 0 || currentPage >= pageCount - 1, false, 'Last page'));
   }
 
   function period(value) {

@@ -10,20 +10,21 @@
 <div class="page-section" id="accountChargeManagementPage">
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-3">
-            <div class="gc-management-heading"><div class="gc-management-title"><span class="gc-management-title__icon" aria-hidden="true"><i class="fas fa-file-invoice-dollar"></i></span><div><h5 class="mb-0 fw-semibold">Account Charge Management</h5><small class="text-muted">File and monitor employee charges through Department Approver and employee authorization.</small></div></div></div>
-            <div class="gc-management-actions">@can('transaction general charge setup manage')<button type="button" class="btn btn-outline-primary" id="gcOpenSetupModal" data-bs-toggle="modal" data-bs-target="#accountChargeSetupModal"><i class="fas fa-sliders-h me-1" aria-hidden="true"></i>Account Charge Setup</button>@endcan @can('transaction general charge atd file')<button type="button" class="btn btn-primary" id="gcOpenFileModal" data-bs-toggle="modal" data-bs-target="#accountChargeFilingModal"><i class="fas fa-plus me-1" aria-hidden="true"></i>File Account Charge</button>@endcan<div class="gc-management-search"><label class="visually-hidden" for="gcManagementSearch">Search employee or reference</label><div class="input-group"><span class="input-group-text" aria-hidden="true"><i class="fas fa-search"></i></span><input class="form-control" id="gcManagementSearch" placeholder="Search employee or reference"></div></div></div>
+            <div class="gc-management-heading"><div class="gc-management-title"><div><h5 class="mb-0 fw-semibold">Account Charge Management</h5><small class="text-muted">File and monitor employee charges through Department Approver and employee authorization.</small></div></div></div>
+            <div class="gc-management-actions">@can('transaction general charge setup manage')<button type="button" class="btn btn-outline-primary" id="gcOpenSetupModal" data-bs-toggle="modal" data-bs-target="#accountChargeSetupModal"><i class="fas fa-sliders-h me-1" aria-hidden="true"></i>Account Charge Setup</button>@endcan @can('transaction general charge atd file')<button type="button" class="btn btn-primary" id="gcOpenFileModal" data-bs-toggle="modal" data-bs-target="#accountChargeFilingModal"><i class="fas fa-plus me-1" aria-hidden="true"></i>File Account Charge</button>@endcan<div class="gc-management-search"><label class="visually-hidden" for="gcManagementSearch">Search employee or reference</label><input class="form-control" id="gcManagementSearch" placeholder="Search employee or reference"></div></div>
         </div>
         <div class="card-body">
             @canany(['transaction general charge atd file', 'transaction general charge atd cancel'])
             <div class="gc-management-filters">
-                <div class="row g-3 align-items-end">
-                    <div class="col-xl-4 col-md-6"><label class="form-label" for="gcManagementStatus">Status</label><select class="form-select" id="gcManagementStatus"><option value="all">All statuses</option><option value="pending">Pending Department Approval</option><option value="pending_employee_authorization">Pending Employee Authorization</option><option value="authorized">Authorized</option><option value="declined">Declined</option><option value="rejected">Department Rejected</option><option value="cancelled">Cancelled</option><option value="completed">Completed</option></select></div>
-                    <div class="col-xl-4 col-md-6"><label class="form-label" for="gcManagementFrom">Filed from</label><input type="date" class="form-control" id="gcManagementFrom"></div>
-                    <div class="col-xl-4 col-md-6"><label class="form-label" for="gcManagementTo">Filed to</label><input type="date" class="form-control" id="gcManagementTo"></div>
+                <div class="gc-management-filter-grid">
+                    <div class="gc-management-filter-field"><label class="form-label" for="gcManagementStatus">Status</label><select class="form-select" id="gcManagementStatus"><option value="all">All statuses</option><option value="pending">Pending Department Approval</option><option value="pending_employee_authorization">Pending Employee Authorization</option><option value="authorized">Authorized</option><option value="declined">Declined</option><option value="rejected">Department Rejected</option><option value="cancelled">Cancelled</option><option value="completed">Completed</option></select></div>
+                    <div class="gc-management-filter-field"><label class="form-label" for="gcManagementFrom">Filed from</label><input type="date" class="form-control" id="gcManagementFrom"></div>
+                    <div class="gc-management-filter-field"><label class="form-label" for="gcManagementTo">Filed to</label><input type="date" class="form-control" id="gcManagementTo"></div>
                 </div>
             </div>
             <div class="gc-management-table-card">
                 <table class="table table-hover align-middle mb-0 w-100" id="gcManagementTable"><thead><tr><th>Reference</th><th>Employee</th><th>Category</th><th>Total Charge</th><th>Installments</th><th>Frequency</th><th>Department Approval</th><th>Employee Authorization</th><th>Filed At</th><th>Status</th><th class="text-end">Action</th></tr></thead><tbody></tbody></table>
+                <div class="dt-bottom-host" data-table-host="gcManagementTable"></div>
             </div>
             @endcanany
         </div>
@@ -100,12 +101,74 @@
 @endcan
 
 @can('transaction general charge setup manage')
-<div class="modal fade gc-account-charge-modal" id="accountChargeSetupModal" tabindex="-1" aria-labelledby="gcSetupModalTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
-    <div class="modal-header"><div class="gc-modal-heading"><span class="gc-modal-heading__icon" aria-hidden="true"><i class="fas fa-sliders-h"></i></span><div><h5 class="modal-title fw-semibold" id="gcSetupModalTitle">Account Charge Setup</h5><p class="mb-0">Manage the categories employees can be charged for.</p></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-    <div class="modal-body"><section class="gc-form-section"><div class="gc-setup-section__heading"><div><h6 class="mb-1">Charge categories</h6><p class="mb-0">Use short codes and clear names. Inactive categories stay on existing requests.</p></div><button type="button" class="btn btn-outline-primary btn-sm" id="gcCategoryNew"><i class="fas fa-plus me-1" aria-hidden="true"></i>New category</button></div><form id="gcCategoryForm" method="post" action="{{ route('transaction.account_charge.categories.store') }}" class="gc-category-form row g-3 align-items-end"><input type="hidden" id="gcCategoryId"><div class="col-md-3"><label class="form-label" for="gcCategoryCode">Code</label><input class="form-control" id="gcCategoryCode" pattern="[a-z][a-z0-9_]*" required maxlength="60" autocomplete="off"></div><div class="col-md-5"><label class="form-label" for="gcCategoryLabel">Label / Name</label><input class="form-control" id="gcCategoryLabel" required maxlength="160" autocomplete="off"></div><div class="col-md-2"><div class="form-check gc-category-active"><input class="form-check-input" type="checkbox" id="gcCategoryActive" checked><label class="form-check-label" for="gcCategoryActive">Active</label></div></div><div class="col-md-2"><button class="btn btn-primary w-100" type="submit" id="gcCategorySave"><i class="fas fa-save me-1" aria-hidden="true"></i>Save</button></div></form><div id="gcCategoryFeedback" class="small mt-2 mb-0" role="status" aria-live="polite"></div>
-        <div class="table-responsive gc-category-table-wrap"><table class="table table-sm align-middle mb-0" id="gcCategorySetupTable"><thead><tr><th>Category</th><th>Code</th><th>Status</th><th class="text-end">Actions</th></tr></thead><tbody><tr><td colspan="4" class="text-muted">Categories will load when this page opens.</td></tr></tbody></table></div></section>
-    </div><div class="modal-footer"><button class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i>Close</button></div>
-</div></div></div>
+<div class="modal fade gc-account-charge-modal" id="accountChargeSetupModal" tabindex="-1" aria-labelledby="gcSetupModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="gc-modal-heading">
+                    <span class="gc-modal-heading__icon" aria-hidden="true"><i class="fas fa-sliders-h"></i></span>
+                    <div>
+                        <h5 class="modal-title fw-semibold" id="gcSetupModalTitle">Account Charge Setup</h5>
+                        <p class="mb-0">Manage the categories employees can be charged for.</p>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <section class="gc-form-section gc-setup-section" aria-labelledby="gcSetupCategoriesTitle">
+                    <div class="gc-setup-section__heading">
+                        <span class="gc-form-section__icon" aria-hidden="true"><i class="fas fa-tags"></i></span>
+                        <div class="gc-setup-section__copy">
+                            <h6 class="mb-1" id="gcSetupCategoriesTitle">Charge categories</h6>
+                            <p class="mb-0">Use short codes and clear names. Inactive categories stay on existing requests.</p>
+                        </div>
+                        <button type="button" class="btn btn-outline-primary btn-sm" id="gcCategoryNew">
+                            <i class="fas fa-plus me-1" aria-hidden="true"></i>New category
+                        </button>
+                    </div>
+                    <form id="gcCategoryForm" method="post" action="{{ route('transaction.account_charge.categories.store') }}" class="gc-category-form row g-3 align-items-end">
+                        <input type="hidden" id="gcCategoryId">
+                        <div class="col-md-3">
+                            <label class="form-label" for="gcCategoryCode">Code</label>
+                            <input class="form-control" id="gcCategoryCode" pattern="[a-z][a-z0-9_]*" required maxlength="60" autocomplete="off">
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label" for="gcCategoryLabel">Label / Name</label>
+                            <input class="form-control" id="gcCategoryLabel" required maxlength="160" autocomplete="off">
+                        </div>
+                        <div class="col-md-2">
+                            <div class="form-check gc-category-active">
+                                <input class="form-check-input" type="checkbox" id="gcCategoryActive" checked>
+                                <label class="form-check-label" for="gcCategoryActive">Active</label>
+                            </div>
+                        </div>
+                        <div class="col-md-2">
+                            <button class="btn btn-primary w-100" type="submit" id="gcCategorySave">
+                                <i class="fas fa-save me-1" aria-hidden="true"></i>Save
+                            </button>
+                        </div>
+                    </form>
+                    <div id="gcCategoryFeedback" class="small mt-2 mb-0" role="status" aria-live="polite"></div>
+                    <div class="table-responsive gc-category-table-wrap">
+                        <table class="table table-sm table-hover align-middle mb-0" id="gcCategorySetupTable" aria-label="Configured charge categories">
+                            <thead>
+                                <tr><th scope="col">Category</th><th scope="col">Code</th><th scope="col">Status</th><th scope="col" class="text-end">Actions</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td colspan="4" class="text-muted text-center py-4">Categories will load when this page opens.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times me-1" aria-hidden="true"></i>Close
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 @endcan
 
 <div class="modal fade gc-account-charge-modal" id="gcManagementDetailModal" tabindex="-1" aria-labelledby="gcDetailModalTitle" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><div class="gc-modal-heading"><span class="gc-modal-heading__icon" aria-hidden="true"><i class="fas fa-file-alt"></i></span><div><h5 class="modal-title fw-semibold" id="gcDetailModalTitle">Account Charge Request</h5><p class="mb-0">Review the request, approval progress, and deduction schedule.</p></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body" id="gcManagementDetailBody"></div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i>Close</button></div></div></div></div>
@@ -129,5 +192,6 @@ window.pageConfig = { csrfToken: @json(csrf_token()), routes: {
     reportPrint: @json(route('report.account_charges.print', ['id' => '__ID__']))
 }, permissions: { file: @json(auth()->user()?->can('transaction general charge atd file') ?? false), setup: @json(auth()->user()?->can('transaction general charge setup manage') ?? false), cancel: @json(auth()->user()?->can('transaction general charge atd cancel') ?? false), print: @json(auth()->user()?->can('transaction employee account charges view') ?? false) } };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="/js/transaction/general_charge_atd_filing.js?v={{ filemtime(public_path('js/transaction/general_charge_atd_filing.js')) }}"></script>
 @endpush

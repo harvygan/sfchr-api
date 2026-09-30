@@ -343,7 +343,6 @@
     }
     #employeeRetentionPage .dataTables_wrapper .dataTables_empty {
         padding: 22px 16px !important;
-        color: #64748b;
         text-align: center;
         white-space: normal !important;
     }

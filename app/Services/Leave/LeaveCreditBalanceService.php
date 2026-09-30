@@ -402,8 +402,20 @@ class LeaveCreditBalanceService
         $consumedByEmployee = collect();
         if ($employeeIds->isNotEmpty()) {
             if ($hasSilTransactionSchema) {
-                $consumedByEmployee = DB::table('leaveconsume as consumed')
-                    ->leftJoin('leavefile as filing', 'filing.id', '=', 'consumed.leavefile')
+                $consumptionQuery = DB::table('leaveconsume as consumed')
+                    ->leftJoin('leavefile as filing', 'filing.id', '=', 'consumed.leavefile');
+                if ($hasNormalizedFundingSchema) {
+                    $activeFinalFunding = DB::table('leave_request_funding_allocations')
+                        ->select('leavefile_id')
+                        ->where('stage', 'final')
+                        ->where('status', 'active')
+                        ->distinct();
+                    $consumptionQuery->leftJoinSub($activeFinalFunding, 'normalized_final', function ($join): void {
+                        $join->on('normalized_final.leavefile_id', '=', 'filing.id');
+                    });
+                }
+
+                $consumedByEmployee = $consumptionQuery
                     ->whereIn('consumed.emid', $employeeIds)
                     ->whereDate('consumed.dateeffect', '>=', sprintf('%d-01-01', $creditYear))
                     ->whereDate('consumed.dateeffect', '<=', $consumptionThrough->toDateString())
@@ -1309,11 +1321,23 @@ class LeaveCreditBalanceService
             return [$this->toUnits($legacy->vl ?? 0), $this->toUnits($legacy->sl ?? 0), 0];
         }
 
+        $hasNormalizedFundingSchema = Schema::hasTable('leave_request_funding_allocations');
         $query = DB::table('leaveconsume as consumed')
             ->leftJoin('leavefile as filing', 'filing.id', '=', 'consumed.leavefile')
             ->where('consumed.emid', $employeeId)
             ->whereDate('consumed.dateeffect', '>=', sprintf('%d-01-01', $creditYear))
             ->whereDate('consumed.dateeffect', '<=', $consumptionThrough->toDateString());
+
+        if ($hasNormalizedFundingSchema) {
+            $activeFinalFunding = DB::table('leave_request_funding_allocations')
+                ->select('leavefile_id')
+                ->where('stage', 'final')
+                ->where('status', 'active')
+                ->distinct();
+            $query->leftJoinSub($activeFinalFunding, 'normalized_final', function ($join): void {
+                $join->on('normalized_final.leavefile_id', '=', 'filing.id');
+            });
+        }
 
         if ($excludeLeaveRequestId !== null) {
             $query->where(function ($rows) use ($excludeLeaveRequestId): void {
@@ -1326,7 +1350,7 @@ class LeaveCreditBalanceService
             'filing',
             false,
             null,
-            Schema::hasTable('leave_request_funding_allocations'),
+            $hasNormalizedFundingSchema,
         ))->first();
 
         return [$this->toUnits($row->vl ?? 0), $this->toUnits($row->sl ?? 0), $this->toUnits($row->sil ?? 0)];
@@ -1551,7 +1575,7 @@ class LeaveCreditBalanceService
         $legacyTypeMapping = $hasLegacyTypeMapping ?? Schema::hasColumn('leavefile', 'modleave');
         $normalizedFunding = $hasNormalizedFundingSchema ?? Schema::hasTable('leave_request_funding_allocations');
         $hasActiveFinalAllocation = $normalizedFunding
-            ? "EXISTS (SELECT 1 FROM leave_request_funding_allocations AS normalized_final WHERE normalized_final.leavefile_id = {$filing}.id AND normalized_final.stage = 'final' AND normalized_final.status = 'active')"
+            ? 'normalized_final.leavefile_id IS NOT NULL'
             : '0 = 1';
         $legacyVl = $legacyTypeMapping
             ? " OR ({$filing}.leave_credit_bucket IS NULL AND {$filing}.modleave IN (1, 4))"
