@@ -1,5 +1,4 @@
 @extends('layouts.app')
-
 @section('title', 'Leave Credit Monthly')
 
 @push('styles')
@@ -117,7 +116,7 @@
                         </table>
                     </div>
                 </div>
-                <div class="dt-bottom-host" data-table-host="leaveCreditMonthlyTable"></div>
+                <div class="dt-bottom-host" data-table-host="leaveCreditMonthlyTable" data-hide-page-numbers="true"></div>
             </div>
 
         </div>

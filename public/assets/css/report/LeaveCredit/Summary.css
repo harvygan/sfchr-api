@@ -279,6 +279,29 @@
     }
 }
 
+@media (max-width:991.98px){
+    #leave_credit_summary .dt-bottom{
+        grid-template-columns:1fr 1fr;
+        align-items:center;
+    }
+
+    #leave_credit_summary .dt-footer__length{
+        justify-self:start;
+    }
+
+    #leave_credit_summary .dt-footer__info{
+        justify-self:end;
+        text-align:right;
+    }
+
+    #leave_credit_summary .dt-footer__paginate{
+        grid-column:1 / -1;
+        justify-self:start;
+        flex-wrap:wrap;
+        max-width:100%;
+    }
+}
+
 @media (max-width:767.98px){
     #leave_credit_summary > .card > .card-body{
         overflow:visible;

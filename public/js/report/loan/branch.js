@@ -29,9 +29,9 @@ function initializeTable() {
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom:
-            "<'dt-scroll'tr>" +
-            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        dom: "<'dt-scroll'tr>",
+        pageLength: 10,
+        lengthMenu: [10, 25, 50, 100],
         language: {
             emptyTable: 'No branch totals found.'
         },
@@ -52,6 +52,8 @@ function initializeTable() {
             }
         ]
     });
+
+    window.LeaveCreditDataTableFooter?.bind(loanBranchTable);
 }
 
 function initializeSelect2() {

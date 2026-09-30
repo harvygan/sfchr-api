@@ -45,7 +45,6 @@ function initializeTable() {
         ],
     });
 
-    window.LeaveCreditDataTableFooter?.bind(leaveCreditSummaryTable);
 }
 
 function initializeSelect2() {
@@ -74,6 +73,7 @@ function initializeSelect2() {
         ...select2Config,
         minimumResultsForSearch: Infinity
     });
+    window.LeaveCreditDataTableFooter?.bind(leaveCreditSummaryTable);
 }
 
 function applyPermissionUI() {

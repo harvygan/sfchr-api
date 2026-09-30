@@ -141,7 +141,7 @@
   }
 
   #dtr_late_records .dt-page-btn{
-    border:1px solid transparent;
+    border:1px solid rgba(15,23,42,.10);
     background:#fff;
     color:#475569;
     border-radius:8px;
@@ -165,10 +165,10 @@
   }
 
   #dtr_late_records .dt-page-btn.is-active{
-    background:#fff;
-    border-color:rgba(15,23,42,.14);
-    color:#111827;
-    box-shadow:0 1px 2px rgba(15,23,42,.06);
+    background:#0d6efd;
+    border-color:#0d6efd;
+    color:#fff;
+    box-shadow:none;
   }
 
   #dtr_late_records .dt-page-btn.is-disabled{

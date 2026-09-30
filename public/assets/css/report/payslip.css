@@ -181,3 +181,20 @@
 .table-search{
   height: 38px;
 }
+
+/* Shared tab rail used by Leave Credit Monitoring and Individual reports. */
+.leave-credit-tabs{
+  overflow-x:auto;
+  overflow-y:hidden;
+  white-space:nowrap;
+  scrollbar-width:none;
+}
+
+.leave-credit-tabs::-webkit-scrollbar{
+  display:none;
+}
+
+.leave-credit-tabs .nav-link{
+  font-weight:600;
+  white-space:nowrap;
+}

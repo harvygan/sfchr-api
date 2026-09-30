@@ -64,9 +64,9 @@ $(document).ready(function () {
             lengthChange: true,
             autoWidth: false,
             responsive: false,
-            dom:
-                "<'dt-scroll'tr>" +
-                "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+            dom: "<'dt-scroll'tr>",
+            pageLength: 10,
+            lengthMenu: [10, 25, 50, 100],
             columnDefs: [
                 {
                     targets: [2, 3, 4],
@@ -102,6 +102,8 @@ $(document).ready(function () {
                 `);
             }
         });
+
+        window.LeaveCreditDataTableFooter?.bind(leaveCreditsTable);
     }
 
     function getFilters() {

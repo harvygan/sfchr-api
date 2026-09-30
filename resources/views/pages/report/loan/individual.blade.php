@@ -4,6 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/loan/loan-reports.css') }}?v={{ filemtime(public_path('assets/css/report/loan/loan-reports.css')) }}">
 
 <style>
   #liSearch{
@@ -14,7 +15,12 @@
     width:280px;
   }
 
-  #loanHistoryTable,
+  #loanHistoryTable{
+    width:max-content !important;
+    min-width:100% !important;
+    margin:0 !important;
+  }
+
   #employeeTable,
   #paymentHistoryTable{
     width:100% !important;
@@ -86,7 +92,7 @@
 @endpush
 
 @section('content')
-<div class="page-section" id="loan_individual" role="tabpanel">
+<div class="page-section loan-report-page" id="loan_individual" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
@@ -114,11 +120,9 @@
 
     <div class="card-body p-3">
 
-      <div class="page-filters">
-        <div class="row g-3 align-items-end">
-
-          <div class="col-lg-8 col-md-12 li-emp-wrap">
-            <label class="form-label fw-semibold mb-1">Employee Name</label>
+      <div class="page-filters loan-individual-filters">
+        <div class="loan-report-filter li-emp-wrap">
+            <label class="form-label fw-semibold mb-1" for="employeeName">Employee Name</label>
             <div class="input-group">
               <input type="hidden" id="employeeId">
               <input type="text"
@@ -134,38 +138,35 @@
                 <i class="bi bi-search"></i> Pick
               </button>
             </div>
-          </div>
-
-          <div class="col-lg-4 col-md-12">
-            <label class="form-label fw-semibold mb-1 d-none d-lg-block">&nbsp;</label>
-            <div class="text-muted small">
-              Tip: Pick employee to auto-load loan history.
-            </div>
-          </div>
-
+        </div>
+        <div class="loan-filter-note text-muted small">
+          Tip: Pick employee to auto-load loan history.
         </div>
       </div>
 
-      <div class="table-responsive">
-        <div class="table-scroll">
-          <table class="table table-hover align-middle mb-0 w-100" id="loanHistoryTable">
-            <thead class="table-light text-uppercase small">
-              <tr>
-                <th width="80">No.</th>
-                <th width="130">Date</th>
-                <th>Loan</th>
-                <th width="120"># of Month</th>
-                <th width="120">Start</th>
-                <th width="120">Pay End</th>
-                <th width="150" class="text-end">Loan Amount</th>
-                <th width="150" class="text-end">Amount Paid</th>
-                <th width="150" class="text-end">Balance</th>
-                <th width="180" class="text-center">Action</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 loan-report-table" id="loanHistoryTable">
+              <thead>
+                <tr>
+                  <th>No.</th>
+                  <th>Date</th>
+                  <th>Loan</th>
+                  <th># of Month</th>
+                  <th>Start</th>
+                  <th>Pay End</th>
+                  <th class="text-end">Loan Amount</th>
+                  <th class="text-end">Amount Paid</th>
+                  <th class="text-end">Balance</th>
+                  <th class="text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
+        <div class="dt-bottom-host" data-table-host="loanHistoryTable"></div>
       </div>
 
     </div>
@@ -297,5 +298,6 @@
         }
     };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/report/loan/individual.js') }}"></script>
 @endpush

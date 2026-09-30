@@ -4,6 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/loan/loan-reports.css') }}?v={{ filemtime(public_path('assets/css/report/loan/loan-reports.css')) }}">
 <style>
   #lbSearch{
     width:280px;
@@ -22,7 +23,7 @@
 @endpush
 
 @section('content')
-<div class="page-section" id="loan_branch" role="tabpanel">
+<div class="page-section loan-report-page" id="loan_branch" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
@@ -54,70 +55,69 @@
 
     <div class="card-body p-3">
 
-      <div class="page-filters">
-        <div class="row g-3 align-items-end">
+      <div class="page-filters loan-branch-filters">
+        <div class="loan-report-filter">
+          <label for="filterLoan">Loan</label>
+          <select class="form-select" id="filterLoan">
+            <option value="">All</option>
+          </select>
+        </div>
 
-          <div class="col-lg-4 col-md-6">
-            <label class="form-label fw-semibold mb-1">Loan</label>
-            <select class="form-select" id="filterLoan">
-              <option value="">All</option>
+        <div class="loan-report-filter loan-period-filter">
+          <label for="filterMonth">Monthly Period</label>
+          <div class="loan-period-controls">
+            <select class="form-select" id="filterMonth">
+              <option value="">All Month</option>
+              <option value="1">January</option>
+              <option value="2">February</option>
+              <option value="3">March</option>
+              <option value="4">April</option>
+              <option value="5">May</option>
+              <option value="6">June</option>
+              <option value="7">July</option>
+              <option value="8">August</option>
+              <option value="9">September</option>
+              <option value="10">October</option>
+              <option value="11">November</option>
+              <option value="12">December</option>
+            </select>
+
+            @php $currentYear = now()->year; @endphp
+            <select class="form-select" id="filterYear">
+              <option value="">All Year</option>
+              @for($year = $currentYear; $year >= $currentYear - 15; $year--)
+                <option value="{{ $year }}">{{ $year }}</option>
+              @endfor
             </select>
           </div>
+        </div>
 
-          <div class="col-lg-4 col-md-6">
-            <label class="form-label fw-semibold mb-1">Monthly Period</label>
-            <div class="d-flex gap-2">
-              <select class="form-select" id="filterMonth" style="min-width:160px;">
-                <option value="">All Month</option>
-                <option value="1">January</option>
-                <option value="2">February</option>
-                <option value="3">March</option>
-                <option value="4">April</option>
-                <option value="5">May</option>
-                <option value="6">June</option>
-                <option value="7">July</option>
-                <option value="8">August</option>
-                <option value="9">September</option>
-                <option value="10">October</option>
-                <option value="11">November</option>
-                <option value="12">December</option>
-              </select>
-
-              @php $currentYear = now()->year; @endphp
-              <select class="form-select" id="filterYear" style="min-width:120px;">
-                <option value="">All Year</option>
-                @for($year = $currentYear; $year >= $currentYear - 15; $year--)
-                  <option value="{{ $year }}">{{ $year }}</option>
-                @endfor
-              </select>
-            </div>
-          </div>
-
-          <div class="col-lg-4 col-md-6">
-            <label class="form-label fw-semibold mb-1">Cutoff</label>
-            <select class="form-select" id="filterCutoff">
-              <option value="both" selected>15th &amp; 30th of the month</option>
-              <option value="15">15th of the month</option>
-              <option value="30">30th of the month</option>
-            </select>
-          </div>
-
+        <div class="loan-report-filter">
+          <label for="filterCutoff">Cutoff</label>
+          <select class="form-select" id="filterCutoff">
+            <option value="both" selected>15th &amp; 30th of the month</option>
+            <option value="15">15th of the month</option>
+            <option value="30">30th of the month</option>
+          </select>
         </div>
       </div>
 
-      <div class="table-responsive">
-        <div class="table-scroll">
-          <table class="table table-hover align-middle mb-0 w-100" id="loanBranchTable">
-            <thead class="table-light text-uppercase small">
-              <tr>
-                <th width="90">No.</th>
-                <th>Branch</th>
-                <th width="260" class="text-end">Amount</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 loan-report-table" id="loanBranchTable">
+              <thead>
+                <tr>
+                  <th>No.</th>
+                  <th>Branch</th>
+                  <th class="text-end">Amount</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
+        <div class="dt-bottom-host" data-table-host="loanBranchTable"></div>
       </div>
 
     </div>
@@ -142,5 +142,6 @@
         }
     };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/report/loan/branch.js') }}"></script>
 @endpush

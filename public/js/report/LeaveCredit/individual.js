@@ -51,10 +51,10 @@ $(document).ready(function () {
     function initTables() {
         summaryTable = $('#summaryTable').DataTable({
             processing: true,
-            paging: false,
+            paging: true,
             searching: true,
             ordering: false,
-            lengthChange: false,
+            lengthChange: true,
             autoWidth: false,
             responsive: false,
             scrollX: false,
@@ -69,10 +69,10 @@ $(document).ready(function () {
 
         sickTable = $('#sickTable').DataTable({
             processing: true,
-            paging: false,
+            paging: true,
             searching: true,
             ordering: false,
-            lengthChange: false,
+            lengthChange: true,
             autoWidth: false,
             responsive: false,
             scrollX: false,
@@ -90,10 +90,10 @@ $(document).ready(function () {
 
         vacationTable = $('#vacationTable').DataTable({
             processing: true,
-            paging: false,
+            paging: true,
             searching: true,
             ordering: false,
-            lengthChange: false,
+            lengthChange: true,
             autoWidth: false,
             responsive: false,
             scrollX: false,
@@ -111,10 +111,10 @@ $(document).ready(function () {
 
         silTable = $('#silTable').DataTable({
             processing: true,
-            paging: false,
+            paging: true,
             searching: true,
             ordering: false,
-            lengthChange: false,
+            lengthChange: true,
             autoWidth: false,
             responsive: false,
             scrollX: false,
@@ -132,10 +132,10 @@ $(document).ready(function () {
 
         employeeTable = $('#employeeTable').DataTable({
             processing: true,
-            paging: false,
+            paging: true,
             searching: true,
             ordering: true,
-            lengthChange: false,
+            lengthChange: true,
             autoWidth: false,
             responsive: false,
             scrollX: false,
@@ -149,6 +149,9 @@ $(document).ready(function () {
                 }
             ]
         });
+
+        [summaryTable, sickTable, vacationTable, silTable, employeeTable]
+            .forEach(table => window.LeaveCreditDataTableFooter?.bind(table));
 
     }
 

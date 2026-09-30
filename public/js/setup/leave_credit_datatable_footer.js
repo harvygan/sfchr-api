@@ -1,7 +1,22 @@
 (function () {
   'use strict';
 
-  function pageButtons(currentPage, totalPages) {
+  function pageButtons(currentPage, totalPages, hidePageNumbers, pageWindow) {
+    if (hidePageNumbers) return [currentPage];
+
+    if (pageWindow === 'adjacent') {
+      const firstPage = Math.max(0, currentPage - 1);
+      const lastPage = Math.min(totalPages - 1, currentPage + 1);
+      return Array.from({ length: lastPage - firstPage + 1 }, (_, offset) => firstPage + offset);
+    }
+
+    const visibleCount = Number.parseInt(pageWindow, 10);
+    if (Number.isInteger(visibleCount) && visibleCount > 0) {
+      const pageCount = Math.min(visibleCount, totalPages);
+      const firstPage = Math.min(currentPage, Math.max(totalPages - pageCount, 0));
+      return Array.from({ length: pageCount }, (_, offset) => firstPage + offset);
+    }
+
     // Keep short lists fully visible. For longer lists, retain the first and
     // last page while showing a five-page window around the active page.
     if (totalPages <= 7) return Array.from({ length: totalPages }, (_, page) => page);
@@ -25,7 +40,9 @@
     const currentLength = table.page.len();
     const currentPage = info.page;
     const totalPages = Math.max(info.pages, 1);
-    const numberButtons = pageButtons(currentPage, totalPages)
+    const hidePageNumbers = host.dataset.hidePageNumbers === 'true';
+    const pageWindow = host.dataset.pageWindow;
+    const numberButtons = pageButtons(currentPage, totalPages, hidePageNumbers, pageWindow)
       .map(page => typeof page === 'number'
         ? `<button type="button" class="dt-page-btn${page === currentPage ? ' is-active' : ''}" data-page="${page}">${page + 1}</button>`
         : '<span class="dt-page-ellipsis" aria-hidden="true">…</span>')

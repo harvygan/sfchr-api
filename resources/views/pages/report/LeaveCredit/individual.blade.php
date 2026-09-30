@@ -48,10 +48,6 @@
     gap:6px;
   }
 
-  .lci-tabs .nav-link{
-    font-weight:600;
-  }
-
   @media (max-width: 992px){
     .lci-emp-wrap{
       max-width:100%;
@@ -137,7 +133,7 @@
         </div>
       </div>
 
-      <ul class="nav nav-tabs lci-tabs" id="lciTabs" role="tablist">
+      <ul class="nav nav-tabs lci-tabs mb-3" id="lciTabs" role="tablist">
         <li class="nav-item" role="presentation">
           <button class="nav-link active" id="tab-summary" data-bs-toggle="tab" data-bs-target="#pane-summary" type="button" role="tab">
             Summary
@@ -160,13 +156,13 @@
         </li>
       </ul>
 
-      <div class="tab-content pt-3" id="lciTabContent">
+      <div class="tab-content" id="lciTabContent">
 
         <div class="tab-pane fade show active" id="pane-summary" role="tabpanel" aria-labelledby="tab-summary">
-          <div class="table-shell">
+          <div class="table-shell lci-summary-table-shell">
             <div class="table-responsive">
               <div class="table-scroll">
-                <table class="table table-hover align-middle mb-0 w-100" id="summaryTable">
+                <table class="table table-bordered table-hover align-middle mb-0 w-100" id="summaryTable">
                 <thead class="table-light text-uppercase small">
                   <tr>
                     <th width="90">No.</th>
@@ -188,14 +184,15 @@
                 </table>
               </div>
             </div>
+            <div class="dt-bottom-host" data-table-host="summaryTable" data-hide-page-numbers="true"></div>
           </div>
         </div>
 
         <div class="tab-pane fade" id="pane-sl" role="tabpanel" aria-labelledby="tab-sl">
-          <div class="table-shell">
+          <div class="table-shell lci-simple-table-shell">
             <div class="table-responsive">
               <div class="table-scroll">
-                <table class="table table-hover align-middle mb-0 w-100" id="sickTable">
+                <table class="table table-bordered table-hover align-middle mb-0 w-100" id="sickTable">
                 <thead class="table-light text-uppercase small">
                   <tr>
                     <th width="90">No.</th>
@@ -207,14 +204,15 @@
                 </table>
               </div>
             </div>
+            <div class="dt-bottom-host" data-table-host="sickTable" data-hide-page-numbers="true"></div>
           </div>
         </div>
 
         <div class="tab-pane fade" id="pane-vl" role="tabpanel" aria-labelledby="tab-vl">
-          <div class="table-shell">
+          <div class="table-shell lci-simple-table-shell">
             <div class="table-responsive">
               <div class="table-scroll">
-                <table class="table table-hover align-middle mb-0 w-100" id="vacationTable">
+                <table class="table table-bordered table-hover align-middle mb-0 w-100" id="vacationTable">
                 <thead class="table-light text-uppercase small">
                   <tr>
                     <th width="90">No.</th>
@@ -226,14 +224,15 @@
                 </table>
               </div>
             </div>
+            <div class="dt-bottom-host" data-table-host="vacationTable" data-hide-page-numbers="true"></div>
           </div>
         </div>
 
         <div class="tab-pane fade" id="pane-sil" role="tabpanel" aria-labelledby="tab-sil">
-          <div class="table-shell">
+          <div class="table-shell lci-simple-table-shell">
             <div class="table-responsive">
               <div class="table-scroll">
-                <table class="table table-hover align-middle mb-0 w-100" id="silTable">
+                <table class="table table-bordered table-hover align-middle mb-0 w-100" id="silTable">
                 <thead class="table-light text-uppercase small">
                   <tr>
                     <th width="90">No.</th>
@@ -245,6 +244,7 @@
                 </table>
               </div>
             </div>
+            <div class="dt-bottom-host" data-table-host="silTable" data-hide-page-numbers="true"></div>
           </div>
         </div>
 
@@ -271,6 +271,9 @@
             <label class="form-label fw-semibold">Branch</label>
             <select class="form-select" id="empFilterBranch">
               <option value="">All Branch</option>
+              @foreach(($branches ?? collect()) as $branch)
+                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+              @endforeach
             </select>
           </div>
 
@@ -278,6 +281,9 @@
             <label class="form-label fw-semibold">Department</label>
             <select class="form-select" id="empFilterDepartment">
               <option value="">All Department</option>
+              @foreach(($departments ?? collect()) as $department)
+                <option value="{{ $department->id }}">{{ $department->name }}</option>
+              @endforeach
             </select>
           </div>
 
@@ -309,6 +315,7 @@
             <tbody></tbody>
               </table>
             </div>
+          <div class="dt-bottom-host" data-table-host="employeeTable" data-hide-page-numbers="true"></div>
           </div>
         </div>
       </div>
@@ -337,5 +344,6 @@
     }
   };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/report/LeaveCredit/individual.js') }}?v={{ filemtime(public_path('js/report/LeaveCredit/individual.js')) }}"></script>
 @endpush

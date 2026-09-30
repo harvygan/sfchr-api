@@ -23,7 +23,8 @@ $(document).ready(function () {
 });
 
 function initializeTables() {
-    const dtDom =
+    const loanDtDom = "<'dt-scroll'tr>";
+    const modalDtDom =
         "<'dt-scroll'tr>" +
         "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
 
@@ -36,7 +37,9 @@ function initializeTables() {
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom: dtDom,
+        dom: loanDtDom,
+        pageLength: 10,
+        lengthMenu: [10, 25, 50, 100],
         language: {
             emptyTable: 'No loan history found.'
         },
@@ -57,6 +60,8 @@ function initializeTables() {
         ]
     });
 
+    window.LeaveCreditDataTableFooter?.bind(loanTable);
+
     employeeTable = $('#employeeTable').DataTable({
         processing: false,
         paging: true,
@@ -66,7 +71,7 @@ function initializeTables() {
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom: dtDom,
+        dom: modalDtDom,
         language: {
             emptyTable: 'No employees found.'
         },
