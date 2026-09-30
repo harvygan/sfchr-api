@@ -29,10 +29,6 @@ final class GovernmentLoanAdminProcessingService
             $approved = $data['approved_principal'] ?? $loan->approved_principal ?? $loan->requested_principal;
             $total = $data['official_total_payable'] ?? $loan->official_total_payable ?? $approved;
             $payload = [
-                'agency_status' => $data['agency_status'],
-                'agency_approved_at' => $data['agency_status'] === GovernmentLoan::AGENCY_APPROVED
-                    ? ($data['agency_approved_at'] ?? $loan->agency_approved_at ?? now())
-                    : null,
                 'approved_principal' => $approved,
                 'interest_rate_percent' => $data['interest_rate_percent'] ?? $loan->interest_rate_percent,
                 'interest_amount' => $data['interest_amount'] ?? $loan->interest_amount,

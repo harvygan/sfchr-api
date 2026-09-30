@@ -123,6 +123,7 @@ use App\Http\Controllers\Pages\Report\loan\IndividualController;
 use App\Http\Controllers\Pages\Report\loan\MonthlyPeriodController;
 use App\Http\Controllers\Pages\Report\loan\ReportSummaryController;
 use App\Http\Controllers\Pages\Transactions\EmployeeAccountChargeController;
+use App\Http\Controllers\Pages\Transactions\GeneralChargeAuthorizationController;
 
 //EMPLOYEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE
 use App\Http\Controllers\Employee_Pages\EmployeeLeaveController;
@@ -149,6 +150,7 @@ use App\Http\Controllers\Employee_Pages\EmployeeProfileController;
 use App\Http\Controllers\Employee_Pages\EmployeePayablesController;
 use App\Http\Controllers\Employee_Pages\EmployeeRetentionController;
 use App\Http\Controllers\Employee_Pages\EmployeeRetentionApprovalController;
+use App\Http\Controllers\Employee_Pages\EmployeeGeneralChargeAuthorizationController;
 use App\Http\Controllers\Employee_Pages\EmployeeRetentionFilingController;
 use App\Http\Controllers\Employee_Pages\EmployeeGovernmentLoanController;
 use App\Http\Controllers\Employee_Pages\EmployeeGovernmentLoanApprovalController;
@@ -487,6 +489,7 @@ Route::prefix('employee_page')
                         Route::get('/list', 'list')->name('list');
                         Route::get('/employees', 'employees')->middleware('permission:employee cash advance filing')->name('employees');
                         Route::post('/store', 'store')->middleware('permission:employee cash advance filing')->name('store');
+                        Route::get('/term-options', 'payableTermOptions')->middleware('permission:employee cash advance filing')->name('term_options');
                         Route::get('/{id}/letter', 'letter')->whereNumber('id')->name('letter');
                         Route::get('/{id}/additional-deduction-cutoffs', 'additionalDeductionCutoffs')->whereNumber('id')->middleware('permission:employee cash advance additional deduction request')->name('additional_deduction_cutoffs');
                         Route::post('/{id}/additional-deduction', 'requestAdditionalDeduction')->whereNumber('id')->middleware('permission:employee cash advance additional deduction request')->name('additional_deduction');
@@ -605,6 +608,18 @@ Route::prefix('employee_page')
                     ->name('reject');
             });
 
+        Route::prefix('general-charge-authorizations')
+            ->name('general_charge_authorizations.')
+            ->controller(EmployeeGeneralChargeAuthorizationController::class)
+            ->group(function () {
+                Route::get('/list', 'list')->name('list');
+                Route::get('/{id}/print', 'print')->whereNumber('id')->name('print');
+                Route::get('/{id}/attachment', 'attachment')->whereNumber('id')->name('attachment');
+                Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+                Route::post('/{id}/authorize', 'authorizeRequest')->whereNumber('id')->name('authorize');
+                Route::post('/{id}/decline', 'decline')->whereNumber('id')->name('decline');
+            });
+
         Route::prefix('approval')
             ->name('approval.')
             ->group(function () {
@@ -629,6 +644,18 @@ Route::prefix('employee_page')
                         Route::get('/stop-requests/{id}', 'stopShow')->whereNumber('id')->name('stop_requests.show');
                         Route::post('/stop-requests/{id}/approve', 'stopApprove')->whereNumber('id')->name('stop_requests.approve');
                         Route::post('/stop-requests/{id}/reject', 'stopReject')->whereNumber('id')->name('stop_requests.reject');
+                    });
+
+                Route::prefix('account_charge_requests')
+                    ->name('account_charge_requests.')
+                    ->controller(GeneralChargeAuthorizationController::class)
+                    ->group(function () {
+                        Route::get('/', 'departmentIndex')->middleware('permission:employee general charge approvals view')->name('index');
+                        Route::get('/list', 'departmentList')->middleware('permission:employee general charge approvals view')->name('list');
+                        Route::get('/{id}/attachment', 'departmentAttachment')->whereNumber('id')->middleware('permission:employee general charge approvals view')->name('attachment');
+                        Route::get('/{id}', 'departmentShow')->whereNumber('id')->middleware('permission:employee general charge approvals view')->name('show');
+                        Route::post('/{id}/approve', 'departmentApprove')->whereNumber('id')->middleware('permission:employee general charge approvals approve')->name('approve');
+                        Route::post('/{id}/reject', 'departmentReject')->whereNumber('id')->middleware('permission:employee general charge approvals reject')->name('reject');
                     });
 
                 Route::prefix('cash_advance_requests')
@@ -864,38 +891,24 @@ Route::prefix('report')
             ->name('account_charges.')
             ->controller(EmployeeAccountChargeController::class)
             ->group(function () {
-                Route::get('/', 'index')
+                Route::get('/', 'reportIndex')
                     ->name('index')
                     ->middleware('permission:transaction employee account charges view');
 
-                Route::get('/list', 'list')
+                Route::get('/list', 'reportList')
                     ->name('list')
                     ->middleware('permission:transaction employee account charges view');
 
-                Route::get('/loan/{id}', 'showLoan')
+                Route::get('/{id}/print', 'reportPrint')
                     ->whereNumber('id')
-                    ->name('show_loan')
+                    ->name('print')
                     ->middleware('permission:transaction employee account charges view');
 
-                Route::get('/{id}', 'show')
+                Route::get('/{id}', 'reportShow')
                     ->whereNumber('id')
                     ->name('show')
                     ->middleware('permission:transaction employee account charges view');
 
-                Route::get('/{id}/history', 'history')
-                    ->whereNumber('id')
-                    ->name('history')
-                    ->middleware('permission:transaction employee account charges view');
-
-                Route::get('/{id}/schedules', 'schedules')
-                    ->whereNumber('id')
-                    ->name('schedules')
-                    ->middleware('permission:transaction employee account charges view');
-
-                Route::get('/{id}/deductions', 'deductions')
-                    ->whereNumber('id')
-                    ->name('deductions')
-                    ->middleware('permission:transaction employee account charges view');
             });
 
         Route::prefix('retention')
@@ -1606,6 +1619,25 @@ Route::prefix('transaction')
     ->name('transaction.')
     ->group(function () {
 
+        Route::prefix('account-charge')
+            ->name('account_charge.')
+            ->controller(GeneralChargeAuthorizationController::class)
+            ->group(function () {
+                Route::get('/', 'filingPage')->middleware('permission:transaction general charge atd file|transaction general charge atd cancel|transaction general charge setup manage')->name('index');
+                Route::get('/management/list', 'managementList')->middleware('permission:transaction general charge atd file|transaction general charge atd cancel')->name('management.list');
+                Route::get('/management/{id}/attachment', 'managementAttachment')->whereNumber('id')->middleware('permission:transaction general charge atd file|transaction general charge atd cancel')->name('management.attachment');
+                Route::get('/management/{id}', 'managementShow')->whereNumber('id')->middleware('permission:transaction general charge atd file|transaction general charge atd cancel')->name('management.show');
+                Route::get('/employees', 'employees')->middleware('permission:transaction general charge atd file')->name('employees');
+                Route::get('/weekly-periods', 'weeklyPeriods')->middleware('permission:transaction general charge atd file')->name('weekly-periods');
+                Route::post('/preview', 'preview')->middleware('permission:transaction general charge atd file')->name('preview');
+                Route::post('/', 'store')->middleware('permission:transaction general charge atd file')->name('store');
+                Route::post('/{id}/cancel', 'cancel')->whereNumber('id')->middleware('permission:transaction general charge atd cancel')->name('cancel');
+                Route::get('/categories/list', 'categories')->middleware('permission:transaction general charge atd file|transaction general charge setup manage')->name('categories.list');
+                Route::post('/categories', 'storeCategory')->middleware('permission:transaction general charge setup manage')->name('categories.store');
+                Route::put('/categories/{id}', 'updateCategory')->whereNumber('id')->middleware('permission:transaction general charge setup manage')->name('categories.update');
+                Route::post('/categories/{id}/deactivate', 'deactivateCategory')->whereNumber('id')->middleware('permission:transaction general charge setup manage')->name('categories.deactivate');
+            });
+
         Route::prefix('schedule')
             ->name('schedule.')
             ->group(function () {
@@ -1785,6 +1817,14 @@ Route::prefix('transaction')
 
                         Route::post('/evaluate', 'evaluateAll')
                             ->name('evaluate')
+                            ->middleware('permission:transdtr dtrrecord evaluate');
+
+                        Route::post('/evaluate-plan', 'evaluatePlan')
+                            ->name('evaluate.plan')
+                            ->middleware('permission:transdtr dtrrecord evaluate');
+
+                        Route::post('/evaluate-batch', 'evaluateBatch')
+                            ->name('evaluate.batch')
                             ->middleware('permission:transdtr dtrrecord evaluate');
 
                         Route::post('/evaluate-monthly-all', 'evaluateMonthlyAll')
@@ -2472,6 +2512,10 @@ Route::prefix('transaction')
                 ->name('setup.filing_status.save')
                 ->middleware('permission:transaction cash advance setup manage');
 
+            Route::post('/setup/approval-gate-status', 'saveApprovalGateSettings')
+                ->name('setup.approval_gate_status.save')
+                ->middleware('permission:transaction cash advance setup manage');
+
             Route::post('/setup/purposes', 'savePurpose')
                 ->name('setup.purposes.save')
                 ->middleware('permission:transaction cash advance setup manage');
@@ -2512,6 +2556,11 @@ Route::prefix('transaction')
             Route::post('/{id}/preview', 'preview')
                 ->whereNumber('id')
                 ->name('preview')
+                ->middleware('permission:transaction cash advance approve');
+
+            Route::post('/{id}/term-options', 'payableTermOptions')
+                ->whereNumber('id')
+                ->name('term_options')
                 ->middleware('permission:transaction cash advance approve');
 
             Route::post('/{id}/reject', 'reject')

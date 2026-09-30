@@ -159,8 +159,8 @@ function setupRetentionTableControls(table, tableId) {
         const pageCount = Number(info.pages || 0);
 
         $pagination
-            .append(pageButton('«', 0, pageCount === 0 || currentPage === 0, false, 'First page'))
-            .append(pageButton('‹', currentPage - 1, pageCount === 0 || currentPage === 0, false, 'Previous page'));
+            .append(pageButton('\u00AB', 0, pageCount === 0 || currentPage === 0, false, 'First page'))
+            .append(pageButton('\u2039', currentPage - 1, pageCount === 0 || currentPage === 0, false, 'Previous page'));
 
         if (pageCount > 0) {
             const pages = [];
@@ -178,7 +178,7 @@ function setupRetentionTableControls(table, tableId) {
 
             pages.forEach(function (page) {
                 if (typeof page !== 'number') {
-                    $pagination.append($('<span>', { class: 'px-1 text-muted', text: '…' }));
+                    $pagination.append($('<span>', { class: 'px-1 text-muted', text: '\u2026' }));
                     return;
                 }
 
@@ -187,8 +187,8 @@ function setupRetentionTableControls(table, tableId) {
         }
 
         $pagination
-            .append(pageButton('›', currentPage + 1, pageCount === 0 || currentPage >= pageCount - 1, false, 'Next page'))
-            .append(pageButton('»', pageCount - 1, pageCount === 0 || currentPage >= pageCount - 1, false, 'Last page'));
+            .append(pageButton('\u203A', currentPage + 1, pageCount === 0 || currentPage >= pageCount - 1, false, 'Next page'))
+            .append(pageButton('\u00BB', pageCount - 1, pageCount === 0 || currentPage >= pageCount - 1, false, 'Last page'));
     }
 
     table.on('draw', drawControls);

@@ -163,6 +163,13 @@ class EmployeeRetentionApprovalController extends Controller
             'deduction_display' => $request->deduction_method === EmployeeRetentionRequest::TYPE_PERCENTAGE
                 ? rtrim(rtrim(number_format((float) $request->deduction_percentage, 4, '.', ''), '0'), '.').' %'
                 : number_format((float) $request->deduction_amount, 2, '.', ''),
+            'category_label' => match ($request->retention_type) {
+                EmployeeRetentionRequest::RETENTION_TYPE_MANDATORY => 'Mandatory Retention',
+                EmployeeRetentionRequest::RETENTION_TYPE_DISCRETIONARY => 'Discretionary Retention',
+                default => 'Retention',
+            },
+            'number_of_installments' => $request->scheduled_installment_count,
+            'frequency_label' => $this->scheduleCalculator->label($request->deduction_frequency),
             'total_amount' => $request->total_amount !== null ? (float) $request->total_amount : null,
             'status' => $request->status,
             'operations_manager_status' => $request->operations_manager_status,

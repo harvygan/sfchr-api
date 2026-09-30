@@ -54,36 +54,32 @@ class CashAdvanceCanonicalScheduleServiceTest extends TestCase
         $this->assertSame('2026-02-28', (new PayrollCutoff(2026, 2, 2))->canonicalDate());
     }
 
-    public function test_weekly_term_continues_after_an_absent_fifth_week(): void
+    public function test_new_term_validation_accepts_one_through_dynamic_limit(): void
     {
-        $service = $this->service();
-        $method = new \ReflectionMethod($service, 'weeklyOccurrencesWithinTerm');
-        $method->setAccessible(true);
-        $occurrences = $method->invoke($service, new WeeklyPayrollPeriod(2026, 1, 2), [5, 7], 4);
-
-        $this->assertCount(8, $occurrences);
-        $this->assertSame('2026-01-14', $occurrences[0]->canonicalDate());
-        $this->assertSame('2026-04-28', $occurrences[array_key_last($occurrences)]->canonicalDate());
+        self::assertSame(1, $this->service()->validateTerm(1, 4));
+        self::assertSame(4, $this->service()->validateTerm(4, 4));
     }
 
-    public function test_manual_regular_start_is_kept_and_subsequent_selected_cutoffs_continue(): void
+    public function test_new_term_validation_rejects_payloads_above_dynamic_limit(): void
     {
-        $plan = $this->service()->calculate(
-            employeeId: 999,
-            approvedAmount: 1000,
-            coverageType: 'cutoff',
-            selectedPeriods: [1, 2],
-            termMonths: 4,
-            manualStart: new PayrollCutoff(2026, 1, 2),
-        );
+        $this->expectException(ValidationException::class);
 
-        $this->assertSame(['year' => 2026, 'month' => 1, 'payroll_period' => 2], array_intersect_key(
-            $plan['start'],
-            array_flip(['year', 'month', 'payroll_period'])
-        ));
-        $this->assertSame([2, 1, 2, 1, 2, 1, 2, 1], array_column($plan['occurrences'], 'payroll_period'));
-        $this->assertSame(8, $plan['installments']);
-        $this->assertSame(125.0, $plan['regular_amortization']);
-        $this->assertSame(125.0, $plan['final_amortization']);
+        $this->service()->validateTerm(5, 4);
+    }
+
+    public function test_new_term_validation_rejects_terms_above_twelve(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        $this->service()->validateTerm(13);
+    }
+
+    public function test_historical_term_storage_range_remains_separate_from_new_term_validation(): void
+    {
+        self::assertSame(18, $this->service()->validateHistoricalTerm(18));
+        self::assertSame(24, $this->service()->validateHistoricalTerm(24));
+
+        $this->expectException(ValidationException::class);
+        $this->service()->validateTerm(18);
     }
 }

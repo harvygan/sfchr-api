@@ -139,6 +139,12 @@ class EmployeeLeaveApprovalController extends Controller
         $fundingDisplay = $this->leaveFundingProposalService->displaySummary($leave, $fundingSummary);
         $scheduleReview = $this->leaveScheduleReviewService->review($leave);
         $finalFunding = $fundingDisplay['final'];
+        $availableTotal = (float) ($balance['display_available_vl'] ?? 0)
+            + (float) ($balance['display_available_sl'] ?? 0)
+            + (float) ($balance['display_available_sil'] ?? 0);
+        $reservedTotal = (float) ($balance['reserved_vl'] ?? 0)
+            + (float) ($balance['reserved_sl'] ?? 0)
+            + (float) ($balance['reserved_sil'] ?? 0);
 
         return response()->json([
             'success' => true,
@@ -182,9 +188,11 @@ class EmployeeLeaveApprovalController extends Controller
                 'available_vl'           => (float) ($balance['display_available_vl'] ?? 0),
                 'available_sl'           => (float) ($balance['display_available_sl'] ?? 0),
                 'available_sil'          => (float) ($balance['display_available_sil'] ?? 0),
+                'available_total'        => round($availableTotal, 3),
                 'reserved_vl'            => (float) ($balance['reserved_vl'] ?? 0),
                 'reserved_sl'            => (float) ($balance['reserved_sl'] ?? 0),
                 'reserved_sil'           => (float) ($balance['reserved_sil'] ?? 0),
+                'reserved_total'         => round($reservedTotal, 3),
             ],
         ]);
     }

@@ -96,7 +96,7 @@
     .cash-advance-details-modal .modal-footer { justify-content: flex-end; gap: 8px; }
     .cash-advance-table-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: .35rem; white-space: nowrap; }
     .cash-advance-table-action { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border-radius: .4rem; }
-    .cash-advance-header-action { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; }
+    .cash-advance-header-action { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 36px; padding: .375rem .75rem; white-space: nowrap; }
     @media (max-width: 575.98px) {
         .cash-advance-request-modal .modal-body { padding: 14px; }
         .cash-advance-request-modal .cash-advance-form-section { padding: 16px; }
@@ -129,13 +129,12 @@
                     type="button"
                     class="btn btn-primary btn-sm cash-advance-header-action"
                     id="btnOpenCashAdvanceModal"
-                    data-bs-toggle="modal"
-                    data-bs-target="#cashAdvanceModal"
-                    title="Add new cash advance"
-                    aria-label="Add new cash advance"
-                    @disabled(!$canFileCashAdvance)
+                    title="Add new cash advance request"
+                    aria-label="Add new cash advance request"
+                    @disabled(!$canFileCashAdvance || !$employeeCashAdvanceFilingOpen)
                 >
                     <i class="fas fa-plus" aria-hidden="true"></i>
+                    <span>Add New</span>
                 </button>
             </div>
         </div>
@@ -144,9 +143,13 @@
                 Only regular employees can file a cash advance request. Please coordinate with HR/Admin if your employee status needs updating.
             </div>
         @endunless
-        @if($cashAdvanceFilingStatus === 'closed')
-            <div class="alert alert-info rounded-0 mb-0">
-                Cash Advance filing is currently closed. Priority purposes may proceed; other requests can still be filed but will be held until filing reopens.
+        @if(!$employeeCashAdvanceFilingOpen)
+            <div class="alert alert-warning rounded-0 mb-0" role="status">
+                Cash Advance filing is currently closed. You cannot submit a new request right now. Please check back later or contact HR/Admin. You can still view your existing requests here.
+            </div>
+        @elseif($cashAdvanceApprovalGateStatus === 'closed')
+            <div class="alert alert-info rounded-0 mb-0" role="status">
+                The approval queue is currently closed. Priority purposes may proceed to approvers; other new requests can still be submitted but will be held until the queue reopens.
             </div>
         @endif
         <div class="card-body">
@@ -235,12 +238,9 @@
                  <div class="mb-3 cash-advance-field-term">
                      <label class="form-label" for="payableTermMonths">Payable term</label>
                      <select class="form-select js-cash-advance-select2" name="payable_term_months" id="payableTermMonths" required>
-                        <option value="">Select a term</option>
-                        @for($months = 4; $months <= 24; $months++)
-                            <option value="{{ $months }}">{{ $months }} month{{ $months === 1 ? '' : 's' }}</option>
-                        @endfor
+                        <option value="">Loading available terms...</option>
                      </select>
-                     <div class="cash-advance-file-note">The approved amount will be scheduled across this term.</div>
+                     <div class="cash-advance-file-note" id="payableTermMessage">Maximum term is limited to the remaining eligible payroll months of the current year.</div>
                  </div>
                  <div class="cash-advance-authorization">
                      <div class="form-check">
@@ -324,8 +324,10 @@
 <script>
 window.pageConfig = {
     routes: {
+        create: @json(route('employee_page.filling.cash_advance.create')),
         list: @json(route('employee_page.filling.cash_advance.list')),
         store: @json(route('employee_page.filling.cash_advance.store')),
+        termOptions: @json(route('employee_page.filling.cash_advance.term_options')),
         show: @json(route('employee_page.filling.cash_advance.show', ['id' => '__ID__']))
         ,employees: @json(route('employee_page.filling.cash_advance.employees'))
         ,print: @json(route('employee_page.filling.cash_advance.print', ['id' => '__ID__']))
@@ -334,7 +336,9 @@ window.pageConfig = {
     },
     csrfToken: @json(csrf_token()),
     canFileCashAdvance: @json($canFileCashAdvance),
-    cashAdvanceFilingStatus: @json($cashAdvanceFilingStatus),
+    employeeFilingStatus: @json($cashAdvanceEmployeeFilingStatus),
+    cashAdvanceApprovalGateStatus: @json($cashAdvanceApprovalGateStatus),
+    employeeCashAdvanceFilingOpen: @json($employeeCashAdvanceFilingOpen),
     canPrint: @json(auth()->user()?->can('employee cash advance print') ?? false)
 };
 </script>

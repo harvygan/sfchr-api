@@ -7,7 +7,7 @@
 @endphp
 
 @push('styles')
-<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee_dashboard.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee_dashboard.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee_dashboard.css')) }}">
 @endpush
 
 @section('content')

@@ -10,6 +10,7 @@ use App\Models\EmployeeModel;
 use App\Models\EmployeeAccountCharge;
 use App\Services\CashAdvanceAdditionalDeductionService;
 use App\Services\CashAdvanceAttachmentService;
+use App\Services\CashAdvanceCanonicalScheduleService;
 use App\Services\CashAdvanceFilingService;
 use App\Services\CashAdvancePurposeService;
 use App\Services\EmployeeAccountChargeService;
@@ -34,6 +35,7 @@ class EmployeeCashAdvanceController extends Controller
         private readonly DepartmentApproverResolver $departmentApproverResolver,
         private readonly CashAdvancePurposeService $purposeService,
         private readonly CashAdvanceFilingService $filingService,
+        private readonly CashAdvanceCanonicalScheduleService $canonicalSchedule,
     ) {
         $this->middleware('permission:view employee cash advance');
     }
@@ -46,7 +48,9 @@ class EmployeeCashAdvanceController extends Controller
             'canFileCashAdvance' => $this->isRegularEmployee($employee)
                 && (Auth::user()?->can('employee cash advance filing') ?? false),
             'cashAdvancePurposes' => $this->purposeService->active(),
-            'cashAdvanceFilingStatus' => $this->filingService->status(),
+            'cashAdvanceEmployeeFilingStatus' => $this->filingService->status(),
+            'cashAdvanceApprovalGateStatus' => $this->filingService->approvalGateStatus(),
+            'employeeCashAdvanceFilingOpen' => $this->filingService->employeeFilingIsOpen(),
         ]);
     }
 
@@ -85,9 +89,32 @@ class EmployeeCashAdvanceController extends Controller
             ], 422);
         }
 
+        if (! $this->filingService->employeeFilingIsOpen()) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Cash Advance filing is currently closed. You cannot submit a new request right now. Please check back later or contact HR/Admin.',
+            ], 422);
+        }
+
         return response()->json([
             'status' => true,
             'message' => 'Cash advance request form is available.',
+        ]);
+    }
+
+    public function payableTermOptions(): JsonResponse
+    {
+        $employee = $this->currentEmployee();
+        $options = $this->canonicalSchedule->payableTermOptions(
+            (int) $employee->id,
+            'cutoff',
+            [1, 2],
+            now(),
+        );
+
+        return response()->json([
+            'status' => true,
+            'data' => $options,
         ]);
     }
 
@@ -101,11 +128,17 @@ class EmployeeCashAdvanceController extends Controller
             ]);
         }
 
+        if (! $this->filingService->employeeFilingIsOpen()) {
+            throw ValidationException::withMessages([
+                'filing_status' => 'Cash Advance filing is currently closed. You cannot submit a new request right now. Please check back later or contact HR/Admin.',
+            ]);
+        }
+
         $validated = $request->validate([
             'requested_amount' => ['required', 'numeric', 'min:1'],
             'purpose_id' => ['required', 'integer'],
             'purpose_specify' => ['nullable', 'string', 'max:4000'],
-            'payable_term_months' => ['required', 'integer', 'between:4,24'],
+            'payable_term_months' => ['required', 'integer', 'min:1', 'max:12'],
             'cash_advance_letter' => $this->attachmentService->validationRules(),
             'authorization_confirmed' => ['accepted'],
             'operations_manager_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
@@ -115,6 +148,22 @@ class EmployeeCashAdvanceController extends Controller
             'purpose_id.integer' => 'Please select a valid Purpose / Reason.',
             'authorization_confirmed.accepted' => 'Please authorize the salary deduction before submitting the request.',
         ]);
+
+        $termOptions = $this->canonicalSchedule->payableTermOptions(
+            (int) $employee->id,
+            'cutoff',
+            [1, 2],
+            now(),
+        );
+        if (! $termOptions['available']) {
+            throw ValidationException::withMessages([
+                'payable_term_months' => CashAdvanceCanonicalScheduleService::NO_ELIGIBLE_TERM_MESSAGE,
+            ]);
+        }
+        $this->canonicalSchedule->validateTerm(
+            $validated['payable_term_months'],
+            (int) $termOptions['maximum_term_months'],
+        );
 
         $purpose = $this->purposeService->resolveForFiling(
             (int) $validated['purpose_id'],
@@ -161,7 +210,7 @@ class EmployeeCashAdvanceController extends Controller
                     'filing_gate_status' => $filingGateStatus,
                     'held_at' => $filingGateStatus === CashAdvance::FILING_GATE_HELD ? now() : null,
                     'hold_reason' => $filingGateStatus === CashAdvance::FILING_GATE_HELD
-                        ? 'Cash Advance filing is closed for non-priority purposes.'
+                        ? 'Cash Advance approval queue gate is closed for non-priority purposes.'
                         : null,
                     'requested_at' => now(),
                     'authorized_for_deduction' => true,
@@ -208,7 +257,7 @@ class EmployeeCashAdvanceController extends Controller
                         charge: null,
                         cashAdvance: $cashAdvance,
                         action: 'filing_gate_held',
-                        description: 'Cash Advance request is held until Cash Advance filing reopens.',
+                        description: 'Cash Advance request is held until the approval queue reopens.',
                         oldValues: null,
                         newValues: ['filing_gate_status' => CashAdvance::FILING_GATE_HELD],
                         actorUserId: Auth::id(),
@@ -243,7 +292,7 @@ class EmployeeCashAdvanceController extends Controller
         return response()->json([
             'status' => true,
                 'message' => $filingGateStatus === CashAdvance::FILING_GATE_HELD
-                    ? 'Cash Advance request submitted and held until Cash Advance filing reopens.'
+                    ? 'Cash Advance request submitted and held until the approval queue reopens.'
                     : 'Cash Advance request submitted successfully.',
             'data' => $this->cashAdvancePayload($cashAdvance->fresh(['employeeAccountCharge'])),
         ]);

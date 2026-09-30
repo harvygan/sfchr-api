@@ -250,12 +250,11 @@
                             </div>
 
                             <div>
-                                <div class="lf-section-title">Application Allocation</div>
-                                <div class="lf-credit-strip lf-credit-strip-4">
-                                    <div><span>SL</span><strong id="view_apply_sl"></strong></div>
-                                    <div><span>VL</span><strong id="view_apply_vl"></strong></div>
-                                    <div><span>SIL</span><strong id="view_apply_sil"></strong></div>
-                                    <div><span>Total</span><strong id="view_apply_total"></strong></div>
+                                <div class="lf-section-title">Application &amp; Automatic Funding</div>
+                                <div class="lf-credit-strip lf-credit-strip-3">
+                                    <div><span>Total Leave Days</span><strong id="view_apply_total"></strong></div>
+                                    <div><span>Paid</span><strong id="view_apply_paid"></strong></div>
+                                    <div><span>Unpaid</span><strong id="view_apply_unpaid"></strong></div>
                                 </div>
                             </div>
 
@@ -272,9 +271,6 @@
                             <div>
                                 <div class="lf-section-title">Employee Requested Funding</div>
                                 <div class="lf-credit-strip">
-                                    <div><span>VL</span><strong id="view_requested_vl"></strong></div>
-                                    <div><span>SL</span><strong id="view_requested_sl"></strong></div>
-                                    <div><span>SIL</span><strong id="view_requested_sil"></strong></div>
                                     <div><span>Paid</span><strong id="view_requested_paid"></strong></div>
                                     <div><span>Unpaid</span><strong id="view_requested_unpaid"></strong></div>
                                     <div><span>Other</span><strong id="view_requested_other"></strong></div>
@@ -292,8 +288,8 @@
                             <div>
                                 <div class="lf-section-title">Current Credit Context</div>
                                 <div class="lf-balance-list">
-                                    <div class="lf-balance-row"><span>Available</span><strong>VL <span id="view_available_vl"></span></strong><strong>SL <span id="view_available_sl"></span></strong><strong>SIL <span id="view_available_sil"></span></strong></div>
-                                    <div class="lf-balance-row"><span>Reserved</span><strong>VL <span id="view_reserved_vl"></span></strong><strong>SL <span id="view_reserved_sl"></span></strong><strong>SIL <span id="view_reserved_sil"></span></strong></div>
+                                    <div class="lf-balance-row"><span>Available pooled credit</span><strong id="view_available_total"></strong></div>
+                                    <div class="lf-balance-row"><span>Reserved pooled credit</span><strong id="view_reserved_total"></strong></div>
                                 </div>
                             </div>
 
@@ -301,34 +297,6 @@
                                 <div class="lf-section-title">Final HR / Admin Action</div>
                                 <div class="hr-final-edit-fields">
                                     <div class="lf-final-edit-grid">
-                                        <div>
-                                            <label class="form-label" for="approved_vl">Final VL</label>
-                                            <input type="number" step="0.001" min="0" class="form-control" id="approved_vl" name="approved_vl">
-                                        </div>
-                                        <div>
-                                            <label class="form-label" for="approved_sl">Final SL</label>
-                                            <input type="number" step="0.001" min="0" class="form-control" id="approved_sl" name="approved_sl">
-                                        </div>
-                                        <div>
-                                            <label class="form-label" for="approved_sil">Final SIL</label>
-                                            <input type="number" step="0.001" min="0" class="form-control" id="approved_sil" name="approved_sil">
-                                        </div>
-                                        <div>
-                                            <label class="form-label" for="approved_unpaid">Final Unpaid</label>
-                                            <input type="number" step="0.001" min="0" class="form-control" id="approved_unpaid" name="approved_unpaid">
-                                        </div>
-                                        <div>
-                                            <label class="form-label" for="approved_other">Final Other</label>
-                                            <input type="number" step="0.001" min="0" class="form-control" id="approved_other" name="approved_other">
-                                        </div>
-                                        <div class="lf-final-edit-wide">
-                                            <label class="form-label" for="approved_others_text">Others Text</label>
-                                            <input type="text" class="form-control" id="approved_others_text" name="approved_others_text">
-                                        </div>
-                                        <div class="lf-final-edit-wide">
-                                            <label class="form-label" for="funding_reason">Funding Change Reason</label>
-                                            <textarea class="form-control" rows="3" id="funding_reason" name="funding_reason"></textarea>
-                                        </div>
                                         <div class="lf-final-edit-wide">
                                             <label class="form-label" for="hr_remark">HR Remark</label>
                                             <textarea class="form-control" rows="3" id="hr_remark" name="hr_remark"></textarea>
@@ -339,14 +307,10 @@
                                 <div class="hr-final-readonly">
                                     <div class="lf-section-title">Final Approval Result</div>
                                     <div class="lf-final-summary-grid">
-                                        <div class="lf-info-item"><span class="lf-info-label">Approved VL</span><div class="lf-info-value" id="view_approved_vl">—</div></div>
-                                        <div class="lf-info-item"><span class="lf-info-label">Approved SL</span><div class="lf-info-value" id="view_approved_sl">—</div></div>
-                                        <div class="lf-info-item"><span class="lf-info-label">Approved SIL</span><div class="lf-info-value" id="view_approved_sil">—</div></div>
                                         <div class="lf-info-item"><span class="lf-info-label">Final Paid</span><div class="lf-info-value" id="view_final_paid">—</div></div>
                                         <div class="lf-info-item"><span class="lf-info-label">Final Unpaid</span><div class="lf-info-value" id="view_final_unpaid">—</div></div>
                                         <div class="lf-info-item"><span class="lf-info-label">Final Other</span><div class="lf-info-value" id="view_final_other">—</div></div>
-                                        <div class="lf-info-item"><span class="lf-info-label">Others Text</span><div class="lf-info-value" id="view_approved_others_text">—</div></div>
-                                        <div class="lf-info-item"><span class="lf-info-label">Funding Change Reason</span><div class="lf-info-value" id="view_funding_reason">—</div></div>
+                                        <div class="lf-info-item"><span class="lf-info-label">Final Total</span><div class="lf-info-value" id="view_final_total">—</div></div>
                                         <div class="lf-info-item"><span class="lf-info-label">Approval Actor</span><div class="lf-info-value" id="view_approval_actor">—</div></div>
                                         <div class="lf-info-item"><span class="lf-info-label">DTR Effect</span><div class="lf-info-value" id="view_dtr_effect_status">Pending HR Approval</div></div>
                                     </div>

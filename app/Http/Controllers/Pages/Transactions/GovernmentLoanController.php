@@ -42,7 +42,7 @@ final class GovernmentLoanController extends Controller
 
     public function list(Request $request): JsonResponse
     {
-        foreach (['status', 'agency_status'] as $filter) {
+        foreach (['status', 'agency_status', 'search'] as $filter) {
             $value = $request->input($filter);
             if (is_string($value) && trim($value) === '') {
                 $request->merge([$filter => null]);
@@ -66,9 +66,11 @@ final class GovernmentLoanController extends Controller
                 GovernmentLoan::AGENCY_APPROVED,
                 GovernmentLoan::AGENCY_DECLINED,
             ])],
+            'search' => ['nullable', 'string', 'max:100'],
         ]);
         $status = $filters['status'] ?? GovernmentLoan::STATUS_PENDING_ADMIN;
         $agencyStatus = $filters['agency_status'] ?? null;
+        $search = trim((string) ($filters['search'] ?? ''));
         if ($agencyStatus === 'all') {
             $agencyStatus = null;
         }
@@ -79,6 +81,34 @@ final class GovernmentLoanController extends Controller
             ]))
             ->when($status && ! in_array($status, ['all', 'pending'], true), fn ($q) => $q->where('status', $status))
             ->when($agencyStatus !== null, fn ($q) => $q->where('agency_status', $agencyStatus))
+            ->when($search !== '', function ($q) use ($search): void {
+                $like = "%{$search}%";
+                $q->where(function ($query) use ($like): void {
+                    $query->where('application_reference', 'like', $like)
+                        ->orWhere('official_loan_reference', 'like', $like)
+                        ->orWhere('employee_name_snapshot', 'like', $like)
+                        ->orWhereHas('employee', function ($employeeQuery) use ($like): void {
+                            $employeeQuery->where(function ($query) use ($like): void {
+                                $query->where('ecode', 'like', $like)
+                                    ->orWhere('fname', 'like', $like)
+                                    ->orWhere('mname', 'like', $like)
+                                    ->orWhere('lname', 'like', $like);
+                            });
+                        })
+                        ->orWhereHas('agency', function ($agencyQuery) use ($like): void {
+                            $agencyQuery->where(function ($query) use ($like): void {
+                                $query->where('name', 'like', $like)
+                                    ->orWhere('code', 'like', $like);
+                            });
+                        })
+                        ->orWhereHas('loanType', function ($loanTypeQuery) use ($like): void {
+                            $loanTypeQuery->where(function ($query) use ($like): void {
+                                $query->where('name', 'like', $like)
+                                    ->orWhere('code', 'like', $like);
+                            });
+                        });
+                });
+            })
             ->latest('id')->get();
         return response()->json(['status' => true, 'data' => $rows->map(fn ($loan) => $this->query->payload($loan))->values()]);
     }
@@ -201,8 +231,6 @@ final class GovernmentLoanController extends Controller
     private function terms(Request $request): array
     {
         return $this->scheduleTerms($request) + $request->validate([
-            'agency_status' => ['required', Rule::in([GovernmentLoan::AGENCY_PENDING, GovernmentLoan::AGENCY_APPROVED, GovernmentLoan::AGENCY_DECLINED])],
-            'agency_approved_at' => ['required_if:agency_status,approved', 'nullable', 'date'],
             'interest_rate_percent' => ['nullable', 'numeric', 'min:0'],
             'interest_amount' => ['nullable', 'numeric', 'min:0', 'decimal:0,2'],
             'fees' => ['nullable', 'numeric', 'min:0', 'decimal:0,2'],

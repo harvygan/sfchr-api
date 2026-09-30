@@ -58,6 +58,8 @@
 
   @stack('styles')
   <link rel="stylesheet" href="{{ asset('assets/css/employee_page/approval-actions.css') }}?v={{ filemtime(public_path('assets/css/employee_page/approval-actions.css')) }}">
+  <link rel="stylesheet" href="{{ asset('assets/css/theme-customizer.css') }}?v={{ filemtime(public_path('assets/css/theme-customizer.css')) }}">
+  <script src="{{ asset('assets/js/theme-customizer.js') }}?v={{ filemtime(public_path('assets/js/theme-customizer.js')) }}"></script>
 </head>
 
 <body>
@@ -128,6 +130,7 @@
       </div>
   </div>
   @include('shared.print-preview-modal')
+  @include('shared.theme-customizer')
   <script src="{{ asset('js/shared/print-preview-modal.js') }}"></script>
   {{-- Page-specific JS --}}
   <script src="{{ asset('js/approval/department_approver_preview.js') }}"></script>

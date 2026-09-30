@@ -1504,7 +1504,9 @@ class DtrLateRecordController extends Controller
                 from: (string) $validated['base_from'],
                 to: (string) $validated['base_to'],
                 minutes: $minutes,
-                bucket: (string) ($validated['bucket'] ?? ''),
+                bucket: trim((string) ($validated['bucket'] ?? '')) !== ''
+                    ? (string) $validated['bucket']
+                    : null,
                 creditYear: $creditYear,
                 creditMonth: $creditMonth,
                 creditCutoff: $creditCutoff,

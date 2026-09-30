@@ -96,6 +96,8 @@ class DtrRecordController extends Controller
 
         $this->middleware('permission:transdtr dtrrecord evaluate')->only([
             'evaluateAll',
+            'evaluatePlan',
+            'evaluateBatch',
             'evaluateMonthlyAll',
             'evaluateMonthlyOne',
             'revertMonthlyOne',
@@ -794,6 +796,22 @@ class DtrRecordController extends Controller
             ? 0.0
             : $this->leaveCreditBalances->fromUnits($this->leaveCreditConversions->minutesToUnits(max(0, $leaveSourceMinutes), $scheduledWorkdayMinutes));
         $dtrEligibleBuckets = $this->leaveCreditConversions->eligibleBuckets($leaveCredit);
+        $previewMinutes = $request->filled('preview_minutes')
+            ? max(0, (int) $request->input('preview_minutes'))
+            : max(0, (int) $aggregate['remaining_unallocated_minutes']);
+        $previewYear = is_numeric($request->input('post_year'))
+            ? (int) $request->input('post_year')
+            : $year;
+        $leaveCreditPreview = $this->minuteAllocations->isAvailable()
+            ? $this->minuteAllocations->previewLeave(
+                employee: $employee,
+                from: $from,
+                to: $to,
+                minutes: $previewMinutes,
+                bucket: null,
+                creditYear: $previewYear,
+            )
+            : null;
 
         $halfDays = round($split['days'] / 2, 3);
         $halfHours = round(($split['hours'] / 2) / 10, 3);
@@ -897,6 +915,7 @@ class DtrRecordController extends Controller
                     'remaining_unallocated_minutes' => (int) $aggregate['remaining_unallocated_minutes'],
                     'source_count' => (int) $aggregate['source_count'],
                     'source_breakdown' => $aggregate['sources'],
+                    'preview' => $leaveCreditPreview,
                 ],
             ],
         ]);
@@ -1624,7 +1643,9 @@ class DtrRecordController extends Controller
                 from: (string) $validated['base_from'],
                 to: (string) $validated['base_to'],
                 minutes: $minutes,
-                bucket: (string) ($validated['bucket'] ?? ''),
+                bucket: trim((string) ($validated['bucket'] ?? '')) !== ''
+                    ? (string) $validated['bucket']
+                    : null,
                 creditYear: $creditYear,
                 creditMonth: $creditMonth,
                 creditCutoff: $creditCutoff,
@@ -3109,6 +3130,130 @@ class DtrRecordController extends Controller
             return response()->json([
                 'status' => false,
                 'message' => 'DTR evaluation failed. ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    public function evaluatePlan(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'branch' => ['nullable', 'integer'],
+            'department' => ['nullable', 'integer'],
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+            'cutoff' => ['required', 'integer', 'in:1,2,3'],
+            'base_from' => ['nullable', 'date'],
+            'base_to' => ['nullable', 'date', 'after_or_equal:base_from'],
+        ]);
+
+        $branch = filled($validated['branch'] ?? null) ? (int) $validated['branch'] : null;
+        $department = filled($validated['department'] ?? null) ? (int) $validated['department'] : null;
+        $month = (int) $validated['month'];
+        $year = (int) $validated['year'];
+        $cutoff = (string) (int) $validated['cutoff'];
+        [$from, $to] = $this->resolveRange(
+            $month,
+            $year,
+            $cutoff,
+            $validated['base_from'] ?? null,
+            $validated['base_to'] ?? null
+        );
+        $employeeIds = $this->employeeBaseQuery($branch, $department)
+            ->get(['id'])
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->values();
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'employee_ids' => $employeeIds,
+                'employee_count' => $employeeIds->count(),
+                'from' => $from,
+                'to' => $to,
+            ],
+        ]);
+    }
+
+    public function evaluateBatch(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'branch' => ['nullable', 'integer'],
+            'department' => ['nullable', 'integer'],
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+            'cutoff' => ['required', 'integer', 'in:1,2,3'],
+            'base_from' => ['nullable', 'date'],
+            'base_to' => ['nullable', 'date', 'after_or_equal:base_from'],
+            'employee_ids' => ['required', 'array', 'min:1', 'max:5'],
+            'employee_ids.*' => ['required', 'integer', 'distinct'],
+        ]);
+
+        $branch = filled($validated['branch'] ?? null) ? (int) $validated['branch'] : null;
+        $department = filled($validated['department'] ?? null) ? (int) $validated['department'] : null;
+        $month = (int) $validated['month'];
+        $year = (int) $validated['year'];
+        $cutoff = (string) (int) $validated['cutoff'];
+        $requestedIds = array_values(array_map('intval', $validated['employee_ids']));
+        [$from, $to] = $this->resolveRange(
+            $month,
+            $year,
+            $cutoff,
+            $validated['base_from'] ?? null,
+            $validated['base_to'] ?? null
+        );
+
+        $employees = $this->employeeBaseQuery($branch, $department)
+            ->whereIn('id', $requestedIds)
+            ->get(['id', 'dtrid']);
+
+        if ($employees->count() !== count($requestedIds)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'The selected employee list changed or no longer matches these filters. Restart Evaluate Raw Logs to refresh the employee list.',
+            ], 422);
+        }
+
+        DB::beginTransaction();
+        try {
+            $this->dtrEvaluationService->evaluate([
+                'employees' => $employees,
+                'from' => $from,
+                'to' => $to,
+            ]);
+
+            DB::commit();
+
+            $this->logActivity(
+                'update',
+                sprintf(
+                    'Evaluated DTR batch: branch=%s, department=%s, period=%s, range=%s to %s, employee_count=%d.',
+                    $this->formatBranchReference($branch),
+                    $this->formatDepartmentReference($department),
+                    $this->formatPeriodLabel(str_pad((string) $month, 2, '0', STR_PAD_LEFT), (string) $year, $cutoff),
+                    $this->formatAuditValue($from),
+                    $this->formatAuditValue($to),
+                    $employees->count()
+                )
+            );
+
+            return response()->json([
+                'status' => true,
+                'processed_count' => $employees->count(),
+                'message' => sprintf('Evaluated DTR for %d employee(s).', $employees->count()),
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            Log::error('Evaluate DTR batch failed', [
+                'message' => $e->getMessage(),
+                'employee_ids' => $requestedIds,
+                'from' => $from,
+                'to' => $to,
+            ]);
+
+            return response()->json([
+                'status' => false,
+                'message' => 'DTR evaluation batch failed. ' . $e->getMessage(),
             ], 500);
         }
     }

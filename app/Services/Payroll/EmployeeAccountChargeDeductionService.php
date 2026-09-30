@@ -301,7 +301,7 @@ class EmployeeAccountChargeDeductionService
                     && $charge->cash_advance_coverage_type === 'whole_month';
                 $schedulePeriods = $coverageType === 'weekly'
                     ? [$period + 3]
-                    : ($period === 3 && $charge->source_type === EmployeeAccountCharge::SOURCE_CASH_ADVANCE
+                    : ($period === 3 && in_array($charge->source_type, [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE], true)
                         ? ($isWholeMonthCashAdvance ? [3] : [1, 2])
                         : [$period]);
                 $schedules = $charge->schedules()->where('payroll_month', $month)->where('payroll_year', $year)->whereIn('payroll_period', $schedulePeriods)
@@ -362,6 +362,7 @@ class EmployeeAccountChargeDeductionService
                     'employee_account_charge_id' => (int) $charge->id,
                     'employee_account_charge_schedule_id' => (int) $dueRow['schedule']->id,
                     'charge_source_type' => (string) $charge->source_type,
+                    'general_charge_request_id' => $charge->source_type === EmployeeAccountCharge::SOURCE_GENERAL_CHARGE ? (int) $charge->source_id : null,
                     'feature_coverage_type' => (string) ($charge->cash_advance_coverage_type ?: 'cutoff'),
                     'base_due_amount' => $baseComponent,
                     'additional_due_amount' => $additionalComponent,
@@ -483,7 +484,7 @@ class EmployeeAccountChargeDeductionService
                 'carryover' => round(max(0, (float) ($breakdown['carryover'] ?? 0)), 2),
             ];
             if (round(array_sum($breakdown), 2) !== $amount) {
-                throw new \LogicException('The frozen Cash Advance deduction breakdown does not match the payroll snapshot amount.');
+                throw new \LogicException('The frozen account-charge deduction breakdown does not match the payroll snapshot amount.');
             }
             $ledger = EmployeeAccountChargeDeduction::query()->updateOrCreate($match,
                 [
@@ -520,6 +521,10 @@ class EmployeeAccountChargeDeductionService
             ]);
             $this->refreshSuccessfulDeductionCount($charge);
             $this->accountChargeService->recomputeChargeTotals($charge, $actorUserId);
+            if ($charge->source_type === EmployeeAccountCharge::SOURCE_GENERAL_CHARGE) {
+                app(\App\Services\GeneralChargeAuthorizationService::class)
+                    ->completeForPaidCharge($charge->fresh());
+            }
 
             $this->accountChargeService->writeHistory(
                 charge: $charge->fresh(),

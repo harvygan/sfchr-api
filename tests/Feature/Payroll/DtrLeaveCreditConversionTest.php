@@ -1037,6 +1037,48 @@ final class DtrLeaveCreditConversionTest extends TestCase
         self::assertSame(2, DB::table('dtr_minute_allocations')->where('allocation_mode', 'leave_credit')->count());
     }
 
+    public function test_aggregate_leave_credit_uses_pooled_bucket_order_and_falls_back_when_preferred_credit_is_exhausted(): void
+    {
+        $this->prepareControllerSourceSchema();
+        $employee = $this->employee(951, 1951, 2, '2.000');
+        DB::table('leave_credit_year_snapshots')->where('employee_id', $employee->id)->update([
+            'opening_vl' => '0.050',
+            'opening_sl' => '2.000',
+            'opening_sil' => '2.000',
+            'dtr_leave_credit_conversion_enabled' => true,
+            'dtr_leave_credit_conversion_bucket' => 'vl',
+            'dtr_leave_credit_conversion_eligible_vl' => true,
+            'dtr_leave_credit_conversion_eligible_sl' => true,
+            'dtr_leave_credit_conversion_eligible_sil' => true,
+        ]);
+        $this->rawIncident($employee, '2026-09-10', 480);
+
+        $result = app(DtrMinuteAllocationService::class)->allocateLeave(
+            $employee,
+            '2026-09-01',
+            '2026-09-15',
+            480,
+            null,
+            2026,
+            9,
+            '1',
+            77,
+            'pooled-vl-sl-fallback'
+        );
+
+        self::assertSame(480, $result['allocated_minutes']);
+        self::assertSame(['vl', 'sl'], DB::table('dtr_minute_allocations')
+            ->orderBy('id')
+            ->pluck('bucket')
+            ->all());
+        self::assertSame([24, 456], DB::table('dtr_minute_allocations')
+            ->orderBy('id')
+            ->pluck('allocated_minutes')
+            ->map(fn ($minutes): int => (int) $minutes)
+            ->all());
+        self::assertSame(1.000, (float) DB::table('dtr_leave_credit_conversions')->sum('leave_units'));
+    }
+
     public function test_two_leave_batches_group_by_user_operation_and_drive_frame_status(): void
     {
         $this->prepareControllerSourceSchema();

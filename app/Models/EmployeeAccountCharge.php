@@ -19,6 +19,7 @@ class EmployeeAccountCharge extends Model
     public const SOURCE_CASH_ADVANCE = 'cash_advance';
     public const SOURCE_LOAN = 'loan';
     public const SOURCE_OTHER = 'other';
+    public const SOURCE_GENERAL_CHARGE = 'general_charge';
 
     public const STATUS_PENDING = 'pending';
     public const STATUS_APPROVED = 'approved';
@@ -219,6 +220,11 @@ class EmployeeAccountCharge extends Model
         // charge queries. A belongsTo relation query runs against cash_advances,
         // so putting source_type here would incorrectly target that table.
         return $this->belongsTo(CashAdvance::class, 'source_id', 'id');
+    }
+
+    public function generalChargeAuthorizationRequest()
+    {
+        return $this->hasOne(EmployeeChargeAuthorizationRequest::class, 'employee_account_charge_id', 'id');
     }
 
     public function additionalDeductionRequests()

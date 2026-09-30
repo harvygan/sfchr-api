@@ -47,4 +47,12 @@ class AuthorizationContextUiContractTest extends TestCase
         $this->assertStringContainsString('{{ $message }}', $forbidden);
         $this->assertStringContainsString('{{ $message }}', $unavailable);
     }
+
+    public function test_role_permission_ui_uses_fname_for_human_readable_permission_labels(): void
+    {
+        $userLevel = file_get_contents(dirname(__DIR__, 2).'/public/js/setup/userlevel.js');
+
+        $this->assertStringContainsString('p.fname || p.name', $userLevel);
+        $this->assertStringContainsString('p.fname || p.sub_name || p.name || p.group', $userLevel);
+    }
 }

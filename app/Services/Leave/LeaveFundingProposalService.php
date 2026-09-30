@@ -58,22 +58,34 @@ final class LeaveFundingProposalService
             throw new \DomainException('Number of Working Days cannot be negative.');
         }
 
-        $hasFundingInput = collect(['requested_vl', 'requested_sl', 'requested_sil', 'requested_unpaid', 'requested_other', 'apply_vl', 'apply_sl', 'apply_sil', 'apply_total'])
-            ->contains(fn (string $key): bool => array_key_exists($key, $input) && trim((string) $input[$key]) !== '');
         $default = $this->defaultFunding($leaveType, $this->fromUnits($nwd), $balance);
-        $values = $hasFundingInput ? [
-            'vl' => $this->units($input['requested_vl'] ?? $input['apply_vl'] ?? 0),
-            'sl' => $this->units($input['requested_sl'] ?? $input['apply_sl'] ?? 0),
-            'sil' => $this->units($input['requested_sil'] ?? $input['apply_sil'] ?? 0),
-            'unpaid' => $this->units($input['requested_unpaid'] ?? 0),
-            'other' => $this->units($input['requested_other'] ?? 0),
-        ] : [
+        // Source allocation is deliberately server-authoritative. The legacy
+        // request keys are still accepted by the transport layer so stale
+        // clients do not break, but their values cannot select a bucket or
+        // force an unnecessary unpaid portion.
+        $values = [
             'vl' => $this->units($default['vl']),
             'sl' => $this->units($default['sl']),
             'sil' => $this->units($default['sil']),
             'unpaid' => $this->units($default['unpaid']),
             'other' => $this->units($default['other']),
         ];
+
+        $legacyFundingKeys = ['requested_vl', 'requested_sl', 'requested_sil', 'requested_unpaid', 'requested_other', 'apply_vl', 'apply_sl', 'apply_sil'];
+        $hasLegacyFundingInput = collect($legacyFundingKeys)
+            ->contains(fn (string $key): bool => array_key_exists($key, $input) && trim((string) $input[$key]) !== '');
+        if ($hasLegacyFundingInput) {
+            $submitted = [
+                'vl' => $this->units($input['requested_vl'] ?? $input['apply_vl'] ?? 0),
+                'sl' => $this->units($input['requested_sl'] ?? $input['apply_sl'] ?? 0),
+                'sil' => $this->units($input['requested_sil'] ?? $input['apply_sil'] ?? 0),
+                'unpaid' => $this->units($input['requested_unpaid'] ?? 0),
+                'other' => $this->units($input['requested_other'] ?? 0),
+            ];
+            if ($submitted !== $values) {
+                throw new \DomainException('Leave credit sources and unpaid portions are allocated automatically from the pooled balance.');
+            }
+        }
 
         if (array_key_exists('apply_total', $input) && trim((string) $input['apply_total']) !== ''
             && $this->units($input['apply_total']) !== $nwd) {
@@ -88,15 +100,6 @@ final class LeaveFundingProposalService
 
         if (array_sum($values) !== $nwd) {
             throw new \DomainException('Requested Leave funding must equal the authoritative Number of Working Days.');
-        }
-
-        $canonical = $this->canonicalBucket($leaveType, $balance);
-        if ($canonical !== null) {
-            foreach (['vl', 'sl', 'sil'] as $bucket) {
-                if ($bucket !== $canonical && $values[$bucket] !== 0) {
-                    throw new \DomainException(sprintf('%s leave may use only %s.', $leaveType, strtoupper($canonical)));
-                }
-            }
         }
 
         $available = [
@@ -289,16 +292,62 @@ final class LeaveFundingProposalService
     /** @return array<string, float> */
     private function defaultFunding(string $leaveType, float $nwd, array $balance): array
     {
-        $bucket = $this->canonicalBucket($leaveType, $balance);
-        $values = ['vl' => 0.0, 'sl' => 0.0, 'sil' => 0.0, 'unpaid' => $nwd, 'other' => 0.0];
-        if ($bucket !== null) {
-            $available = max(0.0, (float) ($balance['display_available_'.$bucket] ?? 0));
-            $paid = min($nwd, round($available, 3));
-            $values[$bucket] = $paid;
-            $values['unpaid'] = round($nwd - $paid, 3);
+        $remaining = $this->units($nwd);
+        $values = ['vl' => 0.0, 'sl' => 0.0, 'sil' => 0.0, 'unpaid' => 0.0, 'other' => 0.0];
+
+        foreach ($this->automaticFundingOrder($leaveType, $balance) as $bucket) {
+            if ($remaining <= 0) {
+                break;
+            }
+
+            $available = max(0, $this->units($balance['display_available_'.$bucket] ?? 0));
+            $portion = min($remaining, $available);
+            $values[$bucket] = $this->fromUnits($portion);
+            $remaining -= $portion;
         }
 
+        $values['unpaid'] = $this->fromUnits($remaining);
+        $values['paid_total'] = $this->fromUnits(
+            $this->units($values['vl'])
+            + $this->units($values['sl'])
+            + $this->units($values['sil'])
+        );
+        $values['total'] = $this->fromUnits($this->units($nwd));
+
         return $values;
+    }
+
+    /**
+     * Return the canonical automatic source order for a filing.
+     *
+     * The leave type's normal bucket is always preferred when one exists.
+     * Remaining eligible buckets are fallback sources. Leave types without a
+     * dedicated bucket (for example Maternity/Paternity and Others) enter the
+     * same pooled order directly; they are not unpaid merely because they do
+     * not have a preferred ledger.
+     *
+     * @return list<string>
+     */
+    private function automaticFundingOrder(string $leaveType, array $balance): array
+    {
+        $preferred = $this->canonicalBucket($leaveType, $balance);
+        if (! ($balance['configured'] ?? false) || ($balance['integrity_error'] ?? false)) {
+            return [];
+        }
+
+        $eligible = ['vl', 'sl'];
+        if (($balance['is_sil_aware'] ?? false) && ($balance['configured'] ?? false)) {
+            $eligible[] = 'sil';
+        }
+
+        $order = $preferred === null ? [] : [$preferred];
+        foreach ($eligible as $bucket) {
+            if (! in_array($bucket, $order, true)) {
+                $order[] = $bucket;
+            }
+        }
+
+        return $order;
     }
 
     /** @param array<string, int> $values */

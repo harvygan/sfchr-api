@@ -128,7 +128,7 @@ function showRow(id) {
               </div>
             </div>
             <div class="sca-review-amount">
-              <div class="sca-review-detail-label">Requested amount</div>
+              <div class="sca-review-detail-label">Service charge amount</div>
               <div class="sca-review-amount-value">PHP ${money(row.service_charge_amount)}</div>
             </div>
             <div class="sca-review-status">${badge(row.status)}</div>

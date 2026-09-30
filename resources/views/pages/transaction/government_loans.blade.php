@@ -24,8 +24,8 @@
                 <div class="government-loan-filter-field">
                     <label class="form-label" for="governmentLoanStatus">Status</label>
                     <select class="form-select" id="governmentLoanStatus">
-                        <option value="pending">All Pending</option>
                         <option value="all">All Status</option>
+                        <option value="pending">All Pending</option>
                         <option value="pending_department_approval">Pending Department Approval</option>
                         <option value="pending_admin">Pending Admin Processing</option>
                         <option value="active">Active</option>
@@ -113,16 +113,14 @@
                         </div>
                     </div>
                     <div class="row g-3">
-                        <div class="col-md-3"><label class="form-label">Agency Status</label><select class="form-select" name="agency_status" required><option value="pending">Pending</option><option value="approved">Approved</option><option value="declined">Declined</option></select></div>
-                        <div class="col-md-3"><label class="form-label">Agency Approval Date</label><input class="form-control" type="date" name="agency_approved_at"></div>
                         <div class="col-md-3"><label class="form-label">Approved Loan Amount</label><input class="form-control" type="number" min="0.01" step="0.01" name="approved_principal" required></div>
                         <div class="col-md-3"><label class="form-label">Total Loan Amount with Interest</label><input class="form-control" type="number" min="0.01" step="0.01" name="official_total_payable" required><div class="form-text">Authoritative agency payable amount; it may include interest, fees, or other charges.</div></div>
-                        <div class="col-md-4"><label class="form-label">Official Loan Reference</label><div class="form-control bg-light" id="governmentLoanOfficialReference">Generated upon activation</div></div>
-                        <div class="col-md-4"><label class="form-label">Calculator Mode</label><select class="form-select" name="calculator_mode"><option value="monthly_amount">Monthly Amortization</option><option value="term">Term (Months)</option></select></div>
-                        <div class="col-md-4"><label class="form-label">Coverage Type</label><select class="form-select" name="coverage_type"><option value="cutoff">Regular Cut-off</option><option value="weekly">Weekly</option></select></div>
-                        <div class="col-md-6" id="governmentLoanMonthlyGroup"><label class="form-label">Monthly Amortization</label><input class="form-control" type="number" min="0.01" step="0.01" name="official_monthly_amortization"><div class="form-text">Total monthly obligation, not an amount per payroll run.</div></div>
-                        <div class="col-md-6 d-none" id="governmentLoanTermGroup"><label class="form-label">Term (Months)</label><input class="form-control" type="number" min="1" max="1200" step="1" name="term_months"></div>
-                        <div class="col-12">
+                        <div class="col-md-3"><label class="form-label">Official Loan Reference</label><div class="form-control bg-light" id="governmentLoanOfficialReference">Generated upon activation</div></div>
+                        <div class="col-md-3"><label class="form-label">Calculator Mode</label><select class="form-select" name="calculator_mode"><option value="monthly_amount">Monthly Amortization</option><option value="term">Term (Months)</option></select></div>
+                        <div class="col-md-3"><label class="form-label">Coverage Type</label><select class="form-select" name="coverage_type"><option value="cutoff">Regular Cut-off</option><option value="weekly">Weekly</option></select></div>
+                        <div class="col-md-3" id="governmentLoanMonthlyGroup"><label class="form-label">Monthly Amortization</label><input class="form-control" type="number" min="0.01" step="0.01" name="official_monthly_amortization"><div class="form-text">Total monthly obligation, not an amount per payroll run.</div></div>
+                        <div class="col-md-3 d-none" id="governmentLoanTermGroup"><label class="form-label">Term (Months)</label><input class="form-control" type="number" min="1" max="1200" step="1" name="term_months"></div>
+                        <div class="col-md-6">
                             <div class="fw-semibold mb-2" id="governmentLoanSelectionTitle">Deduction Cut-offs</div>
                             <div id="governmentLoanRegularPeriods" class="d-flex gap-3 flex-wrap"><label class="form-check"><input class="form-check-input" type="checkbox" name="selected_periods[]" value="1"><span class="form-check-label">15th Cut-off</span></label><label class="form-check"><input class="form-check-input" type="checkbox" name="selected_periods[]" value="2"><span class="form-check-label">30th Cut-off</span></label></div>
                             <div id="governmentLoanWeeklyPeriods" class="d-none d-flex gap-3 flex-wrap"><label class="form-check"><input class="form-check-input" type="checkbox" name="selected_periods[]" value="4"><span class="form-check-label">1st Week</span></label><label class="form-check"><input class="form-check-input" type="checkbox" name="selected_periods[]" value="5"><span class="form-check-label">2nd Week</span></label><label class="form-check"><input class="form-check-input" type="checkbox" name="selected_periods[]" value="6"><span class="form-check-label">3rd Week</span></label><label class="form-check"><input class="form-check-input" type="checkbox" name="selected_periods[]" value="7"><span class="form-check-label">4th Week</span></label></div>

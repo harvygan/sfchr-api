@@ -107,11 +107,11 @@
             <div class="government-loan-card-icon"><i class="bi bi-paperclip" aria-hidden="true"></i></div>
             <div>
               <h6>Supporting document</h6>
-              <div class="government-loan-section-description">Attach the application or supporting file if required by the agency.</div>
+              <div class="government-loan-section-description">Required: Attach the official amortization file or amortization schedule issued by the government agency.</div>
             </div>
           </div>
-          <label class="form-label" for="governmentLoanAttachment">Application attachment <span class="text-muted fw-normal">(optional)</span></label>
-          <input class="form-control" id="governmentLoanAttachment" type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png">
+          <label class="form-label" for="governmentLoanAttachment">Application attachment <span class="text-danger" aria-hidden="true">*</span><span class="visually-hidden">required</span></label>
+          <input class="form-control" id="governmentLoanAttachment" type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png" required>
           <div class="form-text"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Accepted formats: PDF, JPG, JPEG, or PNG.</div>
         </section>
 

@@ -122,6 +122,7 @@ document.addEventListener("DOMContentLoaded", () => {
       path.startsWith("/report/retention") ||
       path.startsWith("/report/cash-advance") ||
       path.startsWith("/transaction/employee-account-charges") ||
+      path.startsWith("/transaction/account-charge") ||
       path.startsWith("/transaction/member_obligatory_deduction") ||
       path.startsWith("/transaction/holiday") ||
       path.startsWith("/transaction/loan") ||
@@ -216,6 +217,7 @@ document.addEventListener("DOMContentLoaded", () => {
  
   const userBtn = document.getElementById("rbUserBtn");
   const menu = document.getElementById("rbUserMenu");
+  const themeSettingsBtn = document.getElementById("rbThemeSettingsBtn");
 
   const closeMenu = () => {
     if (!menu || !userBtn) return;
@@ -251,6 +253,16 @@ document.addEventListener("DOMContentLoaded", () => {
       if (e.key === "Escape") closeMenu();
     });
   }
+
+  themeSettingsBtn?.addEventListener("click", (e) => {
+    e.preventDefault();
+    closeMenu();
+    const themeModalElement = document.getElementById("appThemeModal");
+    const themeModal = themeModalElement && window.bootstrap?.Modal
+      ? window.bootstrap.Modal.getOrCreateInstance(themeModalElement)
+      : null;
+    themeModal?.show();
+  });
 
   // -----------------------------
   // ribbon horizontal scroll with mouse wheel

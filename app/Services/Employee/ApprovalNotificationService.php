@@ -8,6 +8,7 @@ use App\Models\LeaveFile;
 use App\Models\OBTime;
 use App\Models\Ovtimereq;
 use App\Models\EmployeeRetentionRequest;
+use App\Models\EmployeeChargeAuthorizationRequest;
 use App\Models\CashAdvance;
 use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Models\TravelPass;
@@ -26,6 +27,7 @@ class ApprovalNotificationService
     private const OVERTIME_CLAIM_APPROVAL_NOTIFICATION_KEY = 'employee_approval_overtime_claim';
     private const ATD_AUTHORIZATION_NOTIFICATION_KEY = 'employee_approval_atd_authorization';
     private const EMPLOYEE_RETENTION_REQUESTS_NOTIFICATION_KEY = 'employee_approval_employee_retention_requests';
+    private const GENERAL_CHARGE_REQUESTS_NOTIFICATION_KEY = 'employee_approval_general_charge_requests';
     private const CASH_ADVANCE_REQUESTS_NOTIFICATION_KEY = 'employee_approval_cash_advance_requests';
     private const GOVERNMENT_LOAN_REQUESTS_NOTIFICATION_KEY = 'employee_approval_government_loan_requests';
     private const RETENTION_WITHDRAWAL_REQUESTS_NOTIFICATION_KEY = 'employee_approval_retention_withdrawal_requests';
@@ -56,6 +58,7 @@ class ApprovalNotificationService
             'overtime_claim' => $this->pendingOvertimeClaimApprovalsCount($user, $employee),
             'atd_authorization' => $this->pendingAtdAuthorizationCount($user),
             'employee_retention_requests' => $this->pendingEmployeeRetentionRequestsCount($user, $employee),
+            'general_charge_requests' => $this->pendingGeneralChargeRequestsCount($user, $employee),
             'cash_advance_requests' => $this->pendingCashAdvanceRequestsCount($user, $employee),
             'government_loan_requests' => $this->pendingGovernmentLoanRequestsCount($user, $employee),
             'retention_withdrawal_requests' => $this->pendingRetentionWithdrawalRequestsCount($user, $employee),
@@ -152,6 +155,11 @@ class ApprovalNotificationService
                 'permission' => 'operations manager retention approvals view',
                 'notification_key' => self::EMPLOYEE_RETENTION_REQUESTS_NOTIFICATION_KEY,
                 'item_keys' => fn (EmployeeModel $employee): array => $this->pendingEmployeeRetentionRequestItemKeys($employee),
+            ],
+            'general_charge_requests' => [
+                'permission' => 'employee general charge approvals view',
+                'notification_key' => self::GENERAL_CHARGE_REQUESTS_NOTIFICATION_KEY,
+                'item_keys' => fn (EmployeeModel $employee): array => $this->pendingGeneralChargeRequestItemKeys($employee),
             ],
             'cash_advance_requests' => [
                 'permission' => 'operations manager cash advance approvals view',
@@ -381,12 +389,32 @@ class ApprovalNotificationService
 
     private function pendingAtdAuthorizationItemKeys(EmployeeModel $employee): array
     {
-        return EmployeeRetentionRequest::query()
+        $retentionKeys = EmployeeRetentionRequest::query()
             ->employeeActionable((int) $employee->id)
             ->pluck('id')
             ->map(fn ($id): string => self::ATD_AUTHORIZATION_NOTIFICATION_KEY . ':' . (string) $id)
             ->values()
             ->all();
+
+        $generalChargeKeys = [];
+        if (Schema::hasTable('employee_charge_authorization_requests')) {
+            $generalChargeKeys = EmployeeChargeAuthorizationRequest::query()
+                ->where('employee_id', (int) $employee->id)
+                ->where('status', EmployeeChargeAuthorizationRequest::STATUS_PENDING)
+                ->whereNull('employee_decision')
+                ->where(function ($stage): void {
+                    $stage->where(function ($v2): void {
+                        $v2->where('workflow_stage', EmployeeChargeAuthorizationRequest::STAGE_EMPLOYEE_AUTHORIZATION)
+                            ->where(fn ($department) => $department->whereNull('department_approval_status')->orWhere('department_approval_status', 'approved'));
+                    })->orWhere(fn ($v1) => $v1->where('workflow_stage', EmployeeChargeAuthorizationRequest::STATUS_PENDING)->whereNull('department_approval_status'));
+                })
+                ->pluck('id')
+                ->map(fn ($id): string => self::ATD_AUTHORIZATION_NOTIFICATION_KEY . ':general_charge:' . (string) $id)
+                ->values()
+                ->all();
+        }
+
+        return [...$retentionKeys, ...$generalChargeKeys];
     }
 
     private function pendingEmployeeRetentionRequestsCount(UserModel $user, EmployeeModel $employee): int
@@ -400,6 +428,34 @@ class ApprovalNotificationService
             self::EMPLOYEE_RETENTION_REQUESTS_NOTIFICATION_KEY,
             $this->pendingEmployeeRetentionRequestItemKeys($employee)
         );
+    }
+
+    private function pendingGeneralChargeRequestsCount(UserModel $user, EmployeeModel $employee): int
+    {
+        if (! $user->can('employee general charge approvals view') || ! Schema::hasTable('employee_charge_authorization_requests')) {
+            return 0;
+        }
+
+        return $this->unreadApprovalItemCount(
+            $user,
+            self::GENERAL_CHARGE_REQUESTS_NOTIFICATION_KEY,
+            $this->pendingGeneralChargeRequestItemKeys($employee)
+        );
+    }
+
+    private function pendingGeneralChargeRequestItemKeys(EmployeeModel $employee): array
+    {
+        if (! Schema::hasTable('employee_charge_authorization_requests')) return [];
+
+        return EmployeeChargeAuthorizationRequest::query()
+            ->where('department_approver_employee_id', (int) $employee->id)
+            ->where('status', EmployeeChargeAuthorizationRequest::STATUS_PENDING_DEPARTMENT)
+            ->where('workflow_stage', EmployeeChargeAuthorizationRequest::STAGE_DEPARTMENT_APPROVAL)
+            ->where('department_approval_status', 'pending')
+            ->pluck('id')
+            ->map(fn ($id): string => self::GENERAL_CHARGE_REQUESTS_NOTIFICATION_KEY . ':' . (string) $id)
+            ->values()
+            ->all();
     }
 
     private function pendingEmployeeRetentionRequestItemKeys(EmployeeModel $employee): array
@@ -441,6 +497,7 @@ class ApprovalNotificationService
             'overtime_claim' => 0,
             'atd_authorization' => 0,
             'employee_retention_requests' => 0,
+            'general_charge_requests' => 0,
             'cash_advance_requests' => 0,
             'government_loan_requests' => 0,
             'retention_withdrawal_requests' => 0,

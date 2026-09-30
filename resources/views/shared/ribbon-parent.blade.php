@@ -88,6 +88,7 @@
         str_starts_with($path, 'report/retention') => 'utilities',
         str_starts_with($path, 'report/cash-advance') => 'utilities',
         str_starts_with($path, 'transaction/employee-account-charges') => 'utilities',
+        str_starts_with($path, 'transaction/account-charge') => 'utilities',
         str_starts_with($path, 'transaction/member_obligatory_deduction') => 'utilities',
         str_starts_with($path, 'transaction/holiday') => 'utilities',
         str_starts_with($path, 'transaction/loan') => 'utilities',
@@ -230,6 +231,13 @@
                         <i class="bi bi-person-circle"></i> Profile
                     </a>
                     @endif
+                    <a href="javascript:void(0);"
+                       class="rb-menu-link"
+                       id="rbThemeSettingsBtn"
+                       aria-haspopup="dialog"
+                       aria-controls="appThemeModal">
+                        <i class="bi bi-palette"></i> Theme Settings
+                    </a>
                     <a href="javascript:void(0);"
                        class="rb-menu-link"
                        id="rbChangePasswordBtn"

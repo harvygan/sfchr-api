@@ -7,7 +7,7 @@
   let table = null;
   table = $('#governmentLoanAdminTable').DataTable({
     paging: true,
-    searching: true,
+    searching: false,
     ordering: true,
     lengthChange: true,
     autoWidth: false,
@@ -28,6 +28,11 @@
   const status = document.querySelector('#governmentLoanStatus');
   const agencyStatus = document.querySelector('#governmentLoanAgencyStatus');
   const tableSearch = document.querySelector('#governmentLoanAdminSearch');
+  let listSearchTimer = null;
+  const queueListLoad = () => {
+    clearTimeout(listSearchTimer);
+    listSearchTimer = setTimeout(load, 250);
+  };
   const mode = form.elements.calculator_mode;
   const coverage = form.elements.coverage_type;
   const monthlyGroup = document.querySelector('#governmentLoanMonthlyGroup');
@@ -295,7 +300,7 @@
     const attachmentText = attachments.length
       ? attachments.map(file => `<a href="${attachmentEndpoint(row.id, file.id)}">${escapeHtml(file.original_filename)}</a>`).join(', ')
       : 'None';
-    return `<div class="row g-3"><div class="col-md-3"><strong>Employee</strong><div>${escapeHtml(row.employee || '-')}</div></div><div class="col-md-3"><strong>Department</strong><div>${escapeHtml(row.department || '-')}</div></div><div class="col-md-3"><strong>Agency / Loan Type</strong><div>${escapeHtml(row.agency || '-')} / ${escapeHtml(row.loan_type || '-')}</div></div><div class="col-md-3"><strong>Current Status</strong><div>${label(row.status)}</div></div><div class="col-md-3"><strong>Loan Amount</strong><div>₱${money(row.requested_principal)}</div></div><div class="col-md-3"><strong>Application Date</strong><div>${escapeHtml(row.application_date || '-')}</div></div><div class="col-12"><strong>Application Attachment</strong><div>${attachmentText}</div></div></div>`;
+    return `<div class="row g-3"><div class="col-md-3"><strong>Employee</strong><div>${escapeHtml(row.employee || '-')}</div></div><div class="col-md-3"><strong>Department</strong><div>${escapeHtml(row.department || '-')}</div></div><div class="col-md-3"><strong>Agency / Loan Type</strong><div>${escapeHtml(row.agency || '-')} / ${escapeHtml(row.loan_type || '-')}</div></div><div class="col-md-3"><strong>Current Status</strong><div>${label(row.status)}</div></div><div class="col-md-3"><strong>Loan Amount</strong><div>₱${money(row.requested_principal)}</div></div><div class="col-md-3"><strong>Application Date</strong><div>${escapeHtml(row.application_date || '-')}</div></div><div class="col-12"><strong>Supporting Document (Amortization File)</strong><div>${attachmentText}</div></div></div>`;
   }
 
   summaryMarkup = function (row) {
@@ -317,7 +322,7 @@
         </div>
       </div>
       <div class="government-loan-process-hero-amount">
-        <span>Requested amount</span>
+        <span>LOAN AMOUNT</span>
         <strong>PHP ${money(row.requested_principal)}</strong>
         ${statusBadge(row.status)}
         <small>${escapeHtml(reference)}</small>
@@ -327,7 +332,7 @@
       <div><span>Agency</span><strong>${escapeHtml(row.agency || '-')}</strong></div>
       <div><span>Loan type</span><strong>${escapeHtml(row.loan_type || '-')}</strong></div>
       <div><span>Application date</span><strong>${escapeHtml(row.application_date || '-')}</strong></div>
-      <div><span>Application attachment</span><strong>${attachmentText}</strong></div>
+      <div><span>Supporting Document (Amortization File)</span><strong>${attachmentText}</strong></div>
     </div>`;
   };
 
@@ -364,7 +369,7 @@
     const selectedPeriods = row.selected_period_labels?.length ? row.selected_period_labels : (row.selected_periods || []);
     const processor = escapeHtml(row.activated_by_user || '-');
     const processedAt = escapeHtml(row.activated_at || '-');
-    return `<div class="row g-3 mb-4"><div class="col-md-3"><strong>Employee</strong><div>${escapeHtml(row.employee)}</div></div><div class="col-md-3"><strong>Department</strong><div>${escapeHtml(row.department || '-')}</div></div><div class="col-md-3"><strong>Agency / Loan Type</strong><div>${escapeHtml(row.agency)} / ${escapeHtml(row.loan_type)}</div></div><div class="col-md-3"><strong>Status</strong><div>${label(row.status)} / ${label(row.agency_status)}</div></div><div class="col-md-3"><strong>Loan Amount</strong><div>₱${money(row.requested_principal)}</div></div><div class="col-md-3"><strong>Application Date</strong><div>${escapeHtml(row.application_date || '-')}</div></div><div class="col-md-3"><strong>HR / Admin Processed By</strong><div>${processor}</div></div><div class="col-md-3"><strong>HR / Admin Processed Date</strong><div>${processedAt}</div></div></div><h6>Official Terms</h6><div class="row g-3 mb-4"><div class="col-md-3"><strong>Coverage</strong><div>${label(row.coverage_type || row.frequency)}</div></div><div class="col-md-3"><strong>Selected Periods</strong><div>${escapeHtml(selectedPeriods.join(', ') || '-')}</div></div><div class="col-md-3"><strong>Official Reference</strong><div>${escapeHtml(row.official_loan_reference || '-')}</div></div><div class="col-md-3"><strong>Approved Loan Amount</strong><div>${row.approved_principal == null ? '-' : `₱${money(row.approved_principal)}`}</div></div><div class="col-md-3"><strong>Total Loan Amount with Interest</strong><div>${row.official_total_payable == null ? '-' : `₱${money(row.official_total_payable)}`}</div></div><div class="col-md-3"><strong>Monthly Amortization</strong><div>${row.official_monthly_amortization == null ? '-' : `₱${money(row.official_monthly_amortization)}`}</div></div><div class="col-md-3"><strong>Start Period</strong><div>${period(row.start)}</div></div><div class="col-md-3"><strong>Planned End</strong><div>${period(row.planned_end)}</div></div><div class="col-md-3"><strong>Paid</strong><div>₱${money(row.amount_paid)}</div></div><div class="col-md-3"><strong>Outstanding</strong><div>₱${money(row.outstanding_balance)}</div></div></div><h6>Attachments</h6><div class="mb-4">${attachments.length ? attachments.map(file => `<a class="btn btn-outline-secondary btn-sm me-2 mb-2" href="${attachmentEndpoint(row.id, file.id)}">${escapeHtml(file.original_filename)}</a>`).join('') : '<span class="text-muted">No attachments.</span>'}</div><h6>Amortization Schedule</h6><div class="table-responsive"><table class="table table-sm table-bordered"><thead><tr><th>No.</th><th>Payroll Period</th><th>Monthly Sequence</th><th class="text-end">Scheduled</th><th class="text-end">Running</th><th class="text-end">Remaining</th><th>Status</th></tr></thead><tbody>${schedules.map(item => `<tr><td>${item.cutoff_sequence}</td><td>${escapeHtml(item.period)}</td><td>${item.monthly_sequence}</td><td class="text-end">₱${money(item.scheduled_amount)}</td><td class="text-end">₱${money(item.running_total)}</td><td class="text-end">₱${money(item.remaining_after)}</td><td>${label(item.status_display)}</td></tr>`).join('') || '<tr><td colspan="7" class="text-center text-muted">No activated schedule yet.</td></tr>'}</tbody><tfoot><tr><th colspan="3">Total Scheduled / Official / Difference</th><th colspan="4">₱${money(summary.total_scheduled)} / ₱${money(summary.official_total)} / ₱${money(summary.difference)}</th></tr></tfoot></table></div>`;
+    return `<div class="row g-3 mb-4"><div class="col-md-3"><strong>Employee</strong><div>${escapeHtml(row.employee)}</div></div><div class="col-md-3"><strong>Department</strong><div>${escapeHtml(row.department || '-')}</div></div><div class="col-md-3"><strong>Agency / Loan Type</strong><div>${escapeHtml(row.agency)} / ${escapeHtml(row.loan_type)}</div></div><div class="col-md-3"><strong>Status</strong><div>${label(row.status)}</div></div><div class="col-md-3"><strong>LOAN AMOUNT</strong><div>₱${money(row.requested_principal)}</div></div><div class="col-md-3"><strong>Application Date</strong><div>${escapeHtml(row.application_date || '-')}</div></div><div class="col-md-3"><strong>HR / Admin Processed By</strong><div>${processor}</div></div><div class="col-md-3"><strong>HR / Admin Processed Date</strong><div>${processedAt}</div></div></div><h6>Official Terms</h6><div class="row g-3 mb-4"><div class="col-md-3"><strong>Coverage</strong><div>${label(row.coverage_type || row.frequency)}</div></div><div class="col-md-3"><strong>Selected Periods</strong><div>${escapeHtml(selectedPeriods.join(', ') || '-')}</div></div><div class="col-md-3"><strong>Official Reference</strong><div>${escapeHtml(row.official_loan_reference || '-')}</div></div><div class="col-md-3"><strong>Approved Loan Amount</strong><div>${row.approved_principal == null ? '-' : `₱${money(row.approved_principal)}`}</div></div><div class="col-md-3"><strong>Total Loan Amount with Interest</strong><div>${row.official_total_payable == null ? '-' : `₱${money(row.official_total_payable)}`}</div></div><div class="col-md-3"><strong>Monthly Amortization</strong><div>${row.official_monthly_amortization == null ? '-' : `₱${money(row.official_monthly_amortization)}`}</div></div><div class="col-md-3"><strong>Start Period</strong><div>${period(row.start)}</div></div><div class="col-md-3"><strong>Planned End</strong><div>${period(row.planned_end)}</div></div><div class="col-md-3"><strong>Paid</strong><div>₱${money(row.amount_paid)}</div></div><div class="col-md-3"><strong>Outstanding</strong><div>₱${money(row.outstanding_balance)}</div></div></div><h6>Supporting Document (Amortization File)</h6><div class="mb-4">${attachments.length ? attachments.map(file => `<a class="btn btn-outline-secondary btn-sm me-2 mb-2" href="${attachmentEndpoint(row.id, file.id)}">${escapeHtml(file.original_filename)}</a>`).join('') : '<span class="text-muted">No supporting document.</span>'}</div><h6>Amortization Schedule</h6><div class="table-responsive"><table class="table table-sm table-bordered"><thead><tr><th>No.</th><th>Payroll Period</th><th>Monthly Sequence</th><th class="text-end">Scheduled</th><th class="text-end">Running</th><th class="text-end">Remaining</th><th>Status</th></tr></thead><tbody>${schedules.map(item => `<tr><td>${item.cutoff_sequence}</td><td>${escapeHtml(item.period)}</td><td>${item.monthly_sequence}</td><td class="text-end">₱${money(item.scheduled_amount)}</td><td class="text-end">₱${money(item.running_total)}</td><td class="text-end">₱${money(item.remaining_after)}</td><td>${label(item.status_display)}</td></tr>`).join('') || '<tr><td colspan="7" class="text-center text-muted">No activated schedule yet.</td></tr>'}</tbody><tfoot><tr><th colspan="3">Total Scheduled / Official / Difference</th><th colspan="4">₱${money(summary.total_scheduled)} / ₱${money(summary.official_total)} / ₱${money(summary.difference)}</th></tr></tfoot></table></div>`;
   }
 
   detailMarkup = function (row) {
@@ -385,13 +390,13 @@
     const scheduleRows = schedules.map(item => `<tr><td>${item.cutoff_sequence}</td><td>${escapeHtml(item.period || '-')}</td><td>Month ${item.monthly_sequence}</td><td class="text-end">PHP ${money(item.scheduled_amount)}</td><td class="text-end">PHP ${money(item.running_total)}</td><td class="text-end">PHP ${money(item.remaining_after)}</td><td>${label(item.status_display)}</td></tr>`).join('');
 
     return `<div class="government-loan-detail">
-      <div class="government-loan-detail-hero"><div class="government-loan-detail-hero-main"><span class="government-loan-detail-hero-icon"><i class="fas fa-landmark" aria-hidden="true"></i></span><div><div class="government-loan-detail-eyebrow">Government Loan</div><h4>${escapeHtml(employee)}</h4><p>${escapeHtml(subtitle)}</p></div></div><div class="government-loan-detail-hero-amount"><span>Requested amount</span><strong>PHP ${money(row.requested_principal)}</strong><div>${statusBadge(row.status)}</div></div></div>
+      <div class="government-loan-detail-hero"><div class="government-loan-detail-hero-main"><span class="government-loan-detail-hero-icon"><i class="fas fa-landmark" aria-hidden="true"></i></span><div><div class="government-loan-detail-eyebrow">Government Loan</div><h4>${escapeHtml(employee)}</h4><p>${escapeHtml(subtitle)}</p></div></div><div class="government-loan-detail-hero-amount"><span>LOAN AMOUNT</span><strong>PHP ${money(row.requested_principal)}</strong><div>${statusBadge(row.status)}</div></div></div>
       <div class="government-loan-detail-panels">
         ${panel('Request information', 'Filing and application details.', 'fa-file-alt', `<div class="government-loan-detail-grid">${detailValue('Department', row.department || '-')} ${detailValue('Agency', row.agency || '-')} ${detailValue('Loan type', row.loan_type || '-')} ${detailValue('Application reference', row.application_reference || '-')} ${detailValue('Application date', row.application_date || '-')} ${detailValue('Filed at', row.filed_at || '-')}</div>`)}
-        ${panel('Official terms', 'Approved terms and repayment configuration.', 'fa-file', `<div class="government-loan-detail-grid">${detailValue('Agency status', statusBadge(row.agency_status, true))} ${detailValue('Approved principal', row.approved_principal == null ? '-' : `PHP ${money(row.approved_principal)}`)} ${detailValue('Total payable', row.official_total_payable == null ? '-' : `PHP ${money(row.official_total_payable)}`)} ${detailValue('Coverage', coverageLabel(rawCoverageType))} ${detailValue('Deduction periods', selectedPeriods.join(', ') || '-')} ${detailValue('Monthly amortization', row.official_monthly_amortization == null ? '-' : `PHP ${money(row.official_monthly_amortization)}`)} ${detailValue('Start period', period(row.start))} ${detailValue('Planned end', period(row.planned_end))}</div>`)}
+        ${panel('Official terms', 'Approved terms and repayment configuration.', 'fa-file', `<div class="government-loan-detail-grid">${detailValue('Approved principal', row.approved_principal == null ? '-' : `PHP ${money(row.approved_principal)}`)} ${detailValue('Total payable', row.official_total_payable == null ? '-' : `PHP ${money(row.official_total_payable)}`)} ${detailValue('Coverage', coverageLabel(rawCoverageType))} ${detailValue('Deduction periods', selectedPeriods.join(', ') || '-')} ${detailValue('Monthly amortization', row.official_monthly_amortization == null ? '-' : `PHP ${money(row.official_monthly_amortization)}`)} ${detailValue('Start period', period(row.start))} ${detailValue('Planned end', period(row.planned_end))}</div>`)}
       </div>
       ${panel('Payroll balance', 'Amounts recorded against this Government Loan.', 'fa-wallet', `<div class="government-loan-detail-grid">${detailValue('Paid', `PHP ${money(row.amount_paid)}`, 'government-loan-detail-value-accent')} ${detailValue('Outstanding balance', `PHP ${money(row.outstanding_balance)}`, 'government-loan-detail-value-accent')} ${detailValue('Processed by', row.activated_by_user || '-')} ${detailValue('Processed at', row.activated_at || '-')}</div>`)}
-      ${panel('Attachments', 'Files submitted with the application.', 'fa-paperclip', `<div class="government-loan-attachments">${attachmentsMarkup}</div>`)}
+      ${panel('Supporting Document (Amortization File)', 'Official amortization file or schedule submitted with the application.', 'fa-paperclip', `<div class="government-loan-attachments">${attachmentsMarkup}</div>`)}
       ${panel('Amortization schedule', 'Payroll periods generated from the official terms.', 'fa-calendar-alt', `<div class="government-loan-detail-table-wrap"><table class="table table-hover government-loan-detail-table"><thead><tr><th>No.</th><th>Payroll period</th><th>Loan month</th><th class="text-end">Scheduled</th><th class="text-end">Running</th><th class="text-end">Remaining</th><th>Status</th></tr></thead><tbody>${scheduleRows || '<tr><td colspan="7" class="text-center text-muted py-4">No activated schedule yet.</td></tr>'}</tbody><tfoot><tr><th colspan="3">Total scheduled / official / difference</th><th colspan="4">PHP ${money(summary.total_scheduled)} / PHP ${money(summary.official_total)} / PHP ${money(summary.difference)}</th></tr></tfoot></table></div>`)}
     </div>`;
   };
@@ -417,20 +422,20 @@
     const scheduleRows = schedules.map(item => `<tr><td>${item.cutoff_sequence}</td><td>${display(item.period)}</td><td>Month ${item.monthly_sequence}</td><td class="text-end">PHP ${money(item.scheduled_amount)}</td><td class="text-end">PHP ${money(item.running_total)}</td><td class="text-end">PHP ${money(item.remaining_after)}</td><td>${label(item.status_display)}</td></tr>`).join('');
 
     return `<div class="government-loan-detail">
-      <div class="government-loan-detail-hero"><div class="government-loan-detail-hero-main"><span class="government-loan-detail-hero-icon"><i class="fas fa-landmark" aria-hidden="true"></i></span><div><div class="government-loan-detail-eyebrow">Government Loan</div><h4>${display(employee)}</h4><p>${display(subtitle)}</p></div></div><div class="government-loan-detail-hero-amount"><span>Requested amount</span><strong>PHP ${money(row.requested_principal)}</strong>${statusBadge(row.status)}<small>${display(reference)}</small></div></div>
+      <div class="government-loan-detail-hero"><div class="government-loan-detail-hero-main"><span class="government-loan-detail-hero-icon"><i class="fas fa-landmark" aria-hidden="true"></i></span><div><div class="government-loan-detail-eyebrow">Government Loan</div><h4>${display(employee)}</h4><p>${display(subtitle)}</p></div></div><div class="government-loan-detail-hero-amount"><span>LOAN AMOUNT</span><strong>PHP ${money(row.requested_principal)}</strong>${statusBadge(row.status)}<small>${display(reference)}</small></div></div>
       <div class="government-loan-detail-summary-grid">
-        ${metric('Requested amount', `PHP ${money(row.requested_principal)}`, 'Employee filing')}
+        ${metric('LOAN AMOUNT', `PHP ${money(row.requested_principal)}`, 'Employee filing')}
         ${metric('Approved principal', row.approved_principal == null ? '-' : `PHP ${money(row.approved_principal)}`, 'Agency-approved amount')}
         ${metric('Payroll coverage', coverageLabel(rawCoverageType), selectedPeriods.join(', ') || 'Configured schedule')}
         ${metric('Filed', display(row.filed_at || row.application_date), row.department || 'Government Loan request')}
       </div>
       <div class="government-loan-detail-panels">
-        ${panel('Request information', 'Details submitted with the Government Loan request.', 'fa-file-alt', `<div class="government-loan-detail-grid">${field('Application reference', display(reference))}${field('Agency', display(row.agency))}${field('Loan type', display(row.loan_type))}${field('Application date', display(row.application_date))}${field('Filed at', display(row.filed_at))}${field('Remarks', display(row.employee_remarks))}</div>`)}
-        ${panel('Employee snapshot', 'Employee and department context captured when filed.', 'fa-user', `<div class="government-loan-detail-grid">${field('Employee', display(employee))}${field('Department', display(row.department))}${field('Department approver', display(row.department_approver))}${field('Department approved at', display(row.department_approved_at))}${field('Agency', display(row.agency))}${field('Loan type', display(row.loan_type))}</div>`)}
+        ${panel('Request information', 'Details submitted with the Government Loan request.', 'fa-file-alt', `<div class="government-loan-detail-grid">${field('Application reference', display(reference))}${field('Agency', display(row.agency))}${field('Loan type', display(row.loan_type))}${field('Application date', display(row.application_date))}${field('Filed at', display(row.filed_at))}</div>`)}
+        ${panel('Employee snapshot', 'Employee and department context captured when filed.', 'fa-user', `<div class="government-loan-detail-grid">${field('Employee', display(employee))}${field('Department', display(row.department))}${field('Agency', display(row.agency))}${field('Loan type', display(row.loan_type))}</div>`)}
         ${panel('Payroll setup', 'How the Government Loan is configured for payroll.', 'fa-calendar-alt', `<div class="government-loan-detail-grid">${field('Coverage', display(coverageLabel(rawCoverageType)))}${field('Deduction periods', display(selectedPeriods.join(', ') || '-'))}${field('Total payable', row.official_total_payable == null ? '-' : `PHP ${money(row.official_total_payable)}`)}${field('Monthly amortization', row.official_monthly_amortization == null ? '-' : `PHP ${money(row.official_monthly_amortization)}`)}${field('Start period', display(period(row.start)))}${field('Planned end', display(period(row.planned_end)))}</div>`)}
-        ${panel('Approval status', 'Current ownership and processing history.', 'fa-user-check', `<div class="government-loan-detail-grid">${field('Loan status', statusBadge(row.status))}${field('Agency status', statusBadge(row.agency_status, true))}${field('Agency approval date', display(row.agency_approved_at))}${field('Official reference', display(row.official_loan_reference))}${field('Processed by', display(row.activated_by_user))}${field('Processed at', display(row.activated_at))}</div>`)}
+        ${panel('Approval status', 'Current ownership and processing history.', 'fa-user-check', `<div class="government-loan-detail-grid">${field('Loan status', statusBadge(row.status))}${field('Official reference', display(row.official_loan_reference))}${field('Processed by', display(row.activated_by_user))}${field('Processed at', display(row.activated_at))}</div>`)}
       </div>
-      ${panel('Attachments', 'Files submitted with the application.', 'fa-paperclip', `<div class="government-loan-attachments">${attachmentsMarkup}</div>`, 'government-loan-detail-panel-full')}
+      ${panel('Supporting Document (Amortization File)', 'Official amortization file or schedule submitted with the application.', 'fa-paperclip', `<div class="government-loan-attachments">${attachmentsMarkup}</div>`, 'government-loan-detail-panel-full')}
       ${panel('Amortization schedule', 'Payroll periods generated from the official terms.', 'fa-table', `<div class="government-loan-detail-table-wrap"><table class="table table-hover government-loan-detail-table"><thead><tr><th>No.</th><th>Payroll period</th><th>Loan month</th><th class="text-end">Scheduled</th><th class="text-end">Running</th><th class="text-end">Remaining</th><th>Status</th></tr></thead><tbody>${scheduleRows || '<tr><td colspan="7" class="text-center text-muted py-4">No activated schedule yet.</td></tr>'}</tbody><tfoot><tr><th colspan="3">Total scheduled / official / difference</th><th colspan="4">PHP ${money(summary.total_scheduled)} / PHP ${money(summary.official_total)} / PHP ${money(summary.difference)}</th></tr></tfoot></table></div>`, 'government-loan-detail-panel-full')}
     </div>`;
   };
@@ -472,7 +477,9 @@
 
   async function load() {
     try {
-      const query = new URLSearchParams({ status: status?.value || 'pending_admin' });
+      const query = new URLSearchParams({ status: status?.value || 'all' });
+      const searchTerm = String(tableSearch?.value || '').trim();
+      if (searchTerm) query.set('search', searchTerm);
       if (agencyStatus?.value && agencyStatus.value !== 'all') query.set('agency_status', agencyStatus.value);
       const rows = await fetchJson(`${cfg.routes.list}?${query.toString()}`, { headers: { Accept: 'application/json' } });
       table.clear();
@@ -532,8 +539,6 @@
     form.elements.government_loan_id.value = row.id;
     requestSummary.innerHTML = summaryMarkup(row);
     document.querySelector('#governmentLoanOfficialReference').textContent = row.official_loan_reference || 'Generated upon activation';
-    form.elements.agency_status.value = row.agency_status || 'pending';
-    form.elements.agency_approved_at.value = row.agency_approved_at || '';
     form.elements.approved_principal.value = row.approved_principal ?? row.requested_principal ?? '';
     form.elements.official_total_payable.value = row.official_total_payable ?? row.approved_principal ?? row.requested_principal ?? '';
     form.elements.interest_rate_percent.value = row.interest_rate_percent ?? '';
@@ -600,7 +605,7 @@
 
   status?.addEventListener('change', load);
   agencyStatus?.addEventListener('change', load);
-  tableSearch?.addEventListener('input', () => table.search(tableSearch.value).draw());
+  tableSearch?.addEventListener('input', queueListLoad);
   coverage.addEventListener('change', () => { setCoverageInputs(true); queuePreview(); });
   autoStartPeriod.addEventListener('change', () => { syncManualStartFields(); queuePreview(); });
   startMonth.addEventListener('input', queuePreview);
@@ -636,7 +641,6 @@
   plannedEndPeriod.addEventListener('change', queuePreview);
   ['approved_principal', 'official_total_payable', 'official_monthly_amortization', 'term_months'].forEach(name => form.elements[name].addEventListener('input', queuePreview));
   ['approved_principal', 'interest_rate_percent', 'fees'].forEach(name => form.elements[name].addEventListener('input', queueEstimate));
-  form.elements.agency_status.addEventListener('change', () => { if (form.elements.agency_status.value === 'approved' && !form.elements.agency_approved_at.value) form.elements.agency_approved_at.value = new Date().toISOString().slice(0, 10); });
   useEstimateButton.addEventListener('click', () => { if (!latestEstimate) return; form.elements.official_total_payable.value = latestEstimate.estimated_total; queuePreview(); });
   document.querySelector('#governmentLoanPreviewButton').addEventListener('click', () => refreshPreview(true));
 

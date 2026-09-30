@@ -23,10 +23,6 @@
                 </button>
                 @endcan
 
-                <button class="btn btn-primary" type="button" id="btnOpenObModal">
-                    <i class="bi bi-plus-lg"></i> Add New
-                </button>
-
                 <input
                     type="text"
                     id="obSearch"

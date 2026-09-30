@@ -152,6 +152,45 @@
         white-space: nowrap;
         vertical-align: middle;
     }
+    #employeeRetentionPage .retention-table-scroll table.dataTable thead th {
+        padding: 12px 14px;
+        color: #172033;
+        background: #f7f9fb;
+        border-bottom: 1px solid #dfe5ec;
+        font-size: .76rem;
+        font-weight: 700;
+        line-height: 1.25;
+    }
+    #employeeRetentionPage .retention-table-scroll table.dataTable tbody td {
+        padding: 12px 14px;
+        border-color: #edf1f5;
+    }
+    #employeeRetentionPage .retention-table-scroll table.dataTable tbody tr:nth-child(even) td {
+        background: #fcfcfd;
+    }
+    #employeeRetentionPage .retention-table-scroll table.dataTable tbody tr:hover td {
+        background: #f5f9ff;
+    }
+    #employeeRetentionPage #retentionTransactionsTable tbody td:nth-child(4),
+    #employeeRetentionPage #retentionTransactionsTable tbody td:nth-child(5),
+    #employeeRetentionPage #retentionWithdrawalsTable tbody td:nth-child(2),
+    #employeeRetentionPage #retentionWithdrawalsTable tbody td:nth-child(3),
+    #employeeRetentionPage #retentionProjectedTable tbody td:nth-child(4),
+    #employeeRetentionPage #retentionProjectedTable tbody td:nth-child(5),
+    #employeeRetentionPage #retentionProjectedTable tbody td:nth-child(6),
+    #employeeRetentionPage #retentionAuthorizationsTable tbody td:nth-child(3),
+    #employeeRetentionPage #retentionAuthorizationsTable tbody td:nth-child(7),
+    #employeeRetentionPage #retentionAuthorizationsTable tbody td:nth-child(8) {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+    #employeeRetentionPage #retentionTransactionsTable thead th:last-child,
+    #employeeRetentionPage #retentionTransactionsTable tbody td:last-child {
+        min-width: 300px;
+        max-width: 520px;
+        white-space: normal;
+        line-height: 1.45;
+    }
     #employeeRetentionPage .retention-table-scroll thead th {
         position: sticky;
         top: 0;
@@ -215,11 +254,12 @@
         margin: 0 !important;
     }
     #employeeRetentionPage .retention-table-footer {
+        display: grid;
         flex: 0 0 auto;
-        display: flex;
+        grid-template-columns: max-content minmax(0, 1fr) max-content;
         align-items: center;
-        justify-content: space-between;
-        gap: 1rem;
+        column-gap: 16px;
+        row-gap: 8px;
         width: 100%;
         box-sizing: border-box;
     }
@@ -255,53 +295,65 @@
         font-size: .95rem;
     }
     #employeeRetentionPage .retention-table-footer {
-        border-top: 1px solid rgba(15, 23, 42, .12);
-        min-height: 58px;
-        padding: .75rem;
+        min-height: 60px;
+        padding: 9px 12px;
+        border-top: 1px solid #e5ebf2;
+        background: #fff;
     }
     #employeeRetentionPage .retention-table-footer-info {
-        flex: 1;
+        min-width: 0;
         text-align: center;
         color: #374151;
+        font-size: 14px;
+        font-weight: 500;
         white-space: nowrap;
     }
     #employeeRetentionPage .retention-table-footer-pagination {
         display: flex;
         align-items: center;
+        justify-self: end;
         gap: .25rem;
-        margin-left: auto;
         white-space: nowrap;
     }
     #employeeRetentionPage .retention-table-footer-pagination button {
-        min-width: 34px;
-        height: 36px;
-        padding: .25rem .6rem;
+        display: inline-flex;
+        min-width: 36px;
+        height: 38px;
+        align-items: center;
+        justify-content: center;
+        padding: 0 10px;
         border: 1px solid transparent;
-        border-radius: .375rem;
-        background: transparent;
-        color: #64748b;
+        border-radius: 8px;
+        background: #fff;
+        color: #475569;
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 1;
+        cursor: pointer;
     }
     #employeeRetentionPage .retention-table-footer-pagination button:hover:not(:disabled),
     #employeeRetentionPage .retention-table-footer-pagination button.active {
-        border-color: #dbe3ec;
-        background: #f8fafc;
-        color: #1e293b;
+        border-color: #1769ff;
+        background: #1769ff;
+        color: #fff;
     }
     #employeeRetentionPage .retention-table-footer-pagination button:disabled {
         cursor: not-allowed;
         opacity: .45;
     }
     #employeeRetentionPage .dataTables_wrapper .dataTables_empty {
-        padding: 1.25rem;
+        padding: 22px 16px !important;
         color: #64748b;
+        text-align: center;
+        white-space: normal !important;
     }
     @media (max-width: 768px) {
         #employeeRetentionPage .retention-table-footer {
-            align-items: flex-start !important;
-            flex-direction: column;
+            grid-template-columns: 1fr;
+            justify-items: center;
         }
-        #employeeRetentionPage .retention-table-footer-info { text-align: left; }
-        #employeeRetentionPage .retention-table-footer-pagination { margin-left: 0; }
+        #employeeRetentionPage .retention-table-footer-info { text-align: center; }
+        #employeeRetentionPage .retention-table-footer-pagination { justify-self: center; }
         #employeeRetentionPage .retention-page-search { width: min(225px, 100%); }
     }
 
@@ -342,16 +394,16 @@
         display: none;
     }
 
-    /* Match the Retention Requests tabs: one shared baseline and blue inactive links. */
+    /* Keep the tab baseline and selected tab edge matched to the current theme. */
     #employeeRetentionPage #retentionTabs {
-        border-bottom-color: #dee2e6;
+        border-bottom-color: var(--theme-border);
     }
     #employeeRetentionPage #retentionTabs .nav-link.active {
         position: relative;
         z-index: 2;
-        border-color: #dee2e6 #dee2e6 #fff !important;
-        color: #212529;
-        background: #fff;
+        border-color: var(--theme-border) var(--theme-border) var(--theme-surface) !important;
+        color: var(--theme-primary);
+        background: var(--theme-surface);
         margin-bottom: -1px;
     }
 
@@ -365,7 +417,7 @@
         height: 1px;
         content: '';
         pointer-events: none;
-        background: #dee2e6;
+        background: var(--theme-border);
     }
 
     /* Hide that baseline underneath the selected tab. */
@@ -377,7 +429,7 @@
         height: 2px;
         content: '';
         pointer-events: none;
-        background: #fff;
+        background: var(--theme-surface);
     }
 
     #employeeRetentionPage .tab-content {

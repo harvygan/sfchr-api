@@ -8,6 +8,7 @@ let additionalRequestTable = null;
 let selectedAdditional = null;
 let activeCashAdvanceView = 'cash_advances';
 let cashAdvanceScheduleRequestSequence = 0;
+let cashAdvanceTermOptionsRequestSequence = 0;
 
 function money(value) {
     return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -25,7 +26,7 @@ function badge(status) {
 
 function filingGateBadge(row) {
     if (row && row.filing_gate_status === 'held') {
-        return '<span class="badge bg-secondary">Held until filing reopens</span>';
+        return '<span class="badge bg-secondary">Held until approval queue reopens</span>';
     }
 
     return badge(row ? row.status : '');
@@ -82,6 +83,14 @@ function initSelect2() {
         });
     }
 
+    if (!$('#cashAdvanceApprovalGateStatus').hasClass('select2-hidden-accessible')) {
+        $('#cashAdvanceApprovalGateStatus').select2({
+            width: '100%',
+            minimumResultsForSearch: Infinity,
+            dropdownParent: $('#cashAdvanceSetupModal')
+        });
+    }
+
     if (!$('#cashAdvanceCoverageType').hasClass('select2-hidden-accessible')) {
         $('#cashAdvanceCoverageType').select2({
             width: '100%',
@@ -112,10 +121,17 @@ function resetCashAdvancePurposeForm() {
 function initCashAdvanceSetup() {
     if (!$('#cashAdvanceSetupModal').length) return;
 
-    let currentFilingStatus = CFG.cashAdvanceSetup?.filingStatus || 'open';
+    let currentEmployeeFilingStatus = CFG.cashAdvanceSetup?.employeeFilingStatus || 'open';
+    let currentApprovalGateStatus = CFG.cashAdvanceSetup?.approvalGateStatus || 'open';
+    const setupModal = document.getElementById('cashAdvanceSetupModal');
+
+    setupModal?.addEventListener('show.bs.modal', function () {
+        $('#cashAdvanceFilingStatus').val(currentEmployeeFilingStatus).trigger('change');
+        $('#cashAdvanceApprovalGateStatus').val(currentApprovalGateStatus).trigger('change');
+    });
 
     const showSetupModal = function () {
-        const modalElement = document.getElementById('cashAdvanceSetupModal');
+        const modalElement = setupModal;
         if (!modalElement) return;
 
         if (window.bootstrap?.Modal) {
@@ -134,15 +150,10 @@ function initCashAdvanceSetup() {
         .off('click.cashAdvanceSetup', '#cashAdvancePurposeReset')
         .on('click.cashAdvanceSetup', '#cashAdvancePurposeReset', resetCashAdvancePurposeForm);
 
-    $(document)
-        .off('submit.cashAdvanceSetup', '#cashAdvanceFilingSettingsForm')
-        .on('submit.cashAdvanceSetup', '#cashAdvanceFilingSettingsForm', function (event) {
-        event.preventDefault();
-
-        const form = this;
-        const nextStatus = $(form).find('[name="filing_status"]').val();
+    const saveSetting = (form, route, currentStatus, setCurrentStatus, confirmationForChange = null) => {
+        const nextStatus = $(form).find('select').val();
         const save = function () {
-            return fetch(CFG.routes.setupFilingStatus, {
+            return fetch(route, {
                 method: 'POST',
                 headers: { 'X-CSRF-TOKEN': CSRF, Accept: 'application/json' },
                 body: new FormData(form)
@@ -150,30 +161,60 @@ function initCashAdvanceSetup() {
                 .then(response => response.json())
                 .then(data => {
                     if (!data.status) {
-                        throw new Error(data.message || 'Unable to save filing setting.');
+                        throw new Error(data.message || 'Unable to save Cash Advance setting.');
                     }
 
-                    currentFilingStatus = nextStatus;
+                    setCurrentStatus(nextStatus);
                     Swal.fire('Saved', data.message, 'success');
                 })
-                .catch(error => Swal.fire('Error', error.message || 'Unable to save filing setting.', 'error'));
+                .catch(error => Swal.fire('Error', error.message || 'Unable to save Cash Advance setting.', 'error'));
         };
 
-        if (currentFilingStatus === 'closed' && nextStatus === 'open') {
-            Swal.fire({
-                title: 'Reopen Cash Advance filing?',
-                text: 'Reopening releases currently held non-priority Cash Advance requests to their configured approvers.',
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonText: 'Reopen Filing'
-            }).then(result => {
+        const confirmation = confirmationForChange?.(currentStatus, nextStatus);
+        if (confirmation) {
+            Swal.fire({ ...confirmation, showCancelButton: true, cancelButtonText: 'No' }).then(result => {
                 if (result.isConfirmed) save();
             });
             return;
         }
 
         save();
-    });
+    };
+
+    $(document)
+        .off('submit.cashAdvanceSetup', '#cashAdvanceFilingSettingsForm')
+        .on('submit.cashAdvanceSetup', '#cashAdvanceFilingSettingsForm', function (event) {
+            event.preventDefault();
+            saveSetting(this, CFG.routes.setupFilingStatus, currentEmployeeFilingStatus, status => { currentEmployeeFilingStatus = status; }, (current, next) => {
+                if (current === next) return null;
+                const closing = next === 'closed';
+                return {
+                    title: closing ? 'Close employee filing?' : 'Open employee filing?',
+                    text: closing
+                        ? 'Employees will not be able to open or submit any new Cash Advance request, including priority purposes. Existing requests and repayments will not be affected.'
+                        : 'Employees will be able to open the form and submit new Cash Advance requests. The approval queue gate remains a separate setting.',
+                    icon: 'warning',
+                    confirmButtonText: closing ? 'Yes, Close Filing' : 'Yes, Open Filing'
+                };
+            });
+        });
+
+    $(document)
+        .off('submit.cashAdvanceSetup', '#cashAdvanceApprovalGateSettingsForm')
+        .on('submit.cashAdvanceSetup', '#cashAdvanceApprovalGateSettingsForm', function (event) {
+            event.preventDefault();
+            saveSetting(this, CFG.routes.setupApprovalGateStatus, currentApprovalGateStatus, status => { currentApprovalGateStatus = status; }, (current, next) => {
+                if (current === 'closed' && next === 'open') {
+                    return {
+                        title: 'Reopen the approval queue?',
+                        text: 'Held pending non-priority requests will be released to their configured approvers. They will still need approval.',
+                        icon: 'warning',
+                        confirmButtonText: 'Yes, Reopen Queue'
+                    };
+                }
+                return null;
+            });
+        });
 
     $(document)
         .off('submit.cashAdvanceSetup', '#cashAdvancePurposeForm')
@@ -519,6 +560,78 @@ function syncDeductionFrequency() {
     amortizationPreview();
 }
 
+function renderCashAdvanceTermOptions(data) {
+    const $select = $('#cashAdvancePayableTerm');
+    const options = Array.isArray(data?.options) ? data.options : [];
+    const historicalTerm = Number(selectedRequest?.payable_term_months || 0);
+    const current = String($select.val() || '');
+    const values = new Set(options.map(value => String(value)));
+    const displayOptions = options.slice();
+    const retainingHistoricalTerm = historicalTerm > 12 && !values.has(String(historicalTerm));
+
+    if (retainingHistoricalTerm) {
+        displayOptions.push(historicalTerm);
+    }
+
+    $select.empty().append(new Option(displayOptions.length ? 'Select an eligible term' : 'No eligible term available', ''));
+    displayOptions.forEach(months => {
+        const isHistorical = Number(months) > 12;
+        const label = `${months} month${Number(months) === 1 ? '' : 's'}${isHistorical ? ' (historical)' : ''}`;
+        $select.append(new Option(label, months));
+    });
+
+    const selectedValue = values.has(current) || (retainingHistoricalTerm && current === String(historicalTerm))
+        ? current
+        : '';
+    $select.val(selectedValue);
+    $select.prop('disabled', displayOptions.length === 0).trigger('change.select2');
+    $('#cashAdvanceTermOptionsMessage').text(
+        retainingHistoricalTerm
+            ? 'The stored historical term is retained; new term changes are limited to the remaining eligible payroll months of the current year.'
+            : (data?.message || 'Maximum term is limited to the remaining eligible payroll months of the current year.')
+    );
+    $('#approveCashAdvanceForm button[type="submit"]').prop('disabled', displayOptions.length === 0);
+}
+
+function refreshCashAdvanceTermOptions() {
+    const id = $('#approveCashAdvanceId').val();
+    const coverageType = $('#cashAdvanceCoverageType').val();
+    if (!id || coverageType === 'whole_month') {
+        return;
+    }
+
+    const regularSelected = $('#regularPeriodSelection input[name="regular_periods[]"]:checked').length > 0;
+    const weeklySelected = $('#weeklyPeriodSelection input[name="weekly_periods[]"]:checked').length > 0;
+    if ((coverageType === 'cutoff' && !regularSelected) || (coverageType === 'weekly' && !weeklySelected)) {
+        renderCashAdvanceTermOptions({
+            options: [],
+            message: 'Select at least one payroll period to determine the eligible Payable Term options.'
+        });
+        return;
+    }
+
+    const requestSequence = ++cashAdvanceTermOptionsRequestSequence;
+    $('#cashAdvancePayableTerm').prop('disabled', true);
+    $.ajax({
+        type: 'POST',
+        url: ROUTES.termOptions.replace('__ID__', id),
+        data: $('#approveCashAdvanceForm').serialize(),
+        headers: { 'X-CSRF-TOKEN': CSRF },
+        success: response => {
+            if (requestSequence !== cashAdvanceTermOptionsRequestSequence) return;
+            renderCashAdvanceTermOptions(response.data || {});
+            calculateCashAdvanceSchedule();
+        },
+        error: xhr => {
+            if (requestSequence !== cashAdvanceTermOptionsRequestSequence) return;
+            renderCashAdvanceTermOptions({
+                options: [],
+                message: xhr.responseJSON?.message || 'Unable to determine the remaining eligible payroll months for this Cash Advance.'
+            });
+        }
+    });
+}
+
 function calculateLegacyCashAdvanceSchedule() {
     amortizationPreview();
     const id = $('#approveCashAdvanceId').val();
@@ -563,7 +676,7 @@ function syncCashAdvanceCoverageInputs() {
     });
     $('#cashAdvanceEndPeriodLabel').text(weekly ? 'End Week' : legacyWholeMonth ? 'End Period' : 'End Cut-Off');
     syncCashAdvanceManualStartFields();
-    calculateCashAdvanceSchedule();
+    refreshCashAdvanceTermOptions();
 }
 
 function calculateCashAdvanceSchedule() {
@@ -683,7 +796,17 @@ function openApprove(id) {
         const selectedPeriods = new Set((selectedRequest.selected_periods || []).map(Number));
         const hasPersistedFrequency = Boolean(selectedRequest.coverage_type || selectedPeriods.size);
         $('#cashAdvanceCoverageType').val(coverageType).trigger('change.select2');
-        $('#cashAdvancePayableTerm').val(String(selectedRequest.payable_term_months || 4)).trigger('change.select2');
+        $('#cashAdvancePayableTerm').val(String(selectedRequest.payable_term_months || '')).trigger('change.select2');
+        if (selectedRequest.payable_term_months
+            && !$('#cashAdvancePayableTerm option[value="' + selectedRequest.payable_term_months + '"]').length) {
+            const historicalTerm = Number(selectedRequest.payable_term_months);
+            $('#cashAdvancePayableTerm').append(new Option(
+                `${historicalTerm} months (historical)`,
+                historicalTerm,
+                true,
+                true,
+            ));
+        }
         $('#regularPeriodSelection input[name="regular_periods[]"]').each(function () {
             const period = Number(this.value);
             this.checked = coverageType === 'cutoff'
@@ -714,7 +837,7 @@ function openApprove(id) {
         $('#approveCashAdvanceInfo').html(renderCashAdvanceApprovalSummary(selectedRequest));
         syncCashAdvanceCoverageInputs();
         syncCashAdvanceManualStartFields();
-        calculateCashAdvanceSchedule();
+        refreshCashAdvanceTermOptions();
         $('#approveCashAdvanceModal').modal('show');
     });
 }
@@ -940,8 +1063,9 @@ $(function () {
         $('#cashAdvanceCoverageType').val('cutoff');
         syncCashAdvanceCoverageInputs();
     });
-    $('#cashAdvancePayableTerm, #approvedAmount, input[name="regular_periods[]"], .cash-advance-week, #cashAdvanceStartMonth, #cashAdvanceStartPayPeriod').on('change input', calculateCashAdvanceSchedule);
-    $('#cashAdvanceAutoStartPeriod').on('change', function () { syncCashAdvanceManualStartFields(); calculateCashAdvanceSchedule(); });
+    $('#cashAdvancePayableTerm, #approvedAmount').on('change input', calculateCashAdvanceSchedule);
+    $('input[name="regular_periods[]"], .cash-advance-week, #cashAdvanceStartMonth, #cashAdvanceStartPayPeriod').on('change input', refreshCashAdvanceTermOptions);
+    $('#cashAdvanceAutoStartPeriod').on('change', function () { syncCashAdvanceManualStartFields(); refreshCashAdvanceTermOptions(); });
     $('#cashAdvanceSelectAllWeeks').on('change', function () {
         $('.cash-advance-week').prop('checked', this.checked).trigger('change');
     });

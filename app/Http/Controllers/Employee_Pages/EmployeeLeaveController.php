@@ -72,6 +72,7 @@ class EmployeeLeaveController extends Controller
         );
 
         return view('pages.employee_page.filling.leave.index', [
+            'employeeId' => (int) $employee->id,
             'employeeName' => $this->employeeFullName($employee),
             'employeeCode' => $employee->ecode ?? '',
             'employeeDepartment' => $employee->department?->name ?? '',

@@ -7,8 +7,13 @@ namespace App\Http\Controllers\Pages\Transactions;
 use App\Http\Controllers\Controller;
 use App\Models\EmLoanModel;
 use App\Models\EmployeeAccountCharge;
+use App\Models\EmployeeChargeAuthorizationHistory;
+use App\Models\EmployeeChargeAuthorizationRequest;
+use App\Models\EmployeeChargeCategory;
 use App\Services\CashAdvanceAdditionalDeductionService;
+use App\Services\GeneralChargeAtdPrintService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -23,9 +28,78 @@ class EmployeeAccountChargeController extends Controller
         $this->middleware('permission:transaction employee account charges view');
     }
 
-    public function index(): View
+    public function index(): \Illuminate\Http\RedirectResponse
     {
-        return view('pages.report.account_charges');
+        return redirect()->route('report.account_charges.index');
+    }
+
+    public function reportIndex(): View
+    {
+        return view('pages.report.account_charges', ['categories' => EmployeeChargeCategory::query()->orderBy('sort_order')->orderBy('label')->get()]);
+    }
+
+    /** The existing Employee Records -> Account Charges page is the V2 workflow + financial report. */
+    public function reportList(Request $request): JsonResponse
+    {
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:120'], 'category' => ['nullable', 'string', 'max:60'],
+            'date_from' => ['nullable', 'date'], 'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+            'department_status' => ['nullable', 'string', 'max:30'], 'employee_status' => ['nullable', 'string', 'max:40'],
+            'financial_status' => ['nullable', 'string', 'max:30'],
+        ]);
+        $term = trim((string) ($filters['search'] ?? ''));
+        $rows = $this->generalChargeReportQuery()
+            ->with(['employee.department', 'employee.branchDetail', 'filedBy', 'decisionUser', 'cancelledBy', 'departmentApprover', 'accountCharge.schedules', 'accountCharge.deductions.schedule', 'histories.actorUser'])
+            ->when(filled($filters['category'] ?? null) && $filters['category'] !== 'all', fn ($query) => $query->where('category', $filters['category']))
+            ->when(filled($filters['date_from'] ?? null), fn ($query) => $query->whereDate('filed_at', '>=', $filters['date_from']))
+            ->when(filled($filters['date_to'] ?? null), fn ($query) => $query->whereDate('filed_at', '<=', $filters['date_to']))
+            ->when(filled($filters['employee_status'] ?? null) && $filters['employee_status'] !== 'all', function ($query) use ($filters) {
+                $status = $filters['employee_status'];
+                if ($status === 'pending') $query->where('workflow_stage', EmployeeChargeAuthorizationRequest::STAGE_EMPLOYEE_AUTHORIZATION)->where('status', EmployeeChargeAuthorizationRequest::STATUS_PENDING);
+                else $query->where('status', $status);
+            })
+            ->when(filled($filters['department_status'] ?? null) && $filters['department_status'] !== 'all', function ($query) use ($filters) {
+                $status = $filters['department_status'];
+                if ($status === 'approved') $query->where(fn ($q) => $q->where('department_approval_status', 'approved')->orWhere(fn ($legacy) => $legacy->whereNull('department_approval_status')->where('workflow_stage', EmployeeChargeAuthorizationRequest::STAGE_EMPLOYEE_AUTHORIZATION)));
+                else $query->where('department_approval_status', $status);
+            })
+            ->when($term !== '', fn ($query) => $query->where(fn ($q) => $q->where('reference_no', 'like', "%{$term}%")->orWhereHas('employee', fn ($employee) => $employee
+                ->where('ecode', 'like', "%{$term}%")->orWhere('fname', 'like', "%{$term}%")->orWhere('mname', 'like', "%{$term}%")->orWhere('lname', 'like', "%{$term}%"))))
+            ->orderByDesc('filed_at')->orderByDesc('id')->limit(1000)->get()
+            ->filter(fn ($row) => ! filled($filters['financial_status'] ?? null) || $filters['financial_status'] === 'all' || ($row->accountCharge?->status ?? 'not_activated') === $filters['financial_status'])
+            ->map(fn ($row) => $this->authorizationReportPayload($row))->values();
+        return response()->json(['status' => true, 'data' => $rows]);
+    }
+
+    public function reportShow(int $id): JsonResponse
+    {
+        $request = $this->generalChargeReportQuery()->with([
+            'employee.department', 'employee.branchDetail', 'filedBy', 'decisionUser', 'cancelledBy', 'departmentApprover',
+            'departmentApproverEmployee', 'departmentActionUser', 'accountCharge.schedules', 'accountCharge.deductions.schedule',
+            'accountCharge.histories.actorUser', 'histories.actorUser',
+        ])->findOrFail($id);
+        return response()->json(['status' => true, 'data' => $this->authorizationReportPayload($request, true)]);
+    }
+
+    public function reportPrint(int $id, GeneralChargeAtdPrintService $printService): View
+    {
+        $request = $this->generalChargeReportQuery()
+            ->with(['employee.department', 'employee.position', 'filedBy', 'departmentApprover', 'accountCharge.schedules'])
+            ->findOrFail($id);
+        return view('pages.report.account_charge_atd_print', $printService->build($request));
+    }
+
+    /**
+     * This report is the General Account Charge workflow view, not a second
+     * Cash Advance ledger. Pending requests have no linked charge yet; once
+     * activated, only the General Charge source is valid here.
+     */
+    private function generalChargeReportQuery(): Builder
+    {
+        return EmployeeChargeAuthorizationRequest::query()->where(function (Builder $query): void {
+            $query->whereNull('employee_account_charge_id')
+                ->orWhereHas('accountCharge', fn (Builder $charge) => $charge->where('source_type', EmployeeAccountCharge::SOURCE_GENERAL_CHARGE));
+        });
     }
 
     public function list(Request $request): JsonResponse
@@ -169,6 +243,95 @@ class EmployeeAccountChargeController extends Controller
                 'reversed_at' => optional($deduction->reversed_at)->format('Y-m-d H:i:s'),
             ])->values(),
         ]);
+    }
+
+    private function authorizationReportPayload(EmployeeChargeAuthorizationRequest $request, bool $withDetails = false): array
+    {
+        $employee = $request->employee;
+        $charge = $request->accountCharge;
+        $terms = $request->frozen_terms ?? [];
+        $schedule = $charge?->schedules?->sortBy('installment_sequence')->map(fn ($row) => [
+            'installment' => (int) $row->installment_sequence, 'period' => $row->payrollCutoffLabel(),
+            'amount' => (string) $row->scheduled_amount, 'deducted' => (string) $row->deducted_amount,
+            'remaining_after' => (string) $row->remaining_after, 'status' => $row->status,
+        ])->values()->all();
+        if (! $schedule) $schedule = array_map(static fn (array $row): array => [
+            'installment' => (int) (($row['installment'] ?? 0) ?: 0), 'period' => (string) ($row['label'] ?? ''),
+            'amount' => (string) ($row['amount'] ?? '0.00'), 'deducted' => '0.00', 'remaining_after' => '', 'status' => 'scheduled',
+        ], $terms['schedule'] ?? []);
+        $frequency = (string) ($terms['frequency'] ?? $request->frequency);
+        $departmentStatus = $request->departmentApprovalStatus();
+        $employeeAuthorization = match ($request->status) {
+            EmployeeChargeAuthorizationRequest::STATUS_PENDING_DEPARTMENT => 'not_yet_actionable',
+            EmployeeChargeAuthorizationRequest::STATUS_PENDING => 'pending_employee_authorization',
+            EmployeeChargeAuthorizationRequest::STATUS_AUTHORIZED => 'authorized',
+            EmployeeChargeAuthorizationRequest::STATUS_DECLINED => 'declined',
+            EmployeeChargeAuthorizationRequest::STATUS_REJECTED => 'department_rejected',
+            EmployeeChargeAuthorizationRequest::STATUS_CANCELLED => 'cancelled',
+            EmployeeChargeAuthorizationRequest::STATUS_COMPLETED => 'completed',
+            default => (string) $request->status,
+        };
+        $payload = [
+            'id' => (int) $request->id, 'reference_no' => $request->reference_no,
+            'employee_id' => (int) $request->employee_id, 'employee_code' => $employee?->ecode ?? '',
+            'employee_name' => $employee?->full_name ?? '', 'company' => $employee?->branchDetail?->name ?? '',
+            'department' => $employee?->department?->name ?? '', 'category' => $request->category,
+            'category_label' => $request->categoryLabel(), 'description' => $request->description,
+            'total_charge' => (string) ($charge?->original_amount ?? $request->total_amount),
+            'number_of_installments' => (int) ($request->number_of_installments ?: count($schedule)),
+            'frequency' => $frequency,
+            'frequency_label' => $frequency === EmployeeChargeAuthorizationRequest::FREQUENCY_WEEKLY ? 'Weekly Cut-off' : 'Regular Cut-off',
+            'department_approval_status' => $departmentStatus,
+            'employee_authorization_status' => $employeeAuthorization,
+            'paid_amount' => $charge ? (string) $charge->paid_amount : null,
+            'remaining_balance' => $charge ? (string) $charge->remaining_balance : null,
+            'financial_status' => $charge?->status ?? 'not_activated',
+            'status' => $request->status,
+            'filed_at' => optional($request->filed_at)->format('Y-m-d H:i'),
+            'filed_by' => $request->filedBy?->fullname ?? $request->filedBy?->username ?? '',
+            'department_approver' => $request->department_approver_snapshot['name'] ?? $request->departmentApprover?->full_name ?? '',
+            'department_decided_at' => optional($request->department_decided_at)->format('Y-m-d H:i'),
+            'employee_decided_at' => optional($request->employee_decided_at)->format('Y-m-d H:i'),
+            'installment_amount' => $request->installment_amount === null ? null : (string) $request->installment_amount,
+            'can_print' => true,
+        ];
+        if (! $withDetails) return $payload;
+
+        $payload['account_charge_id'] = $charge ? (int) $charge->id : null;
+        $payload['employee_decision_user'] = $request->decisionUser?->fullname ?? $request->decisionUser?->username ?? '';
+        $payload['department_action_user'] = $request->departmentActionUser?->fullname ?? $request->departmentActionUser?->username ?? '';
+        $payload['department_action_ip'] = $request->department_action_ip;
+        $payload['employee_decision_ip'] = $request->employee_decision_ip;
+
+        $payload['incident_date'] = optional($request->incident_date)->toDateString();
+        $payload['filing_remarks'] = $request->filing_remarks;
+        $payload['department_approval_remarks'] = $request->department_approval_remarks;
+        $payload['department_approved_by'] = $request->departmentApproverEmployee?->full_name ?? '';
+        $payload['department_action_user'] = $request->departmentActionUser?->fullname ?? $request->departmentActionUser?->username ?? '';
+        $payload['employee_decision'] = $request->employee_decision;
+        $payload['employee_remarks'] = $request->employee_remarks;
+        $payload['employee_decision_ip'] = $request->employee_decision_ip;
+        $payload['authorization_statement_version'] = $request->authorization_statement_version;
+        $payload['authorization_statement'] = $request->authorization_statement ?: EmployeeChargeAuthorizationRequest::AUTHORIZATION_STATEMENT;
+        $payload['cancelled_by'] = $request->cancelledBy?->fullname ?? $request->cancelledBy?->username ?? '';
+        $payload['cancelled_at'] = optional($request->cancelled_at)->format('Y-m-d H:i');
+        $payload['cancelled_reason'] = $request->cancelled_reason;
+        $payload['schedule'] = $schedule;
+        $payload['deductions'] = $charge?->deductions?->map(fn ($deduction) => [
+            'period' => $deduction->schedule?->payrollCutoffLabel() ?? sprintf('%04d-%02d / %d', (int) $deduction->payroll_year, (int) $deduction->payroll_month, (int) $deduction->payroll_period),
+            'amount' => (string) $deduction->amount, 'status' => $deduction->status,
+            'posted_at' => optional($deduction->posted_at)->format('Y-m-d H:i'), 'reversed_at' => optional($deduction->reversed_at)->format('Y-m-d H:i'),
+        ])->values() ?? [];
+        $payload['histories'] = $request->histories->map(fn (EmployeeChargeAuthorizationHistory $row) => [
+            'event' => $row->event, 'status' => $row->new_status, 'stage' => $row->new_stage,
+            'created_at' => optional($row->created_at)->format('Y-m-d H:i'), 'remarks' => $row->remarks,
+            'actor' => $row->actorUser?->fullname ?? $row->actorUser?->username ?? '',
+        ])->values();
+        $payload['charge_histories'] = $charge?->histories?->map(fn ($row) => [
+            'event' => $row->action, 'created_at' => optional($row->created_at)->format('Y-m-d H:i'),
+            'remarks' => $row->description, 'actor' => $row->actorUser?->fullname ?? $row->actorUser?->username ?? '',
+        ])->values() ?? [];
+        return $payload;
     }
 
     private function payload(EmployeeAccountCharge $charge, bool $withDetails = false): array

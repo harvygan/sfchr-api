@@ -3,18 +3,23 @@ const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
 const DTR_DATE_STATE_KEY = 'hrmis.dtr-record.date-state.v1';
+const DTR_EVALUATION_CHUNK_SIZE = 5;
 
 let dtrAutoTimer = null;
 let dtrOperationProgressTimer = null;
 let dtrOperationProgressValue = 0;
 let dtrOperationStartedAt = 0;
 let dtrOperationControls = '';
+let dtrOperationProgressDeterminate = false;
 let importModal = null;
 let monthlyModal = null;
 let dtrAllModal = null;
 let adjustPasswordModal = null;
 let adjustModal = null;
 let latePostModal = null;
+let lateLeavePreviewRequest = null;
+let lateLeavePreviewSequence = 0;
+let lateLeavePreviewTimer = null;
 let otPostModal = null;
 let bulkPostModal = null;
 let postListModal = null;
@@ -94,6 +99,10 @@ const DT_DOM =
     "<'dt-scroll'tr>" +
     "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
 
+const DTR_DOM =
+    "<'dtr-main-scroll'tr>" +
+    "<'dtr-main-footer'lip>";
+
 const dtrTable = $('#dtrTable').DataTable({
     deferRender: true,
     processing: true,
@@ -104,7 +113,7 @@ const dtrTable = $('#dtrTable').DataTable({
     autoWidth: false,
     responsive: false,
     scrollX: false,
-    dom: DT_DOM,
+    dom: DTR_DOM,
     pageLength: 10,
     language: {
         emptyTable: 'No final DTR records found.'
@@ -309,6 +318,7 @@ function bindEvents() {
     $('#lateLeavePostCoverageType').on('change select2:select', function () {
         syncDtrPostPeriodOptions('#lateLeavePostCoverageType', '#lateLeavePostCutoff');
         syncLateLeavePostCoverageType();
+        updateLateLeaveCreditPreview();
     });
 
     $('#late-salary-tab').on('shown.bs.tab', function () {
@@ -505,6 +515,11 @@ function initSelect2() {
         dropdownParent: $('#latePostModal')
     });
 
+    $('#dtrrecord .dtr-main-footer select').select2({
+        width: '72px',
+        minimumResultsForSearch: Infinity
+    });
+
     $('#otPostMonth, #otPostYear, #otPostSchedule, #otPostCutoff').select2({
         ...s2Base,
         dropdownParent: $('#otPostModal')
@@ -543,9 +558,10 @@ function request(options) {
     });
 }
 
-function startDtrOperationProgress(title, message, controls) {
+function startDtrOperationProgress(title, message, controls, options = {}) {
     stopDtrOperationProgressTimer();
-    dtrOperationProgressValue = 6;
+    dtrOperationProgressDeterminate = options.determinate === true;
+    dtrOperationProgressValue = dtrOperationProgressDeterminate ? 0 : 6;
     dtrOperationStartedAt = Date.now();
     dtrOperationControls = controls || '';
 
@@ -567,14 +583,14 @@ function startDtrOperationProgress(title, message, controls) {
                      aria-label="${escapeHtml(title)}"
                      aria-valuemin="0"
                      aria-valuemax="100"
-                     aria-valuenow="6">
-                    <div class="dtr-operation-progress__bar" id="dtrOperationProgressBar" style="width:6%"></div>
+                     aria-valuenow="${dtrOperationProgressValue}">
+                    <div class="dtr-operation-progress__bar" id="dtrOperationProgressBar" style="width:${dtrOperationProgressValue}%"></div>
                 </div>
                 <div class="dtr-operation-progress__meta">
-                    <span id="dtrOperationProgressPercent">6%</span>
+                    <span id="dtrOperationProgressPercent">${dtrOperationProgressValue}%</span>
                     <span id="dtrOperationProgressElapsed">Elapsed: 0s</span>
                 </div>
-                <small class="dtr-operation-progress__hint">Please keep this page open.</small>
+                <small class="dtr-operation-progress__hint">${escapeHtml(options.hint || 'Please keep this page open.')}</small>
             </div>
         `,
         showConfirmButton: false,
@@ -582,6 +598,11 @@ function startDtrOperationProgress(title, message, controls) {
         allowEscapeKey: false,
         didOpen: function () {
             dtrOperationProgressTimer = window.setInterval(function () {
+                if (dtrOperationProgressDeterminate) {
+                    updateDtrOperationProgress(dtrOperationProgressValue);
+                    return;
+                }
+
                 const step = dtrOperationProgressValue < 55 ? 3 : (dtrOperationProgressValue < 80 ? 2 : 1);
                 updateDtrOperationProgress(Math.min(92, dtrOperationProgressValue + step));
             }, 700);
@@ -590,7 +611,10 @@ function startDtrOperationProgress(title, message, controls) {
 }
 
 function updateDtrOperationProgress(percent, message) {
-    dtrOperationProgressValue = Math.max(dtrOperationProgressValue, Math.min(100, Math.round(Number(percent) || 0)));
+    const nextValue = Math.min(100, Math.max(0, Math.round(Number(percent) || 0)));
+    dtrOperationProgressValue = dtrOperationProgressDeterminate
+        ? nextValue
+        : Math.max(dtrOperationProgressValue, nextValue);
 
     const bar = document.getElementById('dtrOperationProgressBar');
     const track = document.getElementById('dtrOperationProgressTrack');
@@ -617,6 +641,7 @@ function releaseDtrOperationControls() {
         $(dtrOperationControls).prop('disabled', false);
         dtrOperationControls = '';
     }
+    dtrOperationProgressDeterminate = false;
 }
 
 function finishDtrOperationProgress(title, message) {
@@ -1070,7 +1095,7 @@ function loadDtrRecords() {
                 const postedOtCount = Number(r.posted_ot_count || 0);
                 const postedOtLabel = r.posted_ot_label || (ot || 'Posted');
                 const latePostShortcut = PERMISSIONS.postLate && (lateMinutes > 0 || remainingLateMinutes > 0 || displayedLateHasMinutes)
-                    ? ` <button type="button" class="btn btn-sm btn-outline-primary ms-1 dtr-late-post-shortcut" title="Post late as salary" aria-label="Post late as salary" onclick="openLatePostModal('${escapeJs(dtrid)}','${escapeJs(name)}','')"><span aria-hidden="true">+</span></button>`
+                    ? ` <button type="button" class="btn btn-sm btn-outline-primary ms-1 dtr-late-post-shortcut" title="Post late as salary" aria-label="Post late as salary for ${escapeHtml(name)}" onclick="openLatePostModal('${escapeJs(dtrid)}','${escapeJs(name)}','')"><i class="fas fa-plus" aria-hidden="true"></i></button>`
                     : '';
 
                 const lateHtml = postedLateCount > 0
@@ -1082,7 +1107,7 @@ function loadDtrRecords() {
                         : `<span class="click-pill disabled">${escapeHtml(late)}</span>`);
 
                 const otHtml = postedOtCount > 0
-                    ? `<span class="click-pill posted" onclick="openOtPostedList('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(postedOtLabel)}</span>${PERMISSIONS.postOt && otMinutes > 0 ? ` <button type="button" class="btn btn-sm btn-outline-primary ms-1" title="Post remaining OT rows" onclick="openOtPostModal('${escapeJs(dtrid)}','${escapeJs(name)}')"><i class="bi bi-plus"></i></button>` : ''}`
+                    ? `<span class="click-pill posted" onclick="openOtPostedList('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(postedOtLabel)}</span>${PERMISSIONS.postOt && otMinutes > 0 ? ` <button type="button" class="btn btn-sm btn-outline-primary ms-1" title="Post remaining OT rows" aria-label="Post remaining overtime rows for ${escapeHtml(name)}" onclick="openOtPostModal('${escapeJs(dtrid)}','${escapeJs(name)}')"><i class="fas fa-plus" aria-hidden="true"></i></button>` : ''}`
                     : (otMinutes > 0
                         ? (PERMISSIONS.postOt
                             ? `<span class="click-pill" onclick="openOtPostModal('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(ot)}</span>`
@@ -1093,30 +1118,30 @@ function loadDtrRecords() {
 
                 const actions = `
                     <div class="d-flex justify-content-center gap-1">
-                        <button type="button" class="btn btn-outline-secondary" title="DTR Detail" onclick="openDtrAll('${escapeJs(dtrid)}','${escapeJs(name)}')">
-                            <i class="bi bi-list-ul"></i>
+                        <button type="button" class="btn btn-outline-primary" title="DTR Detail" aria-label="View DTR details for ${escapeHtml(name)}" onclick="openDtrAll('${escapeJs(dtrid)}','${escapeJs(name)}')">
+                            <i class="fas fa-eye" aria-hidden="true"></i>
                         </button>
                         ${PERMISSIONS.adjust ? `
-                            <button type="button" class="btn btn-outline-success" title="Adjust" onclick="openAdjustPassword('${escapeJs(dtrid)}','${escapeJs(name)}')">
-                                <i class="bi bi-pencil-square"></i>
+                            <button type="button" class="btn btn-outline-success" title="Adjust" aria-label="Adjust DTR for ${escapeHtml(name)}" onclick="openAdjustPassword('${escapeJs(dtrid)}','${escapeJs(name)}')">
+                                <i class="fas fa-edit" aria-hidden="true"></i>
                             </button>
                         ` : ''}
                         ${PERMISSIONS.evaluate ? `
-                            <button type="button" class="btn btn-outline-info" title="Evaluate" onclick="evaluateOneMonthly('${escapeJs(dtrid)}','${escapeJs(name)}')">
-                              <i class="bi bi-clipboard-check-fill me-1"></i>
+                            <button type="button" class="btn btn-outline-success" title="Evaluate" aria-label="Evaluate DTR for ${escapeHtml(name)}" onclick="evaluateOneMonthly('${escapeJs(dtrid)}','${escapeJs(name)}')">
+                              <i class="fas fa-clipboard-check" aria-hidden="true"></i>
                             </button>
-                            <button type="button" class="btn btn-outline-primary" title="OT Evaluate" onclick="evaluateOneOt('${escapeJs(dtrid)}')">
-                                 <i class="bi bi-patch-check-fill me-1"></i>
+                            <button type="button" class="btn btn-outline-success" title="OT Evaluate" aria-label="Evaluate overtime for ${escapeHtml(name)}" onclick="evaluateOneOt('${escapeJs(dtrid)}')">
+                                 <i class="fas fa-check-circle" aria-hidden="true"></i>
                             </button>
                         ` : ''}
                         ${PERMISSIONS.print ? `
-                            <button type="button" class="btn btn-outline-success" title="Print" onclick="window.open('${printOneUrl}', '_blank')">
-                                <i class="bi bi-printer-fill"></i>
+                            <button type="button" class="btn btn-outline-secondary" title="Print" aria-label="Print DTR for ${escapeHtml(name)}" onclick="window.open('${printOneUrl}', '_blank')">
+                                <i class="fas fa-print" aria-hidden="true"></i>
                             </button>
                         ` : ''}
                         ${PERMISSIONS.delete ? `
-                            <button type="button" class="btn btn-outline-danger" title="Delete" onclick="deleteOneDtr('${escapeJs(dtrid)}','${escapeJs(name)}')">
-                                <i class="fas fa-trash"></i>
+                            <button type="button" class="btn btn-outline-danger" title="Delete" aria-label="Delete DTR for ${escapeHtml(name)}" onclick="deleteOneDtr('${escapeJs(dtrid)}','${escapeJs(name)}')">
+                                <i class="fas fa-trash" aria-hidden="true"></i>
                             </button>
                         ` : ''}
                     </div>
@@ -1693,7 +1718,7 @@ function openLatePostModal(dtrid, name, dtrRecordId) {
     }
     $('#btnSubmitLateSalaryPost').removeClass('d-none');
     $('#btnSubmitLateLeavePost').addClass('d-none');
-    $('#lateLeaveBucket').val('vl');
+    $('#lateLeaveBucket').val('');
     toggleLateLeavePostingMode();
 
     latePostModal.show();
@@ -1808,6 +1833,8 @@ function fillLatePostModal(data) {
         $('#lateLeaveBucket').val(lateLeaveCreditState.eligibleBuckets[0]);
     }
     toggleLateLeavePostingMode();
+    renderLateLeavePreview(leaveCredit.preview || null);
+    updateLateLeaveCreditPreview();
 
     computeLateSalaryTotals();
 }
@@ -1835,11 +1862,6 @@ function syncLateLeaveBucketCards() {
     const selectedBucket = String($('#lateLeaveBucket').val() || 'vl').toLowerCase();
     const eligibleBuckets = lateLeaveCreditState.eligibleBuckets || [];
     const silAware = Boolean($('#lateLeaveCreditSilBalance').is(':visible'));
-    const labels = {
-        vl: { name: 'Vacation Leave', code: 'VL' },
-        sl: { name: 'Sick Leave', code: 'SL' },
-        sil: { name: 'Service Incentive Leave', code: 'SIL' }
-    };
 
     $('.late-leave-bucket-card').each(function () {
         const bucket = String($(this).data('bucket') || '').toLowerCase();
@@ -1854,78 +1876,102 @@ function syncLateLeaveBucketCards() {
             .attr('aria-pressed', active ? 'true' : 'false');
     });
 
-    const selected = labels[selectedBucket] || labels.vl;
-    $('#lateLeaveSelectedBucketLabel').text(selected.name);
-    $('#lateLeaveSelectedBucketCode').text(selected.code);
+    $('#lateLeaveSelectedBucketLabel').text('Pooled Leave Credit');
+    $('#lateLeaveSelectedBucketCode').text('POOL');
     $('#lateLeaveBucketHint').text(lateLeaveCreditState.enabled
-        ? 'Only leave types allowed by the employee\'s policy can be selected.'
-        : 'Leave Credit conversion is not enabled for this employee policy. The balance cards are read-only.');
+        ? 'Eligible leave-credit sources are allocated automatically; no source selection is required.'
+        : 'Leave Credit conversion is not enabled for this employee policy.');
+    $('.late-leave-bucket-card').addClass('d-none');
 }
 
 function toggleLateLeavePostingMode() {
     const leaveCredit = Boolean(lateLeaveCreditState.enabled && lateLeaveCreditState.eligibleBuckets.length > 0);
-    $('#lateLeaveBucketWrap, #lateLeaveMinutesWrap, #lateLeaveModeHelp, #lateLeaveCreditBalances').removeClass('d-none');
-    $('#lateLeaveBucket').prop('disabled', !leaveCredit);
+    $('#lateLeaveBucketWrap').toggleClass('d-none', !leaveCredit);
+    $('#lateLeaveCreditBalances').addClass('d-none');
+    $('#lateLeaveMinutesWrap, #lateLeaveModeHelp').toggleClass('d-none', !leaveCredit);
     $('#lateLeaveMinutesToPost').prop('disabled', !leaveCredit);
     syncLateLeaveBucketCards();
-    updateLateLeaveCreditPreview();
+    if (latePostState.payload) {
+        updateLateLeaveCreditPreview();
+    }
 }
 
-// Aggregate Leave Credit preview: allocate requested minutes oldest-source-first
-// and calculate each source's rounded units independently.
-function updateLateLeaveCreditPreview() {
-    const bucket = String($('#lateLeaveBucket').val() || 'vl').toLowerCase();
-    const requested = Math.max(0, Math.floor(Number($('#lateLeaveMinutesToPost').val() || 0)));
-    const rows = Array.isArray(lateLeaveCreditState.breakdown) ? lateLeaveCreditState.breakdown : [];
-    let remaining = requested;
-    let allocated = 0;
-    let unitsThousandths = 0;
-
-    rows.forEach(function (row) {
-        if (remaining <= 0) return;
-        const availableMinutes = Math.max(0, Number(row.remaining_unallocated_minutes || 0));
-        const scheduled = Math.max(0, Number(row.scheduled_workday_minutes || 0));
-        if (availableMinutes <= 0 || scheduled <= 0) return;
-        const portion = Math.min(remaining, availableMinutes);
-        allocated += portion;
-        remaining -= portion;
-        unitsThousandths += Math.floor(((portion * 1000) / scheduled) + 0.5);
-    });
-
-    if (rows.length === 0) {
-        const scheduled = Number(lateLeaveCreditState.scheduledMinutes || 0);
-        const sourceMinutes = Math.max(0, Math.floor(Number(lateLeaveCreditState.sourceMinutes || 0)));
-        const portion = Math.min(requested, sourceMinutes);
-        allocated = portion;
-        remaining = requested - portion;
-        unitsThousandths = scheduled > 0 && portion > 0
-            ? Math.floor(((portion * 1000) / scheduled) + 0.5)
-            : 0;
-    }
-
-    const units = unitsThousandths / 1000;
-    const available = Number(lateLeaveCreditState.available?.[bucket] || 0);
-    const hasSchedule = allocated > 0 && units > 0;
+function renderLateLeavePreview(preview) {
+    const data = preview || {};
+    const available = Number(data.total_available_leave_credit ?? data.available_units ?? 0);
+    const requested = Number(data.requested_minutes || 0);
+    const units = Number(data.leave_credit_to_use ?? data.credit_units_to_use ?? 0);
+    const remaining = Number(data.remaining_after_posting ?? data.remaining_units_after_posting ?? 0);
+    const uncovered = Number(data.uncovered_minutes || 0);
     const conversionReady = Boolean(lateLeaveCreditState.enabled && lateLeaveCreditState.eligibleBuckets.length > 0);
-    const selectedAfter = Math.max(0, available - units);
-    const afterValues = {
-        vl: Number(lateLeaveCreditState.available?.vl || 0),
-        sl: Number(lateLeaveCreditState.available?.sl || 0),
-        sil: Number(lateLeaveCreditState.available?.sil || 0)
-    };
-    if (conversionReady) {
-        afterValues[bucket] = selectedAfter;
-    }
-    $('#lateLeaveCreditVlAfter').text(afterValues.vl.toFixed(3));
-    $('#lateLeaveCreditSlAfter').text(afterValues.sl.toFixed(3));
-    $('#lateLeaveCreditSilAfter').text(afterValues.sil.toFixed(3));
+
+    $('#lateLeaveAvailableBefore').text(available.toFixed(3));
+    $('#lateLeaveMinutesPreview').text(Math.max(0, Math.round(requested)));
+    $('#lateLeaveCreditToUse').text(units.toFixed(3));
+    $('#lateLeaveRemainingAfter').text(Math.max(0, remaining).toFixed(3));
+    $('#lateLeaveUncoveredMinutes').text(Math.max(0, Math.round(uncovered)));
+    $('#lateLeaveRemainingSalaryMinutes').text(Math.max(0, Number(lateLeaveCreditState.salaryRemainingMinutes || 0) - Number(data.coverable_minutes || 0)));
+
+    const warning = String(data.message || (uncovered > 0 ? 'Available Leave Credit is insufficient. Posting the whole conversion is not allowed.' : '')).trim();
+    $('#lateLeavePreviewWarning').toggleClass('d-none', warning === '').text(warning);
     $('#lateLeaveModeHelp .form-text').text(!conversionReady
         ? 'Leave Credit conversion is not enabled for this employee policy. Review the leave-credit policy settings before posting.'
-        : (hasSchedule
-            ? 'Uses the authoritative schedule for each source date and one selected bucket from the frozen eligible set. The server derives the source minutes and validates Available.'
-            : 'Leave Credit conversion unavailable: no authoritative scheduled workday exists for an eligible source in this frame.'));
-    $('#lateLeaveRemainingSalaryMinutes').text(Math.max(0, Number(lateLeaveCreditState.salaryRemainingMinutes || 0) - allocated));
-    $('#btnSubmitLateLeavePost').prop('disabled', !conversionReady || requested < 1 || remaining > 0 || units <= 0 || available < units);
+        : 'The preview uses server-verified balances. Posting checks the balance again before saving.');
+    $('#btnSubmitLateLeavePost').prop('disabled', !conversionReady || !Boolean(data.can_post));
+}
+
+function updateLateLeaveCreditPreview() {
+    if (lateLeavePreviewTimer) {
+        clearTimeout(lateLeavePreviewTimer);
+    }
+    lateLeavePreviewTimer = setTimeout(requestLateLeaveCreditPreview, 150);
+}
+
+function requestLateLeaveCreditPreview() {
+    const sequence = ++lateLeavePreviewSequence;
+    if (lateLeavePreviewRequest && typeof lateLeavePreviewRequest.abort === 'function') {
+        lateLeavePreviewRequest.abort();
+    }
+
+    const requested = Math.max(0, Math.floor(Number($('#lateLeaveMinutesToPost').val() || 0)));
+    const f = getFilters();
+    lateLeavePreviewRequest = request({
+        method: 'GET',
+        url: ROUTES.latePostForm,
+        data: Object.assign({
+            dtrid: latePostState.dtrid,
+            dtr_record_id: latePostState.dtrRecordId || '',
+            preview_minutes: requested,
+            post_month: selectedDtrPostMonth('#lateLeavePostMonth'),
+            post_year: $('#lateLeavePostYear').val(),
+            post_cutoff: $('#lateLeavePostCutoff').val()
+        }, f),
+        success: function (res) {
+            if (sequence !== lateLeavePreviewSequence) {
+                return;
+            }
+            const data = res.data || {};
+            const preview = data.leave_credit?.preview || null;
+            if (preview) {
+                lateLeaveCreditState.salaryRemainingMinutes = Number(data.leave_credit?.remaining_unallocated_minutes || lateLeaveCreditState.salaryRemainingMinutes || 0);
+                renderLateLeavePreview(preview);
+            }
+        },
+        error: function (xhr, status) {
+            if (status === 'abort' || sequence !== lateLeavePreviewSequence) {
+                return;
+            }
+            renderLateLeavePreview({
+                requested_minutes: requested,
+                available_units: 0,
+                credit_units_to_use: 0,
+                remaining_units_after_posting: 0,
+                uncovered_minutes: requested,
+                can_post: false,
+                message: xhr?.responseJSON?.message || 'Unable to load the authoritative Leave Credit preview.'
+            });
+        }
+    });
 }
 
 function submitLateSalaryPost() {
@@ -2000,7 +2046,7 @@ function submitLateLeavePost() {
             allocation_mode: 'aggregate',
             leave_credit_minutes: $('#lateLeaveMinutesToPost').val() || 0,
             posting_token: latePostState.allocationToken,
-            bucket: $('#lateLeaveBucket').val() || ''
+            bucket: ''
         },
         success: function (res) {
             if (res.status) {
@@ -2682,24 +2728,101 @@ function evaluateDtrAll() {
 
         startDtrOperationProgress(
             'Evaluating Raw Logs',
-            `Building employee DTR records for ${f.base_from} to ${f.base_to}...`,
-            '#btnEvaluateDtrAll, #btnImportDtr'
+            'Preparing the employee list...',
+            '#btnEvaluateDtrAll, #btnImportDtr',
+            {
+                determinate: true,
+                hint: 'Employees are saved in small batches. Completed batches remain evaluated if a later batch fails.'
+            }
         );
 
         request({
+<<<<<<< HEAD
             method: 'GET',
             url: ROUTES.evaluate,
+=======
+            method: 'POST',
+            url: ROUTES.evaluatePlan,
+>>>>>>> 74ef57442002a83dadd228e335dd73c120a86dd6
             data: Object.assign({ _token: CSRF }, f),
             success: function (res) {
-                if (res.status) {
-                    loadDtrRecords();
-                    finishDtrOperationProgress('Evaluation successful!', res.message || 'DTR evaluation completed.');
-                } else {
-                    failDtrOperationProgress(res.message || 'Evaluate failed.');
+                if (!res?.status) {
+                    failDtrOperationProgress(res?.message || 'Unable to prepare the DTR evaluation batches.');
+                    return;
                 }
+
+                const plan = res.data || {};
+                const employeeIds = Array.isArray(plan.employee_ids) ? plan.employee_ids : [];
+                const totalEmployees = employeeIds.length;
+                const evaluationFilters = Object.assign({}, f, {
+                    base_from: plan.from || f.base_from,
+                    base_to: plan.to || f.base_to
+                });
+
+                if (totalEmployees === 0) {
+                    finishDtrOperationProgress('Nothing to evaluate', 'No active employees match the selected branch and department.');
+                    return;
+                }
+
+                let nextIndex = 0;
+
+                function evaluateNextBatch() {
+                    if (nextIndex >= totalEmployees) {
+                        loadDtrRecords();
+                        finishDtrOperationProgress(
+                            'Evaluation successful!',
+                            `Evaluated ${totalEmployees} employee(s) for ${evaluationFilters.base_from} to ${evaluationFilters.base_to}.`
+                        );
+                        return;
+                    }
+
+                    const batch = employeeIds.slice(nextIndex, nextIndex + DTR_EVALUATION_CHUNK_SIZE);
+                    const batchStart = nextIndex + 1;
+                    const batchEnd = nextIndex + batch.length;
+                    updateDtrOperationProgress(
+                        (nextIndex / totalEmployees) * 100,
+                        `Evaluating employees ${batchStart}-${batchEnd} of ${totalEmployees}...`
+                    );
+
+                    request({
+                        method: 'POST',
+                        url: ROUTES.evaluateBatch,
+                        data: Object.assign({ _token: CSRF, employee_ids: batch }, evaluationFilters),
+                        success: function (batchResponse) {
+                            if (!batchResponse?.status) {
+                                const cause = batchResponse?.message || 'The server did not complete this batch.';
+                                failDtrOperationProgress(
+                                    `Evaluation stopped at employees ${batchStart}-${batchEnd} of ${totalEmployees}. ` +
+                                    `${nextIndex} employee(s) were completed; those results remain saved. Cause: ${cause}`
+                                );
+                                return;
+                            }
+
+                            nextIndex = batchEnd;
+                            updateDtrOperationProgress(
+                                (nextIndex / totalEmployees) * 100,
+                                `Evaluated ${nextIndex} of ${totalEmployees} employees...`
+                            );
+                            evaluateNextBatch();
+                        },
+                        error: function (xhr) {
+                            const cause = xhr?.responseJSON?.message
+                                || (xhr?.statusText === 'timeout'
+                                    ? 'This batch timed out. Try again; completed batches remain saved.'
+                                    : `The server returned HTTP ${xhr?.status || 'unknown'} without a specific error message.`);
+                            failDtrOperationProgress(
+                                `Evaluation stopped at employees ${batchStart}-${batchEnd} of ${totalEmployees}. ` +
+                                `${nextIndex} employee(s) were completed; those results remain saved. Cause: ${cause}`
+                            );
+                        }
+                    });
+                }
+
+                updateDtrOperationProgress(0, `Prepared ${totalEmployees} employee(s); starting evaluation...`);
+                evaluateNextBatch();
             },
             error: function (xhr) {
-                failDtrOperationProgress(xhr?.responseJSON?.message || 'Evaluate failed.');
+                failDtrOperationProgress(xhr?.responseJSON?.message || 'Unable to prepare the DTR evaluation batches.');
             }
         });
     });

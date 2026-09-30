@@ -9,6 +9,8 @@ use App\Models\DepartmentApproverReassignment;
 use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionWithdrawalRequest;
+use App\Models\EmployeeChargeAuthorizationRequest;
+use App\Models\EmployeeChargeAuthorizationHistory;
 use App\Models\GovernmentLoan;
 use App\Models\LeaveFile;
 use App\Models\OBTime;
@@ -29,6 +31,9 @@ final class DepartmentApproverReassignmentService
         return DB::transaction(function () use ($workflow, $requestId, $expectedCurrentApproverEmployeeId, $reason, $actorUserId) {
             [$record, $employee, $ownerField, $filingType] = $this->lockedPendingRecord($workflow, $requestId);
             $previous = (int) $record->{$ownerField};
+            $previousApproverSnapshot = $record instanceof EmployeeChargeAuthorizationRequest
+                ? $record->department_approver_snapshot
+                : null;
             if ($previous <= 0) throw ValidationException::withMessages(['request_id' => 'The request has no snapshotted Department Approver owner.']);
             if ($previous !== $expectedCurrentApproverEmployeeId) {
                 throw ValidationException::withMessages([
@@ -43,7 +48,40 @@ final class DepartmentApproverReassignmentService
                 $updates['operations_manager_employee_id'] = $new;
             }
             if ($record instanceof EmployeeRetentionRequest) $updates['operations_manager_snapshot'] = $resolution->approver->full_name;
+            if ($record instanceof EmployeeChargeAuthorizationRequest) {
+                $updates['department_approver_assignment_id'] = $resolution->assignment?->id;
+                $updates['department_approver_snapshot'] = [
+                    'employee_id' => (int) $resolution->approver->id,
+                    'employee_code' => $resolution->approver->ecode,
+                    'name' => $resolution->approver->full_name,
+                    'department_id' => (int) ($employee->dept ?? 0),
+                    'branch_id' => (int) ($employee->branch ?? 0),
+                    'resolved_at' => now()->toIso8601String(),
+                    'resolution' => $resolution->toArray(),
+                ];
+            }
             $record->update($updates);
+
+            if ($record instanceof EmployeeChargeAuthorizationRequest) {
+                EmployeeChargeAuthorizationHistory::query()->create([
+                    'request_id' => (int) $record->id,
+                    'employee_id' => (int) $record->employee_id,
+                    'event' => 'department_approver_reassigned',
+                    'old_status' => (string) $record->status,
+                    'new_status' => (string) $record->status,
+                    'old_stage' => (string) $record->workflow_stage,
+                    'new_stage' => (string) $record->workflow_stage,
+                    'remarks' => trim($reason),
+                    'metadata' => [
+                        'previous_approver_employee_id' => $previous,
+                        'new_approver_employee_id' => $new,
+                        'previous_snapshot' => $previousApproverSnapshot,
+                        'new_assignment_id' => $resolution->assignment?->id,
+                    ],
+                    'actor_user_id' => $actorUserId,
+                    'created_at' => now(),
+                ]);
+            }
 
             return DepartmentApproverReassignment::create([
                 'workflow_type' => $workflow, 'request_id' => $requestId,
@@ -68,6 +106,13 @@ final class DepartmentApproverReassignmentService
             ['government_loan', GovernmentLoan::query()->with(['employee.branchDetail', 'employee.department', 'departmentApprover'])->where('status', GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL)->get(), 'department_approver_employee_id'],
             ['service_charge', ServiceChargeFiling::query()->with(['employee.branchDetail', 'employee.department', 'departmentApprover'])->where('status', ServiceChargeFiling::STATUS_PENDING)->where('applied_to_payroll', false)->whereNotNull('department_approver_employee_id')->get(), 'department_approver_employee_id'],
         ];
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('employee_charge_authorization_requests')) {
+            $sets[] = ['general_charge', EmployeeChargeAuthorizationRequest::query()->with(['employee.branchDetail', 'employee.department', 'departmentApprover'])
+                ->where('status', EmployeeChargeAuthorizationRequest::STATUS_PENDING_DEPARTMENT)
+                ->where('workflow_stage', EmployeeChargeAuthorizationRequest::STAGE_DEPARTMENT_APPROVAL)
+                ->where('department_approval_status', 'pending')->get(), 'department_approver_employee_id'];
+        }
 
         return collect($sets)->flatMap(function (array $set) {
             [$workflow, $records, $ownerField] = $set;
@@ -96,6 +141,7 @@ final class DepartmentApproverReassignmentService
             'cash_advance' => CashAdvance::query()->lockForUpdate()->findOrFail($id),
             'government_loan' => GovernmentLoan::query()->lockForUpdate()->findOrFail($id),
             'service_charge' => ServiceChargeFiling::query()->lockForUpdate()->findOrFail($id),
+            'general_charge' => EmployeeChargeAuthorizationRequest::query()->lockForUpdate()->findOrFail($id),
             default => throw ValidationException::withMessages(['workflow_type' => 'Unsupported Department Approver workflow.']),
         };
 
@@ -124,6 +170,7 @@ final class DepartmentApproverReassignmentService
             'travel_pass' => $record->status === 'pending',
             'overtime_request' => (int) ($record->appreq ?? 0) === 0 && (int) ($record->delclaim ?? 0) === 0,
             'retention', 'retention_withdrawal', 'cash_advance' => $record->status === 'pending' && $record->operations_manager_status === 'pending',
+            'general_charge' => $record instanceof EmployeeChargeAuthorizationRequest && $record->isDepartmentActionable(),
             'government_loan' => $record->status === GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL,
             'service_charge' => $record->status === ServiceChargeFiling::STATUS_PENDING && !$record->applied_to_payroll,
             default => false,

@@ -399,7 +399,7 @@ final class DtrMinuteAllocationService
         string $from,
         string $to,
         int $minutes,
-        string $bucket,
+        ?string $bucket,
         int $creditYear,
         int $creditMonth,
         string $creditCutoff,
@@ -407,7 +407,9 @@ final class DtrMinuteAllocationService
         ?string $postingToken = null,
     ): array {
         $this->assertPositiveMinutes($minutes);
-        $this->assertBucket($bucket);
+        if ($bucket !== null) {
+            $this->assertBucket($bucket);
+        }
         $this->assertPostingPeriod($creditYear, $creditMonth, $creditCutoff);
 
         return DB::transaction(function () use (
@@ -424,7 +426,7 @@ final class DtrMinuteAllocationService
         ): array {
             $this->lockEmployee($employee);
             $frame = $this->frame($employee, $from, $to, true);
-            $batch = $this->batchFingerprint('leave_credit', $employee, $from, $to, $minutes, $bucket, $creditYear, $creditMonth, $creditCutoff, $postingToken);
+            $batch = $this->batchFingerprint('leave_credit', $employee, $from, $to, $minutes, $bucket ?? 'pooled', $creditYear, $creditMonth, $creditCutoff, $postingToken);
             $existing = DtrMinuteAllocation::query()
                 ->where('employee_dtr_id', (string) $employee->dtrid)
                 ->where('batch_fingerprint', $batch)
@@ -434,47 +436,19 @@ final class DtrMinuteAllocationService
                 return $this->allocationResult($frame, $existing);
             }
 
-            $balance = $this->balances->calculate($employee, $creditYear, CarbonImmutable::parse($to), null, true, true);
-            $eligibleBuckets = $this->conversions->eligibleBuckets($balance);
-            if (! in_array($bucket, $eligibleBuckets, true)) {
-                throw new RuntimeException('Leave Credit allocation is restricted to the frozen eligible bucket set.');
-            }
-
-            $availableUnits = (int) ($balance['available_' . $bucket . '_units'] ?? 0);
-            $plannedUnits = 0;
-            $remainingMinutes = $minutes;
-            $planned = [];
-            foreach ($frame['sources'] as $source) {
-                if ($remainingMinutes <= 0) {
-                    break;
-                }
-                $portion = min($remainingMinutes, (int) $source['remaining_unallocated_minutes']);
-                if ($portion <= 0 || (int) ($source['scheduled_workday_minutes'] ?? 0) <= 0) {
-                    continue;
-                }
-                $units = $this->conversions->minutesToUnits($portion, (int) $source['scheduled_workday_minutes']);
-                if ($units <= 0) {
-                    continue;
-                }
-                $planned[] = [$source, $portion, $units];
-                $plannedUnits += $units;
-                $remainingMinutes -= $portion;
-            }
-
-            if ($remainingMinutes > 0) {
-                throw new RuntimeException('Requested Leave Credit minutes exceed the currently unallocated eligible minutes.');
-            }
-            if ($plannedUnits > $availableUnits) {
-                throw new RuntimeException(sprintf(
-                    'Requested %s allocation of %.3f day(s) exceeds the available balance of %.3f day(s).',
-                    strtoupper($bucket),
-                    $plannedUnits / 1000,
-                    max(0, $availableUnits) / 1000,
-                ));
-            }
+            $plan = $this->planLeave(
+                employee: $employee,
+                from: $from,
+                to: $to,
+                minutes: $minutes,
+                bucket: $bucket,
+                creditYear: $creditYear,
+                lock: true,
+            );
+            $planned = $plan['planned'];
 
             $created = collect();
-            foreach ($planned as [$source, $portion, $units]) {
+            foreach ($planned as [$source, $portion, $units, $plannedBucket]) {
                 $latePost = $this->createSourcePost(
                     $employee,
                     $source,
@@ -493,7 +467,7 @@ final class DtrMinuteAllocationService
                     creditYear: $creditYear,
                     creditMonth: $creditMonth,
                     creditCutoff: $creditCutoff,
-                    bucket: $bucket,
+                    bucket: $plannedBucket,
                     lateMinutes: $portion,
                     actorId: $actorId,
                 );
@@ -513,7 +487,7 @@ final class DtrMinuteAllocationService
                     'source_minutes' => (int) $source['source_minutes'],
                     'allocated_minutes' => $portion,
                     'allocation_mode' => 'leave_credit',
-                    'bucket' => $bucket,
+                    'bucket' => $plannedBucket,
                     'leave_conversion_id' => $result['conversion']->id,
                     'credit_year' => $creditYear,
                     'credit_month' => $creditMonth,
@@ -527,6 +501,71 @@ final class DtrMinuteAllocationService
 
             return $this->allocationResult($frame, $created);
         });
+    }
+
+    /**
+     * Return the read-only, server-authoritative Leave Credit conversion
+     * preview used by the Post Form. This deliberately shares the exact
+     * planning algorithm used by allocateLeave(), but performs no writes.
+     *
+     * @return array<string, mixed>
+     */
+    public function previewLeave(
+        EmployeeModel $employee,
+        string $from,
+        string $to,
+        int $minutes,
+        ?string $bucket,
+        int $creditYear,
+    ): array {
+        $minutes = max(0, $minutes);
+        $balance = $this->balances->calculate($employee, $creditYear, CarbonImmutable::parse($to), null, true, true);
+        $availableUnits = 0;
+        foreach ($this->conversions->eligibleBuckets($balance) as $eligibleBucket) {
+            $availableUnits += max(0, (int) ($balance['available_' . $eligibleBucket . '_units'] ?? 0));
+        }
+
+        try {
+            $plan = $this->planLeave(
+                employee: $employee,
+                from: $from,
+                to: $to,
+                minutes: $minutes,
+                bucket: $bucket,
+                creditYear: $creditYear,
+                lock: false,
+                allowPartial: true,
+            );
+            $allocatedMinutes = (int) $plan['allocated_minutes'];
+            $allocatedUnits = (int) $plan['allocated_units'];
+            $message = $plan['remaining_minutes'] > 0
+                ? ($plan['remaining_source_minutes'] > 0
+                    ? 'Available Leave Credit is insufficient for the requested conversion.'
+                    : 'The requested conversion exceeds the currently unallocated eligible DTR minutes.')
+                : null;
+        } catch (RuntimeException $exception) {
+            $allocatedMinutes = 0;
+            $allocatedUnits = 0;
+            $message = $exception->getMessage();
+        }
+
+        $available = $this->fromUnits($availableUnits);
+        $toUse = $this->fromUnits($allocatedUnits);
+        $after = $this->fromUnits(max(0, $availableUnits - $allocatedUnits));
+
+        return [
+            'requested_minutes' => $minutes,
+            'coverable_minutes' => $allocatedMinutes,
+            'uncovered_minutes' => max(0, $minutes - $allocatedMinutes),
+            'available_units' => $available,
+            'credit_units_to_use' => $toUse,
+            'remaining_units_after_posting' => $after,
+            'total_available_leave_credit' => $available,
+            'leave_credit_to_use' => $toUse,
+            'remaining_after_posting' => $after,
+            'can_post' => $minutes > 0 && $message === null && $allocatedMinutes === $minutes && $allocatedUnits > 0,
+            'message' => $message,
+        ];
     }
 
     /**
@@ -807,6 +846,161 @@ final class DtrMinuteAllocationService
             'basedatefr' => $baseFrom,
             'basedateto' => $baseTo,
         ]);
+    }
+
+    /**
+     * Resolve the frozen eligible source order without exposing it as a
+     * browser-selectable allocation. A configured preferred bucket remains
+     * first; the remaining frozen buckets are deterministic fallbacks.
+     *
+     * @param array<string, mixed> $balance
+     * @param list<string> $eligibleBuckets
+     * @return list<string>
+     */
+    private function pooledBucketOrder(array $balance, array $eligibleBuckets): array
+    {
+        $preferred = strtolower(trim((string) ($balance['dtr_leave_credit_conversion_bucket'] ?? '')));
+        $order = [];
+        if ($preferred !== '' && in_array($preferred, $eligibleBuckets, true)) {
+            $order[] = $preferred;
+        }
+
+        foreach (LeaveCreditBucket::all() as $bucket) {
+            if (in_array($bucket, $eligibleBuckets, true) && ! in_array($bucket, $order, true)) {
+                $order[] = $bucket;
+            }
+        }
+
+        return $order;
+    }
+
+    /**
+     * Plan a Leave Credit allocation without writing anything. The strict
+     * path is used by allocateLeave(); the preview path keeps the coverable
+     * portion so the UI can explain a whole-conversion rejection.
+     *
+     * @return array<string, mixed>
+     */
+    private function planLeave(
+        EmployeeModel $employee,
+        string $from,
+        string $to,
+        int $minutes,
+        ?string $bucket,
+        int $creditYear,
+        bool $lock,
+        bool $allowPartial = false,
+    ): array {
+        $frame = $this->frame($employee, $from, $to, $lock);
+        $balance = $this->balances->calculate($employee, $creditYear, CarbonImmutable::parse($to), null, true, true);
+        $eligibleBuckets = $this->conversions->eligibleBuckets($balance);
+        if ($bucket !== null && ! in_array($bucket, $eligibleBuckets, true)) {
+            throw new RuntimeException('Leave Credit allocation is restricted to the frozen eligible bucket set.');
+        }
+
+        $bucketOrder = $bucket === null
+            ? $this->pooledBucketOrder($balance, $eligibleBuckets)
+            : [$bucket];
+        if ($bucketOrder === []) {
+            throw new RuntimeException('Leave Credit allocation has no eligible pooled source.');
+        }
+
+        $availableUnits = array_fill_keys($bucketOrder, 0);
+        foreach ($bucketOrder as $eligibleBucket) {
+            $availableUnits[$eligibleBucket] = max(0, (int) ($balance['available_' . $eligibleBucket . '_units'] ?? 0));
+        }
+
+        $remainingMinutes = max(0, $minutes);
+        $planned = [];
+        $poolShortfall = false;
+        foreach ($frame['sources'] as $source) {
+            if ($remainingMinutes <= 0) {
+                break;
+            }
+
+            $portion = min($remainingMinutes, (int) $source['remaining_unallocated_minutes']);
+            $scheduledMinutes = (int) ($source['scheduled_workday_minutes'] ?? 0);
+            if ($portion <= 0 || $scheduledMinutes <= 0) {
+                continue;
+            }
+
+            $remainingSourceMinutes = $portion;
+            foreach ($bucketOrder as $eligibleBucket) {
+                if ($remainingSourceMinutes <= 0) {
+                    break;
+                }
+
+                $bucketMinutes = $this->minutesWithinUnits(
+                    $remainingSourceMinutes,
+                    $scheduledMinutes,
+                    $availableUnits[$eligibleBucket],
+                );
+                if ($bucketMinutes <= 0) {
+                    continue;
+                }
+
+                $units = $this->conversions->minutesToUnits($bucketMinutes, $scheduledMinutes);
+                if ($units <= 0 || $units > $availableUnits[$eligibleBucket]) {
+                    continue;
+                }
+
+                $planned[] = [$source, $bucketMinutes, $units, $eligibleBucket];
+                $availableUnits[$eligibleBucket] -= $units;
+                $remainingSourceMinutes -= $bucketMinutes;
+            }
+
+            if ($remainingSourceMinutes > 0) {
+                $poolShortfall = true;
+                if (! $allowPartial) {
+                    throw new RuntimeException('Requested Leave Credit minutes exceed the available pooled leave-credit balance.');
+                }
+            }
+
+            $remainingMinutes -= ($portion - $remainingSourceMinutes);
+        }
+
+        if ($remainingMinutes > 0 && ! $allowPartial) {
+            throw new RuntimeException('Requested Leave Credit minutes exceed the currently unallocated eligible minutes.');
+        }
+
+        $allocatedMinutes = (int) collect($planned)->sum(fn (array $item): int => (int) $item[1]);
+        $allocatedUnits = (int) collect($planned)->sum(fn (array $item): int => (int) $item[2]);
+
+        return [
+            'frame' => $frame,
+            'balance' => $balance,
+            'eligible_buckets' => $eligibleBuckets,
+            'bucket_order' => $bucketOrder,
+            'planned' => $planned,
+            'allocated_minutes' => $allocatedMinutes,
+            'allocated_units' => $allocatedUnits,
+            'remaining_minutes' => max(0, $remainingMinutes),
+            'remaining_source_minutes' => $poolShortfall ? max(0, $remainingMinutes) : 0,
+        ];
+    }
+
+    private function minutesWithinUnits(int $minutes, int $scheduledMinutes, int $capacityUnits): int
+    {
+        if ($minutes <= 0 || $scheduledMinutes <= 0 || $capacityUnits <= 0) {
+            return 0;
+        }
+
+        $candidate = min($minutes, (int) floor(($capacityUnits * $scheduledMinutes) / 1000));
+        while ($candidate > 0
+            && $this->conversions->minutesToUnits($candidate, $scheduledMinutes) > $capacityUnits) {
+            $candidate--;
+        }
+        while ($candidate < $minutes
+            && $this->conversions->minutesToUnits($candidate + 1, $scheduledMinutes) <= $capacityUnits) {
+            $candidate++;
+        }
+
+        return $candidate;
+    }
+
+    private function fromUnits(int $units): float
+    {
+        return round($units / 1000, 3);
     }
 
     private function batchFingerprint(

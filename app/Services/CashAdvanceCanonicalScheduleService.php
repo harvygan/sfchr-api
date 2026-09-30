@@ -15,6 +15,10 @@ final class CashAdvanceCanonicalScheduleService
 {
     private const TIMEZONE = 'Asia/Manila';
 
+    public const MAX_NEW_TERM_MONTHS = 12;
+
+    public const NO_ELIGIBLE_TERM_MESSAGE = 'No eligible payroll period remains for this Cash Advance within the current year.';
+
     public function __construct(
         private readonly PayrollDeductionScheduleService $payrollScheduleService,
         private readonly ?ManualPayrollStartPeriodResolver $manualStartPeriodResolver = null,
@@ -91,16 +95,73 @@ final class CashAdvanceCanonicalScheduleService
         return $coverageType;
     }
 
-    public function validateTerm(mixed $termMonths): int
+    public function validateTerm(mixed $termMonths, ?int $maximumTermMonths = null): int
     {
         $termMonths = (int) $termMonths;
-        if ($termMonths < 4 || $termMonths > 24) {
+        $maximumTermMonths = $maximumTermMonths === null
+            ? self::MAX_NEW_TERM_MONTHS
+            : min(self::MAX_NEW_TERM_MONTHS, max(1, $maximumTermMonths));
+
+        if ($termMonths < 1 || $termMonths > $maximumTermMonths) {
             throw ValidationException::withMessages([
-                'payable_term_months' => 'Payable Term must be between 4 and 24 months.',
+                'payable_term_months' => sprintf(
+                    'Payable Term must be between 1 and %d month%s for the remaining eligible payroll months of the current year.',
+                    $maximumTermMonths,
+                    $maximumTermMonths === 1 ? '' : 's',
+                ),
             ]);
         }
 
         return $termMonths;
+    }
+
+    /**
+     * Return the server-authoritative term choices for a new Cash Advance.
+     *
+     * The first period is resolved through the existing payroll release-aware
+     * schedule service. The resulting term is a calendar-month window ending
+     * in December of the filing year, never a count of payroll deductions.
+     *
+     * @return array<string, mixed>
+     */
+    public function payableTermOptions(
+        int $employeeId,
+        string $coverageType,
+        array $selectedPeriods,
+        CarbonInterface|string|null $asOf = null,
+        PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod|null $manualStart = null,
+    ): array {
+        $coverageType = $this->normalizeCoverageType($coverageType);
+        $selectedPeriods = $this->normalizeSelections($coverageType, canonicalPeriods: $selectedPeriods);
+        $context = $this->termContext($employeeId, $coverageType, $selectedPeriods, $asOf, $manualStart);
+
+        if ($context['start'] === null) {
+            return [
+                'available' => false,
+                'first_eligible_period' => null,
+                'first_usable_month' => null,
+                'maximum_term_months' => null,
+                'options' => [],
+                'coverage_type' => $coverageType,
+                'selected_periods' => $selectedPeriods,
+                'message' => self::NO_ELIGIBLE_TERM_MESSAGE,
+            ];
+        }
+
+        /** @var PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod $start */
+        $start = $context['start'];
+        $maximum = min(self::MAX_NEW_TERM_MONTHS, 13 - $start->month);
+
+        return [
+            'available' => true,
+            'first_eligible_period' => $this->occurrenceArray($start),
+            'first_usable_month' => $start->month,
+            'maximum_term_months' => $maximum,
+            'options' => range(1, $maximum),
+            'coverage_type' => $coverageType,
+            'selected_periods' => $selectedPeriods,
+            'message' => null,
+        ];
     }
 
     /**
@@ -118,6 +179,7 @@ final class CashAdvanceCanonicalScheduleService
         int $termMonths,
         CarbonInterface|string|null $asOf = null,
         PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod|null $manualStart = null,
+        bool $allowHistoricalTerm = false,
     ): array {
         if ($approvedAmount <= 0) {
             throw ValidationException::withMessages([
@@ -127,32 +189,46 @@ final class CashAdvanceCanonicalScheduleService
 
         $coverageType = $this->normalizeCoverageType($coverageType);
         $selectedPeriods = $this->normalizeSelections($coverageType, canonicalPeriods: $selectedPeriods);
-        $termMonths = $this->validateTerm($termMonths);
         $frequency = $this->frequencyFor($coverageType, $selectedPeriods);
 
+        $context = $this->termContext($employeeId, $coverageType, $selectedPeriods, $asOf, $manualStart, $allowHistoricalTerm);
+        if ($context['start'] === null) {
+            throw ValidationException::withMessages([
+                'payable_term_months' => self::NO_ELIGIBLE_TERM_MESSAGE,
+            ]);
+        }
+
+        /** @var PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod $resolvedStart */
+        $resolvedStart = $context['start'];
+        $termMonths = $allowHistoricalTerm
+            ? $this->validateHistoricalTerm($termMonths)
+            : $this->validateTerm($termMonths, $context['maximum_term_months']);
+
         if ($coverageType === 'whole_month') {
-            $start = $manualStart ?? $this->payrollScheduleService->resolveNextAvailableWholeMonthForEmployee($employeeId, $asOf);
+            $start = $resolvedStart;
             $occurrences = [];
             $cursor = $start;
             for ($index = 0; $index < $termMonths; $index++, $cursor = $cursor->next()) {
                 $occurrences[] = $cursor;
             }
         } elseif ($coverageType === 'weekly') {
-            $start = $manualStart ?? $this->resolveWeeklyStart($employeeId, $selectedPeriods, $asOf);
-            $occurrences = $this->weeklyOccurrencesWithinTerm($start, $selectedPeriods, $termMonths);
+            /** @var WeeklyPayrollPeriod $start */
+            $start = $resolvedStart;
+            $occurrences = $this->weeklyOccurrencesWithinTerm($employeeId, $start, $selectedPeriods, $termMonths);
         } else {
-            $start = $manualStart ?? $this->payrollScheduleService->resolveNextAvailableForEmployee(
-                $employeeId,
-                $frequency,
-                $asOf,
-            );
-            $occurrences = $this->regularOccurrencesWithinTerm($start, $selectedPeriods, $termMonths);
+            /** @var PayrollCutoff $start */
+            $start = $resolvedStart;
+            $occurrences = $this->regularOccurrencesWithinTerm($employeeId, $start, $selectedPeriods, $termMonths);
         }
 
         if ($occurrences === []) {
             throw ValidationException::withMessages([
                 'payable_term_months' => 'No eligible payroll period exists within the selected term.',
             ]);
+        }
+
+        if (! $allowHistoricalTerm) {
+            $this->assertScheduleWithinYear($occurrences, $resolvedStart->year);
         }
 
         [$regularAmortization, $finalAmortization] = $this->calculateAmounts($approvedAmount, count($occurrences));
@@ -215,45 +291,97 @@ final class CashAdvanceCanonicalScheduleService
         };
     }
 
-    private function resolveWeeklyStart(
+    /**
+     * @return array{start: PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod|null, maximum_term_months: int|null}
+     */
+    private function termContext(
         int $employeeId,
+        string $coverageType,
         array $selectedPeriods,
         CarbonInterface|string|null $asOf,
-    ): WeeklyPayrollPeriod {
-        $weeks = array_map(static fn (int $period): int => $period - 3, $selectedPeriods);
-        $candidate = $this->payrollScheduleService->resolveNextAvailableWeeklyForEmployee(
-            $employeeId,
-            $asOf,
-            null,
-            $weeks,
-        );
+        PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod|null $manualStart,
+        bool $allowHistoricalTerm = false,
+    ): array {
+        $asOfDate = $this->asOfDate($asOf);
+        $frequency = $this->frequencyFor($coverageType, $selectedPeriods);
 
-        while (
-            ! $candidate->hasCanonicalOccurrence()
-            || $this->payrollScheduleService->isReleasedForEmployee(
+        if ($coverageType === 'whole_month') {
+            $start = $this->payrollScheduleService->resolveNextAvailableWholeMonthForEmployee($employeeId, $asOfDate);
+        } elseif ($coverageType === 'weekly') {
+            $notBefore = $manualStart instanceof WeeklyPayrollPeriod ? $manualStart : null;
+            $weeks = array_map(static fn (int $period): int => $period - 3, $selectedPeriods);
+            $start = $this->payrollScheduleService->resolveNextAvailableWeeklyForEmployee(
                 $employeeId,
-                $candidate->period,
-                'weekly',
-                $candidate->year,
-                $candidate->month,
-            )
-        ) {
-            do {
-                $candidate = $candidate->next();
-            } while (! in_array($candidate->period, $weeks, true));
+                $asOfDate,
+                $notBefore,
+                $weeks,
+            );
+        } else {
+            $notBefore = $manualStart instanceof PayrollCutoff ? $manualStart : null;
+            $start = $this->payrollScheduleService->resolveNextAvailableForEmployee(
+                $employeeId,
+                $frequency,
+                $asOfDate,
+                $notBefore,
+            );
         }
 
-        return $candidate;
+        if (! $allowHistoricalTerm && ($start->year !== $asOfDate->year || $start->month > 12)) {
+            return ['start' => null, 'maximum_term_months' => null];
+        }
+
+        return [
+            'start' => $start,
+            'maximum_term_months' => $allowHistoricalTerm
+                ? null
+                : min(self::MAX_NEW_TERM_MONTHS, 13 - $start->month),
+        ];
+    }
+
+    private function asOfDate(CarbonInterface|string|null $asOf): CarbonImmutable
+    {
+        if ($asOf instanceof CarbonInterface) {
+            return CarbonImmutable::instance($asOf)->setTimezone(self::TIMEZONE);
+        }
+
+        return $asOf !== null && trim((string) $asOf) !== ''
+            ? CarbonImmutable::parse((string) $asOf, self::TIMEZONE)
+            : CarbonImmutable::now(self::TIMEZONE);
+    }
+
+    public function validateHistoricalTerm(mixed $termMonths): int
+    {
+        $termMonths = (int) $termMonths;
+        if ($termMonths < 1 || $termMonths > 24) {
+            throw ValidationException::withMessages([
+                'payable_term_months' => 'Payable Term must be between 1 and 24 months.',
+            ]);
+        }
+
+        return $termMonths;
+    }
+
+    /** @param list<PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod> $occurrences */
+    private function assertScheduleWithinYear(array $occurrences, int $year): void
+    {
+        foreach ($occurrences as $occurrence) {
+            if ($occurrence->year !== $year || $occurrence->month > 12) {
+                throw ValidationException::withMessages([
+                    'payable_term_months' => 'The Cash Advance schedule must finish within the same calendar year.',
+                ]);
+            }
+        }
     }
 
     /** @return list<PayrollCutoff> */
-    private function regularOccurrencesWithinTerm(PayrollCutoff $start, array $selectedPeriods, int $termMonths): array
+    private function regularOccurrencesWithinTerm(int $employeeId, PayrollCutoff $start, array $selectedPeriods, int $termMonths): array
     {
         $boundary = $this->boundary($start->canonicalDate(), $termMonths);
         $occurrences = [];
 
         for ($cursor = $start; $cursor->canonicalDate() < $boundary; $cursor = $cursor->next()) {
-            if (in_array($cursor->cutoff, $selectedPeriods, true)) {
+            if (in_array($cursor->cutoff, $selectedPeriods, true)
+                && ! $this->payrollScheduleService->isReleasedForEmployee($employeeId, $cursor)) {
                 $occurrences[] = $cursor;
             }
         }
@@ -262,7 +390,7 @@ final class CashAdvanceCanonicalScheduleService
     }
 
     /** @return list<WeeklyPayrollPeriod> */
-    private function weeklyOccurrencesWithinTerm(WeeklyPayrollPeriod $start, array $selectedPeriods, int $termMonths): array
+    private function weeklyOccurrencesWithinTerm(int $employeeId, WeeklyPayrollPeriod $start, array $selectedPeriods, int $termMonths): array
     {
         $startDate = $start->canonicalDate();
         if ($startDate === null) {
@@ -289,7 +417,15 @@ final class CashAdvanceCanonicalScheduleService
                 break;
             }
 
-            if ($cursorDate !== null && in_array($cursor->period, $selectedWeeks, true)) {
+            if ($cursorDate !== null
+                && in_array($cursor->period, $selectedWeeks, true)
+                && ! $this->payrollScheduleService->isReleasedForEmployee(
+                    $employeeId,
+                    $cursor->period,
+                    'weekly',
+                    $cursor->year,
+                    $cursor->month,
+                )) {
                 $occurrences[] = $cursor;
             }
         }

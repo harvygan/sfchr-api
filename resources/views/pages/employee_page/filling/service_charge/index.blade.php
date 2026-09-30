@@ -17,10 +17,10 @@
         <small class="text-muted">File service charge amount. The configured Department Approver is resolved automatically.</small>
       </div>
       <div class="d-flex align-items-center gap-2 flex-wrap">
+        <input type="text" id="escSearch" class="form-control form-control-sm table-search" placeholder="Search service charge..." aria-label="Search service charge filings">
         @can('employee service charge filing create')
         <button type="button" class="btn btn-primary btn-sm px-3" id="btnAddEsc"><i class="fas fa-plus" aria-hidden="true"></i> Add New</button>
         @endcan
-        <input type="text" id="escSearch" class="form-control form-control-sm table-search" placeholder="Search service charge..." aria-label="Search service charge filings">
       </div>
     </div>
     <div class="card-body p-3">

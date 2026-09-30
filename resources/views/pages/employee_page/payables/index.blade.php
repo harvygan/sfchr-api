@@ -622,7 +622,7 @@
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2 payables-page-header">
             <div>
                 <h5 class="mb-0 fw-semibold">Employee Payables</h5>
-                <small class="text-muted">Monitor your loans, cash advances, and scheduled payroll deductions.</small>
+                <small class="text-muted">Monitor loans, cash advances, employee charges, and scheduled payroll deductions.</small>
             </div>
             <input type="text" class="form-control table-search" id="payablesSearch" placeholder="Search payables...">
         </div>
@@ -653,6 +653,11 @@
         <div class="col-12 col-sm-6 col-xl">
             <div class="card payables-summary-card is-loan">
                 <div class="card-body"><div><small class="payables-summary-label">Government Loan</small><h5 class="payables-summary-value" id="sumGovernmentLoan">0.00</h5></div><div class="payables-summary-icon"><i class="bi bi-building"></i></div></div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-xl">
+            <div class="card payables-summary-card is-loan">
+                <div class="card-body"><div><small class="payables-summary-label">Account Charge</small><h5 class="payables-summary-value" id="sumAccountCharge">0.00</h5></div><div class="payables-summary-icon"><i class="bi bi-receipt"></i></div></div>
             </div>
         </div>
         <div class="col-12 col-sm-6 col-xl">

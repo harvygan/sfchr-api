@@ -135,7 +135,7 @@ class CashAdvance extends Model
     public function filingGateLabel(): string
     {
         return $this->isHeldByFilingGate()
-            ? 'Held until Cash Advance filing reopens'
+            ? 'Held until the approval queue reopens'
             : 'Actionable';
     }
 

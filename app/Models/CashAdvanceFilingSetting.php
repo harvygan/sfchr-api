@@ -17,6 +17,7 @@ class CashAdvanceFilingSetting extends Model
         'scope_type',
         'scope_key',
         'filing_status',
+        'approval_gate_status',
         'changed_by_user_id',
     ];
 

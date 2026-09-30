@@ -4,7 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/employee_page/mydtr.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/mydtr.css') }}?v={{ filemtime(public_path('assets/css/employee_page/mydtr.css')) }}">
 @endpush
 
 @section('content')

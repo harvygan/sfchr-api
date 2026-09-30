@@ -19,10 +19,24 @@ final class LeaveFilingFundingContractTest extends TestCase
         $funding = $service->validateRequestedFunding('Vacation Leave', 3.0, [], $this->balance(vl: 1.25));
 
         self::assertSame(1.25, $funding['vl']);
-        self::assertSame(0.0, $funding['sl']);
+        self::assertSame(1.75, $funding['sl']);
         self::assertSame(0.0, $funding['sil']);
-        self::assertSame(1.75, $funding['unpaid']);
+        self::assertSame(0.0, $funding['unpaid']);
         self::assertSame(3.0, $funding['total']);
+    }
+
+    public function test_canonical_filing_falls_back_to_another_pooled_bucket_when_preferred_is_empty(): void
+    {
+        $funding = $this->service()->validateRequestedFunding(
+            'Sick Leave',
+            2.0,
+            [],
+            $this->balance(vl: 2.0, sl: 0.0),
+        );
+
+        self::assertSame(2.0, $funding['vl']);
+        self::assertSame(0.0, $funding['sl']);
+        self::assertSame(0.0, $funding['unpaid']);
     }
 
     public function test_zero_credit_filing_is_valid_and_is_fully_unpaid(): void
@@ -31,7 +45,7 @@ final class LeaveFilingFundingContractTest extends TestCase
             'Vacation Leave',
             2.0,
             ['requested_vl' => 0, 'requested_sl' => 0, 'requested_sil' => 0, 'requested_unpaid' => 2.0],
-            $this->balance(vl: 0),
+            $this->balance(vl: 0, sl: 0, sil: 0),
         );
 
         self::assertSame(0.0, $funding['paid_total']);
@@ -39,19 +53,93 @@ final class LeaveFilingFundingContractTest extends TestCase
         self::assertSame(2.0, $funding['total']);
     }
 
-    public function test_maternity_can_split_multiple_canonical_buckets_but_total_must_equal_nwd(): void
+    public function test_maternity_and_other_leave_types_use_the_pooled_fallback_order(): void
     {
-        $funding = $this->service()->validateRequestedFunding(
+        $maternity = $this->service()->validateRequestedFunding(
             'Maternity/Paternity',
-            3.0,
-            ['requested_vl' => 1.0, 'requested_sl' => .5, 'requested_sil' => .5, 'requested_unpaid' => 1.0],
+            1.0,
+            [],
             $this->balance(vl: 2, sl: 2, sil: 2),
         );
 
+        $others = $this->service()->validateRequestedFunding(
+            'Others',
+            2.0,
+            [],
+            $this->balance(vl: 2, sl: 2, sil: 2),
+        );
+
+        self::assertSame(1.0, $maternity['paid_total']);
+        self::assertSame(0.0, $maternity['unpaid']);
+        self::assertSame(1.0, $maternity['vl']);
+        self::assertSame(2.0, $others['paid_total']);
+        self::assertSame(0.0, $others['unpaid']);
+        self::assertSame(2.0, $others['vl']);
+    }
+
+    public function test_maternity_with_available_pooled_credit_is_paid_in_the_preview(): void
+    {
+        $funding = $this->service()->validateRequestedFunding(
+            'Maternity/Paternity',
+            1.0,
+            [],
+            $this->balance(vl: 37.341, sl: 0, sil: 0),
+        );
+
+        self::assertSame(1.0, $funding['paid_total']);
+        self::assertSame(0.0, $funding['unpaid']);
+        self::assertSame(1.0, $funding['vl']);
+        self::assertSame(1.0, $funding['total']);
+    }
+
+    public function test_raw_proposal_funding_contains_paid_total_and_total_for_the_active_browser_contract(): void
+    {
+        $method = new \ReflectionMethod(LeaveFundingProposalService::class, 'defaultFunding');
+        $method->setAccessible(true);
+
+        $funding = $method->invoke($this->service(), 'Vacation Leave', 2.0, $this->balance(vl: 37.341, sl: 0, sil: 0));
+
         self::assertSame(2.0, $funding['paid_total']);
-        self::assertSame(3.0, $funding['total']);
-        self::assertNull($funding['bucket']);
-        self::assertCount(4, $funding['lines']);
+        self::assertSame(0.0, $funding['unpaid']);
+        self::assertSame(2.0, $funding['total']);
+        self::assertEqualsWithDelta($funding['paid_total'] + $funding['unpaid'], $funding['total'], 0.0005);
+
+        $large = $method->invoke($this->service(), 'Vacation Leave', 74.0, $this->balance(vl: 37.341, sl: 0, sil: 0));
+        self::assertSame(37.341, $large['paid_total']);
+        self::assertSame(36.659, $large['unpaid']);
+        self::assertSame(74.0, $large['total']);
+        self::assertEqualsWithDelta($large['paid_total'] + $large['unpaid'], $large['total'], 0.0005);
+    }
+
+    /** @dataProvider universalLeaveTypeProvider */
+    public function test_every_normal_leave_type_uses_sufficient_partial_and_zero_pooled_credit(
+        string $leaveType,
+    ): void {
+        $service = $this->service();
+
+        $sufficient = $service->validateRequestedFunding($leaveType, 1.0, [], $this->balance(vl: 5, sl: 0, sil: 0));
+        $partial = $service->validateRequestedFunding($leaveType, 2.0, [], $this->balance(vl: 0, sl: 0, sil: 0.5));
+        $zero = $service->validateRequestedFunding($leaveType, 1.0, [], $this->balance(vl: 0, sl: 0, sil: 0));
+
+        self::assertSame(1.0, $sufficient['paid_total'], $leaveType);
+        self::assertSame(0.0, $sufficient['unpaid'], $leaveType);
+        self::assertSame(0.5, $partial['paid_total'], $leaveType);
+        self::assertSame(1.5, $partial['unpaid'], $leaveType);
+        self::assertSame(0.0, $zero['paid_total'], $leaveType);
+        self::assertSame(1.0, $zero['unpaid'], $leaveType);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function universalLeaveTypeProvider(): array
+    {
+        return [
+            'vacation' => ['Vacation Leave'],
+            'sick' => ['Sick Leave'],
+            'maternity' => ['Maternity/Paternity'],
+            'forced' => ['Forced Leave'],
+            'sil' => ['Service Incentive Leave'],
+            'others' => ['Others'],
+        ];
     }
 
     public function test_canonical_type_cannot_move_paid_funding_to_another_bucket(): void
@@ -136,6 +224,10 @@ final class LeaveFilingFundingContractTest extends TestCase
         self::assertStringContainsString('view_schedule_review_table', $hrView);
         self::assertStringContainsString('Employee Requested Funding', $hrView);
         self::assertStringContainsString('Final Approval Result', $hrView);
+        self::assertStringContainsString('Final Total', $hrView);
+        foreach (['Approved VL', 'Approved SL', 'Approved SIL', 'Others Text', 'Funding Change Reason'] as $sourceLabel) {
+            self::assertStringNotContainsString($sourceLabel, $hrView);
+        }
         self::assertStringContainsString("$('.hr-final-readonly').toggle(!isPending);", $hrScript);
         self::assertStringNotContainsString('DTR Applied', $hrScript);
         self::assertStringNotContainsString('DTR Applied', $employeeScript);
@@ -152,28 +244,57 @@ final class LeaveFilingFundingContractTest extends TestCase
         self::assertIsString($view);
         self::assertIsString($script);
         self::assertIsString($css);
-        self::assertStringContainsString('Employee Information', $view);
-        self::assertStringContainsString('Leave Application Details', $view);
+        self::assertStringContainsString('Leave Request', $view);
         self::assertStringContainsString('Schedule / DTR Preview', $view);
-        self::assertStringContainsString('Funding and Credit Context', $view);
+        self::assertStringContainsString('Funding &amp; Leave Credits', $view);
         self::assertStringContainsString('Recommendation', $view);
         self::assertStringContainsString('Number of Working Days', $view);
         self::assertStringNotContainsString('Commutation', $view);
         foreach (['approved_vl', 'approved_sl', 'approved_sil', 'approved_unpaid', 'approved_other', 'funding_reason', 'hr_remark'] as $hrControl) {
             self::assertStringNotContainsString('id="'.$hrControl.'"', $view);
         }
-        self::assertStringContainsString('Recommendation Remark', $view);
+        self::assertStringContainsString('Approval Remark', $view);
         self::assertStringContainsString('Disapproval Reason', $view);
         self::assertStringContainsString('No ordinary Leave DTR effect is created before final HR approval.', $script);
-        self::assertStringContainsString('la-request-review-grid', $view);
+        self::assertStringContainsString('la-request-highlight', $view);
         self::assertStringContainsString('la-recommendation-grid', $view);
-        self::assertStringContainsString('grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr)', $css);
-        self::assertStringContainsString('grid-template-columns:repeat(2,minmax(0,1fr))', $css);
+        self::assertStringContainsString('grid-template-columns:repeat(2,minmax(0,1fr))', preg_replace('/\s+/', '', $css));
         self::assertStringContainsString("$('#btnApproveLeave').toggle(actionable);", $script);
         self::assertStringContainsString("$('#btnDisapproveLeave').toggle(actionable);", $script);
-        self::assertStringContainsString('Requested SIL', $view);
-        self::assertStringContainsString('Requested VL', $view);
-        self::assertStringContainsString('Requested SL', $view);
+        self::assertStringContainsString('Paid', $view);
+        self::assertStringContainsString('Unpaid', $view);
+        self::assertStringNotContainsString('Paid from Pooled Credit', $view);
+        self::assertStringNotContainsString('Unpaid Remainder', $view);
+        self::assertStringContainsString('Available pooled credit', $view);
+        self::assertStringNotContainsString('>SL<', $view);
+        self::assertStringNotContainsString('>VL<', $view);
+        self::assertStringNotContainsString('>SIL<', $view);
+        self::assertStringNotContainsString('id="requested_vl"', $view);
+        self::assertStringNotContainsString('id="requested_sl"', $view);
+        self::assertStringNotContainsString('id="requested_sil"', $view);
+    }
+
+    public function test_leave_filing_does_not_disable_sil_for_credit_balance_and_guards_stale_proposals(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $view = file_get_contents($root.'/resources/views/pages/employee_page/filling/leave/index.blade.php');
+        $script = file_get_contents($root.'/public/js/employee_page/filling/leave/leave.js');
+
+        self::assertIsString($view);
+        self::assertIsString($script);
+        self::assertStringContainsString('id="leave_service_incentive" value="Service Incentive Leave">', $view);
+        self::assertStringNotContainsString('value="Service Incentive Leave" disabled', $view);
+        self::assertStringContainsString(".prop('disabled', !currentLeaveBalance.is_sil_aware)", $script);
+        self::assertStringContainsString('proposalRequestSequence', $script);
+        self::assertStringContainsString('requestedKey !== proposalKey()', $script);
+        self::assertStringContainsString('Available leave credit is applied automatically.', $view);
+        self::assertStringContainsString('>Paid<', $view);
+        self::assertStringContainsString('>Unpaid<', $view);
+        self::assertStringContainsString('>Total Leave Days<', $view);
+        self::assertStringContainsString("$('#requested_paid').text(Number(funding.paid_total ?? 0).toFixed(3));", $script);
+        self::assertStringContainsString("$('#requested_unpaid_display').text(Number(funding.unpaid ?? 0).toFixed(3));", $script);
+        self::assertStringNotContainsString('Paid from pooled credit', $view);
+        self::assertStringNotContainsString('Unpaid remainder', $view);
     }
 
     private function service(): LeaveFundingProposalService

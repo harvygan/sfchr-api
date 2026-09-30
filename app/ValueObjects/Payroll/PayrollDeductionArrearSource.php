@@ -33,6 +33,14 @@ final readonly class PayrollDeductionArrearSource
             return;
         }
 
+        if ($sourceType === PayrollDeductionArrear::SOURCE_GENERAL_CHARGE) {
+            if (! $accountChargeId || ! $accountChargeScheduleId || $retentionScheduleId || $governmentLoanId || $governmentLoanScheduleId) {
+                throw new InvalidArgumentException('General Charge arrears require only an account charge and schedule reference.');
+            }
+
+            return;
+        }
+
         if ($sourceType === PayrollDeductionArrear::SOURCE_GOVERNMENT_LOAN) {
             if (! $governmentLoanId || ! $governmentLoanScheduleId || $retentionScheduleId || $accountChargeId || $accountChargeScheduleId) {
                 throw new InvalidArgumentException('Government Loan arrears require only loan and schedule references.');

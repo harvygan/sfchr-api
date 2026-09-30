@@ -53,7 +53,9 @@ final class EmployeeGovernmentLoanController extends Controller
             // Legacy department-routing input intentionally disabled. Keep this
             // commented for future restoration if the workflow is reintroduced:
             // 'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
-            'attachment' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
+            'attachment' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
+        ], [
+            'attachment.required' => 'Supporting document is required.',
         ]);
         $loan = $this->filing->file($this->currentEmployee(), $validated, $request->file('attachment'), Auth::id());
         // Legacy response retained for future restoration:

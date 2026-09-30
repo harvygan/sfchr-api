@@ -15,6 +15,7 @@ final class DepartmentApproverPermissionBundle
         'cash_advance' => ['operations manager cash advance approvals approve', 'operations manager cash advance approvals view'],
         'government_loan' => ['employee government loan approvals approve', 'employee government loan approvals view'],
         'service_charge' => ['employee service charge approval approve', 'employee service charge approval view'],
+        'general_charge' => ['employee general charge approvals approve', 'employee general charge approvals view'],
     ];
 
     /**
@@ -29,6 +30,7 @@ final class DepartmentApproverPermissionBundle
         'operations manager cash advance approvals reject',
         'employee government loan approvals reject',
         'employee service charge approval disapprove',
+        'employee general charge approvals reject',
     ];
 
     /** @return array<int, string> */

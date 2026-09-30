@@ -111,6 +111,102 @@ class ApprovalPageUiContractTest extends TestCase
         }
     }
 
+    public function test_account_charge_filing_uses_shared_category_source_and_frequency_specific_controls(): void
+    {
+        $view = $this->read('resources/views/pages/transaction/general_charge_atd_filing.blade.php');
+        $script = $this->read('public/js/transaction/general_charge_atd_filing.js');
+        $controller = $this->read('app/Http/Controllers/Pages/Transactions/GeneralChargeAuthorizationController.php');
+        $routes = $this->read('routes/web.php');
+
+        self::assertStringContainsString('id="gcEmployee"', $view);
+        self::assertStringContainsString('id="gcEmployeeCodePreview"', $view);
+        self::assertStringContainsString('id="gcEmployeeDepartmentPreview"', $view);
+        self::assertStringContainsString('id="gcEmployeePositionPreview"', $view);
+        self::assertStringContainsString('id="gcEmployeeDateHiredPreview"', $view);
+        self::assertStringContainsString("employees: @json(route('transaction.account_charge.employees'))", $view);
+        self::assertStringContainsString("categories: @json(route('transaction.account_charge.categories.list'))", $view);
+        self::assertStringContainsString("weeklyPeriods: @json(route('transaction.account_charge.weekly-periods'))", $view);
+        self::assertStringContainsString('id="gcCategorySetupTable"', $view);
+        self::assertStringContainsString('id="gcCategoryForm" method="post" action="{{ route(\'transaction.account_charge.categories.store\') }}"', $view);
+        self::assertStringContainsString('type="submit" id="gcCategorySave"', $view);
+        self::assertStringNotContainsString('gcCategoryOrder', $view);
+        self::assertStringNotContainsString('>Order</th>', $view);
+        self::assertStringContainsString('id="gcRegularFrequencyControls"', $view);
+        self::assertStringContainsString('id="gcWeeklyFrequencyControls"', $view);
+        self::assertStringContainsString('id="gcAutoStartPeriod"', $view);
+        self::assertStringContainsString('id="gcStartMonth"', $view);
+        self::assertStringContainsString('id="gcStartPayPeriod"', $view);
+        self::assertStringContainsString('id="gcSelectAllWeeklyPeriods"', $view);
+        self::assertStringContainsString('data-frequency-panel="weekly"', $view);
+        self::assertStringContainsString('id="gcInstallmentCount"', $view);
+        self::assertStringContainsString('id="gcSchedulePreview"', $view);
+        self::assertStringContainsString('id="gcCalculatedEndPeriod"', $view);
+        self::assertStringContainsString('general_charge_atd_filing.js', $view);
+        self::assertStringNotContainsString('@foreach($categories as $category)', $view);
+        self::assertStringNotContainsString('Deduction Method', $view);
+        self::assertStringNotContainsString('Installment Amount', $view);
+
+        self::assertStringContainsString('function setupEmployeeSearch()', $script);
+        self::assertStringContainsString('function initializeManagementTable()', $script);
+        self::assertStringContainsString('responsive: false', $script);
+        self::assertStringContainsString('initializeManagementTable();', $script);
+        self::assertStringNotContainsString('ACCOUNT_CHARGE_DIAGNOSTIC', $script);
+        self::assertStringNotContainsString('ajaxPrefilter', $script);
+        self::assertStringContainsString('processResults: response => {', $script);
+        self::assertStringContainsString('employeeOptionsById[String(employee.id)] = employee', $script);
+        self::assertStringContainsString('transport: function (params, success, failure)', $script);
+        self::assertStringContainsString('success(response);', $script);
+        self::assertStringContainsString('failure(xhr);', $script);
+        self::assertStringContainsString("on('change.gcAccountCharge', frequencyChanged)", $script);
+        self::assertStringContainsString('function syncManualStartFields()', $script);
+        self::assertStringContainsString('function syncFrequencyControls(clearOppositeSelection = false)', $script);
+        self::assertStringContainsString("$('.gc-regular-frequency:checked')", $script);
+        self::assertStringContainsString("$('.gc-weekly-period:checked')", $script);
+        self::assertStringContainsString("addEventListener('shown.bs.modal'", $script);
+        self::assertStringContainsString("id=\"gcCategoryFeedback\"", $view);
+        self::assertStringContainsString("'Category saved.'", $script);
+        self::assertStringContainsString("const categoryForm = $('#gcCategoryForm');", $script);
+        self::assertStringContainsString("categoryForm.off('submit.gcAccountCharge').on('submit.gcAccountCharge'", $script);
+        self::assertStringContainsString('event.preventDefault();', $script);
+        self::assertStringContainsString("is_active: $('#gcCategoryActive').is(':checked') ? 1 : 0", $script);
+        self::assertStringContainsString('Calculating schedule', $script);
+        self::assertStringContainsString('Categories could not be loaded', $script);
+
+        self::assertStringContainsString("Route::get('/weekly-periods', 'weeklyPeriods')", $routes);
+        self::assertStringContainsString("Route::get('/categories/list', 'categories')", $routes);
+        self::assertStringContainsString('function weeklyPeriods(Request $request)', $controller);
+        self::assertStringContainsString('EmployeeChargeCategory::query()', $controller);
+    }
+
+    public function test_account_charge_cleanup_keeps_report_payables_and_print_contracts_separate(): void
+    {
+        $reportView = $this->read('resources/views/pages/report/account_charges.blade.php');
+        $reportScript = $this->read('public/js/report/account_charges.js');
+        $reportController = $this->read('app/Http/Controllers/Pages/Transactions/EmployeeAccountChargeController.php');
+        $payablesView = $this->read('resources/views/pages/employee_page/payables/index.blade.php');
+        $payablesController = $this->read('app/Http/Controllers/Employee_Pages/EmployeePayablesController.php');
+        $payablesScript = $this->read('public/js/employee_page/payables/payables.js');
+        $printView = $this->read('resources/views/pages/report/account_charge_atd_print.blade.php');
+        $printService = $this->read('app/Services/GeneralChargeAtdPrintService.php');
+
+        self::assertStringContainsString('@foreach($categories as $category)', $reportView);
+        self::assertStringContainsString("category: $('#accountChargeCategory').val()", $reportScript);
+        self::assertStringContainsString("where('source_type', EmployeeAccountCharge::SOURCE_GENERAL_CHARGE)", $reportController);
+        self::assertStringContainsString("EmployeeChargeCategory::query()", $reportController);
+        self::assertStringContainsString('id="sumAccountCharge"', $payablesView);
+        self::assertStringContainsString('total_account_charge_amount', $payablesController);
+        self::assertStringContainsString("row.source_type === 'general_charge'", $payablesScript);
+        self::assertStringContainsString('window.openPrintPreview', $reportScript);
+        self::assertStringContainsString('retention-atd.css', $printView);
+        self::assertStringContainsString('Purpose:', $printView);
+        self::assertStringNotContainsString('Reason / Description:', $printView);
+        self::assertStringNotContainsString('Proposed deduction schedule', $printView);
+        self::assertStringNotContainsString('Approval / authorization record', $printView);
+        self::assertStringNotContainsString('Current Request Status', $printView);
+        self::assertStringContainsString("'particulars' => 'Account Charge — '", $printService);
+        self::assertStringContainsString("'purpose' => " . '$purpose', $printService);
+    }
+
     public function test_rejected_filter_values_are_preserved_but_displayed_as_disapproved(): void
     {
         $views = [
