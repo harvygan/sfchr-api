@@ -7,6 +7,8 @@ let lateTable = null;
 let latePostedTable = null;
 let latePostModal = null;
 let latePostedListModal = null;
+const LATE_TABLE_DOM = "<'dt-scroll'tr>";
+const LATE_MODAL_TABLE_DOM = "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
 
 let latePostState = {
     dtrid: '',
@@ -72,7 +74,7 @@ function initLateTable() {
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        dom: LATE_TABLE_DOM,
         pageLength: 10,
         language: {
             emptyTable: 'No evaluated late records found.'
@@ -82,6 +84,7 @@ function initLateTable() {
             { targets: [6], className: 'text-center', orderable: false, searchable: false }
         ]
     });
+    window.LeaveCreditDataTableFooter?.bind(lateTable);
 }
 
 function initLatePostedTable() {
@@ -95,7 +98,7 @@ function initLatePostedTable() {
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        dom: LATE_MODAL_TABLE_DOM,
         pageLength: 10,
         language: {
             emptyTable: 'No posted late records found.'

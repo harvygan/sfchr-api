@@ -855,7 +855,7 @@
             </table>
           </div>
         </div>
-        <div class="dt-bottom-host" data-table-host="dtrTable"></div>
+        <div class="dt-bottom-host" data-table-host="dtrTable" data-page-window="adjacent"></div>
       </div>
 
     </div>
@@ -1063,17 +1063,26 @@
 </div>
 
 <div class="modal fade" id="latePostModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-    <div class="modal-content border-0 shadow-lg late-post-wrap">
-      <div class="modal-header px-4 py-3">
-        <h5 class="modal-title fw-semibold mb-0">Post Form</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+  <div class="modal-dialog modal-xl dtr-post-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg late-post-wrap dtr-post-modal">
+      <div class="modal-header dtr-post-header">
+        <div class="dtr-modal-heading">
+          <span class="dtr-modal-icon" aria-hidden="true"><i class="fas fa-file-signature"></i></span>
+          <div>
+            <h5 class="modal-title fw-semibold mb-0">Post Form</h5>
+            <p class="mb-0 text-muted">Review salary posting or convert eligible late minutes into leave credit.</p>
+          </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
-      <div class="modal-body px-4 py-3">
-        <div class="fw-semibold mb-2" id="latePostEmployeeName">Employee</div>
+      <div class="modal-body dtr-post-body">
+        <div class="dtr-post-employee">
+          <span class="dtr-employee-icon" aria-hidden="true"><i class="fas fa-user"></i></span>
+          <div><div class="dtr-employee-label">Employee</div><div class="dtr-employee-name" id="latePostEmployeeName">Employee</div></div>
+        </div>
 
-        <ul class="nav nav-tabs mb-3" id="latePostTabs" role="tablist">
+        <ul class="nav nav-tabs dtr-post-tabs mb-3" id="latePostTabs" role="tablist">
           <li class="nav-item" role="presentation">
             <button class="nav-link active" id="late-salary-tab" data-bs-toggle="tab" data-bs-target="#lateSalaryPane" type="button" role="tab">
               Salary
@@ -1166,6 +1175,7 @@
           <div class="tab-pane fade late-leave-pane" id="lateLeavePane" role="tabpanel">
             <div class="late-leave-panel mb-3">
               <div class="late-leave-section-title">
+                <span class="dtr-section-icon" aria-hidden="true"><i class="fas fa-hand-holding-heart"></i></span>
                 <div>
                   <div class="fw-semibold">Leave Credit Allocation</div>
                   <div class="small text-muted">Set how many eligible late minutes to convert. Eligible sources are pooled automatically, oldest first, while retaining each source date's schedule basis.</div>
@@ -1200,6 +1210,7 @@
             </div>
             <div class="late-leave-panel late-leave-summary-card" id="lateLeaveCreditSummary" aria-live="polite">
               <div class="late-leave-section-title mb-2">
+                <span class="dtr-section-icon" aria-hidden="true"><i class="fas fa-chart-pie"></i></span>
                 <div>
                   <div class="fw-semibold">Leave Credit Summary</div>
                   <div class="small text-muted">Server-authoritative preview; posting revalidates the current balance.</div>
@@ -1219,6 +1230,7 @@
             </div>
             <div class="late-leave-panel mb-3 d-none" id="lateLeaveCreditBalances">
               <div class="late-leave-section-title mb-2">
+                <span class="dtr-section-icon" aria-hidden="true"><i class="fas fa-wallet"></i></span>
                 <div>
                   <div class="fw-semibold">Employee leave-credit balances</div>
                   <div class="small text-muted">Select a card to choose the leave type. Remaining is the current balance; Available is the amount that can be posted.</div>
@@ -1247,6 +1259,7 @@
             </div>
             <div class="late-leave-panel late-leave-source-panel mb-3">
               <div class="late-leave-section-title mb-2">
+                <span class="dtr-section-icon" aria-hidden="true"><i class="fas fa-list-alt"></i></span>
                 <div>
                   <div class="fw-semibold">Source coverage</div>
                   <div class="small text-muted">Review the DTR dates included in this allocation.</div>
@@ -1269,6 +1282,7 @@
             </div>
             <div class="late-leave-post-period mb-3">
               <div class="late-leave-section-title">
+                <span class="dtr-section-icon" aria-hidden="true"><i class="fas fa-calendar-alt"></i></span>
                 <div>
                   <div class="fw-semibold">Payroll Posting Period</div>
                   <div class="small text-muted">Select the payroll month, year, coverage type, and period that will receive this DTR posting.</div>

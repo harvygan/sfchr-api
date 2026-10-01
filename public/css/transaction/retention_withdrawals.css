@@ -186,8 +186,8 @@
 }
 
 #retentionWithdrawalsTable {
-  width: 100% !important;
-  min-width: 940px !important;
+  width: max-content !important;
+  min-width: 100% !important;
   margin: 0 !important;
   border-collapse: separate;
   border-spacing: 0;
@@ -255,7 +255,6 @@
 
 #retentionWithdrawalsTable thead th:last-child,
 #retentionWithdrawalsTable tbody td:last-child {
-  min-width: 120px;
   text-align: right;
   white-space: nowrap;
 }

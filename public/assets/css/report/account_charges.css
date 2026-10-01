@@ -175,8 +175,8 @@
     table-layout: auto;
     border-collapse: separate;
     border-spacing: 0;
-    width: 100% !important;
-    min-width: 1560px;
+    width: max-content !important;
+    min-width: 100% !important;
     margin: 0 !important;
 }
 
@@ -210,7 +210,6 @@
 
 #accountChargesReportPage #accountChargesTable th:last-child,
 #accountChargesReportPage #accountChargesTable td:last-child {
-    min-width: 88px;
     text-align: right;
 }
 

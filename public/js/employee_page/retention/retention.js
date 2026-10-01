@@ -230,13 +230,13 @@ function initTables() {
         ...tableOptions,
         language: { ...tableOptions.language, emptyTable: 'No payroll retention transactions have been posted yet.' }
     });
-    setupRetentionTableControls(retentionTransactionsTable, 'retentionTransactionsTable');
+    window.LeaveCreditDataTableFooter?.bind(retentionTransactionsTable);
 
     retentionWithdrawalsTable = $('#retentionWithdrawalsTable').DataTable({
         ...tableOptions,
         language: { ...tableOptions.language, emptyTable: 'No withdrawal requests found.' }
     });
-    setupRetentionTableControls(retentionWithdrawalsTable, 'retentionWithdrawalsTable');
+    window.LeaveCreditDataTableFooter?.bind(retentionWithdrawalsTable);
 
     retentionProjectedTable = $('#retentionProjectedTable').DataTable({
         ...tableOptions,
@@ -252,7 +252,7 @@ function initTables() {
         ],
         language: { ...tableOptions.language, emptyTable: 'No Retention deduction schedule is available.' }
     });
-    setupRetentionTableControls(retentionProjectedTable, 'retentionProjectedTable');
+    window.LeaveCreditDataTableFooter?.bind(retentionProjectedTable);
 
     retentionAuthorizationsTable = $('#retentionAuthorizationsTable').DataTable({
         ...tableOptions,
@@ -270,7 +270,7 @@ function initTables() {
         ],
         language: { ...tableOptions.language, emptyTable: 'No Retention authorizations found.' }
     });
-    setupRetentionTableControls(retentionAuthorizationsTable, 'retentionAuthorizationsTable');
+    window.LeaveCreditDataTableFooter?.bind(retentionAuthorizationsTable);
 }
 
 function loadSummary() {

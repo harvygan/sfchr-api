@@ -248,7 +248,7 @@
   border-collapse: separate;
   border-spacing: 0;
   width: max-content !important;
-  min-width: 1080px !important;
+  min-width: 100% !important;
   margin: 0 !important;
 }
 
@@ -293,7 +293,6 @@
 }
 
 .retention-request-table-shell td:last-child {
-  min-width: 110px;
   text-align: right;
   white-space: nowrap;
 }

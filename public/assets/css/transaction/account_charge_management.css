@@ -736,14 +736,47 @@
 
 .gc-account-charge-modal .gc-category-active {
     display: flex;
+    height: 40px;
     min-height: 40px;
     align-items: center;
     gap: .5rem;
     margin: 0;
-    padding: .45rem .65rem;
+    padding: 0 .65rem;
     border: 1px solid #dce3eb;
     border-radius: 8px;
     background: #fff;
+}
+
+.gc-account-charge-modal .gc-category-active .form-check-input {
+    flex: 0 0 auto;
+    margin: 0;
+}
+
+.gc-account-charge-modal .gc-category-active .form-check-label {
+    margin: 0;
+    line-height: 1;
+}
+
+.gc-account-charge-modal .gc-category-table-wrap .gc-category-edit,
+.gc-account-charge-modal .gc-category-table-wrap .gc-category-deactivate {
+    display: inline-flex;
+    width: 38px;
+    height: 36px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+}
+
+.gc-account-charge-modal .gc-category-table-wrap .gc-category-deactivate {
+    color: #dc3545;
+    border-color: #dc3545;
+}
+
+.gc-account-charge-modal .gc-category-table-wrap .gc-category-deactivate:hover,
+.gc-account-charge-modal .gc-category-table-wrap .gc-category-deactivate:focus-visible {
+    color: #fff;
+    background: #dc3545;
+    border-color: #dc3545;
 }
 
 .gc-account-charge-modal .gc-setup-section__heading {
@@ -1072,5 +1105,209 @@
     .gc-account-charge-modal .gc-setup-section__heading > .btn {
         grid-column: 1 / -1;
         justify-self: end;
+    }
+}
+
+/* The filing form follows the Retention request layout: a wide form column and
+   a compact confirmation column that stays visible while the body scrolls. */
+.gc-account-charge-modal .gc-account-charge-dialog {
+    width: 100%;
+    max-width: min(94vw, 1240px);
+}
+
+#accountChargeFilingModal .gc-account-charge-content {
+    border: 0;
+    border-radius: 18px;
+}
+
+#accountChargeFilingModal .modal-header {
+    padding: 1.25rem 1.5rem;
+}
+
+#accountChargeFilingModal .modal-body {
+    padding: 1.25rem 1.5rem;
+}
+
+#accountChargeFilingModal .modal-footer {
+    padding: .9rem 1.5rem;
+}
+
+#accountChargeFilingModal .gc-filing-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+    gap: 1rem;
+    align-items: start;
+}
+
+#accountChargeFilingModal .gc-filing-main,
+#accountChargeFilingModal .gc-filing-aside {
+    min-width: 0;
+}
+
+#accountChargeFilingModal .gc-form-section {
+    padding: 1rem;
+    border-radius: 14px;
+}
+
+#accountChargeFilingModal .gc-form-section__heading {
+    margin-bottom: 1rem;
+}
+
+#accountChargeFilingModal .gc-form-section__eyebrow,
+#accountChargeFilingModal .gc-charge-summary__eyebrow {
+    margin-bottom: .2rem;
+    color: #1769ff;
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .045em;
+    text-transform: uppercase;
+}
+
+#accountChargeFilingModal .gc-charge-summary {
+    position: sticky;
+    top: 0;
+    overflow: hidden;
+    border: 1px solid #dfe7f0;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, .06);
+}
+
+#accountChargeFilingModal .gc-charge-summary__header {
+    padding: 1.25rem;
+    border-bottom: 1px solid #dfe7f0;
+    background: #eff6ff;
+}
+
+#accountChargeFilingModal .gc-charge-summary__header h5 {
+    margin: 0 0 .35rem;
+    color: #263449;
+    font-size: 1.08rem;
+    font-weight: 700;
+}
+
+#accountChargeFilingModal .gc-charge-summary__header p {
+    margin: 0;
+    color: #718096;
+    font-size: .82rem;
+    line-height: 1.45;
+}
+
+#accountChargeFilingModal .gc-charge-summary__body {
+    padding: 1rem 1.25rem 1.15rem;
+}
+
+#accountChargeFilingModal .gc-charge-summary__employee {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+}
+
+#accountChargeFilingModal .gc-charge-summary__employee-icon {
+    display: inline-flex;
+    width: 38px;
+    height: 38px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    border-radius: 11px;
+    background: #eaf2ff;
+    color: #1769ff;
+}
+
+#accountChargeFilingModal .gc-charge-summary__employee-copy {
+    min-width: 0;
+}
+
+#accountChargeFilingModal .gc-charge-summary__employee-copy > span,
+#accountChargeFilingModal .gc-charge-summary__employee-copy > small {
+    display: block;
+    color: #718096;
+    font-size: .72rem;
+}
+
+#accountChargeFilingModal .gc-charge-summary__employee-copy > span {
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+#accountChargeFilingModal .gc-charge-summary__employee-copy > strong {
+    display: block;
+    overflow-wrap: anywhere;
+    color: #263449;
+    font-size: .95rem;
+}
+
+#accountChargeFilingModal .gc-charge-summary__rows {
+    display: grid;
+    gap: .65rem;
+    margin-top: .65rem;
+}
+
+#accountChargeFilingModal .gc-charge-summary__rows > div {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-bottom: .6rem;
+    border-bottom: 1px solid #edf1f5;
+}
+
+#accountChargeFilingModal .gc-charge-summary__rows > div:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+#accountChargeFilingModal .gc-charge-summary__rows span {
+    color: #718096;
+    font-size: .8rem;
+}
+
+#accountChargeFilingModal .gc-charge-summary__rows strong {
+    max-width: 62%;
+    color: #334155;
+    font-size: .82rem;
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+#accountChargeFilingModal .gc-charge-summary__divider {
+    height: 1px;
+    margin: 1rem 0;
+    background: #e8edf3;
+}
+
+#accountChargeFilingModal .gc-charge-summary__note {
+    margin-top: 1rem;
+    padding: .75rem;
+    border: 1px solid #a9e3f2;
+    border-radius: 10px;
+    background: #ecfbff;
+    color: #0ea5c6;
+    font-size: .78rem;
+    line-height: 1.45;
+}
+
+@media (max-width: 991.98px) {
+    #accountChargeFilingModal .gc-filing-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    #accountChargeFilingModal .gc-charge-summary {
+        position: static;
+    }
+}
+
+@media (max-width: 575.98px) {
+    #accountChargeFilingModal .modal-header,
+    #accountChargeFilingModal .modal-body,
+    #accountChargeFilingModal .modal-footer {
+        padding-right: 1rem;
+        padding-left: 1rem;
+    }
+
+    #accountChargeFilingModal .gc-charge-summary__rows > div {
+        gap: .5rem;
     }
 }

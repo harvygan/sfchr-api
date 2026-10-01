@@ -90,8 +90,6 @@ $(function () {
     }
 
     function initTables() {
-        const dtDom = "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
-
         leaveTable = $leaveTable.DataTable({
             processing: true,
             paging: true,
@@ -100,8 +98,9 @@ $(function () {
             lengthChange: true,
             autoWidth: false,
             responsive: false,
-            dom: dtDom,
+            dom: "<'dt-scroll'tr>",
             pageLength: 10,
+            lengthMenu: [10, 25, 50, 100],
             language: {
                 emptyTable: 'No data available in table'
             },
@@ -109,6 +108,8 @@ $(function () {
                 { targets: [7], orderable: false, searchable: false, className: 'text-end' }
             ]
         });
+
+        window.LeaveCreditDataTableFooter?.bind(leaveTable);
 
     }
 

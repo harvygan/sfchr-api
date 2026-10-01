@@ -131,7 +131,7 @@
   }
 
   function adjustmentColumn(adjustment, index, type) {
-    const display = type === 'display' || type === 'filter' || type === undefined;
+    const display = type === 'display' || type === undefined;
     if (index === 0) {
       const identity = adjustment.employee?.code || '';
       return display
@@ -193,10 +193,8 @@
       lengthChange: true,
       autoWidth: false,
       responsive: false,
-      scrollX: true,
-      scrollY: window.LeaveCreditDataTableViewport?.initialHeight || '430px',
-      scrollCollapse: false,
-      layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
+      scrollX: false,
+      dom: 't',
       pageLength: 10,
       lengthMenu: [10, 25, 50, 100],
       order: [[3, 'desc'], [4, 'desc']],
@@ -430,14 +428,17 @@
   initializeEmployeeFilters();
   registerEmployeeFilters();
   adjustmentTable = initializeDataTable();
-  window.LeaveCreditDataTableViewport?.bind(adjustmentTable);
   populateTargets();
   resetAddForm();
 
   const search = document.getElementById('leaveCreditAdjustmentSearch');
   search?.addEventListener('input', () => adjustmentTable?.search(search.value).draw());
-  document.getElementById('leaveCreditAdjustmentBranchFilter')?.addEventListener('change', () => adjustmentTable?.draw());
-  document.getElementById('leaveCreditAdjustmentDepartmentFilter')?.addEventListener('change', () => adjustmentTable?.draw());
+  const $filters = window.jQuery;
+  if ($filters) {
+    $filters('#leaveCreditAdjustmentBranchFilter, #leaveCreditAdjustmentDepartmentFilter')
+      .off('change.leaveCreditFilters')
+      .on('change.leaveCreditFilters', () => adjustmentTable?.draw());
+  }
   document.getElementById('addLeaveCreditAdjustmentButton')?.addEventListener('click', () => { resetAddForm(); addModal?.show(); });
   document.getElementById('previewLeaveCreditAdjustment')?.addEventListener('click', () => void prepareAddPreview());
   document.getElementById('confirmLeaveCreditAdjustment')?.addEventListener('click', () => void postAdjustment());

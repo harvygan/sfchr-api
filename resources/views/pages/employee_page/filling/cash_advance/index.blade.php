@@ -5,6 +5,7 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/cash-advance-page.css') }}?v={{ filemtime(public_path('assets/css/employee_page/cash-advance-page.css')) }}">
 <style>
     .cash-advance-request-dialog { max-width: 1120px !important; }
     .cash-advance-request-modal .modal-content { border-radius: 20px; }
@@ -116,7 +117,7 @@
 @endpush
 
 @section('content')
-<div class="page-section employee-filing-page" id="employeeCashAdvancePage">
+<div class="page-section employee-filing-page cash-advance-page" id="employeeCashAdvancePage">
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
@@ -153,10 +154,9 @@
             </div>
         @endif
         <div class="card-body">
-            <div class="employee-filing-filters">
-                <div class="row g-3 align-items-end">
-                    <div class="col-lg-3 col-md-6">
-                    <label class="form-label fw-semibold mb-1">Status</label>
+            <div class="employee-filing-filters cash-advance-filter-panel">
+                <div class="cash-advance-filter">
+                    <label class="form-label" for="cashAdvanceStatus">Status</label>
                     <select class="form-select" id="cashAdvanceStatus">
                         <option value="all">All</option>
                         <option value="pending">Pending</option>
@@ -166,27 +166,31 @@
                         <option value="rejected">Disapproved</option>
                         <option value="cancelled">Cancelled</option>
                     </select>
-                    </div>
                 </div>
             </div>
 
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0 w-100" id="cashAdvanceTable">
-                    <thead class="table-light text-uppercase small">
-                        <tr>
-                            <th>No.</th>
-                            <th>Requested</th>
-                            <th>Approved</th>
-                            <th>Paid</th>
-                            <th>Balance</th>
-                            <th>Requested At</th>
-                            <th>Authorized</th>
-                            <th>Status</th>
-                            <th class="text-end">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
+            <div class="cash-advance-table-shell">
+                <div class="table-responsive">
+                    <div class="table-scroll">
+                        <table class="table table-hover align-middle mb-0 w-100" id="cashAdvanceTable">
+                            <thead class="table-light text-uppercase small">
+                                <tr>
+                                    <th>No.</th>
+                                    <th>Requested</th>
+                                    <th>Approved</th>
+                                    <th>Paid</th>
+                                    <th>Balance</th>
+                                    <th>Requested At</th>
+                                    <th>Authorized</th>
+                                    <th>Status</th>
+                                    <th class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="dt-bottom-host" data-table-host="cashAdvanceTable" data-page-window="adjacent"></div>
             </div>
         </div>
     </div>
@@ -342,5 +346,6 @@ window.pageConfig = {
     canPrint: @json(auth()->user()?->can('employee cash advance print') ?? false)
 };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/employee_page/filling/cash_advance/cash_advance.js') }}?v={{ filemtime(public_path('js/employee_page/filling/cash_advance/cash_advance.js')) }}"></script>
 @endpush

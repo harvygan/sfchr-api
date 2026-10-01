@@ -1,0 +1,402 @@
+:is(
+  #retentionManagerApproval,
+  #accountChargeApprovalsPage,
+  #serviceChargeApprovalPage,
+  #retentionWithdrawalManagerApproval,
+  #valeManagerApproval
+) .dt-bottom-host {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border-top: 1px solid rgba(15, 23, 42, .08);
+  background: #fff;
+}
+
+:is(
+  #retentionManagerApproval,
+  #accountChargeApprovalsPage,
+  #serviceChargeApprovalPage,
+  #retentionWithdrawalManagerApproval,
+  #valeManagerApproval
+) .dt-bottom-host:empty {
+  display: none;
+}
+
+:is(
+  #retentionManagerApproval,
+  #accountChargeApprovalsPage,
+  #serviceChargeApprovalPage,
+  #retentionWithdrawalManagerApproval,
+  #valeManagerApproval
+) .dt-bottom {
+  display: grid;
+  grid-template-columns: max-content 1fr max-content;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+  column-gap: 16px;
+  row-gap: 8px;
+  margin: 0 !important;
+  padding: 8px 10px;
+  border: 0;
+}
+
+:is(
+  #retentionManagerApproval,
+  #accountChargeApprovalsPage,
+  #serviceChargeApprovalPage,
+  #retentionWithdrawalManagerApproval,
+  #valeManagerApproval
+) .dt-footer__length,
+:is(
+  #retentionManagerApproval,
+  #accountChargeApprovalsPage,
+  #serviceChargeApprovalPage,
+  #retentionWithdrawalManagerApproval,
+  #valeManagerApproval
+) .dt-footer__info,
+:is(
+  #retentionManagerApproval,
+  #accountChargeApprovalsPage,
+  #serviceChargeApprovalPage,
+  #retentionWithdrawalManagerApproval,
+  #valeManagerApproval
+) .dt-footer__paginate {
+  min-width: 0;
+}
+
+:is(
+  #retentionManagerApproval,
+  #accountChargeApprovalsPage,
+  #serviceChargeApprovalPage,
+  #retentionWithdrawalManagerApproval,
+  #valeManagerApproval
+) .dt-footer__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+:is(
+  #retentionManagerApproval,
+  #accountChargeApprovalsPage,
+  #serviceChargeApprovalPage,
+  #retentionWithdrawalManagerApproval,
+  #valeManagerApproval
+) .dt-footer__select {
+  width: 70px;
+  min-width: 70px;
+  height: 38px;
+  padding: 0 30px 0 12px;
+  border: 1px solid rgba(15, 23, 42, .14);
+  border-radius: 8px;
+  background-color: #fff;
+  box-shadow: none !important;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+:is(
+  #retentionManagerApproval,
+  #accountChargeApprovalsPage,
+  #serviceChargeApprovalPage,
+  #retentionWithdrawalManagerApproval,
+  #valeManagerApproval
+) .dt-footer__info {
+  color: #374151;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: center;
+  white-space: nowrap;
+}
+
+:is(
+  #retentionManagerApproval,
+  #accountChargeApprovalsPage,
+  #serviceChargeApprovalPage,
+  #retentionWithdrawalManagerApproval,
+  #valeManagerApproval
+) .dt-footer__paginate {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+:is(
+  #retentionManagerApproval,
+  #accountChargeApprovalsPage,
+  #serviceChargeApprovalPage,
+  #retentionWithdrawalManagerApproval,
+  #valeManagerApproval
+) .dt-page-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: #fff;
+  color: #475569;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+
+:is(
+  #retentionManagerApproval,
+  #accountChargeApprovalsPage,
+  #serviceChargeApprovalPage,
+  #retentionWithdrawalManagerApproval,
+  #valeManagerApproval
+) .dt-page-btn:hover:not(.is-disabled):not(.is-active),
+:is(
+  #retentionManagerApproval,
+  #accountChargeApprovalsPage,
+  #serviceChargeApprovalPage,
+  #retentionWithdrawalManagerApproval,
+  #valeManagerApproval
+) .dt-page-btn.is-active {
+  border-color: rgba(15, 23, 42, .14);
+  background: #f8fafc;
+  color: #111827;
+}
+
+:is(
+  #retentionManagerApproval,
+  #accountChargeApprovalsPage,
+  #serviceChargeApprovalPage,
+  #retentionWithdrawalManagerApproval,
+  #valeManagerApproval
+) .dt-page-btn.is-disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 767.98px) {
+  :is(
+    #retentionManagerApproval,
+    #accountChargeApprovalsPage,
+    #serviceChargeApprovalPage,
+    #retentionWithdrawalManagerApproval,
+    #valeManagerApproval
+  ) .dt-bottom {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  :is(
+    #retentionManagerApproval,
+    #accountChargeApprovalsPage,
+    #serviceChargeApprovalPage,
+    #retentionWithdrawalManagerApproval,
+    #valeManagerApproval
+  ) .dt-footer__paginate {
+    justify-self: center;
+  }
+}
+
+/* Share the same pager with the Approval Leave and Overtime filing pages. */
+:is(
+  #leaveApproval,
+  #travelPassApprovalPage,
+  #officialBusinessApproval,
+  #overtimeRequestApproval
+) .dt-bottom-host {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border-top: 1px solid rgba(15, 23, 42, .08);
+  background: #fff;
+}
+
+:is(
+  #leaveApproval,
+  #travelPassApprovalPage,
+  #officialBusinessApproval,
+  #overtimeRequestApproval
+) .dt-bottom-host:empty {
+  display: none;
+}
+
+:is(
+  #leaveApproval,
+  #travelPassApprovalPage,
+  #officialBusinessApproval,
+  #overtimeRequestApproval
+) .dt-bottom {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+  column-gap: 16px;
+  row-gap: 8px;
+  margin: 0 !important;
+  padding: 8px 10px;
+  border: 0;
+}
+
+:is(
+  #leaveApproval,
+  #travelPassApprovalPage,
+  #officialBusinessApproval,
+  #overtimeRequestApproval
+) .dt-footer__length,
+:is(
+  #leaveApproval,
+  #travelPassApprovalPage,
+  #officialBusinessApproval,
+  #overtimeRequestApproval
+) .dt-footer__info,
+:is(
+  #leaveApproval,
+  #travelPassApprovalPage,
+  #officialBusinessApproval,
+  #overtimeRequestApproval
+) .dt-footer__paginate {
+  min-width: 0;
+}
+
+:is(
+  #leaveApproval,
+  #travelPassApprovalPage,
+  #officialBusinessApproval,
+  #overtimeRequestApproval
+) .dt-footer__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+:is(
+  #leaveApproval,
+  #travelPassApprovalPage,
+  #officialBusinessApproval,
+  #overtimeRequestApproval
+) .dt-footer__select {
+  width: 70px;
+  min-width: 70px;
+  height: 38px;
+  padding: 0 30px 0 12px;
+  border: 1px solid rgba(15, 23, 42, .14);
+  border-radius: 8px;
+  background-color: #fff;
+  box-shadow: none !important;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+:is(
+  #leaveApproval,
+  #travelPassApprovalPage,
+  #officialBusinessApproval,
+  #overtimeRequestApproval
+) .dt-footer__info {
+  color: #374151;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: center;
+  white-space: nowrap;
+}
+
+:is(
+  #leaveApproval,
+  #travelPassApprovalPage,
+  #officialBusinessApproval,
+  #overtimeRequestApproval
+) .dt-footer__paginate {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+:is(
+  #leaveApproval,
+  #travelPassApprovalPage,
+  #officialBusinessApproval,
+  #overtimeRequestApproval
+) .dt-page-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: #fff;
+  color: #475569;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+
+:is(
+  #leaveApproval,
+  #travelPassApprovalPage,
+  #officialBusinessApproval,
+  #overtimeRequestApproval
+) .dt-page-btn:hover:not(.is-disabled):not(.is-active),
+:is(
+  #leaveApproval,
+  #travelPassApprovalPage,
+  #officialBusinessApproval,
+  #overtimeRequestApproval
+) .dt-page-btn.is-active {
+  border-color: rgba(15, 23, 42, .14);
+  background: #f8fafc;
+  color: #111827;
+}
+
+:is(
+  #leaveApproval,
+  #travelPassApprovalPage,
+  #officialBusinessApproval,
+  #overtimeRequestApproval
+) .dt-page-btn.is-disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 767.98px) {
+  :is(
+    #leaveApproval,
+    #travelPassApprovalPage,
+    #officialBusinessApproval,
+    #overtimeRequestApproval
+  ) .dt-bottom {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  :is(
+    #leaveApproval,
+    #travelPassApprovalPage,
+    #officialBusinessApproval,
+    #overtimeRequestApproval
+  ) .dt-footer__paginate {
+    justify-self: center;
+  }
+}

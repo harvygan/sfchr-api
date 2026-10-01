@@ -127,7 +127,20 @@
         data.append('_token', CSRF);
         return data;
     }
+    function updateChargeSummary() {
+        const categoryValue = $('#gcCategory').val();
+        const categoryLabel = categoryValue ? ($('#gcCategory option:selected').text() || categoryValue) : 'Unselected';
+        const frequency = $('#gcFrequency').val() === 'weekly' ? 'Weekly' : 'Regular Cut-off';
+        const amount = Number($('#gcTotalAmount').val() || 0);
+        $('#gcSummaryCategory').text(categoryLabel);
+        $('#gcSummaryAmount').text(`PHP ${money(amount)}`);
+        $('#gcSummaryInstallments').text($('#gcInstallmentCount').val() || '1');
+        $('#gcSummaryFrequency').text(frequency);
+        $('#gcSummaryStartPeriod').text($('#gcCalculatedStartPeriod').text() || 'Calculated from employee payroll state');
+        $('#gcSummaryEndPeriod').text($('#gcCalculatedEndPeriod').text() || 'Calculated from installment count');
+    }
     function refreshPreview() {
+        updateChargeSummary();
         const data = formData();
         const selectedPeriods = data.frequency === 'weekly' ? selectedWeeklyPeriods() : selectedRegularPeriods();
         const manualReady = Number(data.auto_start_period) === 1 || (Boolean(data.start_month) && Boolean(data.start_pay_period));
@@ -142,10 +155,12 @@
                 $('#gcCalculatedStartPeriod').text(rows[0].label);
                 $('#gcCalculatedEndPeriod').text(rows[rows.length - 1].label);
             }
+            updateChargeSummary();
             $('#gcSchedulePreview').html(rows.map((row, index) => `<tr><td>${index + 1}</td><td>${esc(row.label)}</td><td class="text-end">${money(row.amount)}</td></tr>`).join('') || '<tr><td colspan="3" class="text-muted">No schedule periods.</td></tr>');
         }).fail(xhr => {
             $('#gcCalculatedStartPeriod').text('Calculated from employee payroll state');
             $('#gcCalculatedEndPeriod').text('Calculated from installment count');
+            updateChargeSummary();
             const messages = Object.values(xhr?.responseJSON?.errors || {}).flat().filter(Boolean);
             previewMessage(messages.join(' ') || xhr?.responseJSON?.message || 'Could not calculate the schedule preview.', 'text-danger');
         });
@@ -191,6 +206,8 @@
         $('#gcEmployeeDepartmentPreview').text(selected.department || '-');
         $('#gcEmployeePositionPreview').text(selected.position || '-');
         $('#gcEmployeeDateHiredPreview').text(selected.date_hired || '-');
+        $('#gcSummaryEmployeeName').text(selected.employee_name || selected.text || '-');
+        $('#gcSummaryEmployeeCode').text(selected.employee_code ? `Employee code: ${selected.employee_code}` : 'Select an employee to view details');
     }
     function setupEmployeeSearch() {
         if (!$.fn.select2 || !document.getElementById('gcEmployee') || $('#gcEmployee').hasClass('select2-hidden-accessible')) return;
@@ -294,7 +311,7 @@
             categoryOptions(rows);
             categoryRowsById = Object.fromEntries(rows.map(row => [String(row.id), row]));
             if ($('#gcCategorySetupTable').length) {
-                const body = rows.map(row => `<tr><td>${esc(row.label)}</td><td><code>${esc(row.code)}</code></td><td>${status(row.is_active ? 'active' : 'inactive')}</td><td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary gc-category-edit" data-id="${Number(row.id)}" title="Edit category" aria-label="Edit charge category"><i class="fas fa-edit" aria-hidden="true"></i><span class="visually-hidden">Edit</span></button> ${row.is_active ? `<button type="button" class="btn btn-sm btn-outline-secondary gc-category-deactivate" data-id="${Number(row.id)}" title="Deactivate category" aria-label="Deactivate charge category"><i class="fas fa-toggle-off" aria-hidden="true"></i><span class="visually-hidden">Deactivate</span></button>` : ''}</td></tr>`).join('');
+                const body = rows.map(row => `<tr><td>${esc(row.label)}</td><td><code>${esc(row.code)}</code></td><td>${status(row.is_active ? 'active' : 'inactive')}</td><td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary gc-category-edit" data-id="${Number(row.id)}" title="Edit category" aria-label="Edit charge category"><i class="fas fa-edit" aria-hidden="true"></i><span class="visually-hidden">Edit</span></button> ${row.is_active ? `<button type="button" class="btn btn-sm btn-outline-danger gc-category-deactivate" data-id="${Number(row.id)}" title="Disable category" aria-label="Disable charge category"><i class="fas fa-ban" aria-hidden="true"></i><span class="visually-hidden">Disable</span></button>` : ''}</td></tr>`).join('');
                 $('#gcCategorySetupTable tbody').html(body || '<tr><td colspan="4" class="text-muted text-center py-4">No categories are configured.</td></tr>');
             }
         }).fail(xhr => {

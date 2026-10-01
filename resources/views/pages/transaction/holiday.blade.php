@@ -155,7 +155,7 @@
 
   #holidayTable{
     width:max-content !important;
-    min-width:1580px !important;
+    min-width:100% !important;
     margin:0 !important;
     table-layout:auto;
     border-collapse:separate;
@@ -217,7 +217,6 @@
 
   #holidayTable th:last-child,
   #holidayTable td:last-child{
-    min-width:120px;
     text-align:center;
   }
 
@@ -411,22 +410,22 @@
       <div class="holiday-table-shell">
         <div class="holiday-table-viewport">
           <div class="holiday-table-scroll" role="region" aria-label="Holiday records" tabindex="0">
-            <table class="table table-hover align-middle mb-0 w-100" id="holidayTable">
+            <table class="table table-hover align-middle mb-0" id="holidayTable">
           <thead class="table-light text-uppercase small">
             <tr>
-              <th style="width:70px;">No.</th>
-              <th style="width:140px;">Scope</th>
+              <th>No.</th>
+              <th>Scope</th>
               <th>Description</th>
-              <th style="width:180px;">Branch</th>
-              <th style="width:140px;">Date</th>
-              <th style="width:170px;">Pay Classification</th>
-              <th style="width:150px;">Pay Mode</th>
-              <th style="width:130px;">Worked Pay %</th>
-              <th style="width:150px;">No-Work Pay</th>
-              <th style="width:105px;">No-Work %</th>
-              <th style="width:110px;">OT Factor %</th>
-              <th style="width:140px;">Rest-Day Work Rate %</th>
-              <th style="width:120px;" class="text-center">Action</th>
+              <th>Branch</th>
+              <th>Date</th>
+              <th>Pay Classification</th>
+              <th>Pay Mode</th>
+              <th>Worked Pay %</th>
+              <th>No-Work Pay</th>
+              <th>No-Work %</th>
+              <th>OT Factor %</th>
+              <th>Rest-Day Work Rate %</th>
+              <th class="text-center">Action</th>
               <th style="display:none;">ID</th>
               <th style="display:none;">BranchID</th>
               <th style="display:none;">TypeRaw</th>
@@ -443,7 +442,7 @@
             </table>
           </div>
         </div>
-        <div class="dt-bottom-host" data-table-host="holidayTable"></div>
+        <div class="dt-bottom-host" data-table-host="holidayTable" data-page-window="adjacent"></div>
       </div>
 
     </div>

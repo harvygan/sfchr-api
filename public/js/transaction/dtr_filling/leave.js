@@ -54,6 +54,9 @@ function initLeaveTables() {
     dtPending = $('#leavePendingTable').DataTable(tableConfig('No leave filing records found.'));
     dtApproved = $('#leaveApprovedTable').DataTable(tableConfig('No approved leave records found.'));
     dtDisapproved = $('#leaveDisapprovedTable').DataTable(tableConfig('No dis-approved leave records found.'));
+    [dtPending, dtApproved, dtDisapproved].forEach(function (table) {
+        window.LeaveCreditDataTableFooter?.bind(table);
+    });
 
     adjustVisibleTables();
     renderAllFooters();
@@ -229,6 +232,10 @@ function renderFooter(selector) {
 
     const tableId = $table.attr('id');
     const dt = getTableApiById(tableId);
+    if (dt && window.LeaveCreditDataTableFooter) {
+        window.LeaveCreditDataTableFooter.bind(dt);
+        return;
+    }
     const host = footerHost(tableId);
 
     if (!dt || !host) return;

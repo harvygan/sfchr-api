@@ -83,10 +83,8 @@ function initMonitoringTables() {
         ordering: false,
         autoWidth: false,
         responsive: false,
-        scrollX: true,
-        dom:
-            "<'dt-scroll'tr>" +
-            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        scrollX: false,
+        dom: "<'dt-scroll'tr>",
         pageLength: 25
     };
 
@@ -103,6 +101,10 @@ function initMonitoringTables() {
     historyIssuedDT = $('#issuedMonitoringHistoryTable').DataTable({
         ...baseConfig,
         language: { emptyTable: 'No issued item history found.' }
+    });
+
+    [activeIssuedDT, employeeIssuedDT, historyIssuedDT].forEach(table => {
+        window.LeaveCreditDataTableFooter?.bind(table);
     });
 }
 
@@ -263,9 +265,11 @@ function bindMonitoringEvents() {
         employeeIssuedDT.search('').draw();
         historyIssuedDT.search('').draw();
 
+        const table = activeMonitoringTable();
         if (value) {
-            activeMonitoringTable().search(value).draw();
+            table.search(value).draw();
         }
+        table.columns.adjust().draw(false);
     });
 }
 

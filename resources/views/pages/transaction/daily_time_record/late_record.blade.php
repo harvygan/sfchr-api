@@ -4,14 +4,12 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/transaction/schedule_tables.css') }}?v={{ filemtime(public_path('css/transaction/schedule_tables.css')) }}">
 <style>
   #lateSearch{ width:260px; }
   #laterecord .card-header .btn{ height:38px; padding:0 14px; white-space:nowrap; display:inline-flex; align-items:center; gap:6px; }
-  #laterecord .dataTables_wrapper,
-  #laterecord .dataTables_scroll,
-  #laterecord .dataTables_scrollBody{ width:100% !important; }
-  #laterecord .dataTables_scrollBody{ overflow:visible !important; }
-  #lateTable, #latePostedTable{ width:100% !important; margin:0 !important; }
+  #latePostedTable{ width:100% !important; margin:0 !important; }
   #lateTable th, #lateTable td, #latePostedTable th, #latePostedTable td{ white-space:nowrap; vertical-align:middle; }
   .late-filters{ background:#f8fafc; border:1px solid rgba(15,23,42,.08); border-radius:12px; padding:14px; margin-bottom:14px; }
   .late-filters .form-select, .late-filters .form-control{ height:38px; }
@@ -37,7 +35,7 @@
 @endpush
 
 @section('content')
-<div class="page-section" id="laterecord" role="tabpanel">
+<div class="page-section transaction-dtr-pagination-page" id="laterecord" role="tabpanel">
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
@@ -106,21 +104,26 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 w-100" id="lateTable">
-          <thead class="table-light text-uppercase small">
-            <tr>
-              <th width="70">No.</th>
-              <th width="120">Em ID</th>
-              <th>Name</th>
-              <th width="140" class="text-center">Evaluated Late</th>
-              <th width="140" class="text-center">Posted</th>
-              <th width="160" class="text-center">Remaining</th>
-              <th width="110" class="text-center">Action</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 w-100 dtr-data-table" id="lateTable">
+              <thead class="table-light text-uppercase small">
+                <tr>
+                  <th width="70">No.</th>
+                  <th width="120">Em ID</th>
+                  <th>Name</th>
+                  <th width="140" class="text-center">Evaluated Late</th>
+                  <th width="140" class="text-center">Posted</th>
+                  <th width="160" class="text-center">Remaining</th>
+                  <th width="110" class="text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="dt-bottom-host" data-table-host="lateTable" data-page-window="adjacent"></div>
       </div>
     </div>
   </div>
@@ -358,6 +361,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script>
 window.pageConfig = {
     routes: {
@@ -380,5 +384,5 @@ window.pageConfig = {
     }
 };
 </script>
-<script src="{{ asset('js/transaction/daily_time_record/late_record.js') }}"></script>
+<script src="{{ asset('js/transaction/daily_time_record/late_record.js') }}?v={{ filemtime(public_path('js/transaction/daily_time_record/late_record.js')) }}"></script>
 @endpush

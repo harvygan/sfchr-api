@@ -4,11 +4,13 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/report/account_charges.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/account_charges.css') }}?v={{ filemtime(public_path('assets/css/report/account_charges.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/transaction/schedule_tables.css') }}?v={{ filemtime(public_path('css/transaction/schedule_tables.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="accountChargesReportPage" role="tabpanel">
+<div class="page-section transaction-dtr-pagination-page" id="accountChargesReportPage" role="tabpanel">
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white account-charges-report-header">
             <div class="account-charges-report-heading">
@@ -37,14 +39,14 @@
             </section>
             <div class="account-charges-table-card">
                 <div class="account-charges-table-scroll" role="region" aria-label="Account charge records" tabindex="0">
-                <table class="table table-hover align-middle mb-0 w-100" id="accountChargesTable" aria-describedby="accountChargesReportTitle">
+                <table class="table table-hover align-middle mb-0 dtr-data-table" id="accountChargesTable" aria-describedby="accountChargesReportTitle">
                     <caption class="visually-hidden">Account charge requests, approval progress, and released payroll balances</caption>
                     <thead class="table-light text-uppercase small"><tr>
                         <th>Reference No.</th><th>Employee</th><th>Category</th><th class="text-end">Total Charge</th><th class="text-end">Installments</th><th>Frequency</th><th>Department Approval</th><th>Employee Authorization</th><th class="text-end">Paid</th><th class="text-end">Balance</th><th>Financial Status</th><th>Filed At</th><th class="text-end">Action</th>
                     </tr></thead><tbody></tbody>
                 </table>
                 </div>
-                <div class="dt-bottom-host" data-table-host="accountChargesTable"></div>
+                <div class="dt-bottom-host" data-table-host="accountChargesTable" data-page-window="adjacent"></div>
             </div>
         </div>
     </div>

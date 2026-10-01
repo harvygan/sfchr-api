@@ -17,13 +17,16 @@ $(function () {
         searching: true,
         ordering: false,
         lengthChange: true,
+        pageLength: 10,
+        lengthMenu: [10, 25, 50, 100],
         autoWidth: false,
         responsive: false,
-        pageLength: 10,
-        dom: "<'dt-scroll'tr>" + "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        scrollX: false,
+        dom: "<'dt-scroll'tr>",
         language: { emptyTable: 'No service charge filing found.' },
         columnDefs: [{ targets: [4], className: 'text-end' }, { targets: [8], className: 'text-end', orderable: false, searchable: false }]
     });
+    window.LeaveCreditDataTableFooter?.bind(table);
     bindEvents();
     loadRows();
 });

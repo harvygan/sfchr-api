@@ -13,13 +13,19 @@
     searching: true,
     ordering: false,
     lengthChange: true,
+    pageLength: 10,
+    lengthMenu: [10, 25, 50, 100],
     autoWidth: false,
     responsive: false,
-    dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-    pageLength: 10,
+    scrollX: false,
+    dom: "<'dt-scroll'tr>",
     language: { emptyTable: 'No government loan requests found.' },
-    columnDefs: [{ targets: [6], orderable: false, searchable: false, className: 'text-end' }]
+    columnDefs: [
+      { targets: [3], className: 'text-end' },
+      { targets: [6], orderable: false, searchable: false, className: 'text-end' }
+    ]
   });
+  window.LeaveCreditDataTableFooter?.bind(governmentLoanTable);
 
   const money = value => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const escapeHtml = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');

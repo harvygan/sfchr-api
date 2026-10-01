@@ -1,0 +1,172 @@
+.dtr-filing-report {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+
+.dtr-filing-report > .card {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dtr-filing-report > .card > .card-header {
+  flex: 0 0 auto;
+  padding: 1rem 1.2rem;
+  border-bottom: 1px solid #e8edf3;
+}
+
+.dtr-filing-report > .card > .card-header > .d-flex {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.dtr-filing-report > .card > .card-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 1rem 1.2rem !important;
+}
+
+.dtr-filing-report .dtr-filing-filters {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .85rem;
+  margin: 0 0 1rem;
+  padding: .85rem 1rem;
+  border: 1px solid rgba(15, 23, 42, .08);
+  border-radius: 14px;
+  background: #f8fafc;
+}
+
+#dtr_overtime_request .dtr-filing-filters {
+  grid-template-columns: repeat(3, minmax(0, 260px));
+}
+
+.dtr-filing-report .dtr-filing-filter label {
+  display: block;
+  margin: 0 0 .25rem;
+  color: #475569;
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.dtr-filing-report .dtr-filing-filter .form-control,
+.dtr-filing-report .dtr-filing-filter .form-select,
+.dtr-filing-report .dtr-filing-filter .select2-container {
+  width: 100% !important;
+  height: 38px;
+  min-height: 38px;
+}
+
+.dtr-filing-report .dtr-filing-filter .form-control,
+.dtr-filing-report .dtr-filing-filter .form-select,
+.dtr-filing-report .dtr-filing-filter .select2-container--default .select2-selection--single {
+  border-color: #dbe3ed;
+  border-radius: 8px;
+  background-color: #fff;
+}
+
+.dtr-filing-report .dtr-filing-filter .select2-container--default .select2-selection--single .select2-selection__rendered {
+  padding-left: 12px;
+  color: #344054;
+  line-height: 36px;
+}
+
+.dtr-filing-report .dtr-filing-filter .select2-container--default .select2-selection--single .select2-selection__arrow {
+  height: 36px;
+  right: 6px;
+}
+
+.dtr-filing-report .dtr-filing-filter-note {
+  align-self: end;
+  padding-bottom: .55rem;
+  color: #64748b;
+  font-size: .8rem;
+}
+
+.dtr-filing-report .table-shell {
+  border: 1px solid #e5ebf2;
+  border-radius: 15px;
+  background: #fff;
+}
+
+.dtr-filing-report .dt-bottom-host {
+  border-radius: 0 0 15px 15px;
+}
+
+.dtr-filing-report .dt-page-btn {
+  border-color: rgba(15, 23, 42, .1);
+}
+
+#dtr_filing_leave .dt-page-btn.is-active,
+#dtr_official_business .dt-page-btn.is-active,
+#dtr_overtime_request .dt-page-btn.is-active,
+#dtr_travel_order .dt-page-btn.is-active {
+  border-color: #0d6efd;
+  background: #0d6efd;
+  color: #fff;
+  box-shadow: none;
+}
+
+@media (max-width: 991.98px) {
+  .dtr-filing-report > .card > .card-header {
+    align-items: stretch !important;
+  }
+
+  .dtr-filing-report > .card > .card-header .table-search {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .dtr-filing-report > .card > .card-header > .d-flex {
+    width: 100%;
+  }
+
+  .dtr-filing-report .dtr-filing-filters,
+  #dtr_overtime_request .dtr-filing-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767.98px) {
+  .dtr-filing-report {
+    height: auto;
+    flex: 0 0 auto;
+  }
+
+  .dtr-filing-report > .card > .card-body {
+    padding: .75rem !important;
+    overflow: visible;
+  }
+
+  .dtr-filing-report .dtr-filing-filters,
+  #dtr_overtime_request .dtr-filing-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dtr-filing-report .dt-bottom {
+    grid-template-columns: 1fr;
+  }
+
+  .dtr-filing-report .dt-footer__info {
+    text-align: left;
+  }
+
+  .dtr-filing-report .dt-footer__paginate {
+    justify-self: start;
+    flex-wrap: wrap;
+  }
+}

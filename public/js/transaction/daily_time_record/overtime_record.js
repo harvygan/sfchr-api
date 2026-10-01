@@ -33,7 +33,8 @@ function initOtModal() {
 }
 
 function initOtTables() {
-    const dtDom =
+    const tableDom = "<'dt-scroll'tr>";
+    const modalDom =
         "<'dt-scroll'tr>" +
         "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
 
@@ -47,7 +48,7 @@ function initOtTables() {
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom: dtDom,
+        dom: tableDom,
         pageLength: 10,
         language: {
             emptyTable: 'No overtime records found.'
@@ -56,6 +57,7 @@ function initOtTables() {
             { targets: [3], className: 'ot-num' }
         ]
     });
+    window.LeaveCreditDataTableFooter?.bind(otTable);
 
     otPostTable = $('#otPostTable').DataTable({
         deferRender: true,
@@ -67,7 +69,7 @@ function initOtTables() {
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom: dtDom,
+        dom: modalDom,
         pageLength: 25,
         language: {
             emptyTable: 'No overtime rows found.'

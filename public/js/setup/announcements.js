@@ -24,13 +24,14 @@ $(document).ready(function () {
     searching: true,
     ordering: false,
     lengthChange: true,
-    dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+    dom: "<'dt-scroll'tr>",
     pageLength: 10,
     columnDefs: [
       { targets: [3, 4, 5], className: 'text-center' },
       { targets: 7, className: 'text-end' }
     ]
   });
+  window.LeaveCreditDataTableFooter?.bind(announcementTable);
 
   $('#announcementSearch').on('keyup', function () {
     announcementTable.search(this.value).draw();

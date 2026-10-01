@@ -4,13 +4,14 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
 @endpush
 
 @section('content')
 <!-- =========================
      DEPARTMENT SECTION
 ========================== -->
-<div id="dept" class="page-section">
+<div id="dept" class="page-section setup-core-pagination-page">
 
     <div class="card border-0 shadow-sm">
         <!-- Header  -->
@@ -50,6 +51,7 @@
                     </tbody>
                 </table>
             </div>
+            <div class="dt-bottom-host" data-table-host="departmentTable" data-page-window="adjacent"></div>
         </div>
     </div>
 
@@ -124,5 +126,6 @@
     };
 </script>
 
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/setup/department.js') }}"></script>
 @endsection

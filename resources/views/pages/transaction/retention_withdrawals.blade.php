@@ -64,7 +64,7 @@
                         </table>
                     </div>
                 </div>
-                <div class="dt-bottom-host" data-table-host="retentionWithdrawalsTable"></div>
+                <div class="dt-bottom-host" data-table-host="retentionWithdrawalsTable" data-page-window="adjacent"></div>
             </div>
         </div>
     </div>
@@ -138,7 +138,7 @@ window.pageConfig = {
     csrfToken: @json(csrf_token())
 };
 </script>
-<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/transaction/retention_withdrawals.js') }}?v={{ filemtime(public_path('js/transaction/retention_withdrawals.js')) }}"></script>
 <script src="{{ asset('js/transaction/retention_withdrawal_print.js') }}"></script>
 @endpush

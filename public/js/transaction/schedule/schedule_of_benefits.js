@@ -45,7 +45,8 @@ function initScheduleOfBenefitsPage() {
 }
 
 function initSobTables() {
-    const dtDom =
+    const dtDom = "<'dt-scroll'tr>";
+    const modalDtDom =
         "<'dt-scroll'tr>" +
         "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
 
@@ -71,6 +72,7 @@ function initSobTables() {
             { targets: 4, className: 'text-center', orderable: false, searchable: false }
         ]
     });
+    window.LeaveCreditDataTableFooter?.bind(sobTable);
 
     sobPickTable = $('#sobPickTable').DataTable({
         deferRender: true,
@@ -82,7 +84,7 @@ function initSobTables() {
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom: dtDom,
+        dom: modalDtDom,
         pageLength: 10,
         language: {
             emptyTable: 'No available benefits found.'

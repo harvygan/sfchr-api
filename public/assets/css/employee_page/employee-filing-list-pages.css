@@ -1,0 +1,352 @@
+.employee-filing-list-page {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    padding: 0;
+}
+
+.employee-filing-list-page > .card {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.employee-filing-list-page > .card > .card-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: .85rem;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    padding: 1rem !important;
+}
+
+.employee-filing-list-page .employee-filing-filters,
+.employee-filing-list-page .employee-other-list-filters,
+.employee-filing-list-page .leave-filters,
+.employee-filing-list-page .ob-filters,
+.employee-filing-list-page .ot-filters,
+.employee-filing-list-page .page-filters {
+    display: grid;
+    flex: 0 0 auto;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0;
+    padding: .85rem 1rem;
+    border-radius: 14px;
+}
+
+.employee-filing-list-page .employee-filing-filters > .row,
+.employee-filing-list-page .employee-other-list-filter-row,
+.employee-filing-list-page .leave-filters > .row,
+.employee-filing-list-page .ob-filters > .row,
+.employee-filing-list-page .ot-filters > .row,
+.employee-filing-list-page .page-filters > .row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 260px));
+    gap: .85rem;
+    width: 100%;
+    margin: 0;
+}
+
+.employee-filing-list-page .employee-filing-filters > .row > [class*="col-"],
+.employee-filing-list-page .employee-other-list-filter-row > *,
+.employee-filing-list-page .leave-filters > .row > [class*="col-"],
+.employee-filing-list-page .ob-filters > .row > [class*="col-"],
+.employee-filing-list-page .ot-filters > .row > [class*="col-"],
+.employee-filing-list-page .page-filters > .row > [class*="col-"] {
+    width: 100%;
+    max-width: 260px;
+    padding: 0;
+}
+
+.employee-filing-list-page .employee-filing-filters .form-label,
+.employee-filing-list-page .employee-other-list-filters .form-label,
+.employee-filing-list-page .leave-filters .form-label,
+.employee-filing-list-page .ob-filters .form-label,
+.employee-filing-list-page .ot-filters .form-label,
+.employee-filing-list-page .page-filters .form-label {
+    margin-bottom: .25rem;
+    color: #475569;
+    font-size: .875rem;
+    font-weight: 600;
+}
+
+.employee-filing-list-page .employee-filing-filters .form-control,
+.employee-filing-list-page .employee-filing-filters .form-select,
+.employee-filing-list-page .employee-other-list-filters .form-control,
+.employee-filing-list-page .employee-other-list-filters .form-select,
+.employee-filing-list-page .leave-filters .form-control,
+.employee-filing-list-page .leave-filters .form-select,
+.employee-filing-list-page .ob-filters .form-control,
+.employee-filing-list-page .ob-filters .form-select,
+.employee-filing-list-page .ot-filters .form-control,
+.employee-filing-list-page .ot-filters .form-select,
+.employee-filing-list-page .page-filters .form-control,
+.employee-filing-list-page .page-filters .form-select {
+    height: 38px;
+    min-height: 38px;
+    border-color: #dbe3ed;
+    border-radius: 8px;
+    background-color: #fff;
+}
+
+.employee-filing-list-page .employee-filing-filters .select2-container,
+.employee-filing-list-page .employee-other-list-filters .select2-container,
+.employee-filing-list-page .leave-filters .select2-container,
+.employee-filing-list-page .ob-filters .select2-container,
+.employee-filing-list-page .ot-filters .select2-container,
+.employee-filing-list-page .page-filters .select2-container {
+    width: 100% !important;
+}
+
+.employee-filing-list-page .employee-filing-filters .select2-container--default .select2-selection--single,
+.employee-filing-list-page .employee-other-list-filters .select2-container--default .select2-selection--single,
+.employee-filing-list-page .leave-filters .select2-container--default .select2-selection--single,
+.employee-filing-list-page .ob-filters .select2-container--default .select2-selection--single,
+.employee-filing-list-page .ot-filters .select2-container--default .select2-selection--single,
+.employee-filing-list-page .page-filters .select2-container--default .select2-selection--single {
+    height: 38px;
+    min-height: 38px;
+    border-color: #dbe3ed;
+    border-radius: 8px;
+    background: #fff;
+}
+
+.employee-filing-list-page .employee-filing-filters .select2-selection__rendered,
+.employee-filing-list-page .employee-other-list-filters .select2-selection__rendered,
+.employee-filing-list-page .leave-filters .select2-selection__rendered,
+.employee-filing-list-page .ob-filters .select2-selection__rendered,
+.employee-filing-list-page .ot-filters .select2-selection__rendered,
+.employee-filing-list-page .page-filters .select2-selection__rendered {
+    line-height: 36px !important;
+}
+
+.employee-filing-list-page .employee-filing-filters .select2-selection__arrow,
+.employee-filing-list-page .employee-other-list-filters .select2-selection__arrow,
+.employee-filing-list-page .leave-filters .select2-selection__arrow,
+.employee-filing-list-page .ob-filters .select2-selection__arrow,
+.employee-filing-list-page .ot-filters .select2-selection__arrow,
+.employee-filing-list-page .page-filters .select2-selection__arrow {
+    height: 36px !important;
+}
+
+.employee-filing-list-page .employee-filing-table-shell {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid #e5ebf2;
+    border-radius: 12px;
+    background: #fff;
+}
+
+.employee-filing-list-page .employee-filing-table-shell > .table-responsive {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.employee-filing-list-page .table-scroll {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-color: #c7d2e0 transparent;
+    scrollbar-width: thin;
+}
+
+.employee-filing-list-page .table-scroll > .dataTables_wrapper,
+.employee-filing-list-page .table-scroll .dt-scroll {
+    width: 100%;
+    min-width: 0;
+}
+
+.employee-filing-list-page table.dataTable,
+.employee-filing-list-page table.dataTable.no-footer {
+    width: max-content !important;
+    min-width: 100%;
+    margin: 0 !important;
+    table-layout: auto;
+}
+
+.employee-filing-list-page table.dataTable thead th {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+}
+
+.employee-filing-list-page table.dataTable tbody td {
+    font-size: .9rem;
+}
+
+.employee-filing-list-page table.dataTable {
+    border-bottom: 0 !important;
+}
+
+.employee-filing-list-page table.dataTable > tbody > tr:last-child > * {
+    border-bottom: 0 !important;
+}
+
+.employee-filing-list-page .dt-scroll-body {
+    border-bottom: 0 !important;
+}
+
+.employee-filing-list-page table.dataTable tbody td.dataTables_empty {
+    padding: 1rem !important;
+    color: #64748b;
+    text-align: center !important;
+}
+
+.employee-filing-list-page .dt-bottom-host {
+    flex: 0 0 auto;
+    padding: 10px 12px;
+}
+
+.employee-standard-table-shell {
+    min-width: 0;
+    min-height: 0;
+}
+
+.employee-standard-table-shell table.dataTable {
+    border-bottom: 0 !important;
+}
+
+.employee-standard-table-shell table.dataTable > tbody > tr:last-child > * {
+    border-bottom: 0 !important;
+}
+
+.employee-standard-table-shell .dt-scroll-body {
+    border-bottom: 0 !important;
+}
+
+.employee-standard-table-shell .dt-bottom-host {
+    flex: 0 0 auto;
+    padding: 10px 12px;
+}
+
+.employee-filing-list-page .dt-bottom,
+.employee-standard-table-shell .dt-bottom {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+}
+
+.employee-filing-list-page .dt-footer__label,
+.employee-standard-table-shell .dt-footer__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: #344054;
+    white-space: nowrap;
+}
+
+.employee-filing-list-page .dt-footer__select,
+.employee-standard-table-shell .dt-footer__select {
+    width: 70px;
+    height: 38px;
+    min-height: 38px;
+    padding: 4px 24px 4px 10px;
+    border: 1px solid #dbe3ed;
+    border-radius: 8px;
+    background-color: #fff;
+}
+
+.employee-filing-list-page .dt-footer__info,
+.employee-standard-table-shell .dt-footer__info {
+    color: #344054;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.employee-filing-list-page .dt-footer__paginate,
+.employee-standard-table-shell .dt-footer__paginate {
+    display: flex;
+    justify-self: end;
+    gap: 4px;
+}
+
+.employee-filing-list-page .dt-page-btn,
+.employee-standard-table-shell .dt-page-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 38px;
+    padding: 0;
+    border: 1px solid rgba(15, 23, 42, .1);
+    border-radius: 8px;
+    background: #fff;
+    color: #344054;
+    line-height: 1;
+}
+
+.employee-filing-list-page .dt-page-btn:hover:not(.is-disabled):not(.is-active),
+.employee-standard-table-shell .dt-page-btn:hover:not(.is-disabled):not(.is-active) {
+    border-color: rgba(13, 110, 253, .35);
+    background: #f5f9ff;
+    color: #0d6efd;
+}
+
+.employee-filing-list-page .dt-page-btn.is-active,
+.employee-standard-table-shell .dt-page-btn.is-active {
+    border-color: #0d6efd;
+    background: #0d6efd;
+    color: #fff;
+}
+
+.employee-filing-list-page .dt-page-btn.is-disabled,
+.employee-standard-table-shell .dt-page-btn.is-disabled {
+    color: #98a2b3;
+    opacity: .55;
+}
+
+@media (max-width: 767.98px) {
+    .employee-filing-list-page {
+        height: auto;
+        flex: 0 0 auto;
+    }
+
+    .employee-filing-list-page > .card > .card-body {
+        overflow: visible;
+    }
+
+    .employee-filing-list-page .employee-filing-table-shell {
+        flex: 0 0 auto;
+        height: min(62vh, 600px);
+        min-height: 260px;
+    }
+
+    .employee-filing-list-page .dt-bottom {
+        grid-template-columns: minmax(0, 1fr);
+        justify-items: start;
+    }
+
+    .employee-standard-table-shell .dt-bottom {
+        grid-template-columns: minmax(0, 1fr);
+        justify-items: start;
+    }
+
+    .employee-filing-list-page .dt-footer__info,
+    .employee-standard-table-shell .dt-footer__info {
+        text-align: left;
+    }
+
+    .employee-filing-list-page .dt-footer__paginate,
+    .employee-standard-table-shell .dt-footer__paginate {
+        justify-self: start;
+        flex-wrap: wrap;
+    }
+}
+

@@ -4,6 +4,7 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/travel.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing-list-pages.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing-list-pages.css')) }}">
 <style>
 #tpModal .modal-body .passenger-section { background: #f8fafc; border-radius: 12px; padding: 16px; margin-top: 12px; border: 1px solid #e9ecef; }
 #tpModal .modal-body .passenger-section h6 { font-weight: 700; color: #344054; margin-bottom: 12px; }
@@ -16,7 +17,7 @@
 </style>
 @endpush
 @section('content')
-<div class="page-section employee-filing-page" id="employeeTravel" role="tabpanel">
+<div class="page-section employee-filing-page employee-filing-list-page" id="employeeTravel" role="tabpanel">
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
@@ -51,21 +52,26 @@
                     </div>
                 </div>
             </div>
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0 w-100" id="tpTable">
-                    <thead class="table-light text-uppercase small">
-                        <tr>
-                            <th width="70">No.</th>
-                            <th width="130">Date</th>
-                            <th>Driver</th>
-                            <th width="190">Vehicle &amp; Plate #</th>
-                            <th>Department Approver</th>
-                            <th width="120">Status</th>
-                            <th width="140" class="text-end">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
+            <div class="employee-filing-table-shell">
+                <div class="table-responsive">
+                    <div class="table-scroll">
+                        <table class="table table-hover align-middle mb-0 w-100" id="tpTable">
+                            <thead class="table-light text-uppercase small">
+                                <tr>
+                                    <th width="70">No.</th>
+                                    <th width="130">Date</th>
+                                    <th>Driver</th>
+                                    <th width="190">Vehicle &amp; Plate #</th>
+                                    <th>Department Approver</th>
+                                    <th width="120">Status</th>
+                                    <th width="140" class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="dt-bottom-host" data-table-host="tpTable" data-page-window="adjacent"></div>
             </div>
         </div>
     </div>
@@ -186,5 +192,6 @@ window.travelPassConfig = {
     csrf: @json(csrf_token())
 };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/employee_page/filling/travel_pass/travel_pass.js') }}?v={{ filemtime(public_path('js/employee_page/filling/travel_pass/travel_pass.js')) }}"></script>
 @endpush

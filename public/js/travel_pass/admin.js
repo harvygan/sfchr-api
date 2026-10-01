@@ -67,6 +67,11 @@
     }
 
     function renderFooter() {
+        if (travelPassTable && window.LeaveCreditDataTableFooter) {
+            window.LeaveCreditDataTableFooter.bind(travelPassTable);
+            return;
+        }
+
         var host = footerHost();
         if (!host || !travelPassTable) return;
 
@@ -202,6 +207,7 @@
                 renderFooter();
             }
         });
+        window.LeaveCreditDataTableFooter?.bind(travelPassTable);
 
         $('#tpSearch').on('input.travelPassTable', function () {
             travelPassTable.search(this.value).draw();

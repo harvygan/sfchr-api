@@ -17,13 +17,13 @@ function initEmployeeAnnouncementTable() {
         paging: true,
         searching: true,
         ordering: false,
+        lengthChange: true,
         autoWidth: false,
         responsive: false,
-        scrollX: true,
-        dom:
-            "<'dt-scroll'tr>" +
-            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        scrollX: false,
+        dom: "<'dt-scroll'tr>",
         pageLength: 10,
+        lengthMenu: [10, 25, 50, 100],
         language: {
             emptyTable: 'No announcements found.'
         },
@@ -31,6 +31,8 @@ function initEmployeeAnnouncementTable() {
             { targets: [1, 5, 6, 7], className: 'text-center' }
         ]
     });
+
+    window.LeaveCreditDataTableFooter?.bind(employeeAnnouncementTable);
 }
 
 function bindEmployeeAnnouncementEvents() {

@@ -7,9 +7,7 @@ $(document).ready(function () {
         searching: true,
         ordering: false,
         lengthChange: true,
-        dom:
-            "<'dt-scroll'tr>" +
-            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        dom: "<'dt-scroll'tr>",
         columnDefs: [
             { targets: 0, orderable: false, searchable: false, className: 'text-center' },
             { targets: 2, orderable: false, searchable: false, className: 'text-end' }
@@ -23,6 +21,7 @@ $(document).ready(function () {
             });
         }
     });
+    window.LeaveCreditDataTableFooter?.bind(PositionTable);
 
     load_Position();
 

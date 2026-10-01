@@ -540,6 +540,22 @@
     padding: 14px 15px;
 }
 
+#accountChargeApprovalDetailModal .account-charge-review-document {
+    grid-column: 1 / -1;
+    margin-bottom: 0;
+}
+
+#accountChargeApprovalDetailModal .account-charge-review-document__link {
+    color: #1769ff;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+#accountChargeApprovalDetailModal .account-charge-review-document__link:hover,
+#accountChargeApprovalDetailModal .account-charge-review-document__link:focus-visible {
+    text-decoration: underline;
+}
+
 #accountChargeApprovalDetailModal .account-charge-review-fields {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -688,4 +704,5 @@
     #accountChargeApprovalDetailModal .account-charge-review-modal__footer .btn {
         flex: 1 1 100%;
     }
+
 }

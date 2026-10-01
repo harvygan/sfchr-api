@@ -49,7 +49,7 @@
             <div class="government-loan-table-card">
                 <div class="government-loan-table-responsive">
                     <div class="government-loan-table-scroll">
-                        <table class="table table-hover align-middle mb-0 w-100" id="governmentLoanAdminTable">
+                        <table class="table table-hover align-middle mb-0" id="governmentLoanAdminTable">
                             <thead class="table-light text-uppercase small">
                                 <tr>
                                     <th class="government-loan-index">No.</th>
@@ -66,7 +66,7 @@
                         </table>
                     </div>
                 </div>
-                <div class="dt-bottom-host" data-table-host="governmentLoanAdminTable"></div>
+                <div class="dt-bottom-host" data-table-host="governmentLoanAdminTable" data-page-window="adjacent"></div>
             </div>
         </div>
     </div>
@@ -174,7 +174,7 @@ window.governmentLoanAdminConfig = {
     }
 };
 </script>
-<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/transaction/government_loan_action_dispatch.js') }}?v={{ filemtime(public_path('js/transaction/government_loan_action_dispatch.js')) }}"></script>
 <script src="{{ asset('js/transaction/government_loans.js') }}?v={{ filemtime(public_path('js/transaction/government_loans.js')) }}"></script>
 @endsection

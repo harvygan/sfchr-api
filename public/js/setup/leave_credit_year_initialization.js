@@ -72,7 +72,7 @@
     return `<span class="badge ${style}">${escapeHtml(row.status_label || row.status)}</span>`;
   }
   function rowColumn(row, index, type) {
-    const display = type === 'display' || type === 'filter' || type === undefined;
+    const display = type === 'display' || type === undefined;
     if (index === 0) {
       const identity = [row.employee?.code, row.employee?.dtr_id ? `DTR ${row.employee.dtr_id}` : null].filter(Boolean).join(' · ');
       return display ? `<div class="cell-title">${escapeHtml(row.employee?.name)}</div><div class="cell-secondary">${escapeHtml(identity)}</div>` : `${row.employee?.name || ''} ${identity}`;
@@ -140,8 +140,7 @@
       data: rows, rowId: row => rowId(row.employee.id),
       columns: [0, 1, 2, 3, 4, 5].map(index => ({ data: null, render: (data, type, row) => rowColumn(row, index, type) })),
       deferRender: true, paging: true, searching: true, ordering: true, lengthChange: true, autoWidth: false, responsive: false,
-      scrollX: true, scrollY: window.LeaveCreditDataTableViewport?.initialHeight || '430px', scrollCollapse: false,
-      layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
+      scrollX: false, dom: 't',
       pageLength: 10, lengthMenu: [10, 25, 50, 100], order: [[0, 'asc']],
       language: { emptyTable: 'No active employees are available for year initialization.', info: 'Showing _START_ to _END_ of _TOTAL_ entries', infoEmpty: 'Showing 0 to 0 of 0 entries', lengthMenu: '_MENU_ entries per page' },
       columnDefs: [{ targets: 5, orderable: false, searchable: false, className: 'text-end' }],
@@ -249,8 +248,15 @@
     }
   }
   function upsertRow(row) {
-    const normalized = normalizeRow(row);
-    const index = rows.findIndex(item => Number(item.employee.id) === normalized.employee.id);
+    const employeeId = Number(row?.employee?.id);
+    const index = rows.findIndex(item => Number(item.employee.id) === employeeId);
+    const normalized = normalizeRow({
+      ...(row || {}),
+      employee: {
+        ...(index === -1 ? {} : rows[index].employee),
+        ...(row?.employee || {}),
+      },
+    });
     if (index === -1) { rows.push(normalized); initializationTable.row.add(normalized).draw(false); }
     else { rows[index] = normalized; const dataRow = initializationTable.row(`#${rowId(normalized.employee.id)}`); if (dataRow.any()) dataRow.data(normalized).draw(false); }
   }
@@ -336,11 +342,14 @@
   initializeEmployeeFilters();
   registerEmployeeFilters();
   initializationTable = initializeDataTable();
-  window.LeaveCreditDataTableViewport?.bind(initializationTable);
   const search = document.getElementById('leaveCreditYearInitializationSearch');
   search?.addEventListener('input', () => initializationTable?.search(search.value).draw());
-  document.getElementById('leaveCreditYearInitializationBranchFilter')?.addEventListener('change', () => initializationTable?.draw());
-  document.getElementById('leaveCreditYearInitializationDepartmentFilter')?.addEventListener('change', () => initializationTable?.draw());
+  const $filters = window.jQuery;
+  if ($filters) {
+    $filters('#leaveCreditYearInitializationBranchFilter, #leaveCreditYearInitializationDepartmentFilter')
+      .off('change.leaveCreditFilters')
+      .on('change.leaveCreditFilters', () => initializationTable?.draw());
+  }
   document.getElementById('leaveCreditYearInitializationBody')?.addEventListener('click', event => {
     const target = event.target instanceof Element ? event.target : null;
     const previewButton = target?.closest('.preview-year-initialization');

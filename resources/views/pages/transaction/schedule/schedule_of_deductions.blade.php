@@ -3,6 +3,8 @@
 @section('title', 'Schedule of Deductions')
 
 @push('styles')
+    <link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/transaction/schedule_tables.css') }}?v={{ filemtime(public_path('css/transaction/schedule_tables.css')) }}">
     <style>
         #sodSearch{
             width:260px;
@@ -17,17 +19,6 @@
             gap:6px;
         }
 
-        #schedductions .dataTables_wrapper,
-        #schedductions .dataTables_scroll,
-        #schedductions .dataTables_scrollBody{
-            width:100% !important;
-        }
-
-        #schedductions .dataTables_scrollBody{
-            overflow:visible !important;
-        }
-
-        #sodTable,
         #sodPickTable{
             width:100% !important;
             margin:0 !important;
@@ -142,7 +133,7 @@
 @endpush
 
 @section('content')
-    <div class="page-section" id="schedductions" role="tabpanel">
+    <div class="page-section transaction-schedule-pagination-page" id="schedductions" role="tabpanel">
 
         <div class="card border-0 shadow-sm">
 
@@ -202,20 +193,25 @@
                     </div>
                 </div>
 
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 w-100" id="sodTable">
-                        <thead class="table-light text-uppercase small">
-                        <tr>
-                            <th width="80">No.</th>
-                            <th>Deduction Name</th>
-                            <th width="220" class="text-center">Employee Share</th>
-                            <th width="220" class="text-center">Employer Share</th>
-                            <th width="180" class="text-center">Schedule Type</th>
-                            <th width="140" class="text-end">Action</th>
-                        </tr>
-                        </thead>
-                        <tbody></tbody>
-                    </table>
+                <div class="table-shell">
+                    <div class="table-responsive">
+                        <div class="table-scroll">
+                            <table class="table table-hover align-middle mb-0 w-100 schedule-data-table" id="sodTable">
+                                <thead class="table-light text-uppercase small">
+                                    <tr>
+                                        <th width="80">No.</th>
+                                        <th>Deduction Name</th>
+                                        <th width="220" class="text-center">Employee Share</th>
+                                        <th width="220" class="text-center">Employer Share</th>
+                                        <th width="180" class="text-center">Schedule Type</th>
+                                        <th width="140" class="text-end">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="dt-bottom-host" data-table-host="sodTable" data-page-window="adjacent"></div>
                 </div>
 
             </div>
@@ -294,6 +290,7 @@
 @endsection
 
 @push('scripts')
+    <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
     <script>
         window.pageConfig = {
             routes: {

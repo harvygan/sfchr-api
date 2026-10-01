@@ -4,10 +4,12 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/transaction/schedule_tables.css') }}?v={{ filemtime(public_path('css/transaction/schedule_tables.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="employeeAccountChargesPage">
+<div class="page-section transaction-dtr-pagination-page" id="employeeAccountChargesPage">
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
@@ -48,8 +50,10 @@
                     </select>
                 </div>
             </div>
-            <div class="table-responsive">
-                <table class="table table-hover align-middle w-100" id="accountChargesTable">
+            <div class="table-shell">
+                <div class="table-responsive">
+                    <div class="table-scroll">
+                        <table class="table table-hover align-middle dtr-data-table" id="accountChargesTable">
                     <thead class="table-light text-uppercase small">
                         <tr>
                             <th>Employee</th>
@@ -66,7 +70,10 @@
                         </tr>
                     </thead>
                     <tbody></tbody>
-                </table>
+                        </table>
+                    </div>
+                </div>
+                <div class="dt-bottom-host" data-table-host="accountChargesTable" data-page-window="adjacent"></div>
             </div>
         </div>
     </div>
@@ -95,5 +102,6 @@ window.pageConfig = {
     }
 };
 </script>
-<script src="{{ asset('js/transaction/employee_account_charges.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/transaction/employee_account_charges.js') }}?v={{ filemtime(public_path('js/transaction/employee_account_charges.js')) }}"></script>
 @endpush

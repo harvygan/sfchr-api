@@ -32,11 +32,12 @@
 </div>
 
 @can('transaction general charge atd file')
-<div class="modal fade gc-account-charge-modal" id="accountChargeFilingModal" tabindex="-1" aria-labelledby="gcFilingModalTitle" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><form class="modal-content" id="gcAccountChargeForm">
+<div class="modal fade gc-account-charge-modal" id="accountChargeFilingModal" tabindex="-1" aria-labelledby="gcFilingModalTitle" aria-hidden="true"><div class="modal-dialog gc-account-charge-dialog modal-dialog-centered modal-dialog-scrollable"><form class="modal-content gc-account-charge-content" id="gcAccountChargeForm">
     @csrf
     <div class="modal-header"><div class="gc-modal-heading"><span class="gc-modal-heading__icon" aria-hidden="true"><i class="fas fa-file-invoice-dollar"></i></span><div><h5 class="modal-title fw-semibold" id="gcFilingModalTitle">File Account Charge</h5><p class="mb-0">Create a charge request and review its deduction schedule.</p></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-    <div class="modal-body"><div class="row g-3">
-        <div class="col-lg-6"><section class="gc-form-section"><div class="gc-form-section__heading"><span class="gc-form-section__icon" aria-hidden="true"><i class="fas fa-user-tie"></i></span><div><h6 class="gc-form-section__title">Employee and charge</h6><p class="gc-form-section__description">Choose the employee, approver, and charge details.</p></div></div><div class="row g-3">
+    <div class="modal-body"><div class="gc-filing-layout">
+        <div class="gc-filing-main">
+        <section class="gc-form-section mb-3" aria-labelledby="gcEmployeeChargeSectionTitle"><div class="gc-form-section__heading"><span class="gc-form-section__icon" aria-hidden="true"><i class="fas fa-user-tie"></i></span><div><div class="gc-form-section__eyebrow">1. Employee and charge</div><h6 class="gc-form-section__title" id="gcEmployeeChargeSectionTitle">Employee information</h6><p class="gc-form-section__description">Choose the employee, approver, and charge details.</p></div></div><div class="row g-3">
             <div class="col-12"><label class="form-label" for="gcEmployee">Employee</label><select class="form-select" id="gcEmployee" name="employee_id" required><option value="">Search employee name or code</option></select><div class="form-text" id="gcEmployeeLoadError" role="status" aria-live="polite"></div></div>
             <div class="col-md-4"><label class="form-label">Employee Code</label><div class="form-control bg-light" id="gcEmployeeCodePreview">-</div></div>
             <div class="col-md-8"><label class="form-label">Employee Name</label><div class="form-control bg-light" id="gcEmployeeNamePreview">-</div></div>
@@ -56,8 +57,8 @@
             <div class="col-md-6"><label class="form-label" for="gcIncidentDate">Incident Date (optional)</label><input class="form-control" type="date" id="gcIncidentDate" name="incident_date"></div>
             <div class="col-md-6"><label class="form-label" for="gcTotalAmount">Total Charge (PHP)</label><input class="form-control" type="number" id="gcTotalAmount" name="total_amount" min="0.01" step="0.01" inputmode="decimal" required></div>
             <div class="col-12"><label class="form-label" for="gcSupportingDocument">Document Attachment <span class="text-danger" aria-hidden="true">*</span></label><input class="form-control" type="file" id="gcSupportingDocument" name="supporting_document" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required><div class="form-text">Attach the supporting document for this Account Charge. Accepted formats: PDF, JPG, JPEG, PNG. Maximum size: 10 MB.</div></div>
-        </div></section></div>
-        <div class="col-lg-6"><section class="gc-form-section gc-form-section--schedule"><div class="gc-form-section__heading"><span class="gc-form-section__icon" aria-hidden="true"><i class="fas fa-calendar-alt"></i></span><div><h6 class="gc-form-section__title">Deduction schedule</h6><p class="gc-form-section__description">Set payroll periods and review the calculated installments.</p></div></div><div class="row g-3">
+        </div></section>
+        <section class="gc-form-section gc-form-section--schedule mb-0" aria-labelledby="gcDeductionScheduleSectionTitle"><div class="gc-form-section__heading"><span class="gc-form-section__icon" aria-hidden="true"><i class="fas fa-calendar-alt"></i></span><div><div class="gc-form-section__eyebrow">2. Deduction schedule</div><h6 class="gc-form-section__title" id="gcDeductionScheduleSectionTitle">Payroll schedule</h6><p class="gc-form-section__description">Set payroll periods and review the calculated installments.</p></div></div><div class="row g-3">
             <div class="col-md-6"><label class="form-label" for="gcInstallmentCount">Number of Installments</label><input class="form-control" type="number" id="gcInstallmentCount" name="number_of_installments" min="1" step="1" value="1" required></div>
             <div class="col-md-6"><label class="form-label" for="gcFrequency">Payroll Frequency / Coverage</label><select class="form-select" id="gcFrequency" name="frequency" required><option value="regular_cutoff">Regular Cut-off</option><option value="weekly">Weekly</option></select><input type="hidden" id="gcCoverageType" name="payroll_coverage_type" value="cutoff"></div>
             <div class="col-12" id="gcRegularFrequencyControls" data-frequency-panel="regular">
@@ -94,7 +95,38 @@
                 </div>
             </div>
             <div class="col-12"><div class="gc-schedule-preview__heading"><strong><i class="fas fa-list-ol me-1" aria-hidden="true"></i>Schedule Preview</strong><span>Updates automatically when charge or schedule terms change.</span></div><div class="gc-schedule-preview mt-2"><table class="table table-sm mb-0"><thead><tr><th>No.</th><th>Payroll Period</th><th class="text-end">Amount (PHP)</th></tr></thead><tbody id="gcSchedulePreview" aria-live="polite"><tr><td colspan="3" class="text-muted">Enter the charge and deduction schedule details to preview.</td></tr></tbody></table></div></div>
-        </div></section></div>
+        </div></section>
+        </div>
+        <div class="gc-filing-aside">
+            <aside class="gc-charge-summary" aria-live="polite">
+                <div class="gc-charge-summary__header">
+                    <span class="gc-charge-summary__eyebrow">Before you submit</span>
+                    <h5>Confirmation preview</h5>
+                    <p>Review the employee and deduction plan that will be submitted.</p>
+                </div>
+                <div class="gc-charge-summary__body">
+                    <div class="gc-charge-summary__employee">
+                        <span class="gc-charge-summary__employee-icon" aria-hidden="true"><i class="fas fa-user"></i></span>
+                        <div class="gc-charge-summary__employee-copy"><span>Employee</span><strong id="gcSummaryEmployeeName">-</strong><small id="gcSummaryEmployeeCode">Select an employee to view details</small></div>
+                    </div>
+                    <div class="gc-charge-summary__divider"></div>
+                    <span class="gc-charge-summary__eyebrow">Request details</span>
+                    <div class="gc-charge-summary__rows">
+                        <div><span>Category</span><strong id="gcSummaryCategory">Unselected</strong></div>
+                        <div><span>Total charge</span><strong id="gcSummaryAmount">PHP 0.00</strong></div>
+                        <div><span>Installments</span><strong id="gcSummaryInstallments">1</strong></div>
+                        <div><span>Frequency</span><strong id="gcSummaryFrequency">Regular Cut-off</strong></div>
+                    </div>
+                    <div class="gc-charge-summary__divider"></div>
+                    <span class="gc-charge-summary__eyebrow">Payroll schedule</span>
+                    <div class="gc-charge-summary__rows">
+                        <div><span>First deduction</span><strong id="gcSummaryStartPeriod">Calculated from employee payroll state</strong></div>
+                        <div><span>Last deduction</span><strong id="gcSummaryEndPeriod">Calculated from installment count</strong></div>
+                    </div>
+                    <div class="gc-charge-summary__note">The schedule preview updates automatically as the charge and payroll terms change.</div>
+                </div>
+            </aside>
+        </div>
     </div></div>
     <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i>Close</button><button type="submit" class="btn btn-primary" id="gcSubmitButton"><i class="fas fa-paper-plane me-1" aria-hidden="true"></i>File Account Charge</button></div>
 </form></div></div>

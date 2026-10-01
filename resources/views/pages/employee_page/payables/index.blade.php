@@ -4,6 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing-list-pages.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing-list-pages.css')) }}">
 <style>
     #payablesSearch{
         width:280px !important;
@@ -694,7 +695,7 @@
         </div>
     </div>
 
-            <div class="payables-table-card">
+            <div class="payables-table-card employee-standard-table-shell">
                 <div class="payables-table-responsive">
                     <div class="payables-table-scroll">
                         <table class="table table-hover align-middle mb-0 w-100" id="payablesTable">
@@ -715,11 +716,7 @@
                         </table>
                     </div>
                 </div>
-                <div class="payables-table-footer">
-                    <div class="payables-table-footer-length" data-payables-table-length="payablesTable"></div>
-                    <div class="payables-table-footer-info" data-payables-table-info="payablesTable"></div>
-                    <div class="payables-table-footer-pagination" data-payables-table-pagination="payablesTable"></div>
-                </div>
+                <div class="dt-bottom-host" data-table-host="payablesTable" data-page-window="adjacent"></div>
             </div>
         </div>
     </div>
@@ -773,6 +770,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script>
 window.pageConfig = {
     routes: {

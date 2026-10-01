@@ -16,12 +16,13 @@
   }
   #positionSearch{ height: 38px; }
 </style>
+<link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
 @endpush
 @section('content')
 <!-- =========================
      POSITION SECTION
 ========================== -->
-<div id="position" class="page-section">
+<div id="position" class="page-section setup-core-pagination-page">
 
     <div class="card border-0 shadow-sm">
         <!-- Header (same style as Branch) -->
@@ -60,6 +61,7 @@
                     </tbody>
                 </table>
             </div>
+            <div class="dt-bottom-host" data-table-host="PositionTable" data-page-window="adjacent"></div>
         </div>
     </div>
 
@@ -123,5 +125,6 @@
     };
 </script>
 
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/setup/position.js') }}"></script>
 @endsection

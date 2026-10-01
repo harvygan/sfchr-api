@@ -137,7 +137,7 @@ function initTable() {
             { targets: [7, 8], className: 'text-center' }
         ]
     });
-    setupPayablesTableControls(payablesTable);
+    window.LeaveCreditDataTableFooter?.bind(payablesTable);
 
     $('#payablesSearch').on('keyup', function () {
         payablesTable.search(this.value).draw();

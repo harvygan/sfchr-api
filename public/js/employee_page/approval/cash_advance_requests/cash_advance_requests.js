@@ -10,9 +10,10 @@ $(function () {
 
     const table = $('#valeManagerTable').DataTable({
         pageLength: 10,
-        dom: "<'dt-scroll't><'dt-bottom'lip>",
+        dom: "<'dt-scroll'tr>",
         language: { emptyTable: 'No Cash Advance requests found.' }
     });
+    window.LeaveCreditDataTableFooter?.bind(table);
 
     const route = (url, id) => url.replace('__ID__', id);
     const money = value => Number(value || 0).toLocaleString(undefined, {

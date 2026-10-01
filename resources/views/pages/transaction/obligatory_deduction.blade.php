@@ -186,7 +186,14 @@
     max-height:none;
   }
 
-  #member_obligatory_deduction #deductionsTable,
+  #member_obligatory_deduction #deductionsTable{
+    width:max-content !important;
+    min-width:100% !important;
+    margin:0 !important;
+    border-collapse:separate;
+    border-spacing:0;
+  }
+
   #employeeModal #employeeTable{
     width:100% !important;
     min-width:720px;
@@ -493,19 +500,19 @@
       <div class="mod-table-shell">
         <div class="mod-table-responsive">
           <div class="mod-table-scroll">
-            <table class="table table-hover align-middle mb-0 w-100" id="deductionsTable">
+            <table class="table table-hover align-middle mb-0" id="deductionsTable">
               <thead class="table-light text-uppercase small">
                 <tr>
-                  <th width="70">No.</th>
+                  <th>No.</th>
                   <th>Name</th>
-                  <th width="130" class="text-center">Action</th>
+                  <th class="text-center">Action</th>
                 </tr>
               </thead>
               <tbody></tbody>
             </table>
           </div>
         </div>
-        <div class="dt-bottom-host" data-table-host="deductionsTable"></div>
+        <div class="dt-bottom-host" data-table-host="deductionsTable" data-page-window="adjacent"></div>
       </div>
 
     </div>

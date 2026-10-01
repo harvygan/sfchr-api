@@ -288,14 +288,13 @@ $(document).ready(function () {
     searching: true,
     ordering: false,
     lengthChange: true,
-    dom:
-      "<'dt-scroll'tr>" +
-  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+    dom: "<'dt-scroll'tr>",
     columnDefs: [
       { targets: 7, orderable: false, searchable: false, className: 'text-end' },
       { targets: [4, 5, 6], orderable: false, searchable: false, className: 'text-center' }
     ]
   });
+  window.LeaveCreditDataTableFooter?.bind(DeductionsTable);
 
   loadDeductions();
 

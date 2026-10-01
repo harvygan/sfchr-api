@@ -420,7 +420,7 @@
                         </table>
                     </div>
                 </div>
-                <div class="dt-bottom-host" data-table-host="valeReportTable"></div>
+                <div class="dt-bottom-host" data-table-host="valeReportTable" data-page-window="adjacent"></div>
             </div>
         </div>
     </div>
@@ -445,7 +445,7 @@ window.cashAdvancePrintConfig = {
     csrfToken: @json(csrf_token())
 };
 </script>
-<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/report/cash_advance.js') }}"></script>
 <script src="{{ asset('js/cash_advance/cash_advance_print.js') }}"></script>
 @endpush

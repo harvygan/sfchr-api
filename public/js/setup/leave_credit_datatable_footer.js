@@ -1,6 +1,8 @@
 (function () {
   'use strict';
 
+  const boundTables = new WeakMap();
+
   function pageButtons(currentPage, totalPages, hidePageNumbers, pageWindow) {
     if (hidePageNumbers) return [currentPage];
 
@@ -92,9 +94,9 @@
     const tableId = table.table().node()?.id;
     const host = Array.from(document.querySelectorAll('.dt-bottom-host'))
       .find(element => element.dataset.tableHost === tableId);
-    if (!host || host.dataset.bound === 'true') return;
+    if (!host || boundTables.get(host) === table) return;
 
-    host.dataset.bound = 'true';
+    boundTables.set(host, table);
     table.on('draw', () => render(table, host));
     render(table, host);
   }

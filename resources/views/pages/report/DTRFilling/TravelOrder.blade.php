@@ -5,11 +5,12 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/report/DTRFilling/TravelOrder.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/DTRFilling/dtr-filing.css') }}?v={{ filemtime(public_path('assets/css/report/DTRFilling/dtr-filing.css')) }}">
 
 @endpush
 
 @section('content')
-<div class="page-section" id="dtr_travel_order" role="tabpanel">
+<div class="page-section dtr-filing-report" id="dtr_travel_order" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
@@ -33,21 +34,19 @@
 
     <div class="card-body p-3">
 
-      <div class="page-filters">
-        <div class="row g-3 align-items-end">
-
-          <div class="col-lg-3 col-md-4">
-            <label class="form-label fw-semibold mb-1">From</label>
+      <div class="dtr-filing-filters">
+          <div class="dtr-filing-filter">
+            <label for="filterFrom">From</label>
             <input type="date" class="form-control" id="filterFrom">
           </div>
 
-          <div class="col-lg-3 col-md-4">
-            <label class="form-label fw-semibold mb-1">To</label>
+          <div class="dtr-filing-filter">
+            <label for="filterTo">To</label>
             <input type="date" class="form-control" id="filterTo">
           </div>
 
-          <div class="col-lg-3 col-md-4">
-            <label class="form-label fw-semibold mb-1">Branch</label>
+          <div class="dtr-filing-filter">
+            <label for="filterBranch">Branch</label>
             <select class="form-select" id="filterBranch">
               <option value="">All Branch</option>
               @foreach(($branches ?? []) as $branch)
@@ -56,8 +55,8 @@
             </select>
           </div>
 
-          <div class="col-lg-3 col-md-4">
-            <label class="form-label fw-semibold mb-1">Department</label>
+          <div class="dtr-filing-filter">
+            <label for="filterDepartment">Department</label>
             <select class="form-select" id="filterDepartment">
               <option value="">All Department</option>
               @foreach(($departments ?? []) as $department)
@@ -65,8 +64,6 @@
               @endforeach
             </select>
           </div>
-
-        </div>
       </div>
 
       <div class="table-shell">
@@ -95,7 +92,7 @@
             </table>
           </div>
         </div>
-        <div class="dt-bottom-host" data-table-host="toTable"></div>
+        <div class="dt-bottom-host" data-table-host="toTable" data-page-window="adjacent"></div>
       </div>
 
     </div>
@@ -117,5 +114,6 @@
     }
   };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/report/DTRFilling/TravelOrder.js') }}"></script>
 @endpush

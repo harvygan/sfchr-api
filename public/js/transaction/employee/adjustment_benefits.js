@@ -3,9 +3,8 @@ const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
 
-const dtDom =
-    "<'dt-scroll'tr>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
+const dtDom = "<'dt-scroll'tr>";
+const modalDtDom = "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
 
 const monthNames = {
     1: 'January',
@@ -208,6 +207,7 @@ function initDataTables() {
             { targets: [7], className: 'text-center' }
         ]
     });
+    window.LeaveCreditDataTableFooter?.bind(benefitTable);
 
     employeeTable = $('#employeeTable').DataTable({
         processing: true,
@@ -218,7 +218,7 @@ function initDataTables() {
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom: dtDom,
+        dom: modalDtDom,
         columnDefs: [
             { targets: [6], orderable: false, searchable: false, className: 'text-center' }
         ]

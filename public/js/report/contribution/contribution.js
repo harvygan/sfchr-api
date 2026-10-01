@@ -207,9 +207,9 @@ $(document).ready(function () {
             lengthChange: true,
             autoWidth: false,
             responsive: false,
-            dom:
-                "<'dt-scroll'tr>" +
-                "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+            dom: "<'dt-scroll'tr>",
+            pageLength: 10,
+            lengthMenu: [10, 25, 50, 100],
             language: {
                 emptyTable: 'No records available for the selected period.'
             },
@@ -218,6 +218,8 @@ $(document).ready(function () {
                 className: column.class || ''
             }))
         });
+
+        window.LeaveCreditDataTableFooter?.bind(table);
 
         if ($('#contributionSearch').val()) {
             table.search($('#contributionSearch').val()).draw();

@@ -1453,13 +1453,9 @@
         table-layout:auto;
         border-collapse:separate;
         border-spacing:0;
-        width:100% !important;
-        min-width:1250px !important;
+        width:max-content !important;
+        min-width:100% !important;
         margin:0 !important;
-    }
-
-    #cashAdvancePageShell #additionalDeductionRequestTable {
-        min-width:1900px !important;
     }
 
     #cashAdvancePageShell .cash-advance-table-shell th,
@@ -1735,7 +1731,7 @@
                             </table>
                         </div>
                     </div>
-                    <div class="dt-bottom-host" data-table-host="adminCashAdvanceTable"></div>
+                    <div class="dt-bottom-host" data-table-host="adminCashAdvanceTable" data-page-window="adjacent"></div>
                 </div>
             </div>
 
@@ -1766,7 +1762,7 @@
                             </table>
                         </div>
                     </div>
-                    <div class="dt-bottom-host" data-table-host="additionalDeductionRequestTable"></div>
+                    <div class="dt-bottom-host" data-table-host="additionalDeductionRequestTable" data-page-window="adjacent"></div>
                 </div>
             </div>
         </div>
@@ -2261,7 +2257,7 @@ window.pageConfig = {
     }
 };
 </script>
-<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/transaction/cash_advance.js') }}?v={{ filemtime(public_path('js/transaction/cash_advance.js')) }}"></script>
 <script>window.cashAdvancePrintConfig=window.pageConfig;</script>
 <script src="{{ asset('js/cash_advance/cash_advance_print.js') }}"></script>

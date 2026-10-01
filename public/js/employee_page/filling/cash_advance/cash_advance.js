@@ -102,14 +102,21 @@ function initTable() {
         searching: true,
         ordering: false,
         lengthChange: true,
+        pageLength: 10,
+        lengthMenu: [10, 25, 50, 100],
         autoWidth: false,
         responsive: false,
-        scrollX: true,
-        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-        pageLength: 10,
-        columnDefs: [{ targets: [8], orderable: false, searchable: false, className: 'text-end' }],
+        scrollX: false,
+        dom: "<'dt-scroll'tr>",
+        columnDefs: [
+            { targets: [1, 2, 3, 4], className: 'text-end' },
+            { targets: [5, 6, 7], className: 'text-nowrap' },
+            { targets: [8], orderable: false, searchable: false, className: 'text-end' }
+        ],
         language: { emptyTable: 'No cash advance requests found.' }
     });
+
+    window.LeaveCreditDataTableFooter?.bind(cashAdvanceTable);
 
     $('#cashAdvanceSearch').on('keyup', function () {
         cashAdvanceTable.search(this.value).draw();

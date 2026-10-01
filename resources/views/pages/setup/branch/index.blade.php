@@ -7,11 +7,15 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 @endpush --}}
 
+@push('styles')
+<link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
+@endpush
+
 @section('content')
 <!-- =========================
      BRANCH SECTION
 ========================== -->
-<div id="branch" class="page-section">
+<div id="branch" class="page-section setup-core-pagination-page">
 
     <div class="card border-0 shadow-sm">
         <!-- Header  -->
@@ -54,6 +58,7 @@
                     </tbody>
                 </table>
             </div>
+            <div class="dt-bottom-host" data-table-host="branchTable" data-page-window="adjacent"></div>
         </div>
     </div>
 
@@ -172,6 +177,7 @@
 };
 </script>
 
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/setup/branch.js') }}"></script>
 
 @endsection

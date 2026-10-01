@@ -397,8 +397,7 @@ let isDisapproving = false;
             lengthChange: true,
             autoWidth: false,
             responsive: false,
-            dom: "<'dt-scroll'tr>" +
-                "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+            dom: "<'dt-scroll'tr>",
             pageLength: 10,
             language: {
                 emptyTable: 'No leave approvals found.'
@@ -408,6 +407,7 @@ let isDisapproving = false;
                 { targets: 7, orderable: false, searchable: false }
             ]
         });
+        window.LeaveCreditDataTableFooter?.bind(approvalTable);
     }
 
     function initSelect2() {

@@ -5,10 +5,11 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/report/DTRFilling/OvertimeRequest.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/DTRFilling/dtr-filing.css') }}?v={{ filemtime(public_path('assets/css/report/DTRFilling/dtr-filing.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="dtr_overtime_request" role="tabpanel">
+<div class="page-section dtr-filing-report" id="dtr_overtime_request" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
@@ -36,25 +37,20 @@
 
     <div class="card-body p-3">
 
-      <div class="page-filters">
-        <div class="row g-3 align-items-end">
-
-          <div class="col-lg-3 col-md-4">
-            <label class="form-label fw-semibold mb-1">Filing Date From</label>
+      <div class="dtr-filing-filters">
+          <div class="dtr-filing-filter">
+            <label for="filterFrom">Filing Date From</label>
             <input type="date" class="form-control page-filter-control" id="filterFrom">
           </div>
 
-          <div class="col-lg-3 col-md-4">
-            <label class="form-label fw-semibold mb-1">To</label>
+          <div class="dtr-filing-filter">
+            <label for="filterTo">To</label>
             <input type="date" class="form-control page-filter-control" id="filterTo">
           </div>
 
-          <div class="col-lg-6 col-md-4">
-            <label class="form-label fw-semibold mb-1 d-none d-md-block">&nbsp;</label>
-            <div class="text-muted small">Tip: Type an employee name in the search box above.</div>
+          <div class="dtr-filing-filter-note">
+            Tip: Type an employee name in the search box above.
           </div>
-
-        </div>
       </div>
 
       <div class="table-shell">
@@ -77,7 +73,7 @@
             </table>
           </div>
         </div>
-        <div class="dt-bottom-host" data-table-host="overtimeTable"></div>
+        <div class="dt-bottom-host" data-table-host="overtimeTable" data-page-window="adjacent"></div>
       </div>
 
     </div>
@@ -106,6 +102,7 @@
     save: @json(route('report.DTRFilling.OverTimeRequest.settings.save'))
   };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/report/DTRFilling/OverTimeRequest.js') }}"></script>
 <script src="{{ asset('js/overtime/overtime_print_settings.js') }}"></script>
 @endpush

@@ -171,8 +171,8 @@
   table-layout: auto;
   border-collapse: separate;
   border-spacing: 0;
-  width: 100% !important;
-  min-width: 980px;
+  width: max-content !important;
+  min-width: 100% !important;
   margin: 0 !important;
 }
 
@@ -222,13 +222,11 @@
 }
 
 #governmentLoanAdminPage .government-loan-index {
-  width: 62px;
   text-align: center;
 }
 
 #governmentLoanAdminPage #governmentLoanAdminTable th:last-child,
 #governmentLoanAdminPage #governmentLoanAdminTable td:last-child {
-  min-width: 126px;
   text-align: right;
 }
 

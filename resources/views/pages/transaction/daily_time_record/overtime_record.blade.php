@@ -4,6 +4,8 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/transaction/schedule_tables.css') }}?v={{ filemtime(public_path('css/transaction/schedule_tables.css')) }}">
 <style>
   #otSearch{
     width:260px;
@@ -18,17 +20,6 @@
     gap:6px;
   }
 
-  #overtimerecord .dataTables_wrapper,
-  #overtimerecord .dataTables_scroll,
-  #overtimerecord .dataTables_scrollBody{
-    width:100% !important;
-  }
-
-  #overtimerecord .dataTables_scrollBody{
-    overflow:visible !important;
-  }
-
-  #otTable,
   #otPostTable{
     width:100% !important;
     margin:0 !important;
@@ -129,7 +120,7 @@
 @endpush
 
 @section('content')
-<div class="page-section" id="overtimerecord" role="tabpanel">
+<div class="page-section transaction-dtr-pagination-page" id="overtimerecord" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
@@ -231,18 +222,23 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 w-100" id="otTable">
-          <thead class="table-light text-uppercase small">
-            <tr>
-              <th width="70">No.</th>
-              <th width="120">Em ID</th>
-              <th>Name</th>
-              <th width="160" class="text-center">No. of OT</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 w-100 dtr-data-table" id="otTable">
+              <thead class="table-light text-uppercase small">
+                <tr>
+                  <th width="70">No.</th>
+                  <th width="120">Em ID</th>
+                  <th>Name</th>
+                  <th width="160" class="text-center">No. of OT</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="dt-bottom-host" data-table-host="otTable" data-page-window="adjacent"></div>
       </div>
 
     </div>
@@ -338,6 +334,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script>
 window.pageConfig = {
     routes: {
@@ -355,5 +352,5 @@ window.pageConfig = {
     }
 };
 </script>
-<script src="{{ asset('js/transaction/daily_time_record/overtime_record.js') }}"></script>
+<script src="{{ asset('js/transaction/daily_time_record/overtime_record.js') }}?v={{ filemtime(public_path('js/transaction/daily_time_record/overtime_record.js')) }}"></script>
 @endpush

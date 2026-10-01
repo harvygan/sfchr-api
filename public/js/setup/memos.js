@@ -35,13 +35,14 @@ $(document).ready(function () {
     searching: true,
     ordering: false,
     lengthChange: true,
-    dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+    dom: "<'dt-scroll'tr>",
     pageLength: 10,
     columnDefs: [
       { targets: [5, 6, 7, 9], className: 'text-center' },
       { targets: 9, className: 'text-end' }
     ]
   });
+  window.LeaveCreditDataTableFooter?.bind(memoTable);
 
   $('#memoSearch').on('keyup', function () {
     memoTable.search(this.value).draw();

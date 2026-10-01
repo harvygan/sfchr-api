@@ -535,10 +535,10 @@
   }
 
   #loanpage #loanTable{
-    width:100% !important;
+    width:max-content !important;
     min-width:100% !important;
     margin:0 !important;
-    table-layout:fixed;
+    table-layout:auto;
     border-collapse:separate;
     border-spacing:0;
   }
@@ -692,7 +692,6 @@
 
   @media (max-width: 1200px){
     #loanpage #loanTable{
-      min-width:1250px !important;
       table-layout:auto;
     }
   }
@@ -794,25 +793,25 @@
       <div class="loan-table-shell">
         <div class="loan-table-viewport">
           <div class="loan-table-scroll" role="region" aria-label="Loan records" tabindex="0">
-          <table class="table table-hover align-middle mb-0 w-100" id="loanTable">
+          <table class="table table-hover align-middle mb-0" id="loanTable">
             <thead class="table-light text-uppercase small">
               <tr>
-                <th style="width:70px;">No.</th>
-                <th style="min-width:220px;">Name</th>
-                <th style="width:140px;">Account #</th>
-                <th class="num" style="width:120px;">Amount</th>
-                <th class="num" style="width:120px;">No. of Month</th>
-                <th style="width:120px;">Start Month</th>
-                <th style="width:120px;">End Month</th>
-                <th class="num" style="width:120px;">Rem. Months</th>
-                <th style="width:140px;" class="text-center">Action</th>
+                <th>No.</th>
+                <th>Name</th>
+                <th>Account #</th>
+                <th class="num">Amount</th>
+                <th class="num">No. of Month</th>
+                <th>Start Month</th>
+                <th>End Month</th>
+                <th class="num">Rem. Months</th>
+                <th class="text-center">Action</th>
               </tr>
             </thead>
             <tbody></tbody>
           </table>
           </div>
         </div>
-        <div class="dt-bottom-host" data-table-host="loanTable"></div>
+        <div class="dt-bottom-host" data-table-host="loanTable" data-page-window="adjacent"></div>
       </div>
 
     </div>

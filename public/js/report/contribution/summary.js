@@ -205,9 +205,9 @@ $(document).ready(function () {
             lengthChange: true,
             autoWidth: false,
             responsive: false,
-            dom:
-                "<'dt-scroll'tr>" +
-                "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+            dom: "<'dt-scroll'tr>",
+            pageLength: 10,
+            lengthMenu: [10, 25, 50, 100],
             columnDefs: safePayload.mode === 'tax'
                 ? [
                     { targets: [2], className: 'text-end', render: function (data) { return money(data); } }
@@ -222,6 +222,8 @@ $(document).ready(function () {
                 drawTotalRow(safePayload);
             }
         });
+
+        window.LeaveCreditDataTableFooter?.bind(table);
 
         const dataRows = buildRows(safePayload);
         table.rows.add(dataRows).draw();

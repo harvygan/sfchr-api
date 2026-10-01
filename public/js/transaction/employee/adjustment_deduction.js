@@ -41,9 +41,8 @@ const periodOptions = {
     ]
 };
 
-const dtDom =
-    "<'dt-scroll'tr>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
+const dtDom = "<'dt-scroll'tr>";
+const modalDtDom = "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
 
 function ajaxRequestCompat(options) {
     if (typeof ajaxRequest === 'function') {
@@ -201,6 +200,7 @@ function initTables() {
             { targets: 7, className: 'text-center' }
         ]
     });
+    window.LeaveCreditDataTableFooter?.bind(deductionTable);
 
     employeeTable = $('#employeeTable').DataTable({
         processing: false,
@@ -211,7 +211,7 @@ function initTables() {
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom: dtDom,
+        dom: modalDtDom,
         language: {
             emptyTable: 'No employees found.'
         },

@@ -120,6 +120,7 @@
     if (scopeTable) return;
     if (jQuery.fn.dataTable.isDataTable('#approverHealthTable')) {
       scopeTable = jQuery('#approverHealthTable').DataTable();
+      window.LeaveCreditDataTableFooter?.bind(scopeTable);
       return;
     }
     scopeTable = jQuery('#approverHealthTable').DataTable({
@@ -130,7 +131,7 @@
       lengthChange: true,
       pageLength: 10,
       lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
-      dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+      dom: "<'dt-scroll'tr>",
       columnDefs: [
         { targets: 0, searchable: false, className: 'text-center' },
         { targets: 6, searchable: false, className: 'text-end' },
@@ -143,6 +144,7 @@
         lengthMenu: 'Show _MENU_',
       },
     });
+    window.LeaveCreditDataTableFooter?.bind(scopeTable);
   }
 
   function applyScopeFilters() {
@@ -292,6 +294,7 @@
     if (pendingTable) return;
     if (jQuery.fn.dataTable.isDataTable('#pendingApproverRequests')) {
       pendingTable = jQuery('#pendingApproverRequests').DataTable();
+      window.LeaveCreditDataTableFooter?.bind(pendingTable);
       return;
     }
     pendingTable = jQuery('#pendingApproverRequests').DataTable({
@@ -302,7 +305,7 @@
       lengthChange: true,
       pageLength: 10,
       lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
-      dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+      dom: "<'dt-scroll'tr>",
       columnDefs: [{ targets: 5, orderable: false }],
       language: {
         emptyTable: 'No pending Department approvals require reassignment.',
@@ -312,6 +315,7 @@
         lengthMenu: 'Show _MENU_',
       },
     });
+    window.LeaveCreditDataTableFooter?.bind(pendingTable);
   }
 
   function openReassignment(row) {

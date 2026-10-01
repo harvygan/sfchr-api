@@ -1,0 +1,372 @@
+.contribution-report-page {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+
+.contribution-report-page > .card {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.contribution-report-page > .card > .card-header {
+  flex: 0 0 auto;
+  padding: 1rem 1.2rem;
+  border-bottom: 1px solid #e8edf3;
+}
+
+.contribution-report-page > .card > .card-header > .d-flex {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.contribution-report-page > .card > .card-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 1rem 1.2rem !important;
+}
+
+.contribution-report-page .report-filters {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: repeat(3, minmax(0, 260px));
+  gap: .85rem;
+  margin: 0 0 1rem;
+  padding: .85rem 1rem;
+  border: 1px solid rgba(15, 23, 42, .08);
+  border-radius: 14px;
+  background: #f8fafc;
+}
+
+#contribution .report-filters,
+#contribution_summary .report-filters {
+  grid-template-columns: repeat(5, minmax(0, 260px));
+}
+
+.contribution-report-page .report-filter label {
+  display: block;
+  margin: 0 0 .25rem;
+  color: #475569;
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.contribution-report-page .report-filter .form-select,
+.contribution-report-page .report-filter .select2-container {
+  width: 100% !important;
+}
+
+.contribution-report-page .report-filter .form-select,
+.contribution-report-page .report-filter .select2-container--default .select2-selection--single {
+  height: 38px;
+  min-height: 38px;
+  border-color: #dbe3ed;
+  border-radius: 8px;
+  background-color: #fff;
+}
+
+.contribution-report-page .report-filter .select2-container--default .select2-selection--single .select2-selection__rendered {
+  padding-left: 12px;
+  color: #344054;
+  line-height: 36px;
+}
+
+.contribution-report-page .report-filter .select2-container--default .select2-selection--single .select2-selection__arrow {
+  height: 36px;
+  right: 6px;
+}
+
+.contribution-report-page .report-period-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, .9fr);
+  gap: .5rem;
+}
+
+.contribution-report-page .table-shell {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid #e5ebf2;
+  border-radius: 15px;
+  background: #fff;
+}
+
+.contribution-report-page .table-responsive {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.contribution-report-page .table-scroll {
+  position: relative;
+  display: block;
+  flex: 1 1 0;
+  width: 100%;
+  height: 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
+}
+
+.contribution-report-page .dataTables_wrapper,
+.contribution-report-page .dt-scroll {
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
+  overflow: visible;
+}
+
+.contribution-report-page .contribution-table {
+  width: max-content !important;
+  min-width: 100% !important;
+  margin: 0 !important;
+  table-layout: auto;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.contribution-report-page .contribution-table thead th,
+.contribution-report-page .contribution-table tbody td,
+.contribution-report-page .contribution-table tfoot td {
+  padding: .65rem .75rem;
+  vertical-align: middle;
+}
+
+.contribution-report-page .contribution-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: #f1f5f9;
+  background-clip: padding-box;
+  box-shadow: inset 0 -1px 0 rgba(15, 23, 42, .08);
+  color: #212529;
+  font-size: .875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+#contribution_summary .contribution-table thead .table-title-row th {
+  position: static;
+}
+
+.contribution-report-page .contribution-table tbody td,
+.contribution-report-page .contribution-table tfoot td {
+  background: #fff;
+  color: #212529;
+  font-size: 1rem;
+}
+
+.contribution-report-page .contribution-table tbody tr:hover td {
+  background: #f8fafc;
+}
+
+.contribution-report-page .contribution-table tbody td.dataTables_empty {
+  padding: 1rem;
+  color: #64748b;
+  text-align: center;
+}
+
+.contribution-report-page #contributionTable .group-row td {
+  background: #f8fafc;
+  font-weight: 700;
+}
+
+.contribution-report-page #contributionTable .subtotal-row td {
+  background: #fffdf5;
+  font-weight: 700;
+}
+
+.contribution-report-page #contributionTable tfoot td {
+  background: #f8fafc;
+  font-weight: 700;
+}
+
+.contribution-report-page #contributionSummaryTable .total-row td {
+  background: #f8fafc;
+  font-weight: 700;
+}
+
+.contribution-report-page .dt-bottom-host {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border-top: 1px solid rgba(15, 23, 42, .08);
+  background: #fff;
+}
+
+.contribution-report-page .dt-bottom-host:empty {
+  display: none;
+}
+
+.contribution-report-page .dt-bottom {
+  display: grid;
+  grid-template-columns: max-content 1fr max-content;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+  column-gap: 16px;
+  row-gap: 8px;
+  margin: 0 !important;
+  padding: 8px 10px;
+  border: 0;
+}
+
+.contribution-report-page .dt-footer__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.contribution-report-page .dt-footer__select {
+  width: 70px;
+  min-width: 70px;
+  height: 38px;
+  padding: 0 30px 0 12px;
+  border: 1px solid rgba(15, 23, 42, .14);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: none !important;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.contribution-report-page .dt-footer__info {
+  min-width: 0;
+  color: #374151;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.contribution-report-page .dt-footer__paginate {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.contribution-report-page .dt-page-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid rgba(15, 23, 42, .1);
+  border-radius: 8px;
+  background: #fff;
+  color: #475569;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.contribution-report-page .dt-page-btn:hover:not(:disabled):not(.is-active) {
+  border-color: rgba(15, 23, 42, .18);
+  background: #f8fafc;
+}
+
+.contribution-report-page .dt-page-btn.is-active {
+  border-color: #0d6efd;
+  background: #0d6efd;
+  color: #fff;
+}
+
+.contribution-report-page .dt-page-btn:disabled,
+.contribution-report-page .dt-page-btn.is-disabled {
+  cursor: not-allowed;
+  opacity: .45;
+}
+
+@media (max-width: 991.98px) {
+  .contribution-report-page > .card > .card-header {
+    align-items: stretch !important;
+  }
+
+  .contribution-report-page > .card > .card-header .table-search {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .contribution-report-page > .card > .card-header > .d-flex {
+    width: 100%;
+  }
+
+  #contribution .report-filters,
+  #contribution_summary .report-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767.98px) {
+  .contribution-report-page {
+    height: auto;
+    flex: 0 0 auto;
+  }
+
+  .contribution-report-page > .card > .card-body {
+    padding: .75rem !important;
+    overflow: visible;
+  }
+
+  #contribution .report-filters,
+  #contribution_summary .report-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .contribution-report-page .table-shell {
+    flex: 0 0 65vh;
+    min-height: 320px;
+  }
+
+  .contribution-report-page .dt-bottom {
+    grid-template-columns: 1fr;
+  }
+
+  .contribution-report-page .dt-footer__info {
+    text-align: left;
+  }
+
+  .contribution-report-page .dt-footer__paginate {
+    justify-self: start;
+    flex-wrap: wrap;
+  }
+}

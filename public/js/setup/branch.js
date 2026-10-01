@@ -7,14 +7,13 @@ $(document).ready(function () {
     searching: true,
     ordering: false,
     lengthChange: true,
-    dom:
-      "<'dt-scroll'tr>" +
-      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+    dom: "<'dt-scroll'tr>",
     pageLength: 10,
     columnDefs: [
       { targets: 6, orderable: false, searchable: false, className: 'text-end' }
     ]
   });
+  window.LeaveCreditDataTableFooter?.bind(branchTable);
 
   load_Branch();
 

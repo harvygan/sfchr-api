@@ -10,9 +10,8 @@ let employeeModalInstance = null;
 let remarksLoaded = false;
 
 $(document).ready(function () {
-    const dtDom =
-        "<'dt-scroll'tr>" +
-        "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
+    const dtDom = "<'dt-scroll'tr>";
+    const modalDtDom = "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
 
     const resignModalEl = document.getElementById('resignModal');
     const employeeModalEl = document.getElementById('employeeListModal');
@@ -38,6 +37,7 @@ $(document).ready(function () {
             { targets: [9], orderable: false, searchable: false }
         ]
     });
+    window.LeaveCreditDataTableFooter?.bind(resignTable);
 
     employeeTable = $('#employeeTable').DataTable({
         processing: true,
@@ -48,7 +48,7 @@ $(document).ready(function () {
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom: dtDom,
+        dom: modalDtDom,
         language: {
             emptyTable: 'No employees found.'
         },

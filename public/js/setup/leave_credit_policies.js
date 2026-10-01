@@ -214,7 +214,7 @@
   }
 
   function policyColumn(policy, index, type) {
-    const display = type === 'display' || type === 'filter' || type === undefined;
+    const display = type === 'display' || type === undefined;
 
     if (index === 0) {
       const name = escapeHtml(policy.name || '');
@@ -305,10 +305,8 @@
       lengthChange: true,
       autoWidth: false,
       responsive: false,
-      scrollX: true,
-      scrollY: window.LeaveCreditDataTableViewport?.initialHeight || '430px',
-      scrollCollapse: false,
-      layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
+      scrollX: false,
+      dom: 't',
       pageLength: 10,
       lengthMenu: [10, 25, 50, 100],
       order: [[0, 'asc']],
@@ -706,7 +704,6 @@
 
   initializePolicySelect2();
   policyTable = initializePolicyDataTable();
-  window.LeaveCreditDataTableViewport?.bind(policyTable);
   updateDefaultSummary(findPolicy(defaultPolicyId));
   syncDefaultSelector();
   bindPolicySearch();

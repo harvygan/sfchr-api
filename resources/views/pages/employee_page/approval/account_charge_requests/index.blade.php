@@ -4,6 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/account_charge_approvals.css') }}?v={{ filemtime(public_path('assets/css/employee_page/account_charge_approvals.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/approval_others_pagination.css') }}?v={{ filemtime(public_path('assets/css/employee_page/approval_others_pagination.css')) }}">
 @endpush
 
 @section('content')
@@ -29,7 +30,7 @@
                         </table>
                     </div>
                 </div>
-                <div class="dt-bottom-host" data-table-host="accountChargeApprovalsTable"></div>
+                <div class="dt-bottom-host" data-table-host="accountChargeApprovalsTable" data-page-window="adjacent"></div>
             </div>
         </div>
     </div>

@@ -32,10 +32,12 @@ function initTable() {
         searching: true,
         ordering: false,
         autoWidth: false,
-        scrollX: true,
-        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        scrollX: false,
+        pageLength: 10,
+        dom: "<'dt-scroll'tr>",
         language: { emptyTable: 'No employee account charges or loans found.' }
     });
+    window.LeaveCreditDataTableFooter?.bind(accountChargesTable);
 
     $('#accountChargesSearch').on('keyup', function () {
         accountChargesTable.search(this.value).draw();

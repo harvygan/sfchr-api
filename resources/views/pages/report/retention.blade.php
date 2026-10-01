@@ -5,10 +5,11 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/report/retention.css') }}">
+<link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="retentionReportPage" role="tabpanel">
+<div class="page-section transaction-dtr-pagination-page" id="retentionReportPage" role="tabpanel">
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
@@ -101,7 +102,7 @@
                             </table>
                         </div>
                     </div>
-                    <div class="dt-bottom-host" data-table-host="retentionReportTable"></div>
+                    <div class="dt-bottom-host" data-table-host="retentionReportTable" data-page-window="adjacent"></div>
                 </div>
             </div>
 
@@ -163,7 +164,7 @@
                             </table>
                         </div>
                     </div>
-                    <div class="dt-bottom-host" data-table-host="retentionPayrollSummaryTable"></div>
+                    <div class="dt-bottom-host" data-table-host="retentionPayrollSummaryTable" data-page-window="adjacent"></div>
                 </div>
             </div>
         </div>

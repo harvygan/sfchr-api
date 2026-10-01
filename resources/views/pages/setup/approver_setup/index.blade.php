@@ -2,6 +2,10 @@
 
 @section('title', 'Approver Setup')
 
+@push('styles')
+<link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
+@endpush
+
 @section('content')
 <style>
   .approver-page .tab-content,
@@ -20,7 +24,7 @@
   @media (max-width: 767.98px) { .approver-page .table-search { width: 100%; } }
 </style>
 
-<div class="page-section approver-page">
+<div class="page-section approver-page setup-core-pagination-page">
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
@@ -55,6 +59,7 @@
               <thead class="table-light text-uppercase small"><tr><th width="70" class="text-center">#</th><th width="240">Branch</th><th width="240">Department</th><th width="230">Primary Approver</th><th>Backup Approvers</th><th width="170">Status</th><th width="140" class="text-end">Actions</th></tr></thead><tbody></tbody>
             </table>
           </div>
+          <div class="dt-bottom-host" data-table-host="approverHealthTable" data-page-window="adjacent"></div>
         </div>
 
         @can('manage approver setup')
@@ -66,6 +71,7 @@
           <div class="table-responsive"><table class="table table-hover align-middle mb-0 w-100" id="pendingApproverRequests">
             <thead class="table-light text-uppercase small"><tr><th>Workflow</th><th>Request ID</th><th>Employee</th><th>Branch / Department</th><th>Current Approver</th><th width="140" class="text-end">Action</th></tr></thead><tbody></tbody>
           </table></div>
+          <div class="dt-bottom-host" data-table-host="pendingApproverRequests" data-page-window="adjacent"></div>
         </div>
         @endcan
       </div>
@@ -127,5 +133,6 @@ window.approverSetupRoutes = {
 };
 window.canManageApproverSetup = @can('manage approver setup') true @else false @endcan;
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/setup/approver_setup.js') }}"></script>
 @endsection
