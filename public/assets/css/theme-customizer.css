@@ -1623,13 +1623,13 @@ input[type="range"] {
 }
 
 #privModal .priv-item {
-    background-color: color-mix(in srgb, var(--theme-primary) 5%, var(--theme-surface)) !important;
+    background-color: var(--theme-surface) !important;
     border-color: var(--theme-border) !important;
     color: var(--theme-text) !important;
 }
 
 #privModal .priv-item:hover {
-    background-color: color-mix(in srgb, var(--theme-primary) 12%, var(--theme-surface)) !important;
+    background-color: var(--theme-surface) !important;
     border-color: color-mix(in srgb, var(--theme-primary) 45%, var(--theme-border)) !important;
 }
 

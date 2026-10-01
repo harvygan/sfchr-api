@@ -637,8 +637,16 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+        const themeSettingsButton = document.getElementById('rbThemeSettingsBtn');
         const modalElement = document.getElementById('appThemeModal');
         if (!modalElement) return;
+
+        // Repair stale cached ribbon markup and keep the shared menu trigger wired to Bootstrap.
+        if (themeSettingsButton) {
+            themeSettingsButton.setAttribute('href', '#appThemeModal');
+            themeSettingsButton.setAttribute('data-bs-toggle', 'modal');
+            themeSettingsButton.setAttribute('data-bs-target', '#appThemeModal');
+        }
 
         const modal = window.bootstrap?.Modal?.getOrCreateInstance(modalElement);
         const presetList = modalElement.querySelector('[data-theme-presets-list]');

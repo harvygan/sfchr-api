@@ -231,9 +231,11 @@
                         <i class="bi bi-person-circle"></i> Profile
                     </a>
                     @endif
-                    <a href="javascript:void(0);"
+                    <a href="#appThemeModal"
                        class="rb-menu-link"
                        id="rbThemeSettingsBtn"
+                       data-bs-toggle="modal"
+                       data-bs-target="#appThemeModal"
                        aria-haspopup="dialog"
                        aria-controls="appThemeModal">
                         <i class="bi bi-palette"></i> Theme Settings
