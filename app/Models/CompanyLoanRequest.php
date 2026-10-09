@@ -10,6 +10,9 @@ class CompanyLoanRequest extends Model
 {
     protected $table = 'company_loan_requests';
 
+    public const FILING_GATE_ACTIONABLE = 'actionable';
+    public const FILING_GATE_HELD = 'held';
+
     protected $fillable = [
         'employee_id',
         'requested_amount',
@@ -39,6 +42,20 @@ class CompanyLoanRequest extends Model
         'department_approved_by_employee_id',
         'department_approved_at',
         'department_approval_remarks',
+        'purpose_id',
+        'purpose_name_snapshot',
+        'purpose_is_priority_snapshot',
+        'purpose_specify',
+        'filing_gate_status',
+        'held_at',
+        'released_at',
+        'hold_reason',
+        'released_by_user_id',
+        'company_loan_letter_path',
+        'company_loan_letter_original_name',
+        'company_loan_letter_mime_type',
+        'company_loan_letter_size_bytes',
+        'company_loan_letter_checksum_sha256',
     ];
 
     protected $casts = [
@@ -61,6 +78,12 @@ class CompanyLoanRequest extends Model
         'department_approver_assignment_id' => 'integer',
         'department_approved_by_employee_id' => 'integer',
         'department_approved_at' => 'datetime',
+        'purpose_id' => 'integer',
+        'purpose_is_priority_snapshot' => 'boolean',
+        'held_at' => 'datetime',
+        'released_at' => 'datetime',
+        'released_by_user_id' => 'integer',
+        'company_loan_letter_size_bytes' => 'integer',
     ];
 
     public function employee()
@@ -86,5 +109,22 @@ class CompanyLoanRequest extends Model
     public function departmentApprovedBy()
     {
         return $this->belongsTo(EmployeeModel::class, 'department_approved_by_employee_id', 'id');
+    }
+
+    public function purposeRecord()
+    {
+        return $this->belongsTo(CompanyLoanPurpose::class, 'purpose_id');
+    }
+
+    public function histories()
+    {
+        return $this->hasMany(CompanyLoanRequestHistory::class, 'company_loan_request_id')->orderBy('created_at');
+    }
+
+    public function filingGateLabel(): string
+    {
+        return ($this->filing_gate_status ?: self::FILING_GATE_ACTIONABLE) === self::FILING_GATE_HELD
+            ? 'Held until the approval queue reopens'
+            : 'Sent to department approver';
     }
 }

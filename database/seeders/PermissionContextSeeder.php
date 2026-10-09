@@ -182,6 +182,7 @@ class PermissionContextSeeder extends Seeder
         'transaction company loans',
         'transaction company loan approve',
         'transaction company loan reject',
+        'transaction company loan setup manage',
         'transaction general charge atd file',
         'transaction general charge atd cancel',
         'transaction general charge setup manage',

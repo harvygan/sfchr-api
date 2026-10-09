@@ -82,7 +82,9 @@ window.companyLoanDepartmentApprovalConfig = {
     routes: {
         list: @json(route('employee_page.approval.company_loans.list')),
         approve: @json(route('employee_page.approval.company_loans.approve', ['id' => '__ID__'])),
-        reject: @json(route('employee_page.approval.company_loans.reject', ['id' => '__ID__']))
+        reject: @json(route('employee_page.approval.company_loans.reject', ['id' => '__ID__'])),
+        letter: @json(route('employee_page.approval.company_loans.letter', ['id' => '__ID__'])),
+        histories: @json(route('employee_page.approval.company_loans.histories', ['id' => '__ID__']))
     },
     csrfToken: @json(csrf_token()),
     canApprove: @json(auth()->user()?->can('employee company loan approvals approve') ?? false),

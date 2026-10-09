@@ -82,6 +82,7 @@ class RoutePermissionsSeeder extends Seeder
             'transaction company loans',
             'transaction company loan approve',
             'transaction company loan reject',
+            'transaction company loan setup manage',
 
             'view holidays',
             'edit holidays',
@@ -122,6 +123,7 @@ class RoutePermissionsSeeder extends Seeder
                 'transaction company loans',
                 'transaction company loan approve',
                 'transaction company loan reject',
+                'transaction company loan setup manage',
 
                 'view setup',
                 'edit setup',

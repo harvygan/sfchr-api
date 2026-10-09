@@ -10,6 +10,10 @@ use App\Models\DeductionModel;
 use App\Models\EmLoanModel;
 use App\Models\EmLoanScheduleModel;
 use App\Services\System\ActivityLogger;
+use App\Services\CompanyLoanAttachmentService;
+use App\Services\CompanyLoanFilingService;
+use App\Services\CompanyLoanHistoryService;
+use App\Services\CompanyLoanPurposeService;
 use App\Services\CashAdvanceCanonicalScheduleService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -18,6 +22,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class CompanyLoanController extends Controller
@@ -25,6 +30,10 @@ class CompanyLoanController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly CashAdvanceCanonicalScheduleService $canonicalSchedule,
+        private readonly CompanyLoanFilingService $filingService,
+        private readonly CompanyLoanPurposeService $purposeService,
+        private readonly CompanyLoanAttachmentService $attachmentService,
+        private readonly CompanyLoanHistoryService $historyService,
     )
     {
     }
@@ -67,6 +76,15 @@ class CompanyLoanController extends Controller
                     'requested_amount' => (float) $loan->requested_amount,
                     'requested_term_months' => (int) $loan->requested_term_months,
                     'purpose' => $loan->purpose,
+                    'purpose_id' => $loan->purpose_id ? (int) $loan->purpose_id : null,
+                    'purpose_name_snapshot' => $loan->purpose_name_snapshot,
+                    'purpose_specify' => $loan->purpose_specify,
+                    'purpose_is_priority_snapshot' => $loan->purpose_is_priority_snapshot,
+                    'filing_gate_status' => $loan->filing_gate_status ?: CompanyLoanRequest::FILING_GATE_ACTIONABLE,
+                    'filing_gate_label' => $loan->filingGateLabel(),
+                    'held_at' => optional($loan->held_at)->format('M d, Y h:i A'),
+                    'letter_url' => filled($loan->company_loan_letter_path) ? route('transaction.company_loans.letter', ['id' => $loan->id]) : null,
+                    'letter_name' => $loan->company_loan_letter_original_name,
                     'authorized_for_deduction' => (bool) $loan->authorized_for_deduction,
                     'authorized_at' => optional($loan->authorized_at)->format('M d, Y h:i A'),
                     'department_approval_status' => $loan->department_approval_status,
@@ -144,6 +162,7 @@ class CompanyLoanController extends Controller
             now(),
             $manualStart,
             true,
+            1200,
         );
 
         return response()->json(['status' => true, 'data' => [
@@ -164,6 +183,7 @@ class CompanyLoanController extends Controller
             'coverage_type' => ['required', 'in:cutoff,weekly'],
             'selected_periods' => ['required', 'array', 'min:1'],
             'selected_periods.*' => ['required', 'integer', 'between:1,4'],
+            'start_month' => ['required', 'date_format:Y-m'],
         ]);
         $displayPeriods = array_values(array_unique(array_map('intval', $validated['selected_periods'])));
         sort($displayPeriods);
@@ -171,12 +191,41 @@ class CompanyLoanController extends Controller
             ? array_map(static fn (int $period): int => $period + 3, $displayPeriods)
             : $displayPeriods;
 
-        return response()->json(['status' => true, 'data' => $this->canonicalSchedule->payableTermOptions(
-            (int) $loan->employee_id,
+        $manualStart = $this->canonicalSchedule->resolveManualStart(
             $validated['coverage_type'],
+            ['start_month' => $validated['start_month'], 'start_pay_period' => $displayPeriods[0]],
             $canonicalPeriods,
-            now(),
-        )]);
+        );
+        try {
+            $plan = $this->canonicalSchedule->calculate(
+                (int) $loan->employee_id,
+                1.00,
+                $validated['coverage_type'],
+                $canonicalPeriods,
+                1,
+                now(),
+                $manualStart,
+                true,
+                1200,
+            );
+            $options = [
+                'available' => true,
+                'maximum_term_months' => 1200,
+                'options' => range(1, 1200),
+                'first_eligible_period' => $plan['start'],
+                'message' => 'Company Loans can use repayment terms up to 1,200 months. Select a term that matches the approved loan agreement.',
+            ];
+        } catch (ValidationException $exception) {
+            $options = [
+                'available' => false,
+                'maximum_term_months' => null,
+                'options' => [],
+                'first_eligible_period' => null,
+                'message' => collect($exception->errors())->flatten()->first() ?: 'No eligible payroll deduction period is available for the selected start month.',
+            ];
+        }
+
+        return response()->json(['status' => true, 'data' => $options]);
     }
 
     public function approve(Request $request, int $id): JsonResponse
@@ -236,6 +285,7 @@ class CompanyLoanController extends Controller
             now(),
             $manualStart,
             true,
+            1200,
         );
         $start = Carbon::create((int) $plan['start']['year'], (int) $plan['start']['month'], 1);
         $end = Carbon::create((int) $plan['end']['year'], (int) $plan['end']['month'], 1);
@@ -307,6 +357,15 @@ class CompanyLoanController extends Controller
                 'remarks' => isset($validated['remarks']) ? trim($validated['remarks']) : null,
             ]);
 
+            $this->historyService->write(
+                $requestRow,
+                'hr_approved',
+                'HR approved the Company Loan and created its payroll repayment schedule.',
+                ['status' => 'pending'],
+                ['status' => 'approved', 'approved_amount' => $approvedAmount, 'approved_term_months' => $termMonths, 'emloan_id' => (int) $loan->id],
+                Auth::id(),
+            );
+
             app(ActivityLogger::class)->write(
                 moduleKey: 'company_loan',
                 actionKey: 'approve',
@@ -355,6 +414,15 @@ class CompanyLoanController extends Controller
                 'rejected_reason' => $reason,
             ]);
 
+            $this->historyService->write(
+                $requestRow,
+                'hr_rejected',
+                'HR disapproved the Company Loan request: '.$reason,
+                ['status' => 'pending'],
+                ['status' => 'rejected', 'rejected_reason' => $reason],
+                Auth::id(),
+            );
+
             $this->activityLogger->write(
                 moduleKey: 'company_loan',
                 actionKey: 'reject',
@@ -364,5 +432,78 @@ class CompanyLoanController extends Controller
         });
 
         return response()->json(['status' => true, 'message' => 'Company Loan request disapproved.']);
+    }
+
+    public function saveFilingStatus(Request $request): JsonResponse
+    {
+        $validated = $request->validate(['filing_status' => ['required', 'in:open,closed']]);
+        $this->filingService->updateEmployeeFilingStatus($validated['filing_status'], Auth::id());
+        return response()->json(['status' => true, 'message' => 'Company Loan employee filing availability updated.']);
+    }
+
+    public function saveApprovalGateStatus(Request $request): JsonResponse
+    {
+        $validated = $request->validate(['approval_gate_status' => ['required', 'in:open,closed']]);
+        $released = $this->filingService->updateApprovalGateStatus($validated['approval_gate_status'], Auth::id());
+        return response()->json([
+            'status' => true,
+            'message' => $released > 0
+                ? "Company Loan approval queue updated; {$released} held request(s) were released to department approvers."
+                : 'Company Loan approval queue gate updated.',
+            'released' => $released,
+        ]);
+    }
+
+    public function savePurpose(Request $request): JsonResponse
+    {
+        $purposeId = $request->filled('id') ? (int) $request->input('id') : null;
+        $validated = $request->validate([
+            'id' => ['nullable', 'integer', 'exists:company_loan_purposes,id'],
+            'code' => ['required', 'string', 'max:80', 'regex:/^[a-z0-9_-]+$/', Rule::unique('company_loan_purposes', 'code')->ignore($purposeId)],
+            'name' => ['required', 'string', 'max:160'],
+            'is_active' => ['nullable', 'boolean'],
+            'is_priority' => ['nullable', 'boolean'],
+            'requires_specify' => ['nullable', 'boolean'],
+        ]);
+        $id = $validated['id'] ?? null;
+        $purpose = $id ? \App\Models\CompanyLoanPurpose::query()->findOrFail($id) : new \App\Models\CompanyLoanPurpose();
+        $purpose->fill([
+            'code' => strtolower(trim($validated['code'])),
+            'name' => trim($validated['name']),
+            'is_active' => $request->boolean('is_active'),
+            'is_priority' => $request->boolean('is_priority'),
+            'requires_specify' => $request->boolean('requires_specify'),
+            'updated_by_user_id' => Auth::id(),
+        ]);
+        if (! $purpose->exists) $purpose->created_by_user_id = Auth::id();
+        $purpose->save();
+        return response()->json(['status' => true, 'message' => 'Company Loan purpose saved.', 'data' => $purpose]);
+    }
+
+    public function deletePurpose(int $id): JsonResponse
+    {
+        $purpose = \App\Models\CompanyLoanPurpose::query()->findOrFail($id);
+        $purpose->update(['is_active' => false, 'updated_by_user_id' => Auth::id()]);
+        return response()->json(['status' => true, 'message' => 'Company Loan purpose deactivated.']);
+    }
+
+    public function letter(int $id)
+    {
+        $loan = CompanyLoanRequest::query()->findOrFail($id);
+        return $this->attachmentService->download($loan);
+    }
+
+    public function histories(int $id): JsonResponse
+    {
+        $rows = CompanyLoanRequest::query()->findOrFail($id)->histories()
+            ->with('actorUser:id,fullname,username,uname')
+            ->orderByDesc('created_at')->get()
+            ->map(fn ($history) => [
+                'action' => $history->action,
+                'description' => $history->description,
+                'actor' => $history->actorUser?->fullname ?? $history->actorUser?->username ?? '',
+                'created_at' => optional($history->created_at)->format('Y-m-d H:i:s'),
+            ]);
+        return response()->json(['status' => true, 'data' => $rows]);
     }
 }

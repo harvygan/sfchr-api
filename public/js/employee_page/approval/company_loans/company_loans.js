@@ -17,6 +17,7 @@
     }
 
     function statusBadge(row) {
+        if (row.status === 'held') return '<span class="badge bg-secondary">Held for approval queue</span>';
         if (row.status === 'rejected') return '<span class="badge bg-danger">Disapproved</span>';
         if (row.department_approval_status === 'approved') return '<span class="badge bg-success">Approved</span>';
         return '<span class="badge bg-warning text-dark">Pending my review</span>';
@@ -50,6 +51,7 @@
     }
 
     function statusInfo(row) {
+        if (row.status === 'held') return { label: 'Held for approval queue', className: 'pending' };
         if (row.status === 'rejected') return { label: 'Disapproved', className: 'rejected' };
         if (row.department_approval_status === 'approved') return { label: 'Approved', className: 'approved' };
         return { label: 'Pending my review', className: 'pending' };
@@ -72,10 +74,10 @@
         </section>`;
     }
 
-    function detailHtml(row) {
+    function detailHtml(row, histories = []) {
         const status = statusInfo(row);
         const employee = row.employee_name || 'Unknown employee';
-        const remarksReadonly = row.department_approval_status === 'pending' && row.status === 'pending' ? '' : ' readonly';
+        const remarksReadonly = row.department_approval_status === 'pending' && row.status === 'pending' && row.filing_gate_status !== 'held' ? '' : ' readonly';
         const employeeMeta = [row.employee_code, row.department].filter(Boolean).join(' · ') || '-';
 
         return `<section class="company-loan-review-hero">
@@ -99,6 +101,8 @@
                 ${detailField('Preferred term', `${row.requested_term_months || 0} months`)}
                 ${detailField('Filed', row.requested_at)}
                 ${detailField('Purpose / reason', row.purpose, true)}
+                ${row.filing_gate_status === 'held' ? detailField('Queue status', row.filing_gate_label, true) : ''}
+                ${row.letter_url ? `<div class="company-loan-review-field company-loan-review-field--wide"><span>Supporting letter</span><strong><a href="${escapeHtml(row.letter_url)}">Download ${escapeHtml(row.letter_name || 'Company Loan letter')}</a></strong></div>` : ''}
             `)}
             ${detailPanel('Review and authorization', 'Confirm the payroll deduction authorization and review status.', 'fa-user-check', `
                 ${detailField('Employee ID', row.employee_code)}
@@ -109,6 +113,7 @@
                 ${row.rejected_reason ? detailField('Disapproval reason', row.rejected_reason, true) : ''}
             `)}
         </div>
+        <section class="company-loan-review-card mt-3"><header class="company-loan-review-card__header"><span class="company-loan-review-card__icon"><i class="fas fa-history" aria-hidden="true"></i></span><div><h6>Request history</h6><p>Filing and review activity recorded for this request.</p></div></header><div class="company-loan-review-card__body">${histories.length ? histories.map((item) => `<div class="border-bottom py-2"><div class="d-flex justify-content-between gap-2"><strong>${escapeHtml(String(item.action || '').replaceAll('_', ' '))}</strong><small>${escapeHtml(item.created_at || '')}</small></div><div>${escapeHtml(item.description || '')}</div>${item.actor ? `<small class="text-muted">${escapeHtml(item.actor)}</small>` : ''}</div>`).join('') : '<span class="text-muted">No request history recorded.</span>'}</div></section>
 
         <section class="company-loan-review-decision" id="companyLoanDecisionPanel">
             <div class="company-loan-review-decision__heading">
@@ -124,9 +129,12 @@
     function showDetails(row) {
         activeRow = row;
         $('#departmentCompanyLoanDetailBody').html(detailHtml(row));
+        $.get(ROUTES.histories.replace('__ID__', row.id)).done(function (response) {
+            if (activeRow && String(activeRow.id) === String(row.id)) $('#departmentCompanyLoanDetailBody').html(detailHtml(row, response.data || []));
+        });
         $('#companyLoanDecisionRemarks').val(row.department_approval_remarks || row.rejected_reason || '');
         const actions = [];
-        const isPending = row.department_approval_status === 'pending' && row.status === 'pending';
+        const isPending = row.department_approval_status === 'pending' && row.status === 'pending' && row.filing_gate_status !== 'held';
         if (isPending && CFG.canReject) {
             actions.push(`<button type="button" class="btn btn-outline-danger" id="departmentCompanyLoanDisapprove" data-id="${escapeHtml(row.id)}"><i class="fas fa-ban me-1" aria-hidden="true"></i>Disapprove</button>`);
         }

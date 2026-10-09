@@ -16,6 +16,9 @@
                 <small class="text-muted">Review employee requests and set the payroll repayment schedule when approving.</small>
             </div>
             <div class="company-loan-header-actions">
+                @if($canManageCompanyLoanSetup)
+                    <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#companyLoanSetupModal"><i class="fas fa-sliders-h me-1" aria-hidden="true"></i>Setup</button>
+                @endif
                 <input type="search" id="companyLoanSearch" class="form-control table-search" placeholder="Search company loan requests..." aria-label="Search Company Loan requests">
             </div>
         </div>
@@ -57,6 +60,8 @@
         </div>
     </div>
 </div>
+
+@include('pages.transaction.partials.company_loan_setup')
 
 <div class="modal fade" id="companyLoanViewModal" tabindex="-1" aria-labelledby="companyLoanViewTitle" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable company-loan-review-dialog">
@@ -188,6 +193,8 @@ window.companyLoanAdminConfig = {
         termOptions: @json(route($companyLoanRoutePrefix . '.term_options', ['id' => '__ID__'])),
         approve: @json(route($companyLoanRoutePrefix . '.approve', ['id' => '__ID__'])),
         reject: @json(route($companyLoanRoutePrefix . '.reject', ['id' => '__ID__']))
+        ,letter: @json(route($companyLoanRoutePrefix . '.letter', ['id' => '__ID__']))
+        ,histories: @json(route($companyLoanRoutePrefix . '.histories', ['id' => '__ID__']))
     },
     csrfToken: @json(csrf_token()),
     canApprove: @json($canApproveCompanyLoan),

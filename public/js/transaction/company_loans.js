@@ -82,7 +82,7 @@
             .join(', ') || '-';
     }
 
-    function renderReviewDetails(row) {
+    function renderReviewDetails(row, histories = []) {
         const employee = row.employee_name || 'Unknown employee';
         const approved = row.status === 'approved';
         const rejected = row.status === 'rejected';
@@ -96,6 +96,9 @@
             detail('Authorization date', row.authorized_at),
             detail('Purpose / reason', row.purpose, true)
         ].join('');
+        const letter = row.letter_url
+            ? `<a class="btn btn-sm btn-outline-primary mt-3" href="${escapeHtml(row.letter_url)}"><i class="fas fa-paperclip me-1" aria-hidden="true"></i>Download ${escapeHtml(row.letter_name || 'supporting letter')}</a>`
+            : '';
         const decisionDetails = [
             detail('Department approver', row.department_approver_name),
             detail('Department remarks', row.department_approval_remarks, true),
@@ -136,6 +139,8 @@
                     <div class="company-loan-review-card__body"><div class="company-loan-review-fields">${decisionDetails}</div></div>
                 </section>
             </div>
+            ${letter}
+            <section class="company-loan-review-card mt-3"><header class="company-loan-review-card__header"><span class="company-loan-review-card__icon"><i class="fas fa-history" aria-hidden="true"></i></span><div><h6>Request history</h6><p>Filing, department review, and HR decisions.</p></div></header><div class="company-loan-review-card__body">${histories.length ? histories.map((item) => `<div class="border-bottom py-2"><div class="d-flex justify-content-between gap-2"><strong>${escapeHtml(String(item.action || '').replaceAll('_', ' '))}</strong><small>${escapeHtml(item.created_at || '')}</small></div><div>${escapeHtml(item.description || '')}</div>${item.actor ? `<small class="text-muted">${escapeHtml(item.actor)}</small>` : ''}</div>`).join('') : '<span class="text-muted">No request history recorded.</span>'}</div></section>
         `;
     }
 
@@ -292,6 +297,9 @@
         const pending = row.status === 'pending';
         $('#companyLoanViewTitle').text('Company Loan Review');
         $('#companyLoanViewBody .company-loan-review-content').html(renderReviewDetails(row));
+        $.get(ROUTES.histories.replace('__ID__', row.id)).done(function (response) {
+            $('#companyLoanViewBody .company-loan-review-content').html(renderReviewDetails(row, response.data || []));
+        });
 
         const $form = $('#companyLoanApprovalForm');
         $form.find('input, select, textarea').prop('disabled', false);
@@ -380,7 +388,7 @@
             const companyLoans = deductions.find(function (deduction) {
                 return String(deduction.name || '').trim().toLowerCase() === 'company loans';
             });
-            companyLoansDeductionId = companyLoans ? String(companyLoans.id) : '';
+            companyLoansDeductionId = response.default_id ? String(response.default_id) : (companyLoans ? String(companyLoans.id) : '');
             selectCompanyLoansDeduction();
         }).fail(function () {
             $('#companyLoanDeduction').html('<option value="">Unable to load deductions</option>');
@@ -457,7 +465,7 @@
         $('#companyLoanCoverage').on('change', updateSchedulePeriods);
         $('#approvedAmount').on('input change', function () { updateAmortization(); calculateSchedule(); });
         $('#approvedTermMonths').on('change', function () { updateAmortization(); calculateSchedule(); });
-        $('#companyLoanStartMonth').on('change', calculateSchedule);
+        $('#companyLoanStartMonth').on('change', function () { refreshTermOptions(); calculateSchedule(); });
         $('#companyLoanCutoffPeriodSelection input, #companyLoanWeeklyPeriodSelection input').on('change', function () {
             updateSchedulePeriods();
             calculateSchedule();

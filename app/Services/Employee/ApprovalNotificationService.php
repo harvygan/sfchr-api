@@ -569,6 +569,7 @@ class ApprovalNotificationService
             ->where('status', 'pending')
             ->where('department_approver_employee_id', (int) $employee->id)
             ->where('department_approval_status', 'pending')
+            ->where(fn ($gate) => $gate->where('filing_gate_status', CompanyLoanRequest::FILING_GATE_ACTIONABLE)->orWhereNull('filing_gate_status'))
             ->get(['id', 'department_approver_employee_id', 'department_approval_status'])
             ->map(fn (CompanyLoanRequest $row): string => self::COMPANY_LOAN_REQUESTS_NOTIFICATION_KEY . ':' . (string) $row->id . ':' . (string) $row->department_approver_employee_id . ':' . (string) $row->department_approval_status)
             ->values()

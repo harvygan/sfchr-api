@@ -180,6 +180,7 @@ final class CashAdvanceCanonicalScheduleService
         CarbonInterface|string|null $asOf = null,
         PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod|null $manualStart = null,
         bool $allowHistoricalTerm = false,
+        ?int $maximumTermMonths = null,
     ): array {
         if ($approvedAmount <= 0) {
             throw ValidationException::withMessages([
@@ -200,9 +201,11 @@ final class CashAdvanceCanonicalScheduleService
 
         /** @var PayrollCutoff|WeeklyPayrollPeriod|WholeMonthPayrollPeriod $resolvedStart */
         $resolvedStart = $context['start'];
-        $termMonths = $allowHistoricalTerm
-            ? $this->validateHistoricalTerm($termMonths)
-            : $this->validateTerm($termMonths, $context['maximum_term_months']);
+        $termMonths = $maximumTermMonths !== null
+            ? $this->validateTermRange($termMonths, $maximumTermMonths)
+            : ($allowHistoricalTerm
+                ? $this->validateHistoricalTerm($termMonths)
+                : $this->validateTerm($termMonths, $context['maximum_term_months']));
 
         if ($coverageType === 'whole_month') {
             $start = $resolvedStart;
@@ -358,6 +361,17 @@ final class CashAdvanceCanonicalScheduleService
             ]);
         }
 
+        return $termMonths;
+    }
+
+    private function validateTermRange(mixed $termMonths, int $maximumTermMonths): int
+    {
+        $termMonths = (int) $termMonths;
+        if ($termMonths < 1 || $termMonths > max(1, $maximumTermMonths)) {
+            throw ValidationException::withMessages([
+                'approved_term_months' => sprintf('Repayment term must be between 1 and %d months.', max(1, $maximumTermMonths)),
+            ]);
+        }
         return $termMonths;
     }
 

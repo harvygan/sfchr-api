@@ -514,6 +514,10 @@ Route::prefix('employee_page')
                         Route::post('/store', 'store')
                             ->middleware('permission:employee company loan filing')
                             ->name('store');
+                        Route::get('/{id}/history', 'history')->whereNumber('id')->name('history');
+                        Route::get('/{id}/print', 'print')->whereNumber('id')->name('print');
+                        Route::get('/{id}/letter', 'letter')->whereNumber('id')->name('letter');
+                        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
                     });
 
                 Route::prefix('retention')
@@ -693,6 +697,8 @@ Route::prefix('employee_page')
                         Route::get('/list', 'list')->middleware('permission:employee company loan approvals view')->name('list');
                         Route::post('/{id}/approve', 'approve')->whereNumber('id')->middleware('permission:employee company loan approvals approve')->name('approve');
                         Route::post('/{id}/reject', 'reject')->whereNumber('id')->middleware('permission:employee company loan approvals reject')->name('reject');
+                        Route::get('/{id}/letter', 'letter')->whereNumber('id')->middleware('permission:employee company loan approvals view')->name('letter');
+                        Route::get('/{id}/history', 'histories')->whereNumber('id')->middleware('permission:employee company loan approvals view')->name('histories');
                     });
 
                 Route::prefix('government_loans')
@@ -2505,6 +2511,33 @@ Route::prefix('transaction')
             Route::get('/deductions', 'deductions')
                 ->name('deductions')
                 ->middleware('permission:transaction company loans');
+
+            Route::get('/{id}/letter', 'letter')
+                ->whereNumber('id')
+                ->name('letter')
+                ->middleware('permission:transaction company loans');
+
+            Route::get('/{id}/history', 'histories')
+                ->whereNumber('id')
+                ->name('histories')
+                ->middleware('permission:transaction company loans');
+
+            Route::post('/setup/filing-status', 'saveFilingStatus')
+                ->name('setup.filing_status.save')
+                ->middleware('permission:transaction company loan setup manage');
+
+            Route::post('/setup/approval-gate-status', 'saveApprovalGateStatus')
+                ->name('setup.approval_gate_status.save')
+                ->middleware('permission:transaction company loan setup manage');
+
+            Route::post('/setup/purposes', 'savePurpose')
+                ->name('setup.purposes.save')
+                ->middleware('permission:transaction company loan setup manage');
+
+            Route::delete('/setup/purposes/{id}', 'deletePurpose')
+                ->whereNumber('id')
+                ->name('setup.purposes.delete')
+                ->middleware('permission:transaction company loan setup manage');
 
             Route::post('/{id}/preview', 'preview')
                 ->whereNumber('id')

@@ -211,6 +211,7 @@ class EnhancementPermissionSeeder extends Seeder
             'transaction company loans',
             'transaction company loan approve',
             'transaction company loan reject',
+            'transaction company loan setup manage',
         ];
 
         $employeeNames = [
@@ -625,6 +626,7 @@ class EnhancementPermissionSeeder extends Seeder
             ['name' => 'transaction company loans', 'fname' => 'Company Loans', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Page'],
             ['name' => 'transaction company loan approve', 'fname' => 'Approve Company Loan', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
             ['name' => 'transaction company loan reject', 'fname' => 'Reject Company Loan', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'transaction company loan setup manage', 'fname' => 'Manage Company Loan Setup', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
             ['name' => 'transother loan', 'fname' => 'Access Payroll Loan Data', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
             ['name' => 'transother loan add', 'fname' => 'Add Payroll Loan Record', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
             ['name' => 'transother loan upd', 'fname' => 'Update Payroll Loan Record', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
