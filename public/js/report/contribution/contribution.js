@@ -124,14 +124,19 @@ $(document).ready(function () {
     }
 
     function buildRows(dataset) {
-        const columnCount = dataset.columns.length;
-
         return (dataset.rows || []).map((row) => {
             if (row.kind === 'branch_header') {
+                const cells = (dataset.columns || []).map((column, index) => {
+                    if (index === 1) {
+                        return `<td class="group-label">${escapeHtml(row.label || '')}</td>`;
+                    }
+
+                    return '<td aria-hidden="true"></td>';
+                }).join('');
+
                 return `
                     <tr class="group-row">
-                        <td></td>
-                        <td colspan="${Math.max(columnCount - 1, 1)}">${escapeHtml(row.label || '')}</td>
+                        ${cells}
                     </tr>
                 `;
             }
@@ -190,6 +195,23 @@ $(document).ready(function () {
         return `<tr>${cells}</tr>`;
     }
 
+    function showEmptyState(message) {
+        destroyTable();
+
+        const columns = [
+            { key: 'no', label: 'No.', type: 'text', class: 'text-center' },
+            { key: 'message', label: 'Message', type: 'text' }
+        ];
+
+        currentDataset = { columns, rows: [], totals: {}, meta: {} };
+        $('#contributionTable thead').html(buildHeader(columns));
+        $('#contributionTable tbody').html(
+            `<tr><td colspan="${columns.length}" class="text-center text-muted">${escapeHtml(message)}</td></tr>`
+        );
+        $('#contributionTable tfoot').empty();
+        document.querySelector('[data-table-host="contributionTable"]')?.replaceChildren();
+    }
+
     function rebuildTable(dataset) {
         destroyTable();
         currentDataset = dataset || { columns: [], rows: [], totals: {}, meta: {} };
@@ -232,15 +254,7 @@ $(document).ready(function () {
         const contributionId = $('#filterContribution').val();
 
         if (!contributionId) {
-            rebuildTable({
-                columns: [
-                    { key: 'no', label: 'No.', type: 'text', class: 'text-center' },
-                    { key: 'message', label: 'Message', type: 'text' }
-                ],
-                rows: [],
-                totals: {},
-                meta: {}
-            });
+            showEmptyState('Please select a contribution.');
             return;
         }
 
@@ -261,7 +275,7 @@ $(document).ready(function () {
             },
             error: function (xhr) {
                 console.error('Contribution load error:', xhr.responseText);
-                rebuildTable({ columns: [], rows: [], totals: {}, meta: {} });
+                showEmptyState('Unable to load the selected contribution report.');
                 Swal.fire('Error', xhr.responseJSON?.message || 'Failed to load contribution report.', 'error');
             }
         });

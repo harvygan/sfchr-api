@@ -2,12 +2,27 @@ const CFG = window.pageConfig || {};
 const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
+const OTHER_BENEFITS_FILTER_STATE_KEY = 'hrmis.other-benefits.filter-state.v1';
+const REGULAR_OTHER_BENEFIT_PERIODS = [
+    { value: '1', label: '15th of the Month' },
+    { value: '2', label: '30th of the Month' },
+    { value: '3', label: '15th & 30th of the Month' }
+];
+const WEEKLY_OTHER_BENEFIT_PERIODS = [
+    { value: '1', label: '1st Week' },
+    { value: '2', label: '2nd Week' },
+    { value: '3', label: '3rd Week' },
+    { value: '4', label: '4th Week' },
+    { value: '5', label: '5th Week' }
+];
 
 let obDT = null;
 let obGenerateModal = null;
 let obColumns = [];
 let obRows = [];
 let obLoadTimer = null;
+let obAmountPreviewRequest = 0;
+let obAmountPreviewReady = true;
 const TABLE_IDS = ['obTable'];
 const stickySyncFrames = {};
 
@@ -29,6 +44,8 @@ $(document).ready(function () {
 
     Promise.all([loadObBranches(), loadObDepartments()]).finally(function () {
         initOtherBenefitsSelect2();
+        restoreOtherBenefitsFilterState();
+        saveOtherBenefitsFilterState();
         syncOtherBenefitsGenerateFilters();
         bindFilterChangeEvents();
         loadOtherBenefits();
@@ -46,12 +63,9 @@ function bindOtherBenefitsEvents() {
         }
     });
 
-    $('#obBonusEnabled').on('change', function () {
-        $('#obBonusAmount').prop('disabled', !this.checked);
-        if (!this.checked) {
-            $('#obBonusAmount').val('0.00');
-        }
-    });
+    $('#obGenType').on('change', syncOtherBenefitsTypeFields);
+    $('input[name="obBaseOn"]').on('change', refreshOtherBenefitsAmountPreview);
+    $('#obGenMonth, #obGenYear, #obGenCoverageType, #obGenCutoff').on('change', syncOtherBenefitsTypeFields);
 
     $('#btnOpenOtherBenefitsGenerate').on('click', function () {
         if (!PERMISSIONS.create) {
@@ -116,7 +130,17 @@ function debounce(fn, wait) {
 }
 
 function bindFilterChangeEvents() {
-    $('#obBranch, #obDept, #obMonth, #obYear, #obType, #obOnHold').on('change', autoLoadOtherBenefits);
+    $('#obBranch, #obDept, #obMonth, #obYear, #obType, #obOnHold, #obCutoff').on('change', autoLoadOtherBenefits);
+    $('#obCoverageType').on('change', function () {
+        syncOtherBenefitsPeriodOptions('#obCutoff', '#obCoverageType');
+        autoLoadOtherBenefits();
+    });
+    $('#obMonth, #obYear').on('change', function () {
+        syncOtherBenefitsPeriodOptions('#obCutoff', '#obCoverageType');
+    });
+    $('#obGenCoverageType, #obGenMonth, #obGenYear').on('change', function () {
+        syncOtherBenefitsPeriodOptions('#obGenCutoff', '#obGenCoverageType');
+    });
 }
 
 function initOtherBenefitsSelect2() {
@@ -138,7 +162,7 @@ function initOtherBenefitsSelect2() {
         allowClear: true
     });
 
-    $('#obMonth, #obYear, #obType').select2({
+    $('#obMonth, #obYear, #obType, #obCoverageType, #obCutoff').select2({
         ...s2Base,
         minimumResultsForSearch: Infinity
     });
@@ -157,7 +181,7 @@ function initOtherBenefitsSelect2() {
         allowClear: true
     });
 
-    $('#obGenMonth, #obGenYear, #obGenType').select2({
+    $('#obGenMonth, #obGenYear, #obGenType, #obGenCoverageType, #obGenCutoff').select2({
         ...s2Base,
         dropdownParent: $('#otherBenefitsGenerateModal'),
         minimumResultsForSearch: Infinity
@@ -278,14 +302,94 @@ function loadObDepartments() {
 }
 
 function getOtherBenefitsFilters() {
+    const coverage = otherBenefitsCoverageDates(
+        $('#obYear').val(),
+        $('#obMonth').val(),
+        $('#obCoverageType').val(),
+        $('#obCutoff').val()
+    );
+
     return {
         branch: $('#obBranch').val() || '',
         department: $('#obDept').val() || '',
         month: $('#obMonth').val() || '',
         year: $('#obYear').val() || '',
         type: $('#obType').val() || '',
+        payroll_coverage_type: $('#obCoverageType').val() || 'cutoff',
+        cutoff: $('#obCutoff').val() || '1',
+        base_date_from: coverage.fromDate,
+        base_date_to: coverage.toDate,
         on_hold: $('#obOnHold').is(':checked') ? 1 : 0
     };
+}
+
+function restoreOtherBenefitsFilterState() {
+    let saved;
+
+    try {
+        saved = JSON.parse(window.localStorage.getItem(OTHER_BENEFITS_FILTER_STATE_KEY) || 'null');
+    } catch (error) {
+        return false;
+    }
+
+    if (!saved || typeof saved !== 'object') {
+        return false;
+    }
+
+    const selectValues = {
+        '#obBranch': saved.branch,
+        '#obDept': saved.department,
+        '#obMonth': saved.month,
+        '#obYear': saved.year,
+        '#obType': saved.type,
+        '#obCoverageType': saved.coverageType
+    };
+
+    Object.entries(selectValues).forEach(function ([selector, value]) {
+        const $select = $(selector);
+        const hasOption = value !== undefined && value !== null && $select.find('option').filter(function () {
+            return String(this.value) === String(value);
+        }).length > 0;
+
+        if (hasOption) {
+            $select.val(value).trigger('change.select2');
+        }
+    });
+
+    syncOtherBenefitsPeriodOptions('#obCutoff', '#obCoverageType');
+
+    const $savedCutoff = $('#obCutoff');
+    const hasSavedCutoff = saved.cutoff !== undefined && saved.cutoff !== null
+        && $savedCutoff.find('option').filter(function () {
+            return String(this.value) === String(saved.cutoff);
+        }).length > 0;
+
+    if (hasSavedCutoff) {
+        $savedCutoff.val(saved.cutoff).trigger('change.select2');
+    }
+
+    if (saved.onHold !== undefined) {
+        $('#obOnHold').prop('checked', saved.onHold === true || saved.onHold === 1 || saved.onHold === '1');
+    }
+
+    return true;
+}
+
+function saveOtherBenefitsFilterState() {
+    try {
+        window.localStorage.setItem(OTHER_BENEFITS_FILTER_STATE_KEY, JSON.stringify({
+            branch: String($('#obBranch').val() || ''),
+            department: String($('#obDept').val() || ''),
+            month: String($('#obMonth').val() || ''),
+            year: String($('#obYear').val() || ''),
+            type: String($('#obType').val() || 'bonus'),
+            coverageType: String($('#obCoverageType').val() || 'cutoff'),
+            cutoff: String($('#obCutoff').val() || '1'),
+            onHold: $('#obOnHold').is(':checked')
+        }));
+    } catch (error) {
+        // Keep the page usable if browser storage is unavailable.
+    }
 }
 
 function syncOtherBenefitsGenerateFilters() {
@@ -294,12 +398,78 @@ function syncOtherBenefitsGenerateFilters() {
     $('#obGenMonth').val($('#obMonth').val()).trigger('change');
     $('#obGenYear').val($('#obYear').val()).trigger('change');
     $('#obGenType').val($('#obType').val()).trigger('change');
+    $('#obGenCoverageType').val($('#obCoverageType').val()).trigger('change.select2');
+    syncOtherBenefitsPeriodOptions('#obGenCutoff', '#obGenCoverageType');
+    $('#obGenCutoff').val($('#obCutoff').val()).trigger('change.select2');
+    syncOtherBenefitsPeriodOptions('#obGenCutoff', '#obGenCoverageType');
+}
+
+function syncOtherBenefitsPeriodOptions(periodSelector, scheduleSelector) {
+    const $period = $(periodSelector);
+    if (!$period.length) {
+        return;
+    }
+
+    const isWeekly = String($(scheduleSelector).val() || 'cutoff') === 'weekly';
+    const options = isWeekly ? WEEKLY_OTHER_BENEFIT_PERIODS : REGULAR_OTHER_BENEFIT_PERIODS;
+    const currentValue = String($period.val() || '1');
+    const selectedValue = options.some(option => option.value === currentValue)
+        ? currentValue
+        : '1';
+    const optionSignature = options.map(option => `${option.value}:${option.label}`).join('|');
+
+    if ($period.data('period-options') !== optionSignature) {
+        $period.empty();
+        options.forEach(function (option) {
+            $('<option>', { value: option.value, text: option.label }).appendTo($period);
+        });
+        $period.data('period-options', optionSignature);
+    }
+
+    $period.val(selectedValue);
+    if ($period.hasClass('select2-hidden-accessible')) {
+        $period.trigger('change.select2');
+    }
+}
+
+function otherBenefitsCoverageDates(yearValue, monthValue, scheduleValue, periodValue) {
+    const year = parseInt(yearValue, 10);
+    const month = parseInt(monthValue, 10);
+    const period = parseInt(periodValue, 10) || 1;
+    const schedule = String(scheduleValue || 'cutoff');
+
+    if (!year || !month) {
+        return { fromDate: '', toDate: '' };
+    }
+
+    const monthPadded = String(month).padStart(2, '0');
+    const daysInMonth = new Date(year, month, 0).getDate();
+    let startDay = 1;
+    let endDay = daysInMonth;
+
+    if (schedule === 'weekly') {
+        startDay = ((Math.min(Math.max(period, 1), 5) - 1) * 7) + 1;
+        endDay = Math.min(startDay + 6, daysInMonth);
+        if (startDay > daysInMonth) {
+            return { fromDate: '', toDate: '' };
+        }
+    } else if (period === 1) {
+        endDay = 15;
+    } else if (period === 2) {
+        startDay = 16;
+    }
+
+    return {
+        fromDate: `${year}-${monthPadded}-${String(startDay).padStart(2, '0')}`,
+        toDate: `${year}-${monthPadded}-${String(endDay).padStart(2, '0')}`
+    };
 }
 
 function autoLoadOtherBenefits() {
     clearTimeout(obLoadTimer);
 
     obLoadTimer = setTimeout(function () {
+        saveOtherBenefitsFilterState();
         loadOtherBenefits();
     }, 180);
 }
@@ -325,11 +495,14 @@ function openOtherBenefitsGenerateModal(employeeId = '', employeeName = '') {
     syncOtherBenefitsGenerateFilters();
 
     $('#obGenerateEmployeeId').val(employeeId || '');
-    $('#obBonusEnabled').prop('checked', false).trigger('change');
+    $('#obBonusAmount').val('0.00');
+    $('#obSalaryBenefitAmount').val('0.00');
+    obAmountPreviewReady = !employeeId;
     $('#obWithTax').prop('checked', false);
     $('#obForRegular').prop('checked', true);
     $('#obForProbationary').prop('checked', false);
     $('#obBaseFull').prop('checked', true);
+    syncOtherBenefitsTypeFields();
 
     if (employeeId) {
         $('#otherBenefitsGenerateModalTitle').text('Generate Benefits');
@@ -348,25 +521,118 @@ function openOtherBenefitsGenerateModal(employeeId = '', employeeName = '') {
     obGenerateModal?.show();
 }
 
+function syncOtherBenefitsTypeFields() {
+    const type = String($('#obGenType').val() || 'bonus');
+    const isBonus = type === 'bonus';
+    const usesSalaryBase = type === '13th' || type === '14th';
+    const isSingleEmployee = Boolean($('#obGenerateEmployeeId').val());
+
+    $('#obBaseOnWrap').toggle(usesSalaryBase);
+    $('#obBonusAmountWrap').toggle(isBonus);
+    $('#obSalaryBenefitAmountWrap').toggle(usesSalaryBase && isSingleEmployee);
+
+    const note = isBonus
+        ? 'Enter the approved bonus amount per employee. The system will not add a salary amount to it.'
+        : (usesSalaryBase && !isSingleEmployee
+            ? 'Full or Half is calculated separately for each employee.'
+            : '');
+    $('#obBenefitCalculationNote').text(note).toggle(Boolean(note));
+
+    if (usesSalaryBase && isSingleEmployee) {
+        refreshOtherBenefitsAmountPreview();
+    } else {
+        obAmountPreviewRequest++;
+        obAmountPreviewReady = true;
+        $('#btnStoreOtherBenefits').prop('disabled', false);
+    }
+}
+
+function refreshOtherBenefitsAmountPreview() {
+    const type = String($('#obGenType').val() || 'bonus');
+    const employeeId = $('#obGenerateEmployeeId').val() || '';
+    if (!employeeId || !['13th', '14th'].includes(type)) {
+        return;
+    }
+
+    const requestId = ++obAmountPreviewRequest;
+    const payload = otherBenefitsGeneratePayload();
+    delete payload.benefit_amount_override;
+    obAmountPreviewReady = false;
+    $('#obSalaryBenefitAmount').prop('disabled', true).val('');
+    $('#btnStoreOtherBenefits').prop('disabled', true);
+    $('#obBenefitCalculationNote').text('Calculating amount...').show();
+
+    ajaxRequestSafe({
+        method: 'GET',
+        url: ROUTES.previewAmount,
+        data: payload,
+        successCallback: function (res) {
+            if (requestId !== obAmountPreviewRequest) {
+                return;
+            }
+
+            const amount = Number(res?.data?.amount);
+            if (!Number.isFinite(amount)) {
+                $('#obBenefitCalculationNote').text('Could not calculate the amount.').show();
+                $('#obSalaryBenefitAmount').prop('disabled', false);
+                obAmountPreviewReady = true;
+                $('#btnStoreOtherBenefits').prop('disabled', false);
+                return;
+            }
+
+            $('#obSalaryBenefitAmount').val(amount.toFixed(2)).prop('disabled', false);
+            $('#obBenefitCalculationNote').text('').hide();
+            obAmountPreviewReady = true;
+            $('#btnStoreOtherBenefits').prop('disabled', false);
+        },
+        errorCallback: function (xhr) {
+            if (requestId !== obAmountPreviewRequest) {
+                return;
+            }
+
+            $('#obBenefitCalculationNote').text(xhr?.responseJSON?.message || 'Could not calculate the amount.').show();
+            $('#obSalaryBenefitAmount').prop('disabled', false);
+            obAmountPreviewReady = true;
+            $('#btnStoreOtherBenefits').prop('disabled', false);
+        }
+    });
+}
+
 function otherBenefitsGeneratePayload() {
     const singleEmployeeId = $('#obGenerateEmployeeId').val() || '';
+    const coverage = otherBenefitsCoverageDates(
+        $('#obGenYear').val(),
+        $('#obGenMonth').val(),
+        $('#obGenCoverageType').val(),
+        $('#obGenCutoff').val()
+    );
 
-    return {
+    const payload = {
         employee_id: singleEmployeeId,
         branch: singleEmployeeId ? '' : ($('#obGenBranch').val() || ''),
         department: singleEmployeeId ? '' : ($('#obGenDept').val() || ''),
         month: $('#obGenMonth').val(),
         year: $('#obGenYear').val(),
         type: $('#obGenType').val(),
+        payroll_coverage_type: $('#obGenCoverageType').val() || 'cutoff',
+        cutoff: $('#obGenCutoff').val() || '1',
+        base_date_from: coverage.fromDate,
+        base_date_to: coverage.toDate,
         on_hold: $('#obOnHold').is(':checked') ? 1 : 0,
         generate_employee_id: singleEmployeeId,
         for_regular: singleEmployeeId ? 1 : ($('#obForRegular').is(':checked') ? 1 : 0),
         for_probationary: singleEmployeeId ? 0 : ($('#obForProbationary').is(':checked') ? 1 : 0),
         base_on: $('input[name="obBaseOn"]:checked').val() || 'full',
-        bonus_enabled: $('#obBonusEnabled').is(':checked') ? 1 : 0,
-        bonus_amount: $('#obBonusEnabled').is(':checked') ? ($('#obBonusAmount').val() || 0) : 0,
+        bonus_enabled: $('#obGenType').val() === 'bonus' ? 1 : 0,
+        bonus_amount: $('#obGenType').val() === 'bonus' ? ($('#obBonusAmount').val() || 0) : 0,
         with_tax: $('#obWithTax').is(':checked') ? 1 : 0
     };
+
+    if (singleEmployeeId && ['13th', '14th'].includes(String($('#obGenType').val() || ''))) {
+        payload.benefit_amount_override = $('#obSalaryBenefitAmount').val();
+    }
+
+    return payload;
 }
 
 function loadOtherBenefits() {
@@ -512,6 +778,12 @@ function renderOtherBenefitsTable(columns, rows) {
 }
 
 function storeOtherBenefits() {
+    const isEditableSalaryBenefit = Boolean($('#obGenerateEmployeeId').val())
+        && ['13th', '14th'].includes(String($('#obGenType').val() || ''));
+    if (isEditableSalaryBenefit && !obAmountPreviewReady) {
+        return;
+    }
+
     ajaxRequestSafe({
         method: 'POST',
         url: ROUTES.store,
@@ -523,7 +795,11 @@ function storeOtherBenefits() {
             $('#obMonth').val($('#obGenMonth').val()).trigger('change');
             $('#obYear').val($('#obGenYear').val()).trigger('change');
             $('#obType').val($('#obGenType').val()).trigger('change');
+            $('#obCoverageType').val($('#obGenCoverageType').val()).trigger('change.select2');
+            syncOtherBenefitsPeriodOptions('#obCutoff', '#obCoverageType');
+            $('#obCutoff').val($('#obGenCutoff').val()).trigger('change.select2');
 
+            saveOtherBenefitsFilterState();
             loadOtherBenefits();
         },
         errorCallback: function (xhr) {

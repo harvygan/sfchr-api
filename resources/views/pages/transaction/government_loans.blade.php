@@ -129,12 +129,28 @@
                     </div>
                 </section>
 
+                <section class="government-loan-form-section">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+                        <div class="government-loan-section-heading mb-0">
+                            <span class="government-loan-section-icon"><i class="fas fa-calendar-alt" aria-hidden="true"></i></span>
+                            <div>
+                                <h6>Repayment Schedule</h6>
+                                <p>View the calculated payroll deductions here before activation.</p>
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-outline-primary" id="governmentLoanPreviewButton" aria-expanded="false">
+                            <i class="fas fa-calendar-alt me-1" aria-hidden="true"></i>View Full Schedule
+                        </button>
+                    </div>
+                    <div class="d-none mt-3" id="governmentLoanScheduleBody"></div>
+                </section>
+
                 <section class="government-loan-form-section mb-0">
                     <div class="d-flex justify-content-between align-items-center"><h6 class="mb-0"><button class="btn btn-link p-0 text-decoration-none" type="button" data-bs-toggle="collapse" data-bs-target="#governmentLoanInterestCharges">Interest / Charges</button></h6><small class="text-muted">Advisory unless included in the authoritative total.</small></div>
                     <div class="collapse mt-3" id="governmentLoanInterestCharges"><div class="row g-3"><div class="col-md-3"><label class="form-label">Interest %</label><input class="form-control" type="number" min="0" step="0.0001" name="interest_rate_percent"></div><div class="col-md-3"><label class="form-label">Interest Amount</label><input class="form-control" type="number" min="0" step="0.01" name="interest_amount"></div><div class="col-md-3"><label class="form-label">Fees</label><input class="form-control" type="number" min="0" step="0.01" name="fees" value="0"></div><div class="col-md-3"><label class="form-label">Penalties</label><input class="form-control" type="number" min="0" step="0.01" name="penalties" value="0"></div><div class="col-md-3"><label class="form-label">Prior Balance</label><input class="form-control" type="number" min="0" step="0.01" name="prior_balance" value="0"></div><div class="col-md-9 d-flex align-items-end"><div class="small text-muted" id="governmentLoanEstimatedTotal">Estimated total: -</div><button class="btn btn-outline-secondary btn-sm ms-auto" type="button" id="governmentLoanUseEstimate" disabled>Use Estimate</button></div></div></div>
                 </section>
             </div>
-            <div class="modal-footer government-loan-modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i>Close</button><button type="button" class="btn btn-outline-primary" id="governmentLoanPreviewButton"><i class="fas fa-calendar-alt me-1" aria-hidden="true"></i>View Full Schedule</button><button type="button" class="btn btn-outline-secondary" id="governmentLoanSaveButton"><i class="fas fa-save me-1" aria-hidden="true"></i>Save Processing</button><button class="btn btn-primary" type="submit"><i class="fas fa-check me-1" aria-hidden="true"></i>Activate</button></div>
+            <div class="modal-footer government-loan-modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i>Close</button><button class="btn btn-primary" type="submit"><i class="fas fa-check me-1" aria-hidden="true"></i>Activate</button></div>
         </form>
     </div>
 </div>
@@ -149,23 +165,12 @@
     </div>
 </div>
 
-<div class="modal fade government-loan-modal government-loan-schedule-modal" id="governmentLoanScheduleModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header government-loan-modal-header"><div class="government-loan-modal-title"><div class="government-loan-modal-icon"><i class="fas fa-calendar-alt" aria-hidden="true"></i></div><div><h4 class="modal-title">Government Loan Schedule Preview</h4><small>Review the calculated payroll deductions before activation.</small></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-            <div class="modal-body government-loan-modal-body" id="governmentLoanScheduleBody"></div>
-            <div class="modal-footer government-loan-modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i>Close</button></div>
-        </div>
-    </div>
-</div>
-
 <script>
 window.governmentLoanAdminConfig = {
     csrf: @json(csrf_token()),
     routes: {
         list: @json(route('transaction.government_loans.list')),
         show: @json(route('transaction.government_loans.show', ['id' => '__ID__'])),
-        update: @json(route('transaction.government_loans.update', ['id' => '__ID__'])),
         preview: @json(route('transaction.government_loans.preview')),
         estimate: @json(route('transaction.government_loans.estimate')),
         activate: @json(route('transaction.government_loans.activate', ['id' => '__ID__'])),

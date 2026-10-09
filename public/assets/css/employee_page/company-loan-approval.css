@@ -1,0 +1,851 @@
+#companyLoansPage {
+    min-width: 0;
+    min-height: 0;
+}
+
+#companyLoansPage > .card {
+    display: flex;
+    min-width: 0;
+    min-height: clamp(420px, calc(100vh - 350px), 860px);
+    flex-direction: column;
+    overflow: hidden;
+}
+
+#companyLoansPage > .card > .company-loan-page-header {
+    flex: 0 0 auto;
+    padding: 16px 20px;
+    border-bottom: 1px solid #e5eaf0;
+}
+
+#companyLoansPage .company-loan-page-header h5 {
+    color: #172033;
+    font-size: 1.25rem;
+}
+
+#companyLoansPage .company-loan-page-header small {
+    display: block;
+    margin-top: 3px;
+    color: #64748b !important;
+    font-size: .88rem;
+}
+
+#companyLoansPage .company-loan-header-actions {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+#companyLoansPage #companyLoanSearch {
+    width: 320px;
+    max-width: min(42vw, 100%);
+    min-height: 40px;
+    border-color: #dce3eb;
+    border-radius: 8px;
+}
+
+#companyLoansPage > .card > .company-loan-page-body {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px 20px 20px !important;
+    overflow: hidden;
+}
+
+#companyLoansPage .company-loan-filters {
+    display: grid;
+    grid-template-columns: minmax(220px, 260px) minmax(0, 1fr);
+    align-items: end;
+    gap: 18px;
+    flex: 0 0 auto;
+    min-width: 0;
+    padding: .85rem 1rem;
+    border: 1px solid #dce6f2;
+    border-radius: 12px;
+    background: #f7faff;
+}
+
+#companyLoansPage .company-loan-filter-control {
+    min-width: 0;
+}
+
+#companyLoansPage .company-loan-filter-control .form-label {
+    display: block;
+    margin-bottom: 6px;
+    color: #64748b;
+    font-size: .84rem;
+    font-weight: 600;
+}
+
+#companyLoansPage .company-loan-filter-note {
+    align-self: center;
+    min-width: 0;
+    color: #718096;
+    font-size: .86rem;
+    line-height: 1.45;
+}
+
+#companyLoansPage .company-loan-table-shell {
+    display: flex;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid #e5ebf2;
+    border-radius: 12px;
+    background: #fff;
+}
+
+#companyLoansPage .company-loan-table-viewport {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+#companyLoansPage .company-loan-table-scroll {
+    position: relative;
+    height: 0;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 0;
+    overflow: auto;
+    background: #fff;
+    scrollbar-gutter: stable;
+    -webkit-overflow-scrolling: touch;
+}
+
+#companyLoansPage .company-loan-table-shell .dataTables_wrapper,
+#companyLoansPage .company-loan-table-shell .dt-scroll {
+    display: block;
+    width: max-content;
+    min-width: 100%;
+    overflow: visible;
+}
+
+#companyLoansPage .company-loan-table-shell .dataTables_wrapper {
+    display: flex;
+    flex-direction: column;
+}
+
+#companyLoansPage #companyLoanAdminTable {
+    width: max-content !important;
+    min-width: 100%;
+    margin: 0 !important;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: auto;
+}
+
+#companyLoansPage #companyLoanAdminTable th,
+#companyLoansPage #companyLoanAdminTable td {
+    padding: .68rem .78rem;
+    vertical-align: middle;
+}
+
+#companyLoansPage #companyLoanAdminTable thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    border-bottom: 1px solid #cfd7e1;
+    background: #f4f7fb;
+    background-clip: padding-box;
+    color: #172033;
+    font-size: .78rem;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+#companyLoansPage #companyLoanAdminTable tbody td {
+    border-color: #edf1f5;
+    background: #fff;
+    color: #263449;
+    font-size: .87rem;
+    line-height: 1.35;
+}
+
+#companyLoansPage #companyLoanAdminTable tbody tr:nth-child(even) td {
+    background: #fcfcfd;
+}
+
+#companyLoansPage #companyLoanAdminTable tbody tr:hover td {
+    background: #f8fafc;
+}
+
+#companyLoansPage #companyLoanAdminTable th:nth-child(1),
+#companyLoansPage #companyLoanAdminTable td:nth-child(1),
+#companyLoansPage #companyLoanAdminTable th:nth-child(3),
+#companyLoansPage #companyLoanAdminTable td:nth-child(3),
+#companyLoansPage #companyLoanAdminTable th:nth-child(4),
+#companyLoansPage #companyLoanAdminTable td:nth-child(4),
+#companyLoansPage #companyLoanAdminTable th:nth-child(6),
+#companyLoansPage #companyLoanAdminTable td:nth-child(6),
+#companyLoansPage #companyLoanAdminTable th:nth-child(7),
+#companyLoansPage #companyLoanAdminTable td:nth-child(7),
+#companyLoansPage #companyLoanAdminTable th:last-child,
+#companyLoansPage #companyLoanAdminTable td:last-child {
+    white-space: nowrap;
+}
+
+#companyLoansPage #companyLoanAdminTable td:nth-child(2) {
+    min-width: 180px;
+}
+
+#companyLoansPage #companyLoanAdminTable td:nth-child(5) {
+    min-width: 220px;
+    max-width: 420px;
+    overflow-wrap: anywhere;
+}
+
+#companyLoansPage .company-loan-purpose {
+    display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+#companyLoansPage #companyLoanAdminTable th:last-child,
+#companyLoansPage #companyLoanAdminTable td:last-child {
+    min-width: 88px;
+    text-align: right;
+}
+
+#companyLoansPage #companyLoanAdminTable tbody td.dataTables_empty {
+    padding: 14px;
+    color: #718096;
+    text-align: center;
+}
+
+@media (max-width: 767.98px) {
+    #companyLoansPage > .card {
+        min-height: clamp(520px, calc(100vh - 300px), 860px);
+    }
+
+    #companyLoansPage > .card > .company-loan-page-header {
+        align-items: flex-start !important;
+        flex-direction: column;
+        padding: 14px !important;
+    }
+
+    #companyLoansPage .company-loan-header-actions,
+    #companyLoansPage #companyLoanSearch {
+        width: 100%;
+        max-width: none;
+    }
+
+    #companyLoansPage > .card > .company-loan-page-body {
+        padding: 12px !important;
+    }
+
+    #companyLoansPage .company-loan-filters {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+    }
+
+    #companyLoansPage .company-loan-table-shell {
+        min-height: 220px;
+    }
+}
+
+/* Company Loan review uses one centered review modal for details, schedule, and actions. */
+#companyLoanViewModal .modal-dialog {
+    width: min(1120px, calc(100vw - 24px));
+    max-width: 1120px;
+}
+
+#companyLoanViewModal .company-loan-review-modal {
+    overflow: hidden;
+    border: 0;
+    border-radius: 18px;
+    box-shadow: 0 24px 70px rgba(15, 23, 42, .22);
+}
+
+#companyLoanViewModal .company-loan-review-modal__header {
+    display: flex;
+    min-height: 78px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 22px;
+    border-bottom: 1px solid #e5eaf0;
+    background: #fff;
+}
+
+#companyLoanViewModal .company-loan-review-modal__heading {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 12px;
+}
+
+#companyLoanViewModal .company-loan-review-modal__icon,
+#companyLoanViewModal .company-loan-review-card__icon {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    color: #1769ff;
+    background: #eaf2ff;
+}
+
+#companyLoanViewModal .company-loan-review-modal__icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+}
+
+#companyLoanViewModal .company-loan-review-modal__heading .modal-title {
+    color: #172033;
+    font-size: 1.18rem;
+    font-weight: 700;
+}
+
+#companyLoanViewModal .company-loan-review-modal__heading small {
+    display: block;
+    margin-top: 3px;
+    color: #64748b;
+    font-size: .84rem;
+}
+
+#companyLoanViewModal .company-loan-review-modal__body {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px 20px 20px;
+    overflow-x: hidden;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: #aab4c2 transparent;
+    background: #f3f6fa;
+}
+
+#companyLoanViewModal .company-loan-review-modal__body::-webkit-scrollbar {
+    width: 8px;
+}
+
+#companyLoanViewModal .company-loan-review-modal__body::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: #aab4c2;
+}
+
+#companyLoanViewModal .company-loan-review-modal__footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 20px;
+    border-top: 1px solid #e5eaf0;
+    background: #fff;
+}
+
+#companyLoanViewModal .company-loan-review-modal__footer .btn {
+    min-height: 40px;
+    font-weight: 600;
+}
+
+#companyLoanViewModal .company-loan-review-hero {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 16px 18px;
+    border: 1px solid #dbe8f8;
+    border-radius: 14px;
+    background: linear-gradient(120deg, #edf5ff, #fff 70%);
+}
+
+#companyLoanViewModal .company-loan-review-identity {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 13px;
+}
+
+#companyLoanViewModal .company-loan-review-identity > div {
+    min-width: 0;
+}
+
+#companyLoanViewModal .company-loan-review-avatar {
+    display: inline-flex;
+    width: 48px;
+    height: 48px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    background: #1769ff;
+    border-radius: 13px;
+    font-size: 1.05rem;
+}
+
+#companyLoanViewModal .company-loan-review-eyebrow,
+#companyLoanViewModal .company-loan-review-amount > span {
+    display: block;
+    margin-bottom: 3px;
+    color: #64748b;
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+}
+
+#companyLoanViewModal .company-loan-review-identity h6 {
+    margin: 0 0 3px;
+    color: #172033;
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+#companyLoanViewModal .company-loan-review-meta {
+    color: #64748b;
+    font-size: .82rem;
+}
+
+#companyLoanViewModal .company-loan-review-amount {
+    flex: 0 0 auto;
+    text-align: right;
+}
+
+#companyLoanViewModal .company-loan-review-amount strong {
+    display: block;
+    margin-bottom: 6px;
+    color: #1769ff;
+    font-size: clamp(1.25rem, 2.3vw, 1.7rem);
+    font-weight: 750;
+    line-height: 1.15;
+    white-space: nowrap;
+}
+
+#companyLoanViewModal .company-loan-review-status {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    color: #7a4b00;
+    background: #fff0c2;
+    border-radius: 999px;
+    font-size: .74rem;
+    font-weight: 700;
+}
+
+#companyLoanViewModal .company-loan-review-status--approved {
+    color: #17603b;
+    background: #dcfce7;
+}
+
+#companyLoanViewModal .company-loan-review-status--rejected {
+    color: #991b1b;
+    background: #fee2e2;
+}
+
+#companyLoanViewModal .company-loan-review-panels {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    align-items: stretch;
+}
+
+#companyLoanViewModal .company-loan-review-card,
+#companyLoanViewModal .company-loan-review-schedule {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid #e2e8f0;
+    border-radius: 13px;
+    background: #fff;
+}
+
+#companyLoanViewModal .company-loan-review-card__header,
+#companyLoanViewModal .company-loan-review-section-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 15px;
+    border-bottom: 1px solid #e7edf4;
+    background: #fbfdff;
+}
+
+#companyLoanViewModal .company-loan-review-card__icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+}
+
+#companyLoanViewModal .company-loan-review-card__header h6,
+#companyLoanViewModal .company-loan-review-section-header h6 {
+    margin: 0;
+    color: #172033;
+    font-size: .92rem;
+    font-weight: 700;
+}
+
+#companyLoanViewModal .company-loan-review-card__header p,
+#companyLoanViewModal .company-loan-review-section-header p {
+    margin: 2px 0 0;
+    color: #64748b;
+    font-size: .76rem;
+}
+
+#companyLoanViewModal .company-loan-review-card__body,
+#companyLoanViewModal .company-loan-review-schedule > .row {
+    padding: 14px 15px;
+}
+
+#companyLoanViewModal .company-loan-review-schedule > .row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 18px;
+    margin: 0;
+    padding: 16px 15px;
+}
+
+#companyLoanViewModal .company-loan-review-schedule > .row > [class*="col-"] {
+    width: auto;
+    min-width: 0;
+    padding: 0;
+}
+
+#companyLoanViewModal .company-loan-review-schedule > .row > .col-12 {
+    grid-column: 1 / -1;
+}
+
+#companyLoanViewModal .company-loan-review-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 18px;
+}
+
+#companyLoanViewModal .company-loan-review-field--wide {
+    grid-column: 1 / -1;
+}
+
+#companyLoanViewModal .company-loan-review-field > span {
+    display: block;
+    margin-bottom: 3px;
+    color: #64748b;
+    font-size: .75rem;
+    font-weight: 600;
+}
+
+#companyLoanViewModal .company-loan-review-field > strong {
+    display: block;
+    color: #263449;
+    font-size: .88rem;
+    font-weight: 600;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+#companyLoanViewModal .company-loan-review-field__multiline {
+    white-space: pre-wrap;
+}
+
+#companyLoanViewModal .company-loan-review-schedule {
+    padding: 0;
+}
+
+#companyLoanViewModal .company-loan-review-schedule .form-label {
+    color: #475569;
+    font-size: .8rem;
+}
+
+#companyLoanViewModal .company-loan-review-schedule .form-control,
+#companyLoanViewModal .company-loan-review-schedule .form-select {
+    min-height: 40px;
+    border-color: #dbe3ed;
+    border-radius: 9px;
+}
+
+#companyLoanViewModal .company-loan-review-schedule .select2-container {
+    width: 100% !important;
+}
+
+#companyLoanViewModal .company-loan-review-schedule .select2-container--default .select2-selection--single {
+    height: 40px;
+    border-color: #dbe3ed;
+    border-radius: 9px;
+    background: #fff;
+}
+
+#companyLoanViewModal .company-loan-review-schedule .select2-container--default .select2-selection--single .select2-selection__rendered {
+    padding-right: 34px;
+    padding-left: 12px;
+    color: #334155;
+    line-height: 38px;
+}
+
+#companyLoanViewModal .company-loan-review-schedule .select2-container--default .select2-selection--single .select2-selection__arrow {
+    top: 1px;
+    right: 6px;
+    height: 38px;
+}
+
+#companyLoanViewModal .company-loan-review-schedule .select2-container--default.select2-container--focus .select2-selection--single,
+#companyLoanViewModal .company-loan-review-schedule .select2-container--default.select2-container--open .select2-selection--single {
+    border-color: #1769ff;
+    box-shadow: 0 0 0 .2rem rgba(23, 105, 255, .12);
+}
+
+#companyLoanViewModal .company-loan-review-schedule .input-group-text {
+    border-color: #dbe3ed;
+    background: #f8fafc;
+    color: #64748b;
+}
+
+#companyLoanViewModal .period-choice {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0 8px 8px 0;
+    padding: 8px 11px;
+    border: 1px solid #d7e1ed;
+    border-radius: 10px;
+    background: #fff;
+    color: #334155;
+    font-size: .86rem;
+}
+
+#companyLoanViewModal .company-loan-review-form__error {
+    min-height: 1.1rem;
+    margin-top: 5px;
+    color: #b42318;
+    font-size: .78rem;
+}
+
+/* Match the Cash Advance approval layout: setup, live schedule preview, then
+   deduction details and remarks. */
+#companyLoanViewModal .company-loan-approval-layout {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+#companyLoanViewModal .company-loan-approval-card {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid #e1e8f0;
+    border-radius: 16px;
+    background: #fff;
+}
+
+#companyLoanViewModal .company-loan-approval-card--full {
+    grid-column: 1 / -1;
+}
+
+#companyLoanViewModal .company-loan-approval-card__heading {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 16px 18px;
+}
+
+#companyLoanViewModal .company-loan-approval-card__icon {
+    display: inline-flex;
+    width: 36px;
+    height: 36px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    color: #1769ff;
+    border-radius: 10px;
+    background: #eaf2ff;
+}
+
+#companyLoanViewModal .company-loan-approval-card__heading h6 {
+    margin: 0;
+    color: #172338;
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+#companyLoanViewModal .company-loan-approval-card__heading small {
+    display: block;
+    margin-top: 3px;
+    color: #667085;
+    font-size: .8rem;
+}
+
+#companyLoanViewModal .company-loan-approval-card__body {
+    padding: 18px;
+    border-top: 1px solid #edf1f5;
+}
+
+#companyLoanViewModal .company-loan-approval-field-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+#companyLoanViewModal .company-loan-approval-field {
+    min-width: 0;
+}
+
+#companyLoanViewModal .company-loan-approval-field--full {
+    grid-column: 1 / -1;
+}
+
+#companyLoanViewModal .company-loan-approval-field > label,
+#companyLoanViewModal .company-loan-period-box > label,
+#companyLoanViewModal .company-loan-schedule-grid label {
+    display: block;
+    margin-bottom: 6px;
+    color: #667085;
+    font-size: .75rem;
+    font-weight: 700;
+}
+
+#companyLoanViewModal .company-loan-approval-field .form-control,
+#companyLoanViewModal .company-loan-approval-field .form-select,
+#companyLoanViewModal .company-loan-schedule-grid .form-control {
+    min-height: 40px;
+    border-color: #dbe3ed;
+    border-radius: 9px;
+}
+
+#companyLoanViewModal .company-loan-approval-field .input-group-text {
+    border-color: #dbe3ed;
+    background: #f8fafc;
+    color: #64748b;
+}
+
+#companyLoanViewModal .company-loan-approval-field .select2-container {
+    width: 100% !important;
+}
+
+#companyLoanViewModal .company-loan-approval-field .select2-container--default .select2-selection--single {
+    height: 40px;
+    border-color: #dbe3ed;
+    border-radius: 9px;
+}
+
+#companyLoanViewModal .company-loan-approval-field .select2-container--default .select2-selection--single .select2-selection__rendered {
+    padding-left: 12px;
+    padding-right: 34px;
+    color: #334155;
+    line-height: 38px;
+}
+
+#companyLoanViewModal .company-loan-approval-field .select2-container--default .select2-selection--single .select2-selection__arrow {
+    top: 1px;
+    right: 6px;
+    height: 38px;
+}
+
+#companyLoanViewModal .company-loan-period-box {
+    padding: 12px;
+    border: 1px solid #e1e8f0;
+    border-radius: 10px;
+    background: #f8fafc;
+}
+
+#companyLoanViewModal .company-loan-period-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+#companyLoanViewModal .company-loan-period-options .form-check,
+#companyLoanViewModal .company-loan-select-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid #d7e1ed;
+    border-radius: 9px;
+    background: #fff;
+    color: #334155;
+    font-size: .83rem;
+}
+
+#companyLoanViewModal .company-loan-select-all {
+    padding: 3px 7px;
+    border: 0;
+    background: transparent;
+    font-size: .76rem;
+}
+
+#companyLoanViewModal .company-loan-schedule-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+}
+
+#companyLoanViewModal .company-loan-schedule-grid .form-control[readonly] {
+    background: #f8fafc;
+    color: #475569;
+}
+
+#companyLoanViewModal .company-loan-amortization-preview {
+    margin-top: 14px;
+    padding: 11px 12px;
+    border: 1px solid #d8e7fb;
+    border-radius: 10px;
+    color: #52637a;
+    background: #eef5ff;
+    font-size: .8rem;
+    line-height: 1.45;
+}
+
+#companyLoansPage #companyLoanAdminTable .btn {
+    width: 36px;
+    height: 36px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border-radius: 8px;
+}
+
+@media (max-width: 767.98px) {
+    #companyLoanViewModal .modal-dialog {
+        width: calc(100vw - 16px);
+        margin: 8px auto;
+    }
+
+    #companyLoanViewModal .company-loan-review-modal__header,
+    #companyLoanViewModal .company-loan-review-modal__body,
+    #companyLoanViewModal .company-loan-review-modal__footer {
+        padding-right: 14px;
+        padding-left: 14px;
+    }
+
+    #companyLoanViewModal .company-loan-review-panels,
+    #companyLoanViewModal .company-loan-review-fields,
+    #companyLoanViewModal .company-loan-review-schedule > .row,
+    #companyLoanViewModal .company-loan-approval-layout,
+    #companyLoanViewModal .company-loan-approval-field-grid,
+    #companyLoanViewModal .company-loan-schedule-grid {
+        grid-template-columns: 1fr;
+    }
+
+    #companyLoanViewModal .company-loan-review-field--wide,
+    #companyLoanViewModal .company-loan-review-schedule > .row > .col-12,
+    #companyLoanViewModal .company-loan-approval-card--full,
+    #companyLoanViewModal .company-loan-approval-field--full {
+        grid-column: auto;
+    }
+}
+
+@media (max-width: 480px) {
+    #companyLoanViewModal .company-loan-review-hero {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    #companyLoanViewModal .company-loan-review-amount {
+        text-align: left;
+    }
+}

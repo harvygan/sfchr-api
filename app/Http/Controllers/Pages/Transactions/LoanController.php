@@ -11,6 +11,7 @@ use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -21,8 +22,11 @@ class LoanController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger
     ) {
-        $this->middleware('permission:transother loan')->only([
+        $this->middleware('permission:transaction company loans')->only([
             'index',
+        ]);
+
+        $this->middleware('permission:transother loan')->only([
             'load',
             'deductions',
             'employees',
@@ -48,12 +52,21 @@ class LoanController extends Controller
 
     public function index()
     {
+        $user = Auth::user();
+
         $this->logActivity(
             actionKey: 'view',
-            activity: 'Viewed employee loan transactions page.'
+            activity: 'Viewed Company Loans page.'
         );
 
-        return view('pages.transaction.loan');
+        return view('pages.transaction.loan', [
+            'canViewCompanyLoans' => $user?->can('transaction company loans') ?? false,
+            'isEmployeeApproval' => false,
+            'companyLoanRoutePrefix' => 'transaction.company_loans',
+            'canApproveCompanyLoan' => $user?->can('transaction company loan approve') ?? false,
+            'canRejectCompanyLoan' => $user?->can('transaction company loan reject') ?? false,
+            'defaultStartMonth' => now()->format('Y-m'),
+        ]);
     }
 
     public function deductions(): JsonResponse

@@ -23,6 +23,8 @@ class EnhancementPermissionSeeder extends Seeder
 
         DB::transaction(function (): void {
             $this->seedPermissions();
+            $this->copyLegacyCompanyLoanPageAccess();
+            $this->assignCompanyLoanApproverPermissions();
             $this->assignRolePermissions();
             $this->copyExistingAssignments();
             $this->seedDefaultRecords();
@@ -69,6 +71,86 @@ class EnhancementPermissionSeeder extends Seeder
                 ['name' => $permission['name'], 'guard_name' => $this->guard],
                 $payload
             );
+        }
+    }
+
+    private function copyLegacyCompanyLoanPageAccess(): void
+    {
+        if (! Schema::hasTable('role_has_permissions')) {
+            return;
+        }
+
+        $legacyPermissionId = DB::table('permissions')
+            ->where('name', 'transother loan')
+            ->where('guard_name', $this->guard)
+            ->value('id');
+        $companyLoansPermissionId = DB::table('permissions')
+            ->where('name', 'transaction company loans')
+            ->where('guard_name', $this->guard)
+            ->value('id');
+
+        if (! $legacyPermissionId || ! $companyLoansPermissionId) {
+            return;
+        }
+
+        $roleIds = DB::table('role_has_permissions')
+            ->where('permission_id', $legacyPermissionId)
+            ->pluck('role_id');
+
+        foreach ($roleIds as $roleId) {
+            DB::table('role_has_permissions')->updateOrInsert([
+                'permission_id' => $companyLoansPermissionId,
+                'role_id' => $roleId,
+            ]);
+        }
+    }
+
+    private function assignCompanyLoanApproverPermissions(): void
+    {
+        if (! Schema::hasTable('role_has_permissions') || ! Schema::hasColumn('roles', 'is_employee_role')) {
+            return;
+        }
+
+        $permissionIds = DB::table('permissions')
+            ->where('guard_name', $this->guard)
+            ->whereIn('name', [
+                'operations manager cash advance approvals view',
+                'operations manager cash advance approvals approve',
+                'employee company loan approvals view',
+                'employee company loan approvals approve',
+                'employee company loan approvals reject',
+            ])
+            ->pluck('id', 'name');
+
+        $requiredNames = [
+            'operations manager cash advance approvals view',
+            'operations manager cash advance approvals approve',
+            'employee company loan approvals view',
+            'employee company loan approvals approve',
+            'employee company loan approvals reject',
+        ];
+        if ($permissionIds->count() !== count($requiredNames)) {
+            return;
+        }
+
+        $roleIds = DB::table('roles as r')
+            ->where('r.guard_name', $this->guard)
+            ->where('r.is_employee_role', true)
+            ->whereExists(fn ($query) => $query->selectRaw('1')->from('role_has_permissions as rp')
+                ->whereColumn('rp.role_id', 'r.id')
+                ->where('rp.permission_id', $permissionIds['operations manager cash advance approvals view']))
+            ->whereExists(fn ($query) => $query->selectRaw('1')->from('role_has_permissions as rp')
+                ->whereColumn('rp.role_id', 'r.id')
+                ->where('rp.permission_id', $permissionIds['operations manager cash advance approvals approve']))
+            ->pluck('r.id');
+
+        foreach ($roleIds as $roleId) {
+            foreach (['employee company loan approvals view', 'employee company loan approvals approve', 'employee company loan approvals reject'] as $name) {
+                DB::table('role_has_permissions')->updateOrInsert([
+                    'permission_id' => $permissionIds[$name],
+                    'role_id' => $roleId,
+                ]);
+            }
         }
     }
 
@@ -126,6 +208,9 @@ class EnhancementPermissionSeeder extends Seeder
             'update per employee deduction',
             'transdtr monitoring view',
             'transdtr monitoring decide',
+            'transaction company loans',
+            'transaction company loan approve',
+            'transaction company loan reject',
         ];
 
         $employeeNames = [
@@ -142,6 +227,8 @@ class EnhancementPermissionSeeder extends Seeder
             'employee overtime claim print',
             'employee cash advance filing',
             'employee cash advance print',
+            'view employee company loans',
+            'employee company loan filing',
             'employee leave print',
             'employee official business print',
         ];
@@ -179,6 +266,8 @@ class EnhancementPermissionSeeder extends Seeder
             true
         );
 
+        $this->assignCompanyLoanPermissionsToCashAdvanceRoles();
+
         // Manager approvals run inside Employee Pages. They are intentionally not
         // assigned by role-name pattern; Employee-context manager roles receive
         // them explicitly through Role Privileges.
@@ -206,6 +295,43 @@ class EnhancementPermissionSeeder extends Seeder
             ->where('is_employee_role', $employeeContext);
 
         foreach ($roles->pluck('id') as $roleId) {
+            foreach ($permissionIds as $permissionId) {
+                DB::table('role_has_permissions')->updateOrInsert([
+                    'permission_id' => $permissionId,
+                    'role_id' => $roleId,
+                ]);
+            }
+        }
+    }
+
+    private function assignCompanyLoanPermissionsToCashAdvanceRoles(): void
+    {
+        $cashAdvanceViewId = DB::table('permissions')
+            ->where('guard_name', $this->guard)
+            ->where('name', 'view employee cash advance')
+            ->value('id');
+
+        if (! $cashAdvanceViewId) {
+            return;
+        }
+
+        $employeeRoleIds = DB::table('roles')
+            ->where('guard_name', $this->guard)
+            ->where('is_employee_role', true)
+            ->pluck('id');
+
+        $roleIds = DB::table('role_has_permissions')
+            ->where('permission_id', $cashAdvanceViewId)
+            ->whereIn('role_id', $employeeRoleIds)
+            ->pluck('role_id');
+
+        $permissionIds = DB::table('permissions')
+            ->where('guard_name', $this->guard)
+            ->whereIn('name', ['view employee company loans', 'employee company loan filing'])
+            ->where('permission_context', Permission::CONTEXT_EMPLOYEE)
+            ->pluck('id');
+
+        foreach ($roleIds as $roleId) {
             foreach ($permissionIds as $permissionId) {
                 DB::table('role_has_permissions')->updateOrInsert([
                     'permission_id' => $permissionId,
@@ -491,6 +617,18 @@ class EnhancementPermissionSeeder extends Seeder
             ['name' => 'report payslip print settings manage', 'fname' => 'Manage Payslip Print Settings', 'sub_name' => 'Payslip', 'group' => 'reports', 'sub_group' => 'Permission'],
 
             ['name' => 'view employee retention', 'fname' => 'Retention / Savings', 'sub_name' => 'Retention / Savings', 'group' => 'retention', 'sub_group' => 'Page'],
+            ['name' => 'view employee company loans', 'fname' => 'Company Loans', 'sub_name' => 'Company Loans', 'group' => 'filling', 'sub_group' => 'Page'],
+            ['name' => 'employee company loan filing', 'fname' => 'File Company Loan', 'sub_name' => 'Company Loans', 'group' => 'filling', 'sub_group' => 'Permission'],
+            ['name' => 'employee company loan approvals view', 'fname' => 'Company Loan Requests', 'sub_name' => 'Company Loan Requests', 'group' => 'approval', 'sub_group' => 'Page'],
+            ['name' => 'employee company loan approvals approve', 'fname' => 'Approve Company Loan Request', 'sub_name' => 'Company Loan Requests', 'group' => 'approval', 'sub_group' => 'Permission'],
+            ['name' => 'employee company loan approvals reject', 'fname' => 'Reject Company Loan Request', 'sub_name' => 'Company Loan Requests', 'group' => 'approval', 'sub_group' => 'Permission'],
+            ['name' => 'transaction company loans', 'fname' => 'Company Loans', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Page'],
+            ['name' => 'transaction company loan approve', 'fname' => 'Approve Company Loan', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'transaction company loan reject', 'fname' => 'Reject Company Loan', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'transother loan', 'fname' => 'Access Payroll Loan Data', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'transother loan add', 'fname' => 'Add Payroll Loan Record', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'transother loan upd', 'fname' => 'Update Payroll Loan Record', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'transother loan del', 'fname' => 'Delete Payroll Loan Record', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
             ['name' => 'transaction retention requests view', 'fname' => 'Retention Requests', 'sub_name' => 'Retention Requests', 'group' => 'transaction', 'sub_group' => 'Page'],
             ['name' => 'transaction retention requests create', 'fname' => 'Create Retention Request', 'sub_name' => 'Retention Requests', 'group' => 'transaction', 'sub_group' => 'Permission'],
             ['name' => 'transaction retention requests cancel', 'fname' => 'Cancel Retention Request', 'sub_name' => 'Retention Requests', 'group' => 'transaction', 'sub_group' => 'Permission'],

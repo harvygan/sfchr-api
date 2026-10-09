@@ -25,6 +25,7 @@
   const requestSummary = document.querySelector('#governmentLoanRequestSummary');
   const detailBody = document.querySelector('#governmentLoanAdminDetailBody');
   const scheduleBody = document.querySelector('#governmentLoanScheduleBody');
+  const scheduleButton = document.querySelector('#governmentLoanPreviewButton');
   const status = document.querySelector('#governmentLoanStatus');
   const agencyStatus = document.querySelector('#governmentLoanAgencyStatus');
   const tableSearch = document.querySelector('#governmentLoanAdminSearch');
@@ -65,6 +66,15 @@
   let estimateTimer = null;
   let previewSequence = 0;
   let latestPreview = null;
+  let scheduleVisible = false;
+  const setScheduleVisible = visible => {
+    scheduleVisible = visible;
+    scheduleBody.classList.toggle('d-none', !visible);
+    scheduleButton.setAttribute('aria-expanded', String(visible));
+    scheduleButton.innerHTML = visible
+      ? '<i class="fas fa-eye-slash me-1" aria-hidden="true"></i>Hide Full Schedule'
+      : '<i class="fas fa-calendar-alt me-1" aria-hidden="true"></i>View Full Schedule';
+  };
   const queuePreview = () => { clearTimeout(previewTimer); previewTimer = setTimeout(() => refreshPreview(), 250); };
   const queueEstimate = () => { clearTimeout(estimateTimer); estimateTimer = setTimeout(refreshEstimate, 250); };
 
@@ -261,7 +271,7 @@
       <div class="government-loan-process-hero-main">
         <span class="government-loan-process-hero-icon"><i class="fas fa-landmark" aria-hidden="true"></i></span>
         <div>
-          <div class="government-loan-detail-eyebrow">Government Loan Request</div>
+          <div class="government-loan-detail-eyebrow">Government Loan</div>
           <h4>${escapeHtml(row.employee || '-')}</h4>
           <p>${escapeHtml(employeeSubtitle)}</p>
         </div>
@@ -449,6 +459,10 @@
       || (values.start_month && values.start_pay_period);
     if (!values.government_loan_id || !values.approved_principal || !values.official_total_payable || !manualStartReady || (values.coverage_type !== 'whole_month' && !values.selected_periods.length) || (!fixed && (values.calculator_mode === 'term' ? !values.term_months : !values.official_monthly_amortization)) || (fixed && (!values.planned_end_year || !values.planned_end_month || (values.coverage_type !== 'whole_month' && !values.planned_end_payroll_period)))) {
       preview.textContent = 'Complete the authoritative schedule inputs to calculate a preview.';
+      if (scheduleVisible) {
+        scheduleBody.innerHTML = '';
+        setScheduleVisible(false);
+      }
       return;
     }
     const requestId = ++previewSequence;
@@ -461,9 +475,21 @@
       if (fixed || mode.value === 'term') monthly.value = result.official_monthly_amortization;
       if (fixed || mode.value !== 'term') term.value = result.effective_term_months || result.month_count;
       preview.textContent = (result.effective_term_months || result.month_count) + " month(s), " + (result.eligible_installments || result.cutoff_count) + " payroll period(s), exact total ₱" + money(result.official_total_payable);
-      if (showFull) { scheduleBody.innerHTML = scheduleTable(result); humanizeScheduleTable(scheduleBody); bootstrap.Modal.getOrCreateInstance(document.querySelector('#governmentLoanScheduleModal')).show(); }
+      if (showFull || scheduleVisible) {
+        scheduleBody.innerHTML = scheduleTable(result);
+        humanizeScheduleTable(scheduleBody);
+        setScheduleVisible(true);
+      }
     } catch (data) {
-      if (requestId === previewSequence) { preview.textContent = message(data); startPeriod.textContent = 'Unable to calculate'; plannedEnd.textContent = 'Unable to calculate'; }
+      if (requestId === previewSequence) {
+        preview.textContent = message(data);
+        startPeriod.textContent = 'Unable to calculate';
+        plannedEnd.textContent = 'Unable to calculate';
+        if (showFull || scheduleVisible) {
+          scheduleBody.innerHTML = `<div class="alert alert-warning mb-0">${escapeHtml(message(data))}</div>`;
+          setScheduleVisible(true);
+        }
+      }
     }
   }
 
@@ -481,6 +507,8 @@
 
   function fillForm(row) {
     form.reset();
+    scheduleBody.innerHTML = '';
+    setScheduleVisible(false);
     form.elements.government_loan_id.value = row.id;
     requestSummary.innerHTML = summaryMarkup(row);
     document.querySelector('#governmentLoanOfficialReference').textContent = row.official_loan_reference || 'Generated upon activation';
@@ -587,7 +615,13 @@
   ['approved_principal', 'official_total_payable', 'official_monthly_amortization', 'term_months'].forEach(name => form.elements[name].addEventListener('input', queuePreview));
   ['approved_principal', 'interest_rate_percent', 'fees'].forEach(name => form.elements[name].addEventListener('input', queueEstimate));
   useEstimateButton.addEventListener('click', () => { if (!latestEstimate) return; form.elements.official_total_payable.value = latestEstimate.estimated_total; queuePreview(); });
-  document.querySelector('#governmentLoanPreviewButton').addEventListener('click', () => refreshPreview(true));
+  scheduleButton.addEventListener('click', () => {
+    if (scheduleVisible) {
+      setScheduleVisible(false);
+      return;
+    }
+    refreshPreview(true);
+  });
 
   tableElement.addEventListener('click', async event => {
     const action = window.GovernmentLoanActionDispatch?.fromTarget(event.target, tableElement);
@@ -606,11 +640,6 @@
         await load();
       }
     } catch (data) { setMessage(pageError, data); }
-  });
-
-  document.querySelector('#governmentLoanSaveButton').addEventListener('click', async () => {
-    try { await fetchJson(endpoint(cfg.routes.update, form.elements.government_loan_id.value), { method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrf }, body: JSON.stringify(formData()) }); await Swal.fire({ icon: 'success', title: 'Processing details saved.', timer: 1600, showConfirmButton: false }); await load(); }
-    catch (data) { setMessage(termsError, data); }
   });
 
   form.addEventListener('submit', async event => {

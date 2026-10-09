@@ -132,7 +132,7 @@ class OvertimeComputationService
 
     private function isHolidayPayEligible(EmployeeModel $employee): bool
     {
-        return (string) ($employee->work_category ?? 'office') !== 'non_office';
+        return (bool) ($employee->holiday_pay_eligible ?? true);
     }
 
     private function holidayForDate(EmployeeModel $employee, string $date): ?Holiday

@@ -950,7 +950,7 @@ function deleteLoan(id) {
 }
 
 function bindEvents() {
-    $('#loanSearch').on('keyup', function () {
+    $('#loanSearch').on('input', function () {
         loanDT.search(this.value).draw();
     });
 

@@ -92,6 +92,7 @@
         str_starts_with($path, 'transaction/member_obligatory_deduction') => 'utilities',
         str_starts_with($path, 'transaction/holiday') => 'utilities',
         str_starts_with($path, 'transaction/loan') => 'utilities',
+        str_starts_with($path, 'transaction/company-loans') => 'utilities',
         str_starts_with($path, 'transaction/government-loans') => 'utilities',
         str_starts_with($path, 'transaction/cash-advance') => 'utilities',
         str_starts_with($path, 'transaction/retention-requests') => 'utilities',

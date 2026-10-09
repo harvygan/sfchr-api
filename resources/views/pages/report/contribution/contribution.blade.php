@@ -169,5 +169,5 @@
   };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
-<script src="{{ asset('js/report/contribution/contribution.js') }}"></script>
+<script src="{{ asset('js/report/contribution/contribution.js') }}?v={{ filemtime(public_path('js/report/contribution/contribution.js')) }}"></script>
 @endpush

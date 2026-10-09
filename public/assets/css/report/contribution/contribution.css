@@ -199,6 +199,11 @@
   font-weight: 700;
 }
 
+.contribution-report-page #contributionTable .group-row .group-label {
+  color: #334155;
+  text-align: left;
+}
+
 .contribution-report-page #contributionTable .subtotal-row td {
   background: #fffdf5;
   font-weight: 700;

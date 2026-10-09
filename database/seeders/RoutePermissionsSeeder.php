@@ -79,6 +79,9 @@ class RoutePermissionsSeeder extends Seeder
             // Transactions - others
             'view loans',
             'edit loans',
+            'transaction company loans',
+            'transaction company loan approve',
+            'transaction company loan reject',
 
             'view holidays',
             'edit holidays',
@@ -115,6 +118,10 @@ class RoutePermissionsSeeder extends Seeder
             // HR: setup + users + payroll view/edit (typical HR)
             $hr->syncPermissions([
                 'view dashboard',
+
+                'transaction company loans',
+                'transaction company loan approve',
+                'transaction company loan reject',
 
                 'view setup',
                 'edit setup',

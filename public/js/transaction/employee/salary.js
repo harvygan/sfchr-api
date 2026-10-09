@@ -24,12 +24,13 @@ $(document).ready(function () {
         columnDefs: [
             { targets: [0, 4, 7, 8], className: 'text-center' },
             { targets: [9, 10, 11, 12, 13], className: 'text-end salary-num' },
-            { targets: [6, 7, 8], orderable: false, searchable: false }
+            { targets: [4, 5, 6, 7, 8], orderable: false, searchable: false }
         ],
         language: {
             emptyTable: 'No salary setup records found.'
         },
         drawCallback: function () {
+            initSalarySelect2();
             queueTableSync('salaryTable');
         },
         initComplete: function () {
@@ -77,7 +78,7 @@ function bindEvents() {
         loadSalaryTable();
     });
 
-    $(document).on('change', '.salary-select, .salary-check', function () {
+    $(document).on('change', '.salary-select, .salary-holiday-select, .salary-basis-select, .salary-check', function () {
         if (!PERMISSIONS.edit) {
             return;
         }
@@ -157,17 +158,23 @@ function initSalarySelect2() {
         return;
     }
 
-    $('#salaryTable .salary-select').each(function () {
+    $('#salaryTable .salary-select, #salaryTable .salary-holiday-select, #salaryTable .salary-basis-select').each(function () {
         const $select = $(this);
 
         if ($select.hasClass('select2-hidden-accessible')) {
-            $select.select2('destroy');
+            return;
         }
 
-        $select.select2({
+        const options = {
             width: '100%',
             dropdownAutoWidth: false
-        });
+        };
+
+        if ($select.hasClass('salary-holiday-select') || $select.hasClass('salary-basis-select')) {
+            options.minimumResultsForSearch = Infinity;
+        }
+
+        $select.select2(options);
     });
 }
 
@@ -362,8 +369,8 @@ function renderSalary(rows) {
             escapeHtml(row.employee_name ?? ''),
             escapeHtml(row.employee_type_label ?? 'Regular'),
             escapeHtml(row.work_category_label ?? 'Office'),
-            escapeHtml(row.holiday_pay_eligible_label ?? 'Yes'),
-            escapeHtml(row.salary_basis ?? 'Attendance-Based'),
+            makeHolidayPaySelect(row),
+            makeSalaryBasisSelect(row),
             makeSalarySelect(row),
             makeCheckbox(row, 'on_hold'),
             makeCheckbox(row, 'probationary'),
@@ -408,6 +415,32 @@ function makeSalarySelect(row) {
     return html;
 }
 
+function makeHolidayPaySelect(row) {
+    const employeeId = row.employee_id ?? '';
+    const currentValue = Number(row.holiday_pay_eligible ?? 1) === 1 ? '1' : '0';
+    const disabled = !PERMISSIONS.edit ? 'disabled' : '';
+
+    return `
+        <select class="form-select form-select-sm salary-holiday-select" data-employee-id="${employeeId}" ${disabled}>
+            <option value="1" ${currentValue === '1' ? 'selected' : ''}>Yes</option>
+            <option value="0" ${currentValue === '0' ? 'selected' : ''}>No</option>
+        </select>
+    `;
+}
+
+function makeSalaryBasisSelect(row) {
+    const employeeId = row.employee_id ?? '';
+    const currentValue = row.salary_basis === 'Fixed' ? 'Fixed' : 'Attendance-Based';
+    const disabled = !PERMISSIONS.edit ? 'disabled' : '';
+
+    return `
+        <select class="form-select form-select-sm salary-basis-select" data-employee-id="${employeeId}" ${disabled}>
+            <option value="Attendance-Based" ${currentValue === 'Attendance-Based' ? 'selected' : ''}>Attendance-Based</option>
+            <option value="Fixed" ${currentValue === 'Fixed' ? 'selected' : ''}>Fixed</option>
+        </select>
+    `;
+}
+
 function makeCheckbox(row, field) {
     const employeeId = row.employee_id ?? '';
     const checked = Number(row[field] ?? 0) ? 'checked' : '';
@@ -431,6 +464,8 @@ function applyRowPermissionState() {
     }
 
     $('#salaryTable .salary-select').prop('disabled', true);
+    $('#salaryTable .salary-holiday-select').prop('disabled', true);
+    $('#salaryTable .salary-basis-select').prop('disabled', true);
     $('#salaryTable .salary-check').prop('disabled', true);
 }
 
@@ -452,12 +487,16 @@ function saveSalary(employeeId) {
     }
 
     const $salarySelect = $(`.salary-select[data-employee-id="${employeeId}"]`);
+    const $holidayPay = $(`.salary-holiday-select[data-employee-id="${employeeId}"]`);
+    const $salaryBasis = $(`.salary-basis-select[data-employee-id="${employeeId}"]`);
     const $onHold = $(`.salary-check[data-employee-id="${employeeId}"][data-check-type="on_hold"]`);
     const $probationary = $(`.salary-check[data-employee-id="${employeeId}"][data-check-type="probationary"]`);
 
     const payload = {
         employee_id: employeeId,
         salary_grade_id: $salarySelect.val() || 0,
+        holiday_pay_eligible: Number($holidayPay.val() ?? 1),
+        salary_basis: $salaryBasis.val() || 'Attendance-Based',
         on_hold: $onHold.is(':checked') ? 1 : 0,
         probationary: $probationary.is(':checked') ? 1 : 0
     };

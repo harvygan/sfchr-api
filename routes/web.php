@@ -70,6 +70,7 @@ use App\Http\Controllers\Pages\Transactions\Payroll\OtherBenefitsController;
 
 use App\Http\Controllers\Pages\Transactions\CompanyIssuedItemTransactionController;
 use App\Http\Controllers\Pages\Transactions\LoanController;
+use App\Http\Controllers\Pages\Transactions\CompanyLoanController;
 use App\Http\Controllers\Pages\Transactions\CashAdvanceController;
 use App\Http\Controllers\Pages\Transactions\RetentionRequestController;
 use App\Http\Controllers\Pages\Transactions\GovernmentLoanController;
@@ -146,6 +147,8 @@ use App\Http\Controllers\Employee_Pages\EmployeeAnnouncementController;
 use App\Http\Controllers\Employee_Pages\EmployeeMemoController;
 use App\Http\Controllers\Employee_Pages\EmployeeAccountRestrictionController;
 use App\Http\Controllers\Employee_Pages\EmployeeCashAdvanceController;
+use App\Http\Controllers\Employee_Pages\EmployeeCompanyLoanController;
+use App\Http\Controllers\Employee_Pages\EmployeeCompanyLoanApprovalController;
 use App\Http\Controllers\Employee_Pages\EmployeeProfileController;
 use App\Http\Controllers\Employee_Pages\EmployeePayablesController;
 use App\Http\Controllers\Employee_Pages\EmployeeRetentionController;
@@ -501,6 +504,18 @@ Route::prefix('employee_page')
                         Route::get('/{id}/history', 'history')->whereNumber('id')->name('history');
                     });
 
+                Route::prefix('company-loans')
+                    ->name('company_loans.')
+                    ->middleware('permission:view employee company loans')
+                    ->controller(EmployeeCompanyLoanController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')->name('index');
+                        Route::get('/list', 'list')->name('list');
+                        Route::post('/store', 'store')
+                            ->middleware('permission:employee company loan filing')
+                            ->name('store');
+                    });
+
                 Route::prefix('retention')
                     ->name('retention.')
                     ->controller(EmployeeRetentionFilingController::class)
@@ -668,6 +683,16 @@ Route::prefix('employee_page')
                         Route::get('/{id}/letter', 'letter')->whereNumber('id')->name('letter');
                         Route::post('/{id}/approve', 'approve')->whereNumber('id')->name('approve');
                         Route::post('/{id}/reject', 'reject')->whereNumber('id')->name('reject');
+                    });
+
+                Route::prefix('company_loans')
+                    ->name('company_loans.')
+                    ->controller(EmployeeCompanyLoanApprovalController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')->middleware('permission:employee company loan approvals view')->name('index');
+                        Route::get('/list', 'list')->middleware('permission:employee company loan approvals view')->name('list');
+                        Route::post('/{id}/approve', 'approve')->whereNumber('id')->middleware('permission:employee company loan approvals approve')->name('approve');
+                        Route::post('/{id}/reject', 'reject')->whereNumber('id')->middleware('permission:employee company loan approvals reject')->name('reject');
                     });
 
                 Route::prefix('government_loans')
@@ -2387,6 +2412,10 @@ Route::prefix('transaction')
                     ->middleware('permission:view payroll other benefits')
                     ->name('load');
 
+                  Route::get('/preview-amount', 'previewAmount')
+                      ->middleware('permission:create payroll other benefits')
+                      ->name('preview-amount');
+
                 Route::post('/store', 'store')
                     ->middleware('permission:create payroll other benefits')
                     ->name('store');
@@ -2410,7 +2439,7 @@ Route::prefix('transaction')
     ->group(function () {
         Route::get('/', 'index')
             ->name('index')
-            ->middleware('permission:transother loan');
+            ->middleware('permission:transaction company loans');
 
         Route::get('/load', 'load')
             ->name('load')
@@ -2460,6 +2489,43 @@ Route::prefix('transaction')
                     ->middleware('permission:transother loan upd');
             });
     });
+
+    Route::prefix('company-loans')
+        ->name('company_loans.')
+        ->controller(CompanyLoanController::class)
+        ->group(function () {
+            Route::get('/', 'index')
+                ->name('index')
+                ->middleware('permission:transaction company loans');
+
+            Route::get('/list', 'list')
+                ->name('list')
+                ->middleware('permission:transaction company loans');
+
+            Route::get('/deductions', 'deductions')
+                ->name('deductions')
+                ->middleware('permission:transaction company loans');
+
+            Route::post('/{id}/preview', 'preview')
+                ->whereNumber('id')
+                ->name('preview')
+                ->middleware('permission:transaction company loan approve');
+
+            Route::post('/{id}/term-options', 'termOptions')
+                ->whereNumber('id')
+                ->name('term_options')
+                ->middleware('permission:transaction company loan approve');
+
+            Route::post('/{id}/approve', 'approve')
+                ->whereNumber('id')
+                ->name('approve')
+                ->middleware('permission:transaction company loan approve');
+
+            Route::post('/{id}/reject', 'reject')
+                ->whereNumber('id')
+                ->name('reject')
+                ->middleware('permission:transaction company loan reject');
+        });
 
     Route::prefix('government-loans')
         ->name('government_loans.')

@@ -6,6 +6,7 @@ namespace App\Services\Employee;
 
 use App\Models\BackOfficeNotificationRead;
 use App\Models\CashAdvance;
+use App\Models\CompanyLoanRequest;
 use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionWithdrawalRequest;
@@ -27,6 +28,7 @@ final class FilingNotificationService
     public const CATEGORY_OVERTIME_REQUEST = 'filing_overtime_request';
     public const CATEGORY_OVERTIME_CLAIM = 'filing_overtime_claim';
     public const CATEGORY_CASH_ADVANCE = 'filing_cash_advance';
+    public const CATEGORY_COMPANY_LOAN = 'filing_company_loan';
     public const CATEGORY_RETENTION = 'filing_retention';
     public const CATEGORY_GOVERNMENT_LOAN = 'filing_government_loan';
     public const CATEGORY_RETENTION_WITHDRAWAL = 'filing_retention_withdrawal';
@@ -154,6 +156,7 @@ final class FilingNotificationService
             self::CATEGORY_OVERTIME_REQUEST => ['label' => 'Overtime Request'],
             self::CATEGORY_OVERTIME_CLAIM => ['label' => 'Overtime Claim'],
             self::CATEGORY_CASH_ADVANCE => ['label' => 'Cash Advance'],
+            self::CATEGORY_COMPANY_LOAN => ['label' => 'Company Loans'],
             self::CATEGORY_RETENTION => ['label' => 'Retention Filing'],
             self::CATEGORY_GOVERNMENT_LOAN => ['label' => 'Government Loan'],
             self::CATEGORY_RETENTION_WITHDRAWAL => ['label' => 'Retention Withdrawal'],
@@ -171,6 +174,7 @@ final class FilingNotificationService
             self::CATEGORY_OVERTIME_REQUEST => $user->can('view employee overtime request'),
             self::CATEGORY_OVERTIME_CLAIM => $user->can('view employee overtime claim'),
             self::CATEGORY_CASH_ADVANCE => $user->can('view employee cash advance'),
+            self::CATEGORY_COMPANY_LOAN => $user->can('view employee company loans'),
             self::CATEGORY_RETENTION => $user->can('employee retention filing'),
             self::CATEGORY_GOVERNMENT_LOAN => $user->can('employee government loan filing')
                 || $user->can('employee government loan view'),
@@ -234,6 +238,12 @@ final class FilingNotificationService
                 ->where('employee_id', $employee->id)
                 ->get(['id', 'status', 'operations_manager_status', 'approved_amount'])
                 ->map(fn (CashAdvance $row): string => $this->key($category, $row->id, $row->status, $row->operations_manager_status, $row->approved_amount))
+                ->all(),
+
+            self::CATEGORY_COMPANY_LOAN => CompanyLoanRequest::query()
+                ->where('employee_id', $employee->id)
+                ->get(['id', 'status', 'department_approval_status', 'approved_amount', 'approved_term_months'])
+                ->map(fn (CompanyLoanRequest $row): string => $this->key($category, $row->id, $row->status, $row->department_approval_status, $row->approved_amount, $row->approved_term_months))
                 ->all(),
 
             self::CATEGORY_RETENTION => EmployeeRetentionRequest::query()

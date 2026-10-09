@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Approval;
 
 use App\Models\CashAdvance;
+use App\Models\CompanyLoanRequest;
 use App\Models\DepartmentApproverReassignment;
 use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
@@ -60,6 +61,9 @@ final class DepartmentApproverReassignmentService
                     'resolution' => $resolution->toArray(),
                 ];
             }
+            if ($record instanceof CompanyLoanRequest) {
+                $updates['department_approver_assignment_id'] = $resolution->assignment?->id;
+            }
             $record->update($updates);
 
             if ($record instanceof EmployeeChargeAuthorizationRequest) {
@@ -103,6 +107,7 @@ final class DepartmentApproverReassignmentService
             ['retention', EmployeeRetentionRequest::query()->with(['employee.branchDetail', 'employee.department', 'departmentApprover'])->where('status', 'pending')->where('operations_manager_status', 'pending')->get(), 'department_approver_employee_id'],
             ['retention_withdrawal', EmployeeRetentionWithdrawalRequest::query()->with(['employee.branchDetail', 'employee.department', 'departmentApprover'])->where('status', 'pending')->where('operations_manager_status', 'pending')->get(), 'department_approver_employee_id'],
             ['cash_advance', CashAdvance::query()->actionable()->with(['employee.branchDetail', 'employee.department', 'departmentApprover'])->where('status', 'pending')->where('operations_manager_status', 'pending')->get(), 'department_approver_employee_id'],
+            ['company_loan', CompanyLoanRequest::query()->with(['employee.branchDetail', 'employee.department', 'departmentApprover'])->where('status', 'pending')->where('department_approval_status', 'pending')->get(), 'department_approver_employee_id'],
             ['government_loan', GovernmentLoan::query()->with(['employee.branchDetail', 'employee.department', 'departmentApprover'])->where('status', GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL)->get(), 'department_approver_employee_id'],
             ['service_charge', ServiceChargeFiling::query()->with(['employee.branchDetail', 'employee.department', 'departmentApprover'])->where('status', ServiceChargeFiling::STATUS_PENDING)->where('applied_to_payroll', false)->whereNotNull('department_approver_employee_id')->get(), 'department_approver_employee_id'],
         ];
@@ -139,6 +144,7 @@ final class DepartmentApproverReassignmentService
             'retention' => EmployeeRetentionRequest::query()->lockForUpdate()->findOrFail($id),
             'retention_withdrawal' => EmployeeRetentionWithdrawalRequest::query()->lockForUpdate()->findOrFail($id),
             'cash_advance' => CashAdvance::query()->lockForUpdate()->findOrFail($id),
+            'company_loan' => CompanyLoanRequest::query()->lockForUpdate()->findOrFail($id),
             'government_loan' => GovernmentLoan::query()->lockForUpdate()->findOrFail($id),
             'service_charge' => ServiceChargeFiling::query()->lockForUpdate()->findOrFail($id),
             'general_charge' => EmployeeChargeAuthorizationRequest::query()->lockForUpdate()->findOrFail($id),
@@ -170,6 +176,7 @@ final class DepartmentApproverReassignmentService
             'travel_pass' => $record->status === 'pending',
             'overtime_request' => (int) ($record->appreq ?? 0) === 0 && (int) ($record->delclaim ?? 0) === 0,
             'retention', 'retention_withdrawal', 'cash_advance' => $record->status === 'pending' && $record->operations_manager_status === 'pending',
+            'company_loan' => $record instanceof CompanyLoanRequest && $record->status === 'pending' && $record->department_approval_status === 'pending',
             'general_charge' => $record instanceof EmployeeChargeAuthorizationRequest && $record->isDepartmentActionable(),
             'government_loan' => $record->status === GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL,
             'service_charge' => $record->status === ServiceChargeFiling::STATUS_PENDING && !$record->applied_to_payroll,

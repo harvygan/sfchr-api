@@ -10,6 +10,7 @@ use App\Models\Ovtimereq;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeChargeAuthorizationRequest;
 use App\Models\CashAdvance;
+use App\Models\CompanyLoanRequest;
 use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Models\TravelPass;
 use App\Models\ServiceChargeFiling;
@@ -29,6 +30,7 @@ class ApprovalNotificationService
     private const EMPLOYEE_RETENTION_REQUESTS_NOTIFICATION_KEY = 'employee_approval_employee_retention_requests';
     private const GENERAL_CHARGE_REQUESTS_NOTIFICATION_KEY = 'employee_approval_general_charge_requests';
     private const CASH_ADVANCE_REQUESTS_NOTIFICATION_KEY = 'employee_approval_cash_advance_requests';
+    private const COMPANY_LOAN_REQUESTS_NOTIFICATION_KEY = 'employee_approval_company_loan_requests';
     private const GOVERNMENT_LOAN_REQUESTS_NOTIFICATION_KEY = 'employee_approval_government_loan_requests';
     private const RETENTION_WITHDRAWAL_REQUESTS_NOTIFICATION_KEY = 'employee_approval_retention_withdrawal_requests';
     private const SERVICE_CHARGE_APPROVAL_NOTIFICATION_KEY = 'employee_approval_service_charge';
@@ -60,6 +62,7 @@ class ApprovalNotificationService
             'employee_retention_requests' => $this->pendingEmployeeRetentionRequestsCount($user, $employee),
             'general_charge_requests' => $this->pendingGeneralChargeRequestsCount($user, $employee),
             'cash_advance_requests' => $this->pendingCashAdvanceRequestsCount($user, $employee),
+            'company_loan_requests' => $this->pendingCompanyLoanRequestsCount($user, $employee),
             'government_loan_requests' => $this->pendingGovernmentLoanRequestsCount($user, $employee),
             'retention_withdrawal_requests' => $this->pendingRetentionWithdrawalRequestsCount($user, $employee),
             'service_charge' => $this->pendingServiceChargeApprovalsCount($user, $employee),
@@ -165,6 +168,11 @@ class ApprovalNotificationService
                 'permission' => 'operations manager cash advance approvals view',
                 'notification_key' => self::CASH_ADVANCE_REQUESTS_NOTIFICATION_KEY,
                 'item_keys' => fn (EmployeeModel $employee): array => $this->pendingCashAdvanceRequestItemKeys($employee),
+            ],
+            'company_loan_requests' => [
+                'permission' => 'employee company loan approvals view',
+                'notification_key' => self::COMPANY_LOAN_REQUESTS_NOTIFICATION_KEY,
+                'item_keys' => fn (EmployeeModel $employee): array => $this->pendingCompanyLoanRequestItemKeys($employee),
             ],
             'government_loan_requests' => [
                 'permission' => 'employee government loan approvals view',
@@ -499,6 +507,7 @@ class ApprovalNotificationService
             'employee_retention_requests' => 0,
             'general_charge_requests' => 0,
             'cash_advance_requests' => 0,
+            'company_loan_requests' => 0,
             'government_loan_requests' => 0,
             'retention_withdrawal_requests' => 0,
             'service_charge' => 0,
@@ -537,6 +546,31 @@ class ApprovalNotificationService
             ->where('status', CashAdvance::STATUS_PENDING)
             ->pluck('id')
             ->map(fn ($id): string => self::CASH_ADVANCE_REQUESTS_NOTIFICATION_KEY . ':' . (string) $id)
+            ->values()
+            ->all();
+    }
+
+    private function pendingCompanyLoanRequestsCount(UserModel $user, EmployeeModel $employee): int
+    {
+        if (! $user->can('employee company loan approvals view')) {
+            return 0;
+        }
+
+        return $this->unreadApprovalItemCount(
+            $user,
+            self::COMPANY_LOAN_REQUESTS_NOTIFICATION_KEY,
+            $this->pendingCompanyLoanRequestItemKeys($employee)
+        );
+    }
+
+    private function pendingCompanyLoanRequestItemKeys(EmployeeModel $employee): array
+    {
+        return CompanyLoanRequest::query()
+            ->where('status', 'pending')
+            ->where('department_approver_employee_id', (int) $employee->id)
+            ->where('department_approval_status', 'pending')
+            ->get(['id', 'department_approver_employee_id', 'department_approval_status'])
+            ->map(fn (CompanyLoanRequest $row): string => self::COMPANY_LOAN_REQUESTS_NOTIFICATION_KEY . ':' . (string) $row->id . ':' . (string) $row->department_approver_employee_id . ':' . (string) $row->department_approval_status)
             ->values()
             ->all();
     }

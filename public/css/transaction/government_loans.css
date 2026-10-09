@@ -827,6 +827,12 @@
   margin-top: 2px;
 }
 
+#governmentLoanAdminDetailBody .government-loan-detail-hero-amount .government-loan-status-badge {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+  background-color: #0b4db8;
+}
+
 .government-loan-detail-hero-amount > small {
   display: block;
   margin-top: 7px;

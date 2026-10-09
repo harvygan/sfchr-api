@@ -287,7 +287,7 @@
 </div>
 
 <div class="modal fade" id="salaryDetailModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content shadow-lg">
       <div class="modal-header px-4 py-3">
         <h5 class="modal-title fw-semibold mb-0" id="salaryDetailTitle">Salary Breakdown</h5>
@@ -296,6 +296,17 @@
 
       <div class="modal-body px-4 py-3">
         <div class="fw-semibold mb-3" id="salaryDetailEmployee">Employee</div>
+        <div class="small text-muted mb-3 d-none" id="salaryDetailSummary"></div>
+        <div class="small bg-light rounded p-3 mb-2 d-none" id="salaryDetailCalculation"></div>
+        <div class="small text-warning-emphasis bg-warning-subtle rounded p-3 mb-3 d-none" id="salaryDetailTaxNote">
+          <span id="salaryDetailTaxNoteText"></span>
+          <div class="small mt-2">
+            References:
+            <a href="https://bir-cdn.bir.gov.ph/local/pdf/RR%20No.%2011-2018.pdf" target="_blank" rel="noopener noreferrer">RR 11-2018 (withholding procedure)</a>
+            · <a href="https://bir-cdn.bir.gov.ph/local/pdf/Annex%20E%20RR%2011-2018.pdf" target="_blank" rel="noopener noreferrer">Annex E (withholding table effective January 1, 2023 onward)</a>
+            · <a href="https://bir-cdn.bir.gov.ph/BIR/pdf/RR%20No.%204-2025.pdf" target="_blank" rel="noopener noreferrer">RR 4-2025 (de minimis benefit updates)</a>
+          </div>
+        </div>
 
         <div class="table-responsive">
           <table class="table table-bordered salary-detail-table mb-0">
@@ -303,7 +314,7 @@
               <tr>
                 <th style="width:70px;">No.</th>
                 <th>Title</th>
-                <th style="width:160px;" class="text-end">Amount</th>
+                <th style="width:190px;" class="text-end" id="salaryDetailAmountHeader">Amount</th>
               </tr>
             </thead>
             <tbody id="salaryDetailTbody">
@@ -313,7 +324,7 @@
             </tbody>
             <tfoot>
               <tr>
-                <th colspan="2" class="text-end">Total</th>
+                <th colspan="2" class="text-end" id="salaryDetailTotalLabel">Total</th>
                 <th class="text-end" id="salaryDetailTotal">0.00</th>
               </tr>
             </tfoot>

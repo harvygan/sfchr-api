@@ -179,7 +179,6 @@
               <option value="office">Office</option>
               <option value="non_office">Non-Office</option>
             </select>
-            <div class="form-text">Non-Office employees are not eligible for holiday pay.</div>
           </div>
 
           <div class="col-lg-3 col-md-6">

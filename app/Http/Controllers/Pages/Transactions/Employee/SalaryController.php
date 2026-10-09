@@ -38,7 +38,7 @@ class SalaryController extends Controller
     {
         $this->logActivity(
             actionKey: 'view',
-            activity: 'Viewed employee salary page for maintaining employee salary grade, hold status, and probationary status.'
+            activity: 'Viewed employee salary page for maintaining salary grade, salary basis, holiday pay eligibility, hold status, and probationary status.'
         );
 
         return view('pages.transaction.employee.salary');
@@ -82,7 +82,9 @@ class SalaryController extends Controller
                 'employee.branch',
                 'employee.dept',
                 'employee.employee_type',
+                'employee.salary_basis',
                 'employee.work_category',
+                'employee.holiday_pay_eligible',
             ])
             ->when(!empty($validated['branch_id']), function ($query) use ($validated) {
                 $query->where('employee.branch', $validated['branch_id']);
@@ -130,12 +132,9 @@ class SalaryController extends Controller
                 'employee_type_label' => $this->employeeTypeLabel($employee->employee_type),
                 'work_category'     => $employee->work_category ?: 'office',
                 'work_category_label' => $this->workCategoryLabel($employee->work_category),
-                'holiday_pay_eligible' => ($employee->work_category ?: 'office') !== 'non_office',
-                'holiday_pay_eligible_label' => ($employee->work_category ?: 'office') !== 'non_office' ? 'Yes' : 'No',
-                'salary_basis'      => EmployeeModel::effectiveSalaryBasis(
-                    $employee->employee_type,
-                    (int) ($emsalary->emstat ?? 0) === 1
-                ),
+                'holiday_pay_eligible' => (bool) ($employee->holiday_pay_eligible ?? true),
+                'holiday_pay_eligible_label' => (bool) ($employee->holiday_pay_eligible ?? true) ? 'Yes' : 'No',
+                'salary_basis'      => $employee->salary_basis ?: EmployeeModel::SALARY_BASIS_ATTENDANCE_BASED,
                 'salary_grade_id'   => $salaryGradeId ?: null,
                 'salary_grade_name' => $grade->code ?? '',
                 'on_hold'           => (int) ($emsalary->ohs ?? 0),
@@ -167,11 +166,13 @@ class SalaryController extends Controller
             'salary_grade_id'  => ['nullable', 'integer'],
             'on_hold'          => ['nullable', 'integer', 'in:0,1'],
             'probationary'     => ['nullable', 'integer', 'in:0,1'],
+            'holiday_pay_eligible' => ['required', 'boolean'],
+            'salary_basis' => ['required', 'in:Attendance-Based,Fixed'],
         ]);
 
         $employeeId = (int) $validated['employee_id'];
         $employee = EmployeeModel::query()
-            ->select('id', 'ecode', 'lname', 'fname', 'mname', 'emrem')
+            ->select('id', 'ecode', 'lname', 'fname', 'mname', 'emrem', 'holiday_pay_eligible', 'salary_basis')
             ->findOrFail($employeeId);
 
         if ((int) ($employee->emrem ?? 0) !== 1) {
@@ -187,6 +188,17 @@ class SalaryController extends Controller
 
         $oldSalaryGradeId = !empty($existing->salid) ? (int) $existing->salid : null;
         $newSalaryGradeId = !empty($validated['salary_grade_id']) ? (int) $validated['salary_grade_id'] : null;
+        $oldHolidayPayEligible = (int) ($employee->holiday_pay_eligible ?? true);
+        $newHolidayPayEligible = (int) $validated['holiday_pay_eligible'];
+        $oldSalaryBasis = $employee->salary_basis ?: EmployeeModel::SALARY_BASIS_ATTENDANCE_BASED;
+        $newSalaryBasis = $validated['salary_basis'];
+
+        DB::table('employee')
+            ->where('id', $employeeId)
+            ->update([
+                'holiday_pay_eligible' => $newHolidayPayEligible,
+                'salary_basis' => $newSalaryBasis,
+            ]);
 
         $payload = [
             'salid'  => $newSalaryGradeId ?? 0,
@@ -220,14 +232,24 @@ class SalaryController extends Controller
                 ? sprintf(
                     'Updated employee salary setup: employee=%s; changes: %s.',
                     $this->formatEmployeeReference($employee),
-                    $this->buildSalaryChangeSummary($existing, $payload, $salaryGrades)
+                    $this->buildSalaryChangeSummary(
+                        $existing,
+                        $payload,
+                        $salaryGrades,
+                        $oldHolidayPayEligible,
+                        $newHolidayPayEligible,
+                        $oldSalaryBasis,
+                        $newSalaryBasis
+                    )
                 )
                 : sprintf(
-                    'Created employee salary setup: employee=%s; salary_grade=%s; on_hold=%s; probationary=%s.',
+                    'Created employee salary setup: employee=%s; salary_grade=%s; on_hold=%s; probationary=%s; holiday_pay_eligible=%s; salary_basis=%s.',
                     $this->formatEmployeeReference($employee),
                     $this->formatSalaryGradeReference($newSalaryGradeId, $salaryGrades->get($newSalaryGradeId)),
                     $this->formatBooleanStatus($payload['ohs']),
-                    $this->formatBooleanStatus($payload['emstat'])
+                    $this->formatBooleanStatus($payload['emstat']),
+                    $this->formatBooleanStatus($newHolidayPayEligible),
+                    $newSalaryBasis
                 ),
             employeeId: $employeeId
         );
@@ -290,7 +312,15 @@ class SalaryController extends Controller
         );
     }
 
-    private function buildSalaryChangeSummary(object $existing, array $payload, $salaryGrades): string
+    private function buildSalaryChangeSummary(
+        object $existing,
+        array $payload,
+        $salaryGrades,
+        int $oldHolidayPayEligible,
+        int $newHolidayPayEligible,
+        string $oldSalaryBasis,
+        string $newSalaryBasis
+    ): string
     {
         $changes = [];
 
@@ -323,6 +353,18 @@ class SalaryController extends Controller
                 $this->formatBooleanStatus($oldProbationary),
                 $this->formatBooleanStatus($newProbationary)
             );
+        }
+
+        if ($oldHolidayPayEligible !== $newHolidayPayEligible) {
+            $changes[] = sprintf(
+                'holiday_pay_eligible: %s -> %s',
+                $this->formatBooleanStatus($oldHolidayPayEligible),
+                $this->formatBooleanStatus($newHolidayPayEligible)
+            );
+        }
+
+        if ($oldSalaryBasis !== $newSalaryBasis) {
+            $changes[] = sprintf('salary_basis: %s -> %s', $oldSalaryBasis, $newSalaryBasis);
         }
 
         return $changes === []

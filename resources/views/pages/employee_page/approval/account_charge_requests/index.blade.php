@@ -17,15 +17,25 @@
             </div>
             <div class="account-charge-approval-header-actions">
                 <input type="search" class="form-control table-search" id="accountChargeApprovalSearch" placeholder="Search account charge requests..." aria-label="Search account charge requests">
-                <button class="btn btn-outline-primary" id="accountChargeApprovalRefresh" type="button"><i class="fas fa-sync-alt" aria-hidden="true"></i><span>Refresh</span></button>
             </div>
         </div>
         <div class="card-body">
+            <div class="account-charge-approval-filters">
+                <div class="account-charge-approval-filter">
+                    <label class="form-label" for="accountChargeApprovalStatus">Status</label>
+                    <select class="form-select" id="accountChargeApprovalStatus" aria-label="Filter account charge requests by status">
+                        <option value="pending" selected>Pending</option>
+                        <option value="approved">Approved</option>
+                        <option value="rejected">Disapproved</option>
+                        <option value="all">All Status</option>
+                    </select>
+                </div>
+            </div>
             <div class="account-charge-approval-table-shell">
                 <div class="account-charge-approval-table-viewport">
                     <div class="account-charge-approval-table-scroll">
                         <table class="table table-hover align-middle mb-0 w-100" id="accountChargeApprovalsTable">
-                            <thead><tr><th>Reference</th><th>Employee</th><th>Department</th><th>Category</th><th class="text-end">Total Charge</th><th>Installments</th><th>Frequency</th><th>Filed At</th><th class="text-end">Action</th></tr></thead>
+                            <thead><tr><th>Reference</th><th>Employee</th><th>Department</th><th>Category</th><th class="text-end">Total Charge</th><th>Installments</th><th>Frequency</th><th>Filed At</th><th>Status</th><th class="text-end">Action</th></tr></thead>
                             <tbody></tbody>
                         </table>
                     </div>
