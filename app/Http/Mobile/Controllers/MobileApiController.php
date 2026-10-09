@@ -35,7 +35,28 @@ final class MobileApiController
         return null;
     }
 
-    public function health(): JsonResponse { try { DB::select('select 1'); return $this->ok(['message' => 'API + DB OK']); } catch (Throwable $e) { report($e); return $this->fail('DB not reachable', 500); } }
+    public function health(): JsonResponse
+    {
+        try {
+            DB::select('select 1');
+
+            return response()->json([
+                'ok' => true,
+                'status' => 'ok',
+                'service' => 'gtechlogs',
+                'version' => (string) config('app.version', '1.0.0'),
+            ]);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'ok' => false,
+                'status' => 'unavailable',
+                'service' => 'gtechlogs',
+                'version' => (string) config('app.version', '1.0.0'),
+            ], 503);
+        }
+    }
     public function time(): JsonResponse { return $this->ok(['epochMs' => (int) round(microtime(true) * 1000), 'iso' => now()->toISOString()]); }
 
     public function login(Request $request): JsonResponse
