@@ -40,7 +40,7 @@
                                     <th>Department</th>
                                     <th class="text-end">Requested</th>
                                     <th>Preferred Term</th>
-                                    <th>Purpose</th>
+                                    <th>Reason</th>
                                     <th>Filed</th>
                                     <th>Status</th>
                                     <th class="text-end">Action</th>

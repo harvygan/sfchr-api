@@ -13,6 +13,7 @@ class EmLoanScheduleModel extends Model
     protected $fillable = [
         'emloan',
         'amortization',
+        'base_amortization',
         'lmnth',
         'lyr',
         'lperiod',
@@ -22,6 +23,7 @@ class EmLoanScheduleModel extends Model
         'id' => 'integer',
         'emloan' => 'integer',
         'amortization' => 'decimal:2',
+        'base_amortization' => 'decimal:2',
         'lmnth' => 'integer',
         'lyr' => 'integer',
         'lperiod' => 'integer',

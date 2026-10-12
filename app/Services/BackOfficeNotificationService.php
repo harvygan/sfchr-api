@@ -8,6 +8,7 @@ use App\Models\BackOfficeNotificationRead;
 use App\Models\CashAdvance;
 use App\Models\CashAdvanceAdditionalDeductionRequest;
 use App\Models\CompanyLoanRequest;
+use App\Models\CompanyLoanAdditionalDeductionRequest;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionStopRequest;
 use App\Models\EmployeeRetentionWithdrawalRequest;
@@ -27,6 +28,7 @@ final class BackOfficeNotificationService
         self::CATEGORY_CASH_ADVANCE,
         self::CATEGORY_CASH_ADVANCE_ADDITIONAL,
         self::CATEGORY_COMPANY_LOANS,
+        self::CATEGORY_COMPANY_LOAN_ADDITIONAL,
         self::CATEGORY_GOVERNMENT_LOAN,
         self::CATEGORY_RETENTION_REQUESTS,
         self::CATEGORY_RETENTION_WITHDRAWALS,
@@ -42,6 +44,7 @@ final class BackOfficeNotificationService
     public const CATEGORY_CASH_ADVANCE = 'cash_advance';
     public const CATEGORY_CASH_ADVANCE_ADDITIONAL = 'cash_advance_additional';
     public const CATEGORY_COMPANY_LOANS = 'company_loans';
+    public const CATEGORY_COMPANY_LOAN_ADDITIONAL = 'company_loan_additional';
     public const CATEGORY_GOVERNMENT_LOAN = 'government_loan';
     public const CATEGORY_RETENTION_REQUESTS = 'retention_requests';
     public const CATEGORY_RETENTION_WITHDRAWALS = 'retention_withdrawals';
@@ -104,6 +107,11 @@ final class BackOfficeNotificationService
         ],
         self::CATEGORY_COMPANY_LOANS => [
             'label' => 'Company Loans',
+            'permission' => 'transaction company loans',
+            'path' => 'transaction/company-loans',
+        ],
+        self::CATEGORY_COMPANY_LOAN_ADDITIONAL => [
+            'label' => 'Additional Company Loan Deductions',
             'permission' => 'transaction company loans',
             'path' => 'transaction/company-loans',
         ],
@@ -303,9 +311,15 @@ final class BackOfficeNotificationService
 
             self::CATEGORY_COMPANY_LOANS => CompanyLoanRequest::query()
                 ->where('status', 'pending')
-                ->where(fn ($stage) => $stage->where('department_approval_status', 'approved')->orWhereNull('department_approval_status'))
+                ->where('department_approval_status', 'approved')
                 ->get(['id', 'status', 'department_approval_status', 'created_at'])
                 ->map(fn (CompanyLoanRequest $row): string => $this->key($category, $row->id, $row->status, $row->department_approval_status, optional($row->created_at)->toDateTimeString()))
+                ->all(),
+
+            self::CATEGORY_COMPANY_LOAN_ADDITIONAL => CompanyLoanAdditionalDeductionRequest::query()
+                ->where('status', CompanyLoanAdditionalDeductionRequest::STATUS_PENDING)
+                ->get(['id', 'status'])
+                ->map(fn (CompanyLoanAdditionalDeductionRequest $row): string => $this->key($category, $row->id, $row->status))
                 ->all(),
 
             self::CATEGORY_RETENTION_REQUESTS => array_merge(

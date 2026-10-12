@@ -50,7 +50,7 @@ class EmployeeAccountChargeDeductionService
                     $scope->where('payroll_period', 3)
                         ->orWhere(function ($cashAdvance): void {
                             $cashAdvance->whereIn('payroll_period', [1, 2])
-                                ->whereHas('accountCharge', fn ($charge) => $charge->where('source_type', EmployeeAccountCharge::SOURCE_CASH_ADVANCE));
+                                ->whereHas('accountCharge', fn ($charge) => $charge->whereIn('source_type', [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_COMPANY_LOAN]));
                         });
                 });
             }, fn ($query) => $query->where('payroll_period', $period))
@@ -174,7 +174,7 @@ class EmployeeAccountChargeDeductionService
         $deductionIds = collect();
 
         foreach ($payreleaseRows as $row) {
-            if (($row->charge_source_type ?? null) !== EmployeeAccountCharge::SOURCE_CASH_ADVANCE
+            if (! in_array(($row->charge_source_type ?? null), [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_COMPANY_LOAN], true)
                 || empty($row->employee_account_charge_id)
                 || empty($row->employee_account_charge_schedule_id)) {
                 continue;
@@ -301,7 +301,7 @@ class EmployeeAccountChargeDeductionService
                     && $charge->cash_advance_coverage_type === 'whole_month';
                 $schedulePeriods = $coverageType === 'weekly'
                     ? [$period + 3]
-                    : ($period === 3 && in_array($charge->source_type, [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE], true)
+                    : ($period === 3 && in_array($charge->source_type, [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_COMPANY_LOAN, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE], true)
                         ? ($isWholeMonthCashAdvance ? [3] : [1, 2])
                         : [$period]);
                 $schedules = $charge->schedules()->where('payroll_month', $month)->where('payroll_year', $year)->whereIn('payroll_period', $schedulePeriods)
@@ -331,9 +331,11 @@ class EmployeeAccountChargeDeductionService
             $dueRows = collect();
             foreach ($schedules as $index => $schedule) {
                 $scheduledCutoff = $this->additionalDeductionResolver->cutoffForSchedule($schedule);
-                $additional = $scheduledCutoff
-                    ? $this->additionalDeductionResolver->effectiveAmount($charge, $scheduledCutoff)
-                    : 0.0;
+                $additional = $charge->source_type === EmployeeAccountCharge::SOURCE_COMPANY_LOAN
+                    ? $this->additionalDeductionResolver->effectiveAmountForSchedule($charge, $schedule)
+                    : ($scheduledCutoff
+                        ? $this->additionalDeductionResolver->effectiveAmount($charge, $scheduledCutoff)
+                        : 0.0);
                 $baseDue = round(max(0, (float) $schedule->scheduled_amount - (float) $schedule->deducted_amount), 2);
                 $amount = round($baseDue + $additional + ($index === 0 ? $carryover : 0), 2);
                 if ($amount > 0) $dueRows->push([
@@ -586,8 +588,14 @@ class EmployeeAccountChargeDeductionService
         $remaining = round($amount, 2);
         $base = round(min($remaining, max(0, (float) $schedule->scheduled_amount - (float) $schedule->deducted_amount)), 2);
         $remaining = round($remaining - $base, 2);
-        $cutoff = $this->additionalDeductionResolver->cutoffForSchedule($schedule);
-        $effectiveAdditional = $cutoff ? $this->additionalDeductionResolver->effectiveAmount($charge, $cutoff) : 0.0;
+        if ($charge->source_type === EmployeeAccountCharge::SOURCE_COMPANY_LOAN) {
+            $effectiveAdditional = $this->additionalDeductionResolver->effectiveAmountForSchedule($charge, $schedule);
+        } else {
+            $cutoff = $this->additionalDeductionResolver->cutoffForSchedule($schedule);
+            $effectiveAdditional = $cutoff
+                ? $this->additionalDeductionResolver->effectiveAmount($charge, $cutoff)
+                : 0.0;
+        }
         $additional = round(min($remaining, $effectiveAdditional), 2);
         $remaining = round($remaining - $additional, 2);
         $carryover = round(min($remaining, (float) $charge->carryover_amount), 2);

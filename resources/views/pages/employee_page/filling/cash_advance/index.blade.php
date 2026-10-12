@@ -47,6 +47,19 @@
     .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-amount { grid-column: 1; grid-row: 2; }
     .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-purpose { grid-column: 2; grid-row: 2; }
     .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-specify:not([hidden]) { grid-column: 2; grid-row: 4; }
+    .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-letter { grid-column: 1 / -1; }
+    .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-letter { min-width: 0; }
+    .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-letter input[type="file"] {
+        display: block;
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+    }
+    .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-letter input[type="file"]::file-selector-button {
+        margin-inline-end: 0;
+        margin-block: -.375rem;
+    }
     .cash-advance-request-modal .cash-advance-request-details .cash-advance-field-term { align-self: start; }
     .cash-advance-request-modal .modal-footer { justify-content: flex-end; gap: 8px; }
     .cash-advance-request-modal .select2-container { width: 100% !important; }
@@ -260,7 +273,6 @@
                      </div>
                  <div class="mb-3">
                      <label class="form-label">Configured approver</label>
-                    <div class="form-control-plaintext text-muted">The configured Branch and Department Approver is resolved by the server.</div>
                     <input type="hidden" name="department_approver_employee_id" id="cashAdvanceDepartmentApprover">
                     <input type="hidden" id="cashAdvanceEmployee" value="{{ auth()->user()?->employee_id }}">
                     <input type="hidden" id="cashAdvanceRequestDate" value="{{ now()->toDateString() }}">

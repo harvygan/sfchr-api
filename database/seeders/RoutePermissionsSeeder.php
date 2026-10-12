@@ -54,6 +54,12 @@ class RoutePermissionsSeeder extends Seeder
             // Reports
             'view payslip',
             'download payslip',
+            'report cash advance view',
+            'cash advance print',
+            'cash advance print settings manage',
+            'report company loans view',
+            'company loans print',
+            'company loans print settings manage',
 
             'view payroll',
             'edit payroll',
@@ -82,7 +88,8 @@ class RoutePermissionsSeeder extends Seeder
             'transaction company loans',
             'transaction company loan approve',
             'transaction company loan reject',
-            'transaction company loan setup manage',
+            'transaction company loan additional deduction approve',
+            'transaction company loan additional deduction reject',
 
             'view holidays',
             'edit holidays',
@@ -123,7 +130,6 @@ class RoutePermissionsSeeder extends Seeder
                 'transaction company loans',
                 'transaction company loan approve',
                 'transaction company loan reject',
-                'transaction company loan setup manage',
 
                 'view setup',
                 'edit setup',

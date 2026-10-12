@@ -101,11 +101,11 @@ final class PayrollDeductionArrearsService
     }
 
     /** @return Collection<int, PayrollDeductionArrear> */
-    public function openForAccountCharge(int $chargeId): Collection
+    public function openForAccountCharge(int $chargeId, ?string $sourceType = null): Collection
     {
         return PayrollDeductionArrear::query()
             ->with(['accountCharge', 'accountChargeSchedule'])
-            ->where('source_type', PayrollDeductionArrear::SOURCE_CASH_ADVANCE)
+            ->when($sourceType !== null, fn (Builder $query) => $query->where('source_type', $sourceType), fn (Builder $query) => $query->whereIn('source_type', [PayrollDeductionArrear::SOURCE_CASH_ADVANCE, PayrollDeductionArrear::SOURCE_COMPANY_LOAN]))
             ->where('employee_account_charge_id', $chargeId)
             ->where('status', PayrollDeductionArrear::STATUS_OPEN)
             ->orderBy('original_year')
@@ -122,6 +122,21 @@ final class PayrollDeductionArrearsService
             ->with(['accountCharge', 'accountChargeSchedule'])
             ->where('employee_id', $employeeId)
             ->where('source_type', PayrollDeductionArrear::SOURCE_CASH_ADVANCE)
+            ->where('status', PayrollDeductionArrear::STATUS_OPEN)
+            ->orderBy('original_year')
+            ->orderBy('original_month')
+            ->orderBy('original_cutoff')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /** @return Collection<int, PayrollDeductionArrear> */
+    public function openCompanyLoansForEmployee(int $employeeId): Collection
+    {
+        return PayrollDeductionArrear::query()
+            ->with(['accountCharge', 'accountChargeSchedule'])
+            ->where('employee_id', $employeeId)
+            ->where('source_type', PayrollDeductionArrear::SOURCE_COMPANY_LOAN)
             ->where('status', PayrollDeductionArrear::STATUS_OPEN)
             ->orderBy('original_year')
             ->orderBy('original_month')

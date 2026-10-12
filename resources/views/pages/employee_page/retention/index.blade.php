@@ -146,7 +146,7 @@
 
     #employeeRetentionPage #retentionTransactionsTable { min-width: 980px; }
     #employeeRetentionPage #retentionWithdrawalsTable { min-width: 980px; }
-    #employeeRetentionPage #retentionProjectedTable { min-width: 1200px; }
+    #employeeRetentionPage #retentionProjectedTable { min-width: 1450px; }
     #employeeRetentionPage #retentionAuthorizationsTable { min-width: 1450px !important; }
     #employeeRetentionPage .retention-table-scroll table.dataTable th,
     #employeeRetentionPage .retention-table-scroll table.dataTable td {
@@ -179,6 +179,8 @@
     #employeeRetentionPage #retentionProjectedTable tbody td:nth-child(4),
     #employeeRetentionPage #retentionProjectedTable tbody td:nth-child(5),
     #employeeRetentionPage #retentionProjectedTable tbody td:nth-child(6),
+    #employeeRetentionPage #retentionProjectedTable tbody td:nth-child(7),
+    #employeeRetentionPage #retentionProjectedTable tbody td:nth-child(8),
     #employeeRetentionPage #retentionAuthorizationsTable tbody td:nth-child(3),
     #employeeRetentionPage #retentionAuthorizationsTable tbody td:nth-child(7),
     #employeeRetentionPage #retentionAuthorizationsTable tbody td:nth-child(8) {
@@ -1079,7 +1081,7 @@
                         <div class="retention-table-responsive">
                             <div class="retention-table-scroll">
                                 <table class="table table-hover align-middle mb-0 w-100" id="retentionProjectedTable">
-                                    <thead class="table-light text-uppercase small"><tr><th style="width: 80px;">No.</th><th style="width: 180px;">Payroll Date</th><th style="width: 220px;">Cut-off</th><th style="width: 180px;">Semi-Monthly</th><th style="width: 180px;">Monthly</th><th style="width: 250px;">Total Projected Deduction</th><th style="width: 200px;">Active Authorizations</th><th style="width: 140px;">Status</th></tr></thead>
+                                    <thead class="table-light text-uppercase small"><tr><th style="width: 80px;">No.</th><th style="width: 180px;">Payroll Date</th><th style="width: 220px;">Cut-off</th><th style="width: 180px;">Semi-Monthly</th><th style="width: 180px;">Monthly</th><th style="width: 180px;">Deferred Amount</th><th style="width: 190px;">Carryover Added</th><th style="width: 250px;">Total Projected Deduction</th><th style="width: 200px;">Active Authorizations</th><th style="width: 180px;">Status</th></tr></thead>
                                     <tbody></tbody>
                                 </table>
                             </div>

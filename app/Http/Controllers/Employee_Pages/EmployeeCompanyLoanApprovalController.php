@@ -43,7 +43,7 @@ final class EmployeeCompanyLoanApprovalController extends Controller
         $rows = CompanyLoanRequest::query()
             ->with(['employee.department'])
             ->where('department_approver_employee_id', (int) $employee->id)
-            ->when($status === 'pending', fn ($query) => $query->where('status', 'pending')->where('department_approval_status', 'pending')->where(fn ($gate) => $gate->where('filing_gate_status', 'actionable')->orWhereNull('filing_gate_status')))
+            ->when($status === 'pending', fn ($query) => $query->where('status', 'pending')->where('department_approval_status', 'pending'))
             ->when($status === 'approved', fn ($query) => $query->where('status', 'pending')->where('department_approval_status', 'approved'))
             ->when($status === 'rejected', fn ($query) => $query->where('status', 'rejected')->where('department_approval_status', 'rejected'))
             ->latest('id')
@@ -59,13 +59,13 @@ final class EmployeeCompanyLoanApprovalController extends Controller
                 'authorized_for_deduction' => (bool) $loan->authorized_for_deduction,
                 'authorized_at' => optional($loan->authorized_at)->format('M d, Y h:i A'),
                 'requested_at' => optional($loan->created_at)->format('M d, Y h:i A'),
-                'status' => $loan->status === 'pending' && $loan->filing_gate_status === CompanyLoanRequest::FILING_GATE_HELD ? 'held' : $loan->status,
+                'status' => $loan->status,
                 'request_status' => $loan->status,
                 'department_approval_status' => $loan->department_approval_status,
                 'department_approval_remarks' => $loan->department_approval_remarks,
                 'rejected_reason' => $loan->rejected_reason,
-                'filing_gate_status' => $loan->filing_gate_status ?: CompanyLoanRequest::FILING_GATE_ACTIONABLE,
-                'filing_gate_label' => $loan->filingGateLabel(),
+                'filing_gate_status' => CompanyLoanRequest::FILING_GATE_ACTIONABLE,
+                'filing_gate_label' => 'Sent to department approver',
                 'letter_url' => filled($loan->company_loan_letter_path) ? route('employee_page.approval.company_loans.letter', ['id' => $loan->id]) : null,
                 'letter_name' => $loan->company_loan_letter_original_name,
             ]);
@@ -148,7 +148,6 @@ final class EmployeeCompanyLoanApprovalController extends Controller
             ->where('department_approver_employee_id', $approverEmployeeId)
             ->where('status', 'pending')
             ->where('department_approval_status', 'pending')
-            ->where(fn ($gate) => $gate->where('filing_gate_status', 'actionable')->orWhereNull('filing_gate_status'))
             ->whereKey($id);
 
         if ($lock) {

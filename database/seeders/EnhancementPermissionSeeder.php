@@ -194,6 +194,9 @@ class EnhancementPermissionSeeder extends Seeder
             'cash advance print',
             'cash advance print settings manage',
             'report cash advance view',
+            'company loans print',
+            'company loans print settings manage',
+            'report company loans view',
             'employee leave print',
             'admin leave print',
             'employee leave print settings manage',
@@ -211,7 +214,8 @@ class EnhancementPermissionSeeder extends Seeder
             'transaction company loans',
             'transaction company loan approve',
             'transaction company loan reject',
-            'transaction company loan setup manage',
+            'transaction company loan additional deduction approve',
+            'transaction company loan additional deduction reject',
         ];
 
         $employeeNames = [
@@ -230,6 +234,7 @@ class EnhancementPermissionSeeder extends Seeder
             'employee cash advance print',
             'view employee company loans',
             'employee company loan filing',
+            'employee company loan additional deduction request',
             'employee leave print',
             'employee official business print',
         ];
@@ -328,7 +333,7 @@ class EnhancementPermissionSeeder extends Seeder
 
         $permissionIds = DB::table('permissions')
             ->where('guard_name', $this->guard)
-            ->whereIn('name', ['view employee company loans', 'employee company loan filing'])
+            ->whereIn('name', ['view employee company loans', 'employee company loan filing', 'employee company loan additional deduction request'])
             ->where('permission_context', Permission::CONTEXT_EMPLOYEE)
             ->pluck('id');
 
@@ -620,13 +625,15 @@ class EnhancementPermissionSeeder extends Seeder
             ['name' => 'view employee retention', 'fname' => 'Retention / Savings', 'sub_name' => 'Retention / Savings', 'group' => 'retention', 'sub_group' => 'Page'],
             ['name' => 'view employee company loans', 'fname' => 'Company Loans', 'sub_name' => 'Company Loans', 'group' => 'filling', 'sub_group' => 'Page'],
             ['name' => 'employee company loan filing', 'fname' => 'File Company Loan', 'sub_name' => 'Company Loans', 'group' => 'filling', 'sub_group' => 'Permission'],
+            ['name' => 'employee company loan additional deduction request', 'fname' => 'Request Additional Company Loan Deduction', 'sub_name' => 'Company Loans', 'group' => 'filling', 'sub_group' => 'Permission'],
             ['name' => 'employee company loan approvals view', 'fname' => 'Company Loan Requests', 'sub_name' => 'Company Loan Requests', 'group' => 'approval', 'sub_group' => 'Page'],
             ['name' => 'employee company loan approvals approve', 'fname' => 'Approve Company Loan Request', 'sub_name' => 'Company Loan Requests', 'group' => 'approval', 'sub_group' => 'Permission'],
             ['name' => 'employee company loan approvals reject', 'fname' => 'Reject Company Loan Request', 'sub_name' => 'Company Loan Requests', 'group' => 'approval', 'sub_group' => 'Permission'],
             ['name' => 'transaction company loans', 'fname' => 'Company Loans', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Page'],
             ['name' => 'transaction company loan approve', 'fname' => 'Approve Company Loan', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
             ['name' => 'transaction company loan reject', 'fname' => 'Reject Company Loan', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
-            ['name' => 'transaction company loan setup manage', 'fname' => 'Manage Company Loan Setup', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'transaction company loan additional deduction approve', 'fname' => 'Approve Additional Company Loan Deduction', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'transaction company loan additional deduction reject', 'fname' => 'Reject Additional Company Loan Deduction', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
             ['name' => 'transother loan', 'fname' => 'Access Payroll Loan Data', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
             ['name' => 'transother loan add', 'fname' => 'Add Payroll Loan Record', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
             ['name' => 'transother loan upd', 'fname' => 'Update Payroll Loan Record', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
@@ -694,6 +701,9 @@ class EnhancementPermissionSeeder extends Seeder
             ['name' => 'cash advance print', 'fname' => 'Print Vale Request Form', 'sub_name' => 'Cash Advance', 'group' => 'cash-advance', 'sub_group' => 'Permission'],
             ['name' => 'cash advance print settings manage', 'fname' => 'Manage Vale Print Settings', 'sub_name' => 'Cash Advance', 'group' => 'cash-advance', 'sub_group' => 'Permission'],
             ['name' => 'report cash advance view', 'fname' => 'Vale Request Report', 'sub_name' => 'Vale Requests', 'group' => 'reports', 'sub_group' => 'Page'],
+            ['name' => 'company loans print', 'fname' => 'Print Company Loan Request Form', 'sub_name' => 'Company Loans', 'group' => 'company-loans', 'sub_group' => 'Permission'],
+            ['name' => 'company loans print settings manage', 'fname' => 'Manage Company Loan Print Settings', 'sub_name' => 'Company Loans', 'group' => 'company-loans', 'sub_group' => 'Permission'],
+            ['name' => 'report company loans view', 'fname' => 'Company Loan Request Report', 'sub_name' => 'Company Loans', 'group' => 'reports', 'sub_group' => 'Page'],
 
             ['name' => 'employee official business print', 'fname' => 'Print Field Work Form', 'sub_name' => 'Official Business', 'group' => 'official-business', 'sub_group' => 'Permission'],
             ['name' => 'employee official business print settings manage', 'fname' => 'Manage Field Work Print Settings', 'sub_name' => 'Official Business', 'group' => 'official-business', 'sub_group' => 'Permission'],

@@ -87,6 +87,7 @@ use App\Http\Controllers\Pages\Report\PayslipController;
 use App\Http\Controllers\Pages\Report\RetentionReportController;
 use App\Http\Controllers\Pages\Report\ReportExportSettingsController;
 use App\Http\Controllers\Pages\Report\CashAdvanceReportController;
+use App\Http\Controllers\Pages\Report\CompanyLoanReportController;
 use App\Http\Controllers\Employee_Pages\EmployeeRetentionWithdrawalFilingController;
 use App\Http\Controllers\Employee_Pages\OperationsManagerRetentionWithdrawalApprovalController;
 
@@ -194,6 +195,10 @@ Route::middleware(['auth', 'backoffice.notifications.read'])->group(function () 
     Route::post('notification-status/cash-advance-additional/read', [BackOfficeNotificationStatusController::class, 'markCashAdvanceAdditionalRead'])
         ->middleware('backoffice.context')
         ->name('backoffice.notifications.cash-advance-additional.read');
+
+    Route::post('notification-status/company-loan-additional/read', [BackOfficeNotificationStatusController::class, 'markCompanyLoanAdditionalRead'])
+        ->middleware('backoffice.context')
+        ->name('backoffice.notifications.company-loan-additional.read');
 
 Route::prefix('employee_page')
     ->name('employee_page.')
@@ -514,6 +519,10 @@ Route::prefix('employee_page')
                         Route::post('/store', 'store')
                             ->middleware('permission:employee company loan filing')
                             ->name('store');
+                        Route::get('/{id}/additional-deduction-cutoffs', 'additionalDeductionCutoffs')->whereNumber('id')
+                            ->middleware('permission:employee company loan additional deduction request')->name('additional_deduction_cutoffs');
+                        Route::post('/{id}/additional-deduction', 'requestAdditionalDeduction')->whereNumber('id')
+                            ->middleware('permission:employee company loan additional deduction request')->name('additional_deduction');
                         Route::get('/{id}/history', 'history')->whereNumber('id')->name('history');
                         Route::get('/{id}/print', 'print')->whereNumber('id')->name('print');
                         Route::get('/{id}/letter', 'letter')->whereNumber('id')->name('letter');
@@ -908,6 +917,17 @@ Route::prefix('report')
                 Route::get('/print-settings', 'printSettings')->name('print_settings');
                 Route::post('/print-settings', 'savePrintSettings')->name('print_settings.save');
                 Route::get('/{id}/print', 'print')->whereNumber('id')->name('print');
+            });
+
+        Route::prefix('company-loans')
+            ->name('company_loans.')
+            ->controller(CompanyLoanReportController::class)
+            ->group(function () {
+                Route::get('/', 'index')->name('index')->middleware('permission:report company loans view');
+                Route::get('/list', 'list')->name('list')->middleware('permission:report company loans view');
+                Route::get('/print-settings', 'printSettings')->name('print_settings')->middleware('permission:company loans print settings manage');
+                Route::post('/print-settings', 'savePrintSettings')->name('print_settings.save')->middleware('permission:company loans print settings manage');
+                Route::get('/{id}/print', 'print')->whereNumber('id')->name('print')->middleware('permission:company loans print');
             });
 
         Route::prefix('company-issued-items')
@@ -2512,6 +2532,19 @@ Route::prefix('transaction')
                 ->name('deductions')
                 ->middleware('permission:transaction company loans');
 
+            Route::get('/additional-deduction-requests', 'additionalDeductionRequests')
+                ->name('additional_deduction_requests')
+                ->middleware('permission:transaction company loans');
+            Route::get('/additional-deduction-requests/{id}/cutoffs', 'additionalDeductionCutoffs')
+                ->whereNumber('id')->name('additional_deduction_cutoffs')
+                ->middleware('permission:transaction company loans');
+            Route::post('/additional-deduction-requests/{id}/approve', 'approveAdditionalDeduction')
+                ->whereNumber('id')->name('additional_deduction_approve')
+                ->middleware('permission:transaction company loan additional deduction approve');
+            Route::post('/additional-deduction-requests/{id}/reject', 'rejectAdditionalDeduction')
+                ->whereNumber('id')->name('additional_deduction_reject')
+                ->middleware('permission:transaction company loan additional deduction reject');
+
             Route::get('/{id}/letter', 'letter')
                 ->whereNumber('id')
                 ->name('letter')
@@ -2522,22 +2555,10 @@ Route::prefix('transaction')
                 ->name('histories')
                 ->middleware('permission:transaction company loans');
 
-            Route::post('/setup/filing-status', 'saveFilingStatus')
-                ->name('setup.filing_status.save')
-                ->middleware('permission:transaction company loan setup manage');
-
-            Route::post('/setup/approval-gate-status', 'saveApprovalGateStatus')
-                ->name('setup.approval_gate_status.save')
-                ->middleware('permission:transaction company loan setup manage');
-
-            Route::post('/setup/purposes', 'savePurpose')
-                ->name('setup.purposes.save')
-                ->middleware('permission:transaction company loan setup manage');
-
-            Route::delete('/setup/purposes/{id}', 'deletePurpose')
+            Route::get('/{id}/projected-amortization', 'projectedAmortization')
                 ->whereNumber('id')
-                ->name('setup.purposes.delete')
-                ->middleware('permission:transaction company loan setup manage');
+                ->name('projected_amortization')
+                ->middleware('permission:transaction company loans');
 
             Route::post('/{id}/preview', 'preview')
                 ->whereNumber('id')

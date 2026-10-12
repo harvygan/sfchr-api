@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Models\UserManagement\UserModel;
 use Illuminate\Database\Eloquent\Model;
 
 class CompanyLoanRequest extends Model
@@ -111,6 +112,11 @@ class CompanyLoanRequest extends Model
         return $this->belongsTo(EmployeeModel::class, 'department_approved_by_employee_id', 'id');
     }
 
+    public function approvedByUser()
+    {
+        return $this->belongsTo(UserModel::class, 'approved_by_user_id', 'id');
+    }
+
     public function purposeRecord()
     {
         return $this->belongsTo(CompanyLoanPurpose::class, 'purpose_id');
@@ -119,6 +125,11 @@ class CompanyLoanRequest extends Model
     public function histories()
     {
         return $this->hasMany(CompanyLoanRequestHistory::class, 'company_loan_request_id')->orderBy('created_at');
+    }
+
+    public function additionalDeductionRequests()
+    {
+        return $this->hasMany(CompanyLoanAdditionalDeductionRequest::class, 'company_loan_request_id')->latest('id');
     }
 
     public function filingGateLabel(): string

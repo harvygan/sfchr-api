@@ -17,6 +17,7 @@ class EmployeeAccountCharge extends Model
     public const FREQUENCY_MONTHLY_MONTH_END = 'monthly_month_end';
     public const FREQUENCY_WEEKLY = 'weekly';
     public const SOURCE_CASH_ADVANCE = 'cash_advance';
+    public const SOURCE_COMPANY_LOAN = 'company_loan';
     public const SOURCE_LOAN = 'loan';
     public const SOURCE_OTHER = 'other';
     public const SOURCE_GENERAL_CHARGE = 'general_charge';

@@ -17,7 +17,6 @@
     }
 
     function statusBadge(row) {
-        if (row.status === 'held') return '<span class="badge bg-secondary">Held for approval queue</span>';
         if (row.status === 'rejected') return '<span class="badge bg-danger">Disapproved</span>';
         if (row.department_approval_status === 'approved') return '<span class="badge bg-success">Approved</span>';
         return '<span class="badge bg-warning text-dark">Pending my review</span>';
@@ -41,7 +40,7 @@
                     <div class="col-sm-6"><strong>Filed</strong><div>${escapeHtml(row.requested_at || '—')}</div></div>
                     <div class="col-sm-6"><strong>Payroll deduction authorization</strong><div>${row.authorized_for_deduction ? 'Authorized' : 'Not authorized'}</div></div>
                 </div>
-                <strong>Purpose</strong><div class="text-break" style="white-space:pre-wrap">${escapeHtml(row.purpose || '—')}</div>
+                <strong>Reason</strong><div class="text-break" style="white-space:pre-wrap">${escapeHtml(row.purpose || '—')}</div>
                 ${row.department_approval_remarks ? `<hr><strong>Decision remarks</strong><div class="text-break" style="white-space:pre-wrap">${escapeHtml(row.department_approval_remarks)}</div>` : ''}
                 ${row.rejected_reason ? `<hr><strong>Disapproval reason</strong><div class="text-break" style="white-space:pre-wrap">${escapeHtml(row.rejected_reason)}</div>` : ''}
             </div>`,
@@ -51,7 +50,6 @@
     }
 
     function statusInfo(row) {
-        if (row.status === 'held') return { label: 'Held for approval queue', className: 'pending' };
         if (row.status === 'rejected') return { label: 'Disapproved', className: 'rejected' };
         if (row.department_approval_status === 'approved') return { label: 'Approved', className: 'approved' };
         return { label: 'Pending my review', className: 'pending' };
@@ -77,7 +75,7 @@
     function detailHtml(row, histories = []) {
         const status = statusInfo(row);
         const employee = row.employee_name || 'Unknown employee';
-        const remarksReadonly = row.department_approval_status === 'pending' && row.status === 'pending' && row.filing_gate_status !== 'held' ? '' : ' readonly';
+        const remarksReadonly = row.department_approval_status === 'pending' && row.status === 'pending' ? '' : ' readonly';
         const employeeMeta = [row.employee_code, row.department].filter(Boolean).join(' · ') || '-';
 
         return `<section class="company-loan-review-hero">
@@ -100,8 +98,7 @@
             ${detailPanel('Loan details', 'Review the amount, term, and reason submitted by the employee.', 'fa-file-alt', `
                 ${detailField('Preferred term', `${row.requested_term_months || 0} months`)}
                 ${detailField('Filed', row.requested_at)}
-                ${detailField('Purpose / reason', row.purpose, true)}
-                ${row.filing_gate_status === 'held' ? detailField('Queue status', row.filing_gate_label, true) : ''}
+                ${detailField('Reason', row.purpose, true)}
                 ${row.letter_url ? `<div class="company-loan-review-field company-loan-review-field--wide"><span>Supporting letter</span><strong><a href="${escapeHtml(row.letter_url)}">Download ${escapeHtml(row.letter_name || 'Company Loan letter')}</a></strong></div>` : ''}
             `)}
             ${detailPanel('Review and authorization', 'Confirm the payroll deduction authorization and review status.', 'fa-user-check', `
@@ -134,7 +131,7 @@
         });
         $('#companyLoanDecisionRemarks').val(row.department_approval_remarks || row.rejected_reason || '');
         const actions = [];
-        const isPending = row.department_approval_status === 'pending' && row.status === 'pending' && row.filing_gate_status !== 'held';
+        const isPending = row.department_approval_status === 'pending' && row.status === 'pending';
         if (isPending && CFG.canReject) {
             actions.push(`<button type="button" class="btn btn-outline-danger" id="departmentCompanyLoanDisapprove" data-id="${escapeHtml(row.id)}"><i class="fas fa-ban me-1" aria-hidden="true"></i>Disapprove</button>`);
         }

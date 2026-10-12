@@ -147,7 +147,7 @@ final class PayrollProtectedDeductionOrchestrator
         $combinedRegular = $coverageType === 'cutoff' && $period === 3;
         foreach ($currentRows as $row) {
             $sourceType = (string) ($row->charge_source_type ?? '');
-            if (! in_array($sourceType, [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE], true)) {
+            if (! in_array($sourceType, [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_COMPANY_LOAN, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE], true)) {
                 continue;
             }
 
@@ -156,16 +156,22 @@ final class PayrollProtectedDeductionOrchestrator
                 continue;
             }
             $atomicPeriod = $combinedRegular ? (int) ($row->atomic_payroll_period ?? 0) : 0;
-            $groupType = $sourceType === EmployeeAccountCharge::SOURCE_GENERAL_CHARGE
-                ? ProtectedDeductionCandidate::TYPE_GENERAL_CHARGE
-                : ProtectedDeductionCandidate::TYPE_CASH_ADVANCE;
+            $groupType = match ($sourceType) {
+                EmployeeAccountCharge::SOURCE_GENERAL_CHARGE => ProtectedDeductionCandidate::TYPE_GENERAL_CHARGE,
+                EmployeeAccountCharge::SOURCE_COMPANY_LOAN => ProtectedDeductionCandidate::TYPE_COMPANY_LOAN,
+                default => ProtectedDeductionCandidate::TYPE_CASH_ADVANCE,
+            };
             $key = $combinedRegular && in_array($atomicPeriod, [1, 2], true)
                 ? $groupType.':'.$chargeId.':atomic:'.$atomicPeriod
                 : $groupType.':'.$chargeId;
             $groups[$key] ??= $this->newGroup(
                 type: $groupType,
                 sourceId: $chargeId,
-                label: $sourceType === EmployeeAccountCharge::SOURCE_GENERAL_CHARGE ? 'General Employee Charge' : 'Cash Advance',
+                label: match ($sourceType) {
+                    EmployeeAccountCharge::SOURCE_GENERAL_CHARGE => 'General Employee Charge',
+                    EmployeeAccountCharge::SOURCE_COMPANY_LOAN => 'Company Loan',
+                    default => 'Cash Advance',
+                },
                 scheduleKey: 'employee_account_charge_schedule_id',
                 sequence: $combinedRegular && in_array($atomicPeriod, [1, 2], true)
                     ? $atomicPeriod
@@ -175,8 +181,14 @@ final class PayrollProtectedDeductionOrchestrator
             $groups[$key]['current_cents'] += MoneyCents::fromDecimal((string) ($row->amount ?? '0'));
         }
 
-        foreach ($this->arrearsService->openCashAdvanceForEmployee($employeeId)->groupBy('employee_account_charge_id') as $chargeId => $arrears) {
+        $accountChargeArrears = $this->arrearsService->openCashAdvanceForEmployee($employeeId)
+            ->concat($this->arrearsService->openCompanyLoansForEmployee($employeeId));
+        foreach ($accountChargeArrears->groupBy('employee_account_charge_id') as $chargeId => $arrears) {
             $chargeId = (int) $chargeId;
+            $sourceType = (string) ($arrears->first()?->accountCharge?->source_type ?? $arrears->first()?->source_type ?? '');
+            $groupType = $sourceType === EmployeeAccountCharge::SOURCE_COMPANY_LOAN
+                ? ProtectedDeductionCandidate::TYPE_COMPANY_LOAN
+                : ProtectedDeductionCandidate::TYPE_CASH_ADVANCE;
             $arrearGroups = $combinedRegular
                 ? $arrears->groupBy(function (PayrollDeductionArrear $arrear): int {
                     $originalCutoff = (int) $arrear->original_cutoff;
@@ -188,12 +200,12 @@ final class PayrollProtectedDeductionOrchestrator
             foreach ($arrearGroups as $atomicPeriod => $atomicArrears) {
                 $atomicPeriod = (int) $atomicPeriod;
                 $key = $combinedRegular && in_array($atomicPeriod, [1, 2], true)
-                    ? 'cash_advance:'.$chargeId.':atomic:'.$atomicPeriod
-                    : 'cash_advance:'.$chargeId;
+                    ? $groupType.':'.$chargeId.':atomic:'.$atomicPeriod
+                    : $groupType.':'.$chargeId;
                 $groups[$key] ??= $this->newGroup(
-                    type: ProtectedDeductionCandidate::TYPE_CASH_ADVANCE,
+                    type: $groupType,
                     sourceId: $chargeId,
-                    label: 'Cash Advance',
+                    label: $sourceType === EmployeeAccountCharge::SOURCE_COMPANY_LOAN ? 'Company Loan' : 'Cash Advance',
                     scheduleKey: 'employee_account_charge_schedule_id',
                     sequence: $combinedRegular && in_array($atomicPeriod, [1, 2], true)
                         ? $atomicPeriod
@@ -252,7 +264,7 @@ final class PayrollProtectedDeductionOrchestrator
         foreach ($this->arrearsService->openRetentionForEmployee($employeeId) as $arrear) {
             $schedule = $arrear->retentionSchedule;
             $setting = $schedule?->setting;
-            if (!$schedule || !$setting || !$this->retentionDeductions->isArrearCollectible($setting, $schedule)) {
+            if (! $schedule || ! $setting || ! $this->retentionDeductions->isArrearCollectible($setting, $schedule)) {
                 continue;
             }
 
@@ -260,6 +272,7 @@ final class PayrollProtectedDeductionOrchestrator
             if (! $settingId) {
                 continue;
             }
+
             $key = 'retention:'.$settingId;
             $groups[$key] ??= $this->newGroup(
                 type: ProtectedDeductionCandidate::TYPE_RETENTION,
@@ -383,6 +396,11 @@ final class PayrollProtectedDeductionOrchestrator
                 ),
                 ProtectedDeductionCandidate::TYPE_GENERAL_CHARGE => new PayrollDeductionArrearSource(
                     sourceType: PayrollDeductionArrear::SOURCE_GENERAL_CHARGE,
+                    accountChargeId: (int) $row->employee_account_charge_id,
+                    accountChargeScheduleId: (int) $row->employee_account_charge_schedule_id,
+                ),
+                ProtectedDeductionCandidate::TYPE_COMPANY_LOAN => new PayrollDeductionArrearSource(
+                    sourceType: PayrollDeductionArrear::SOURCE_COMPANY_LOAN,
                     accountChargeId: (int) $row->employee_account_charge_id,
                     accountChargeScheduleId: (int) $row->employee_account_charge_schedule_id,
                 ),

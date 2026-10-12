@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Models\UserManagement\UserModel;
 use Illuminate\Database\Eloquent\Model;
 
 final class CompanyLoanRequestHistory extends Model
@@ -25,6 +26,6 @@ final class CompanyLoanRequestHistory extends Model
 
     public function actorUser()
     {
-        return $this->belongsTo(User::class, 'actor_user_id');
+        return $this->belongsTo(UserModel::class, 'actor_user_id', 'id');
     }
 }

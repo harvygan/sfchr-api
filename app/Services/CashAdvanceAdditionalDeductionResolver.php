@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\CashAdvanceAdditionalDeductionRequest;
+use App\Models\CompanyLoanAdditionalDeductionRequest;
+use App\Models\CompanyLoanRequest;
 use App\Models\EmployeeAccountCharge;
 use App\Models\EmployeeAccountChargeSchedule;
 use App\ValueObjects\PayrollCutoff;
@@ -85,6 +87,40 @@ final class CashAdvanceAdditionalDeductionResolver
 
         if ($charge->additional_deduction_effective_date
             && Carbon::parse($charge->additional_deduction_effective_date)->lte($effectiveDate)) {
+            return round((float) $charge->additional_recurring_deduction, 2);
+        }
+
+        return 0.0;
+    }
+
+    public function effectiveAmountForSchedule(EmployeeAccountCharge $charge, EmployeeAccountChargeSchedule $schedule): float
+    {
+        if ($charge->source_type !== EmployeeAccountCharge::SOURCE_COMPANY_LOAN) {
+            $cutoff = $this->cutoffForSchedule($schedule);
+            return $cutoff ? $this->effectiveAmount($charge, $cutoff) : 0.0;
+        }
+
+        if (! $charge->source_id || ! $schedule->payroll_year || ! $schedule->payroll_month || ! $schedule->payroll_period) {
+            return 0.0;
+        }
+
+        $periodKey = sprintf('%04d-%02d-%d', (int) $schedule->payroll_year, (int) $schedule->payroll_month, (int) $schedule->payroll_period);
+        $loan = CompanyLoanRequest::query()->find((int) $charge->source_id);
+        if ($loan) {
+            $approved = $loan->additionalDeductionRequests()
+                ->where('status', CompanyLoanAdditionalDeductionRequest::STATUS_APPROVED)
+                ->whereNotNull('approved_effective_period')
+                ->where('approved_effective_period', '<=', $periodKey)
+                ->orderByDesc('approved_effective_period')
+                ->orderByDesc('id')
+                ->first();
+            if ($approved) {
+                return round((float) ($approved->approved_amount ?? 0), 2);
+            }
+        }
+
+        if ($charge->additional_deduction_effective_date
+            && Carbon::parse($charge->additional_deduction_effective_date)->lte(Carbon::parse($schedule->scheduled_deduction_date ?: $schedule->due_date ?: now()))) {
             return round((float) $charge->additional_recurring_deduction, 2);
         }
 

@@ -7,9 +7,8 @@ use App\Models\DeductionModel;
 use App\Models\EmployeeModel;
 use App\Models\EmLoanModel;
 use App\Models\EmLoanScheduleModel;
+use App\Services\BackOfficeNotificationService;
 use App\Services\System\ActivityLogger;
-use App\Services\CompanyLoanFilingService;
-use App\Services\CompanyLoanPurposeService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,8 +22,6 @@ class LoanController extends Controller
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
-        private readonly CompanyLoanFilingService $companyLoanFilingService,
-        private readonly CompanyLoanPurposeService $companyLoanPurposeService,
     ) {
         $this->middleware('permission:transaction company loans')->only([
             'index',
@@ -57,6 +54,7 @@ class LoanController extends Controller
     public function index()
     {
         $user = Auth::user();
+        $notificationState = app(BackOfficeNotificationService::class)->state($user);
 
         $this->logActivity(
             actionKey: 'view',
@@ -69,10 +67,9 @@ class LoanController extends Controller
             'companyLoanRoutePrefix' => 'transaction.company_loans',
             'canApproveCompanyLoan' => $user?->can('transaction company loan approve') ?? false,
             'canRejectCompanyLoan' => $user?->can('transaction company loan reject') ?? false,
-            'canManageCompanyLoanSetup' => $user?->can('transaction company loan setup manage') ?? false,
-            'companyLoanEmployeeFilingStatus' => $this->companyLoanFilingService->employeeFilingStatus(),
-            'companyLoanApprovalGateStatus' => $this->companyLoanFilingService->approvalGateStatus(),
-            'companyLoanPurposes' => $this->companyLoanPurposeService->all(),
+            'canApproveCompanyLoanAdditionalDeduction' => $user?->can('transaction company loan additional deduction approve') ?? false,
+            'canRejectCompanyLoanAdditionalDeduction' => $user?->can('transaction company loan additional deduction reject') ?? false,
+            'additionalCompanyLoanDeductionHasUnread' => (bool) ($notificationState['categories'][BackOfficeNotificationService::CATEGORY_COMPANY_LOAN_ADDITIONAL]['has_unread'] ?? false),
             'defaultStartMonth' => now()->format('Y-m'),
         ]);
     }

@@ -6,12 +6,13 @@ namespace App\Http\Controllers\Employee_Pages;
 
 use App\Http\Controllers\Controller;
 use App\Models\CompanyLoanRequest;
+use App\Models\CompanyLoanAdditionalDeductionRequest;
 use App\Models\EmployeeModel;
 use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\CompanyLoanAttachmentService;
-use App\Services\CompanyLoanFilingService;
 use App\Services\CompanyLoanHistoryService;
-use App\Services\CompanyLoanPurposeService;
+use App\Services\CompanyLoanAdditionalDeductionService;
+use App\Services\CompanyLoanPrintService;
 use App\Services\System\ActivityLogger;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -26,10 +27,10 @@ final class EmployeeCompanyLoanController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly DepartmentApproverResolver $departmentApproverResolver,
-        private readonly CompanyLoanPurposeService $purposeService,
-        private readonly CompanyLoanFilingService $filingService,
         private readonly CompanyLoanAttachmentService $attachmentService,
         private readonly CompanyLoanHistoryService $historyService,
+        private readonly CompanyLoanAdditionalDeductionService $additionalDeductionService,
+        private readonly CompanyLoanPrintService $printService,
     ) {
         $this->middleware('permission:view employee company loans');
     }
@@ -39,11 +40,9 @@ final class EmployeeCompanyLoanController extends Controller
         $employee = $this->currentEmployee();
         return view('pages.employee_page.filling.company_loans.index', [
             'canFileCompanyLoan' => $this->isRegularEmployee($employee)
-                && (Auth::user()?->can('employee company loan filing') ?? false)
-                && $this->filingService->employeeFilingIsOpen(),
-            'companyLoanPurposes' => $this->purposeService->active(),
-            'companyLoanEmployeeFilingStatus' => $this->filingService->employeeFilingStatus(),
-            'companyLoanApprovalGateStatus' => $this->filingService->approvalGateStatus(),
+                && (Auth::user()?->can('employee company loan filing') ?? false),
+            'canRequestCompanyLoanAdditionalDeduction' => Auth::user()?->can('employee company loan additional deduction request') ?? false,
+            'companyLoanEmployeeId' => (int) $employee->id,
         ]);
     }
 
@@ -51,7 +50,7 @@ final class EmployeeCompanyLoanController extends Controller
     {
         $employee = $this->currentEmployee();
         $rows = CompanyLoanRequest::query()
-            ->with(['departmentApprover', 'departmentApprovedBy'])
+            ->with(['departmentApprover', 'departmentApprovedBy', 'payrollLoan.schedules', 'additionalDeductionRequests'])
             ->where('employee_id', $employee->id)
             ->latest('id')
             ->get()
@@ -60,55 +59,70 @@ final class EmployeeCompanyLoanController extends Controller
         return response()->json(['status' => true, 'data' => $rows]);
     }
 
+    public function additionalDeductionCutoffs(int $id): JsonResponse
+    {
+        $loan = CompanyLoanRequest::query()
+            ->with(['payrollLoan.schedules'])
+            ->where('employee_id', $this->currentEmployee()->id)
+            ->findOrFail($id);
+
+        return response()->json(['status' => true, 'data' => $this->additionalDeductionService->eligiblePeriods($loan)]);
+    }
+
+    public function requestAdditionalDeduction(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'requested_amount' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99'],
+            'requested_effective_period' => ['required', 'regex:/^\\d{4}-\\d{2}-[124567]$/'],
+            'authorization_confirmed' => ['accepted'],
+            'employee_reason' => ['required', 'string', 'max:4000'],
+        ], ['authorization_confirmed.accepted' => 'Please authorize the additional payroll deduction before submitting.']);
+        $loan = CompanyLoanRequest::query()
+            ->where('employee_id', $this->currentEmployee()->id)
+            ->findOrFail($id);
+        $created = $this->additionalDeductionService->request($loan, (int) $loan->employee_id, $validated);
+
+        return response()->json(['status' => true, 'message' => 'Additional Company Loan deduction request submitted to HR.', 'data' => $created], 201);
+    }
+
     public function store(Request $request): JsonResponse
     {
         $employee = $this->currentEmployee();
         if (! $this->isRegularEmployee($employee)) {
             throw ValidationException::withMessages(['employee_status' => 'Only regular employees can file a Company Loan request.']);
         }
-        if (! $this->filingService->employeeFilingIsOpen()) {
-            throw ValidationException::withMessages(['filing_status' => 'Company Loan filing is currently closed. Please contact HR/Admin.']);
-        }
-
         $validated = $request->validate([
             'requested_amount' => ['required', 'numeric', 'min:1', 'max:9999999999.99'],
-            'requested_term_months' => ['required', 'integer', 'min:1', 'max:1200'],
-            'purpose_id' => ['required', 'integer'],
-            'purpose_specify' => ['nullable', 'string', 'max:4000'],
+            'requested_term_months' => ['required', 'integer', 'min:1'],
+            'reason' => ['required', 'string', 'max:4000'],
             'company_loan_letter' => $this->attachmentService->validationRules(),
             'authorization_confirmed' => ['accepted'],
         ], [
+            'reason.required' => 'Please explain why you are requesting this Company Loan.',
             'authorization_confirmed.accepted' => 'Please authorize the payroll deduction before submitting this request.',
         ]);
 
-        $purpose = $this->purposeService->resolveForFiling((int) $validated['purpose_id'], $validated['purpose_specify'] ?? null);
+        $reason = trim($validated['reason']);
         $resolution = $this->departmentApproverResolver->resolve($employee, 'company_loan', now()->toDateString());
         if (! $resolution->approver) {
             throw ValidationException::withMessages(['department_approver' => 'No eligible Department Approver is configured. Please contact an administrator.']);
         }
 
-        $gateStatus = $this->filingService->approvalGateIsOpen() || $purpose->is_priority
-            ? CompanyLoanRequest::FILING_GATE_ACTIONABLE
-            : CompanyLoanRequest::FILING_GATE_HELD;
-        $purposeText = $purpose->name;
-        if ($purpose->requires_specify) $purposeText .= ': '.trim((string) $validated['purpose_specify']);
+        $gateStatus = CompanyLoanRequest::FILING_GATE_ACTIONABLE;
         $storedPath = null;
 
         try {
-            $loan = DB::transaction(function () use ($employee, $validated, $purpose, $purposeText, $resolution, $gateStatus, &$storedPath): CompanyLoanRequest {
+            $loan = DB::transaction(function () use ($employee, $validated, $reason, $resolution, $gateStatus, &$storedPath): CompanyLoanRequest {
                 $loan = CompanyLoanRequest::query()->create([
                     'employee_id' => (int) $employee->id,
                     'requested_amount' => round((float) $validated['requested_amount'], 2),
                     'requested_term_months' => (int) $validated['requested_term_months'],
-                    'purpose' => $purposeText,
-                    'purpose_id' => (int) $purpose->id,
-                    'purpose_name_snapshot' => $purpose->name,
-                    'purpose_is_priority_snapshot' => (bool) $purpose->is_priority,
-                    'purpose_specify' => $purpose->requires_specify ? trim((string) ($validated['purpose_specify'] ?? '')) : null,
+                    'purpose' => $reason,
+                    'purpose_id' => null,
+                    'purpose_name_snapshot' => 'Reason',
+                    'purpose_is_priority_snapshot' => false,
+                    'purpose_specify' => null,
                     'filing_gate_status' => $gateStatus,
-                    'held_at' => $gateStatus === CompanyLoanRequest::FILING_GATE_HELD ? now() : null,
-                    'hold_reason' => $gateStatus === CompanyLoanRequest::FILING_GATE_HELD
-                        ? 'Company Loan approval queue gate is closed for non-priority purposes.' : null,
                     'authorized_for_deduction' => true,
                     'authorized_at' => now(),
                     'status' => 'pending',
@@ -128,13 +142,8 @@ final class EmployeeCompanyLoanController extends Controller
                     'company_loan_letter_checksum_sha256' => $file['checksum_sha256'],
                 ])->save();
 
-                $message = $gateStatus === CompanyLoanRequest::FILING_GATE_HELD
-                    ? 'Submitted Company Loan request and held it until the department approval queue reopens.'
-                    : 'Submitted Company Loan request to the department approver.';
+                $message = 'Submitted Company Loan request to the department approver.';
                 $this->historyService->write($loan, 'submitted', $message, null, $loan->toArray(), Auth::id());
-                if ($gateStatus === CompanyLoanRequest::FILING_GATE_HELD) {
-                    $this->historyService->write($loan, 'filing_gate_held', 'This request will be sent to the department approver when the approval queue reopens.', null, ['filing_gate_status' => $gateStatus], Auth::id());
-                }
                 $this->historyService->write($loan, 'deduction_authorized', 'Employee authorized payroll deduction for the approved Company Loan.', null, ['authorized_for_deduction' => true, 'authorized_at' => $loan->authorized_at], Auth::id());
                 $this->activityLogger->write(
                     moduleKey: 'company_loan', actionKey: 'create',
@@ -150,9 +159,7 @@ final class EmployeeCompanyLoanController extends Controller
 
         return response()->json([
             'status' => true,
-            'message' => $gateStatus === CompanyLoanRequest::FILING_GATE_HELD
-                ? 'Company Loan request submitted and held until the department approval queue reopens.'
-                : 'Company Loan request submitted to your department approver.',
+            'message' => 'Company Loan request submitted to your department approver.',
             'data' => ['id' => (int) $loan->id],
         ], 201);
     }
@@ -190,14 +197,15 @@ final class EmployeeCompanyLoanController extends Controller
     public function print(int $id): View
     {
         $loan = CompanyLoanRequest::query()
-            ->with(['employee.department', 'departmentApprover', 'departmentApprovedBy'])
             ->where('employee_id', $this->currentEmployee()->id)
             ->findOrFail($id);
-        return view('pages.print.company_loan_request_print', ['loan' => $loan]);
+
+        return view('pages.print.company_loan_request_print', $this->printService->buildPrintablePayload($loan));
     }
 
     private function payload(CompanyLoanRequest $loan, bool $withDetails = false): array
     {
+        $additionalSummary = $this->additionalDeductionService->summary($loan);
         $data = [
             'id' => (int) $loan->id,
             'requested_amount' => (float) $loan->requested_amount,
@@ -220,19 +228,42 @@ final class EmployeeCompanyLoanController extends Controller
             'approved_amount' => $loan->approved_amount !== null ? (float) $loan->approved_amount : null,
             'approved_term_months' => $loan->approved_term_months ? (int) $loan->approved_term_months : null,
             'monthly_amortization' => $loan->monthly_amortization !== null ? (float) $loan->monthly_amortization : null,
+            'coverage_type' => $loan->coverage_type,
+            'selected_periods' => $loan->selected_periods,
             'start_month' => $loan->start_month,
             'rejected_reason' => $loan->rejected_reason,
             'remarks' => $loan->remarks,
             'department_approval_remarks' => $loan->department_approval_remarks,
             'department_approved_by_name' => $loan->departmentApprovedBy?->full_name,
             'emloan_id' => $loan->emloan_id ? (int) $loan->emloan_id : null,
+            'remaining_balance' => $additionalSummary['remaining_balance'],
+            'base_deduction' => $additionalSummary['base_deduction'],
+            'current_additional_deduction' => $additionalSummary['current_additional_deduction'],
+            'pending_additional_deduction_request' => $additionalSummary['pending_additional_deduction_request'],
         ];
         if ($withDetails) {
             $data['authorized_for_deduction'] = (bool) $loan->authorized_for_deduction;
             $data['authorized_at'] = optional($loan->authorized_at)->format('M d, Y h:i A');
             $data['approved_at'] = optional($loan->approved_at)->format('M d, Y h:i A');
             $data['rejected_at'] = optional($loan->rejected_at)->format('M d, Y h:i A');
+            $data['department_approved_at'] = optional($loan->department_approved_at)->format('M d, Y h:i A');
             $data['approved_by_user_id'] = $loan->approved_by_user_id;
+            $requests = $loan->relationLoaded('additionalDeductionRequests')
+                ? $loan->additionalDeductionRequests
+                : $loan->additionalDeductionRequests()->latest('id')->get();
+            $data['additional_deduction_requests'] = $requests->map(fn (CompanyLoanAdditionalDeductionRequest $item) => [
+                'id' => (int) $item->id,
+                'requested_amount' => (float) $item->requested_amount,
+                'requested_effective_period' => $item->requested_effective_period,
+                'requested_effective_period_label' => $this->additionalDeductionService->periodLabel($item->requested_effective_period),
+                'employee_reason' => $item->employee_reason,
+                'status' => $item->status,
+                'approved_amount' => $item->approved_amount !== null ? (float) $item->approved_amount : null,
+                'approved_effective_period_label' => $this->additionalDeductionService->periodLabel($item->approved_effective_period),
+                'rejection_reason' => $item->rejection_reason,
+                'reviewer_remarks' => $item->reviewer_remarks,
+                'requested_at' => optional($item->created_at)->format('M d, Y h:i A'),
+            ])->values();
         }
         return $data;
     }

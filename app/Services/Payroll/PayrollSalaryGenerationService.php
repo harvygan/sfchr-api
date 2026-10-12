@@ -1484,7 +1484,7 @@ class PayrollSalaryGenerationService
         // so provisional generation never posts their financial ledger.
         foreach ($accountChargeRows->filter(fn (object $row): bool => ! in_array(
             ($row->charge_source_type ?? ''),
-            [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE],
+            [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_COMPANY_LOAN, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE],
             true,
         )) as $row) {
             $payId = (int) ($row->payid ?? 0);
@@ -1694,7 +1694,7 @@ class PayrollSalaryGenerationService
             if (!empty($row['employee_account_charge_id'])
                 && !empty($row['employee_account_charge_schedule_id'])
                 && empty($row['protected_snapshot_actions'])
-                && ! in_array(($row['charge_source_type'] ?? ''), [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE], true)) {
+                && ! in_array(($row['charge_source_type'] ?? ''), [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_COMPANY_LOAN, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE], true)) {
                 $this->accountChargeDeductionService()->postDeduction(
                     employeeId: $employeeId,
                     month: $month,
@@ -3585,7 +3585,7 @@ class PayrollSalaryGenerationService
         string $coverageType = 'cutoff'
     ): Collection
     {
-        if (!Schema::hasTable('emloan') || !Schema::hasTable('emloansched') || !Schema::hasTable('deduction') || !Schema::hasTable('deducsched')) {
+        if (!Schema::hasTable('emloan') || !Schema::hasTable('emloansched') || !Schema::hasTable('deduction')) {
             return collect();
         }
 
@@ -3597,13 +3597,27 @@ class PayrollSalaryGenerationService
             ? [$schedulePeriod]
             : array_values(array_unique([$cutoff, 3, 1, 2]));
 
-        $loanDeductionIds = DB::table('deduction as d')
+        // The dated emloansched rows are the payroll schedule for a loan.
+        // Do not gate them on deducsched: Company Loans does not use the
+        // generic deduction schedule table to define its repayment periods.
+        $loanDeductionQuery = DB::table('deduction as d')
             ->join('emloan as el', 'd.id', '=', 'el.deduction')
             ->join('emloansched as els', 'els.emloan', '=', 'el.id')
-            ->join('deducsched as ds', 'ds.deducid', '=', 'd.id')
             ->where('els.lmnth', $month)
             ->where('els.lyr', $year)
-            ->whereIn('els.lperiod', $configuredPeriods)
+            ->whereIn('els.lperiod', $configuredPeriods);
+        if (Schema::hasTable('company_loan_requests') && Schema::hasTable('employee_account_charges')) {
+            $loanDeductionQuery->whereNotExists(function ($query): void {
+                $query->selectRaw('1')
+                    ->from('company_loan_requests as clr')
+                    ->join('employee_account_charges as eac', function ($join): void {
+                        $join->on('eac.source_id', '=', 'clr.id')
+                            ->where('eac.source_type', '=', EmployeeAccountCharge::SOURCE_COMPANY_LOAN);
+                    })
+                    ->whereColumn('clr.emloan_id', 'el.id');
+            });
+        }
+        $loanDeductionIds = $loanDeductionQuery
             ->groupBy('el.deduction')
             ->pluck('el.deduction')
             ->map(fn ($id) => (int) $id)
@@ -3616,16 +3630,26 @@ class PayrollSalaryGenerationService
         $rows = collect();
 
         foreach ($loanDeductionIds as $deductionId) {
-            $loanItems = DB::table('emloansched as els')
+            $loanItemsQuery = DB::table('emloansched as els')
                 ->join('emloan as el', 'els.emloan', '=', 'el.id')
                 ->leftJoin('deduction as d', 'd.id', '=', 'el.deduction')
                 ->where('el.employee', $employeeId)
                 ->where('el.deduction', $deductionId)
                 ->where('els.lmnth', $month)
                 ->where('els.lyr', $year)
-                ->whereIn('els.lperiod', $employeePeriods)
-                ->orderBy('el.id')
-                ->get([
+                ->whereIn('els.lperiod', $employeePeriods);
+            if (Schema::hasTable('company_loan_requests') && Schema::hasTable('employee_account_charges')) {
+                $loanItemsQuery->whereNotExists(function ($query): void {
+                    $query->selectRaw('1')
+                        ->from('company_loan_requests as clr')
+                        ->join('employee_account_charges as eac', function ($join): void {
+                            $join->on('eac.source_id', '=', 'clr.id')
+                                ->where('eac.source_type', '=', EmployeeAccountCharge::SOURCE_COMPANY_LOAN);
+                        })
+                        ->whereColumn('clr.emloan_id', 'el.id');
+                });
+            }
+            $loanItems = $loanItemsQuery->orderBy('el.id')->get([
                     'el.id as lnid',
                     'el.deduction as payid',
                     'els.lperiod',

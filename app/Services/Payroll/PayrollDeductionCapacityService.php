@@ -21,13 +21,14 @@ final class PayrollDeductionCapacityService
     {
         $candidates = $input->candidates;
         usort($candidates, static function (ProtectedDeductionCandidate $left, ProtectedDeductionCandidate $right): int {
-            return [$left->priorityTier(), $left->sequence, $left->key]
-                <=> [$right->priorityTier(), $right->sequence, $right->key];
+            return [$left->priorityTier(), $left->totalDueCents(), $left->sequence, $left->key]
+                <=> [$right->priorityTier(), $right->totalDueCents(), $right->sequence, $right->key];
         });
 
         $remainingCapacity = max(0, $input->netBeforeProtectedCents - $input->minimumTakeHomeCents);
         $initialCapacity = $remainingCapacity;
-        $blockedBy = null;
+        $blockedByPriorityTier = null;
+        $blockedByCandidateKey = null;
         $decisions = [];
 
         foreach ($candidates as $candidate) {
@@ -45,7 +46,7 @@ final class PayrollDeductionCapacityService
                 continue;
             }
 
-            if ($blockedBy !== null) {
+            if ($blockedByPriorityTier !== null && $candidate->priorityTier() > $blockedByPriorityTier) {
                 $decisions[] = new ProtectedDeductionDecision(
                     candidateKey: $candidate->key,
                     status: ProtectedDeductionDecision::STATUS_BLOCKED_BY_HIGHER_PRIORITY,
@@ -54,7 +55,7 @@ final class PayrollDeductionCapacityService
                     deferredCents: $attempted,
                     remainingCapacityCents: $remainingCapacity,
                     reasonCode: 'blocked_by_higher_priority',
-                    blockedByCandidateKey: $blockedBy,
+                    blockedByCandidateKey: $blockedByCandidateKey,
                 );
                 continue;
             }
@@ -72,7 +73,13 @@ final class PayrollDeductionCapacityService
                 continue;
             }
 
-            $blockedBy = $candidate->key;
+            // Keep trying candidates at this priority tier. Candidates are
+            // ordered by amount, so small charges are collected before larger
+            // installments. A missed item still blocks lower-priority tiers.
+            if ($blockedByPriorityTier === null) {
+                $blockedByPriorityTier = $candidate->priorityTier();
+                $blockedByCandidateKey = $candidate->key;
+            }
             $decisions[] = new ProtectedDeductionDecision(
                 candidateKey: $candidate->key,
                 status: ProtectedDeductionDecision::STATUS_DEFERRED_MINIMUM_TAKE_HOME,

@@ -254,6 +254,9 @@ class RetentionBreakdownService
                     'monthly_percentage_rates' => [],
                     'percentage_rates' => [],
                     'deferred_amount' => 0.0,
+                    'carryover_amount' => 0.0,
+                    'deferred_reason_codes' => [],
+                    'statuses' => [],
                     'status' => 'posted',
                 ];
                 $frequency = $this->scheduleCalculator->normalize($setting->deduction_frequency);
@@ -277,9 +280,22 @@ class RetentionBreakdownService
                     $rows[$key]['deferred_amount'] + (float) ($row['deferred_amount'] ?? 0),
                     2
                 );
-                if ($row['status'] === 'deferred_minimum_take_home') {
-                    $rows[$key]['status'] = 'deferred_minimum_take_home';
-                } elseif ($row['status'] !== 'posted' && $rows[$key]['status'] !== 'deferred_minimum_take_home') {
+                $rows[$key]['carryover_amount'] = round(
+                    $rows[$key]['carryover_amount'] + (float) ($row['carryover_amount'] ?? 0),
+                    2
+                );
+                if ($rows[$key]['projected_total'] !== null && $row['carryover_amount'] !== null) {
+                    $rows[$key]['projected_total'] = round(
+                        $rows[$key]['projected_total'] + (float) $row['carryover_amount'],
+                        2
+                    );
+                }
+                $rows[$key]['deferred_reason_codes'] = array_values(array_unique(array_merge(
+                    $rows[$key]['deferred_reason_codes'],
+                    $row['arrears_reason'] ?? []
+                )));
+                $rows[$key]['statuses'][] = $row['status'];
+                if ($row['status'] !== 'posted') {
                     $rows[$key]['status'] = in_array($row['status'], ['stopped', 'reversed'], true)
                         ? $row['status']
                         : 'projected';
@@ -298,17 +314,57 @@ class RetentionBreakdownService
                 unset($row[$key]);
             }
 
-            $row['status_display'] = match ($row['status']) {
-                'posted' => 'Deducted',
-                'deferred_minimum_take_home' => 'Deferred — Minimum Take-Home',
-                'reversed' => 'Reversed',
-                'cancelled' => 'Cancelled',
-                'stopped' => 'Stopped',
-                default => 'Scheduled',
-            };
+            $statuses = $row['statuses'];
+            $deferredStatuses = array_values(array_filter($statuses, fn (string $status): bool => str_starts_with($status, 'deferred_')));
+            if ($deferredStatuses !== []) {
+                $partial = count($deferredStatuses) < count($statuses);
+                $row['status'] = $partial ? 'partially_deferred' : $this->deferralStatus($row['deferred_reason_codes']);
+                $row['status_display'] = $this->deferralLabel($this->deferralStatus($row['deferred_reason_codes']), $partial);
+            } elseif (in_array('projected_with_carryover', $statuses, true)) {
+                $row['status'] = 'projected_with_carryover';
+                $row['status_display'] = 'Scheduled + Carried Forward';
+            } elseif ($statuses !== [] && count(array_filter($statuses, fn (string $status): bool => $status === 'posted')) === count($statuses)) {
+                $row['status'] = 'posted';
+                $row['status_display'] = 'Deducted';
+            } elseif (in_array('projected', $statuses, true)) {
+                $row['status'] = 'projected';
+                $row['status_display'] = 'Scheduled';
+            }
+            unset($row['statuses'], $row['deferred_reason_codes']);
 
             return $row;
         })->values()->all();
+    }
+
+    /** @param list<string> $reasonCodes */
+    private function deferralStatus(array $reasonCodes): string
+    {
+        $hasHigherPriority = in_array('blocked_by_higher_priority', $reasonCodes, true);
+        $hasMinimumTakeHome = in_array('minimum_take_home', $reasonCodes, true);
+
+        if ($hasHigherPriority && $hasMinimumTakeHome) {
+            return 'deferred_multiple_constraints';
+        }
+        if ($hasHigherPriority) {
+            return 'deferred_higher_priority';
+        }
+        if ($hasMinimumTakeHome) {
+            return 'deferred_minimum_take_home';
+        }
+
+        return 'deferred_payroll_constraint';
+    }
+
+    private function deferralLabel(string $status, bool $partial = false): string
+    {
+        $reason = match ($status) {
+            'deferred_higher_priority' => 'Higher Priority Deduction',
+            'deferred_minimum_take_home' => 'Minimum Take-Home',
+            'deferred_multiple_constraints' => 'Multiple Payroll Constraints',
+            default => 'Payroll Constraint',
+        };
+
+        return ($partial ? 'Partially Deferred - ' : 'Deferred - ') . $reason;
     }
 
     private function eligibleSettings($settings)
@@ -363,24 +419,71 @@ class RetentionBreakdownService
             $row['actual_amount'] = $postedTransaction ? (float) $postedTransaction->amount : null;
             $row['deferred_amount'] = $deferredAmount;
             $row['arrears_reason'] = $openArrears->pluck('reason_code')->filter()->unique()->values()->all();
+            $row['carryover_amount'] = 0.0;
+            $row['carryover_reason'] = [];
+            $row['projected_total'] = $row['amount'] === null ? null : round((float) $row['amount'], 2);
             $row['status'] = $postedTransaction
                 ? 'posted'
                 : ($deferredAmount > 0
-                    ? 'deferred_minimum_take_home'
+                    ? $this->deferralStatus($row['arrears_reason'])
                     : match ($storedStatus) {
                     EmployeeRetentionSchedule::STATUS_REVERSED => 'reversed',
                     EmployeeRetentionSchedule::STATUS_CANCELLED => 'cancelled',
                     default => 'projected',
                 });
-            $row['status_display'] = match ($row['status']) {
-                'posted' => 'Deducted',
-                'deferred_minimum_take_home' => 'Deferred — Minimum Take-Home',
-                'reversed' => 'Reversed',
-                'cancelled' => 'Cancelled',
-                'stopped' => 'Stopped',
-                default => 'Scheduled',
-            };
+            $row['status_display'] = str_starts_with($row['status'], 'deferred_')
+                ? $this->deferralLabel($row['status'])
+                : match ($row['status']) {
+                    'posted' => 'Deducted',
+                    'reversed' => 'Reversed',
+                    'cancelled' => 'Cancelled',
+                    'stopped' => 'Stopped',
+                    default => 'Scheduled',
+                };
         }
+        unset($row);
+
+        $newestDeferredIndex = null;
+        $carryoverAmount = 0.0;
+        $carryoverReasons = [];
+        foreach ($rows as $index => $row) {
+            if (! str_starts_with((string) $row['status'], 'deferred_')) {
+                continue;
+            }
+            $newestDeferredIndex = $index;
+            $carryoverAmount = round($carryoverAmount + (float) ($row['deferred_amount'] ?? 0), 2);
+            $carryoverReasons = array_values(array_unique(array_merge($carryoverReasons, $row['arrears_reason'] ?? [])));
+        }
+        if ($newestDeferredIndex !== null && $carryoverAmount > 0) {
+            for ($index = $newestDeferredIndex + 1; $index < count($rows); $index++) {
+                if (! in_array($rows[$index]['status'], ['projected', 'reversed'], true)) {
+                    continue;
+                }
+                $rows[$index]['carryover_amount'] = round((float) $rows[$index]['carryover_amount'] + $carryoverAmount, 2);
+                $rows[$index]['carryover_reason'] = $carryoverReasons;
+                if ($rows[$index]['projected_total'] !== null) {
+                    $rows[$index]['projected_total'] = round((float) $rows[$index]['projected_total'] + $carryoverAmount, 2);
+                }
+                $rows[$index]['status'] = 'projected_with_carryover';
+                $rows[$index]['status_display'] = 'Scheduled + Carried Forward';
+                break;
+            }
+        }
+
+        $remainingAdjustment = 0.0;
+        foreach ($rows as &$row) {
+            if ($row['projected_remaining'] !== null && $row['amount'] !== null) {
+                if (str_starts_with($row['status'], 'deferred_')) {
+                    $remainingAdjustment += (float) $row['amount'] - (float) ($row['actual_amount'] ?? 0);
+                } elseif ($row['actual_amount'] !== null) {
+                    $remainingAdjustment += (float) $row['amount'] - (float) $row['actual_amount'];
+                }
+                $remainingAdjustment -= (float) ($row['carryover_amount'] ?? 0);
+                $row['projected_remaining'] = max(0, round((float) $row['projected_remaining'] + $remainingAdjustment, 2));
+            }
+        }
+        unset($row);
+
         return $rows;
     }
 

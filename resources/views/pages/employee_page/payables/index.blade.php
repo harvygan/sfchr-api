@@ -186,17 +186,20 @@
     }
 
     #payableDetailsModal .modal-dialog,
-    #payableAdditionalDeductionModal .modal-dialog {
+    #payableAdditionalDeductionModal .modal-dialog,
+    #payableCompanyLoanAdditionalModal .modal-dialog {
         max-width:1120px;
     }
 
     #payableDetailsModal .modal-content,
-    #payableAdditionalDeductionModal .modal-content {
+    #payableAdditionalDeductionModal .modal-content,
+    #payableCompanyLoanAdditionalModal .modal-content {
         border-radius:18px;
     }
 
     #payableDetailsModal .modal-footer,
-    #payableAdditionalDeductionModal .modal-footer {
+    #payableAdditionalDeductionModal .modal-footer,
+    #payableCompanyLoanAdditionalModal .modal-footer {
         justify-content:flex-end;
         gap:8px;
     }
@@ -535,13 +538,17 @@
 
     #payableDetailsModal .modal-dialog { max-width: 1320px; }
     #payableDetailsModal .modal-content,
-    #payableAdditionalDeductionModal .modal-content { overflow: hidden; border: 0; border-radius: 18px; }
+    #payableAdditionalDeductionModal .modal-content,
+    #payableCompanyLoanAdditionalModal .modal-content { overflow: hidden; border: 0; border-radius: 18px; }
     #payableDetailsModal .modal-header,
-    #payableAdditionalDeductionModal .modal-header { min-height: 82px; padding: 20px 26px; border-bottom: 1px solid #e5eaf0; background: #fff; }
+    #payableAdditionalDeductionModal .modal-header,
+    #payableCompanyLoanAdditionalModal .modal-header { min-height: 82px; padding: 20px 26px; border-bottom: 1px solid #e5eaf0; background: #fff; }
     #payableDetailsModal .modal-body,
-    #payableAdditionalDeductionModal .modal-body { padding: 20px 24px 24px; background: #f3f6fa; }
+    #payableAdditionalDeductionModal .modal-body,
+    #payableCompanyLoanAdditionalModal .modal-body { padding: 20px 24px 24px; background: #f3f6fa; }
     #payableDetailsModal .modal-footer,
-    #payableAdditionalDeductionModal .modal-footer { min-height: 72px; padding: 14px 26px; border-top: 1px solid #e5eaf0; background: #fff; }
+    #payableAdditionalDeductionModal .modal-footer,
+    #payableCompanyLoanAdditionalModal .modal-footer { min-height: 72px; padding: 14px 26px; border-top: 1px solid #e5eaf0; background: #fff; }
 
     #payableDetailsModal .payable-detail-hero {
         display: flex;
@@ -557,7 +564,8 @@
 
     #payableDetailsModal .payable-detail-hero-main { display: flex; align-items: center; gap: 14px; min-width: 0; }
     #payableDetailsModal .payable-detail-hero-icon,
-    #payableAdditionalDeductionModal .filing-modal-title-icon { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 14px; color: #1769ff; background: #eaf2ff; font-size: 1.25rem; }
+    #payableAdditionalDeductionModal .filing-modal-title-icon,
+    #payableCompanyLoanAdditionalModal .filing-modal-title-icon { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 14px; color: #1769ff; background: #eaf2ff; font-size: 1.25rem; }
     #payableDetailsModal .payable-detail-eyebrow { margin-bottom: 4px; color: #55708f; font-size: .74rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
     #payableDetailsModal .payable-detail-hero h4 { margin: 0 0 2px; color: #172033; font-size: 1.18rem; font-weight: 750; }
     #payableDetailsModal .payable-detail-hero p { margin: 0; color: #64748b; }
@@ -589,6 +597,12 @@
     #payableDetailsModal .payable-detail-table td,
     #payableDetailsModal .payable-detail-table th { padding: 10px 11px; vertical-align: middle; border-color: #e2e8f0; }
 
+    #payableCompanyLoanAdditionalModal .company-loan-additional-summary { margin-bottom: 20px; padding: 17px 18px; border: 1px solid #dfe7f1; border-radius: 14px; background: #fff; }
+    #payableCompanyLoanAdditionalModal .company-loan-additional-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+    #payableCompanyLoanAdditionalModal .company-loan-additional-metric-label { color: #667085; font-size: .72rem; font-weight: 800; letter-spacing: .045em; text-transform: uppercase; }
+    #payableCompanyLoanAdditionalModal .company-loan-additional-metric-value { margin-top: 5px; color: #243248; font-size: 1.04rem; font-weight: 700; }
+    #payableCompanyLoanAdditionalModal .company-loan-additional-form-row { row-gap: 18px !important; }
+
     @media (max-width: 768px) {
         #employeePayablesPage .payables-table-footer {
             align-items: flex-start !important;
@@ -606,12 +620,15 @@
         #employeePayablesPage .payables-page-header { align-items: stretch; flex-direction: column; padding: 16px 2px; }
         #employeePayablesPage .payables-page-header #payablesSearch { width: 100% !important; }
         #payableDetailsModal .modal-header,
-        #payableAdditionalDeductionModal .modal-header { padding: 16px; }
+        #payableAdditionalDeductionModal .modal-header,
+        #payableCompanyLoanAdditionalModal .modal-header { padding: 16px; }
         #payableDetailsModal .modal-body,
-        #payableAdditionalDeductionModal .modal-body { padding: 16px; }
+        #payableAdditionalDeductionModal .modal-body,
+        #payableCompanyLoanAdditionalModal .modal-body { padding: 16px; }
         #payableDetailsModal .payable-detail-hero { align-items: flex-start; flex-direction: column; }
         #payableDetailsModal .payable-detail-hero-amount { text-align: left; }
         #payableDetailsModal .payable-detail-grid { grid-template-columns: 1fr; gap: 16px; }
+        #payableCompanyLoanAdditionalModal .company-loan-additional-metrics { grid-template-columns: 1fr; gap: 12px; }
     }
 </style>
 @endpush
@@ -632,7 +649,7 @@
             <div class="card payables-summary-card is-loan">
                 <div class="card-body">
                     <div>
-                        <small class="payables-summary-label">Loan</small>
+                        <small class="payables-summary-label">Company Loans</small>
                         <h5 class="payables-summary-value" id="sumLoan">0.00</h5>
                     </div>
                     <div class="payables-summary-icon"><i class="bi bi-bank"></i></div>
@@ -745,25 +762,57 @@
             <div class="modal-header">
                 <div class="filing-modal-title">
                     <div class="filing-modal-title-icon"><i class="bi bi-plus-circle"></i></div>
-                    <div><h5 class="modal-title fw-semibold">Request Additional Deduction</h5><small>Submit an adjustment to a future recurring payroll deduction.</small></div>
+                    <div><h5 class="modal-title fw-semibold" id="payableAdditionalModalTitle">Request Additional Recurring Deduction</h5><small id="payableAdditionalModalDescription">Submit an adjustment to a future recurring payroll deduction.</small></div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
                 @csrf
                 <input type="hidden" id="payableAdditionalId">
-                <div class="alert alert-info small">The approved amount replaces the recurring addition from the selected scheduled cutoff forward.</div>
+                <input type="hidden" id="payableAdditionalType" value="cash_advance">
+                <div class="alert alert-info small" id="payableAdditionalModalAlert">The approved amount replaces the recurring addition from the selected scheduled cutoff forward.</div>
                 <div class="filing-form-section">
                     <div class="filing-section-title">Adjustment details</div>
                     <div class="row g-3">
                         <div class="col-md-6"><label class="form-label" for="payableAdditionalAmount">Amount</label><input type="number" min="0.01" step="0.01" name="requested_amount" id="payableAdditionalAmount" class="form-control" required></div>
-                        <div class="col-md-6"><label class="form-label" for="payableAdditionalEffectiveCutoff">Effective cutoff</label><select name="requested_effective_cutoff" id="payableAdditionalEffectiveCutoff" class="form-select" required><option value="">Select an available cutoff</option></select></div>
+                        <div class="col-md-6"><label class="form-label" id="payableAdditionalEffectiveLabel" for="payableAdditionalEffectiveCutoff">Effective cutoff</label><select name="requested_effective_cutoff" id="payableAdditionalEffectiveCutoff" class="form-select" required><option value="">Select an available cutoff</option></select></div>
                         <div class="col-12"><label class="form-label" for="payableAdditionalReason">Reason</label><textarea name="employee_reason" id="payableAdditionalReason" class="form-control" required rows="3" placeholder="Explain why this additional deduction is needed"></textarea></div>
                         <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="authorization_confirmed" value="1" id="payableAdditionalAuthorization" required><label class="form-check-label" for="payableAdditionalAuthorization">I authorize this recurring salary deduction.</label></div></div>
                     </div>
                 </div>
             </div>
             <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="bi bi-x-lg me-1"></i> Close</button><button class="btn btn-primary" type="submit"><i class="bi bi-send me-1"></i> Submit Request</button></div>
+        </form>
+    </div>
+</div>
+<div class="modal fade employee-filing-modal" id="payableCompanyLoanAdditionalModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <form class="modal-content" id="payableCompanyLoanAdditionalForm">
+            @csrf
+            <input type="hidden" id="payableCompanyLoanAdditionalId">
+            <div class="modal-header">
+                <div class="filing-modal-title">
+                    <div class="filing-modal-title-icon"><i class="bi bi-plus-circle"></i></div>
+                    <div><h5 class="modal-title fw-semibold mb-1">Additional Company Loan Deduction</h5><small>Your request goes directly to HR for review.</small></div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="company-loan-additional-summary">
+                    <div class="company-loan-additional-metrics">
+                        <div><div class="company-loan-additional-metric-label">Outstanding balance</div><div class="company-loan-additional-metric-value" id="payableCompanyLoanAdditionalBalance">PHP 0.00</div></div>
+                        <div><div class="company-loan-additional-metric-label">Base deduction per payroll</div><div class="company-loan-additional-metric-value" id="payableCompanyLoanAdditionalBase">PHP 0.00</div></div>
+                        <div><div class="company-loan-additional-metric-label">Current additional amount</div><div class="company-loan-additional-metric-value" id="payableCompanyLoanAdditionalCurrent">PHP 0.00</div></div>
+                    </div>
+                </div>
+                <div class="row g-3 company-loan-additional-form-row">
+                    <div class="col-md-6"><label class="form-label fw-semibold" for="payableCompanyLoanAdditionalAmount">Additional deduction per payroll</label><div class="input-group"><span class="input-group-text">PHP</span><input type="number" min="0.01" step="0.01" name="requested_amount" id="payableCompanyLoanAdditionalAmount" class="form-control" required></div></div>
+                    <div class="col-md-6"><label class="form-label" for="payableCompanyLoanAdditionalPeriod">First deduction period</label><select class="form-select" id="payableCompanyLoanAdditionalPeriod" name="requested_effective_period" required><option value="">Loading available payroll periods…</option></select></div>
+                    <div class="col-12"><label class="form-label fw-semibold" for="payableCompanyLoanAdditionalReason">Reason</label><textarea name="employee_reason" id="payableCompanyLoanAdditionalReason" class="form-control" required rows="4" maxlength="4000" placeholder="Explain why you are requesting an additional deduction"></textarea></div>
+                    <div class="col-12"><div class="form-check p-3 border rounded-3 bg-white"><input class="form-check-input" type="checkbox" name="authorization_confirmed" value="1" id="payableCompanyLoanAdditionalAuthorization" required><label class="form-check-label" for="payableCompanyLoanAdditionalAuthorization">I authorize this additional amount to be deducted from my payroll starting in the selected period, if approved by HR.</label></div></div>
+                </div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary" id="payableCompanyLoanAdditionalSubmit"><i class="bi bi-send me-1"></i> Submit to HR</button></div>
         </form>
     </div>
 </div>
@@ -779,8 +828,11 @@ window.pageConfig = {
         showLoan: @json(route('employee_page.payables.show_loan', ['id' => '__ID__'])),
         showGovernmentLoan: @json(route('employee_page.payables.show_government_loan', ['id' => '__ID__'])),
         additionalDeduction: @json(route('employee_page.payables.additional_deduction', ['id' => '__ID__'])),
-        additionalDeductionCutoffs: @json(route('employee_page.payables.additional_deduction_cutoffs', ['id' => '__ID__']))
-    }
+        additionalDeductionCutoffs: @json(route('employee_page.payables.additional_deduction_cutoffs', ['id' => '__ID__'])),
+        companyLoanAdditionalDeduction: @json(route('employee_page.filling.company_loans.additional_deduction', ['id' => '__ID__'])),
+        companyLoanAdditionalDeductionCutoffs: @json(route('employee_page.filling.company_loans.additional_deduction_cutoffs', ['id' => '__ID__']))
+    },
+    canRequestCompanyLoanAdditionalDeduction: @json($canRequestCompanyLoanAdditionalDeduction ?? false)
 };
 </script>
 <script src="{{ asset('js/employee_page/payables/payables.js') }}?v={{ filemtime(public_path('js/employee_page/payables/payables.js')) }}"></script>
