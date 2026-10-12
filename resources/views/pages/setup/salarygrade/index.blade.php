@@ -42,10 +42,11 @@
     background-color: #f8f9fa !important;
   }
 </style>
+<link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
 @endpush
 
 @section('content')
-<div id="salarygrade" class="page-section">
+<div id="salarygrade" class="page-section setup-core-pagination-page">
 
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -85,6 +86,7 @@
           <tbody></tbody>
         </table>
       </div>
+      <div class="dt-bottom-host" data-table-host="sgTable" data-page-window="adjacent"></div>
     </div>
 
   </div>
@@ -291,5 +293,6 @@
   };
 </script>
 
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/setup/salarygrade.js') }}"></script>
 @endsection

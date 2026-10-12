@@ -208,8 +208,9 @@ $(function () {
             lengthChange: true,
             autoWidth: false,
             responsive: false,
-            dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+            dom: "<'dt-scroll'tr>",
             pageLength: 10,
+            lengthMenu: [10, 25, 50, 100],
             language: {
                 emptyTable: 'No overtime request found.'
             },
@@ -217,6 +218,8 @@ $(function () {
                 { targets: [5], orderable: false, searchable: false, className: 'text-end' }
             ]
         });
+
+        window.LeaveCreditDataTableFooter?.bind(otTable);
 
         if ($employeeTable.length) {
             employeeModalTable = $employeeTable.DataTable({

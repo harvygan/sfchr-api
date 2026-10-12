@@ -206,13 +206,41 @@ final class GeneralChargeAuthorizationController extends Controller
 
     public function departmentList(Request $request): JsonResponse
     {
+        $validated = $request->validate([
+            'status' => ['nullable', Rule::in(['pending', 'approved', 'rejected', 'all'])],
+        ]);
         $managerEmployeeId = (int) (Auth::user()?->employee_id ?? 0);
-        $rows = EmployeeChargeAuthorizationRequest::query()->with(['employee.department', 'departmentApprover', 'supportingDocument'])
-            ->where('department_approver_employee_id', $managerEmployeeId)
-            ->where('status', EmployeeChargeAuthorizationRequest::STATUS_PENDING_DEPARTMENT)
-            ->where('workflow_stage', EmployeeChargeAuthorizationRequest::STAGE_DEPARTMENT_APPROVAL)
-            ->where('department_approval_status', 'pending')
-            ->orderByDesc('filed_at')->get()
+        $status = $validated['status'] ?? 'pending';
+        $query = EmployeeChargeAuthorizationRequest::query()
+            ->with(['employee.department', 'departmentApprover', 'supportingDocument'])
+            ->where('department_approver_employee_id', $managerEmployeeId);
+
+        if ($status === 'pending') {
+            $query->where('status', EmployeeChargeAuthorizationRequest::STATUS_PENDING_DEPARTMENT)
+                ->where('workflow_stage', EmployeeChargeAuthorizationRequest::STAGE_DEPARTMENT_APPROVAL)
+                ->where('department_approval_status', 'pending');
+        } elseif ($status === 'approved') {
+            $query->where(function ($approved): void {
+                $approved->where('department_approval_status', 'approved')
+                    ->orWhere(function ($legacy): void {
+                        $legacy->whereNull('department_approval_status')
+                            ->whereIn('workflow_stage', [
+                                EmployeeChargeAuthorizationRequest::STAGE_EMPLOYEE_AUTHORIZATION,
+                                EmployeeChargeAuthorizationRequest::STATUS_PENDING,
+                            ]);
+                    });
+            });
+        } elseif ($status === 'rejected') {
+            $query->where(function ($rejected): void {
+                $rejected->where('department_approval_status', 'rejected')
+                    ->orWhere(function ($legacy): void {
+                        $legacy->whereNull('department_approval_status')
+                            ->where('status', EmployeeChargeAuthorizationRequest::STATUS_REJECTED);
+                    });
+            });
+        }
+
+        $rows = $query->orderByDesc('filed_at')->get()
             ->map(fn ($row) => $this->payload($row, true));
         return response()->json(['status' => true, 'data' => $rows]);
     }
@@ -222,9 +250,6 @@ final class GeneralChargeAuthorizationController extends Controller
         $managerEmployeeId = (int) (Auth::user()?->employee_id ?? 0);
         $row = EmployeeChargeAuthorizationRequest::query()->with(['employee.department', 'departmentApprover', 'supportingDocument'])
             ->where('department_approver_employee_id', $managerEmployeeId)
-            ->where('status', EmployeeChargeAuthorizationRequest::STATUS_PENDING_DEPARTMENT)
-            ->where('workflow_stage', EmployeeChargeAuthorizationRequest::STAGE_DEPARTMENT_APPROVAL)
-            ->where('department_approval_status', 'pending')
             ->whereKey($id)->firstOrFail();
         return response()->json(['status' => true, 'data' => $this->payload($row, true)]);
     }

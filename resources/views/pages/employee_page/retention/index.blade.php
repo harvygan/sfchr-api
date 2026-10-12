@@ -4,6 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing-list-pages.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing-list-pages.css')) }}">
 <style>
     #employeeRetentionPage .retention-summary-grid { margin-top: 14px; }
     #employeeRetentionPage .retention-summary-grid .retention-summary-card { height: 100%; }
@@ -145,7 +146,7 @@
 
     #employeeRetentionPage #retentionTransactionsTable { min-width: 980px; }
     #employeeRetentionPage #retentionWithdrawalsTable { min-width: 980px; }
-    #employeeRetentionPage #retentionProjectedTable { min-width: 1200px; }
+    #employeeRetentionPage #retentionProjectedTable { min-width: 1450px; }
     #employeeRetentionPage #retentionAuthorizationsTable { min-width: 1450px !important; }
     #employeeRetentionPage .retention-table-scroll table.dataTable th,
     #employeeRetentionPage .retention-table-scroll table.dataTable td {
@@ -178,6 +179,8 @@
     #employeeRetentionPage #retentionProjectedTable tbody td:nth-child(4),
     #employeeRetentionPage #retentionProjectedTable tbody td:nth-child(5),
     #employeeRetentionPage #retentionProjectedTable tbody td:nth-child(6),
+    #employeeRetentionPage #retentionProjectedTable tbody td:nth-child(7),
+    #employeeRetentionPage #retentionProjectedTable tbody td:nth-child(8),
     #employeeRetentionPage #retentionAuthorizationsTable tbody td:nth-child(3),
     #employeeRetentionPage #retentionAuthorizationsTable tbody td:nth-child(7),
     #employeeRetentionPage #retentionAuthorizationsTable tbody td:nth-child(8) {
@@ -343,7 +346,6 @@
     }
     #employeeRetentionPage .dataTables_wrapper .dataTables_empty {
         padding: 22px 16px !important;
-        color: #64748b;
         text-align: center;
         white-space: normal !important;
     }
@@ -1031,7 +1033,7 @@
 
             <div class="tab-content pt-3">
                 <div class="tab-pane fade show active" id="retentionTransactionsPane">
-                    <div class="retention-table-card">
+                    <div class="retention-table-card employee-standard-table-shell">
                         <div class="retention-table-responsive">
                             <div class="retention-table-scroll">
                                 <table class="table table-hover align-middle mb-0 w-100" id="retentionTransactionsTable">
@@ -1049,15 +1051,11 @@
                                 </table>
                             </div>
                         </div>
-                        <div class="retention-table-footer">
-                            <div class="retention-table-footer-length" data-retention-table-length="retentionTransactionsTable"></div>
-                            <div class="retention-table-footer-info" data-retention-table-info="retentionTransactionsTable"></div>
-                            <div class="retention-table-footer-pagination" data-retention-table-pagination="retentionTransactionsTable"></div>
-                        </div>
+                        <div class="dt-bottom-host" data-table-host="retentionTransactionsTable" data-page-window="adjacent"></div>
                     </div>
                 </div>
                 <div class="tab-pane fade" id="retentionWithdrawalsPane">
-                    <div class="retention-table-card">
+                    <div class="retention-table-card employee-standard-table-shell">
                         <div class="retention-table-responsive">
                             <div class="retention-table-scroll">
                                 <table class="table table-hover align-middle mb-0 w-100" id="retentionWithdrawalsTable">
@@ -1075,32 +1073,24 @@
                                 </table>
                             </div>
                         </div>
-                        <div class="retention-table-footer">
-                            <div class="retention-table-footer-length" data-retention-table-length="retentionWithdrawalsTable"></div>
-                            <div class="retention-table-footer-info" data-retention-table-info="retentionWithdrawalsTable"></div>
-                            <div class="retention-table-footer-pagination" data-retention-table-pagination="retentionWithdrawalsTable"></div>
-                        </div>
+                        <div class="dt-bottom-host" data-table-host="retentionWithdrawalsTable" data-page-window="adjacent"></div>
                     </div>
                 </div>
                 <div class="tab-pane fade" id="retentionProjectedPane">
-                    <div class="retention-table-card">
+                    <div class="retention-table-card employee-standard-table-shell">
                         <div class="retention-table-responsive">
                             <div class="retention-table-scroll">
                                 <table class="table table-hover align-middle mb-0 w-100" id="retentionProjectedTable">
-                                    <thead class="table-light text-uppercase small"><tr><th style="width: 80px;">No.</th><th style="width: 180px;">Payroll Date</th><th style="width: 220px;">Cut-off</th><th style="width: 180px;">Semi-Monthly</th><th style="width: 180px;">Monthly</th><th style="width: 250px;">Total Projected Deduction</th><th style="width: 200px;">Active Authorizations</th><th style="width: 140px;">Status</th></tr></thead>
+                                    <thead class="table-light text-uppercase small"><tr><th style="width: 80px;">No.</th><th style="width: 180px;">Payroll Date</th><th style="width: 220px;">Cut-off</th><th style="width: 180px;">Semi-Monthly</th><th style="width: 180px;">Monthly</th><th style="width: 180px;">Deferred Amount</th><th style="width: 190px;">Carryover Added</th><th style="width: 250px;">Total Projected Deduction</th><th style="width: 200px;">Active Authorizations</th><th style="width: 180px;">Status</th></tr></thead>
                                     <tbody></tbody>
                                 </table>
                             </div>
                         </div>
-                        <div class="retention-table-footer">
-                            <div class="retention-table-footer-length" data-retention-table-length="retentionProjectedTable"></div>
-                            <div class="retention-table-footer-info" data-retention-table-info="retentionProjectedTable"></div>
-                            <div class="retention-table-footer-pagination" data-retention-table-pagination="retentionProjectedTable"></div>
-                        </div>
+                        <div class="dt-bottom-host" data-table-host="retentionProjectedTable" data-page-window="adjacent"></div>
                     </div>
                 </div>
                 <div class="tab-pane fade" id="retentionAuthorizationsPane">
-                    <div class="retention-table-card">
+                    <div class="retention-table-card employee-standard-table-shell">
                         <div class="retention-table-responsive">
                             <div class="retention-table-scroll">
                                 <table class="table table-hover align-middle mb-0 w-100" id="retentionAuthorizationsTable">
@@ -1109,11 +1099,7 @@
                                 </table>
                             </div>
                         </div>
-                        <div class="retention-table-footer">
-                            <div class="retention-table-footer-length" data-retention-table-length="retentionAuthorizationsTable"></div>
-                            <div class="retention-table-footer-info" data-retention-table-info="retentionAuthorizationsTable"></div>
-                            <div class="retention-table-footer-pagination" data-retention-table-pagination="retentionAuthorizationsTable"></div>
-                        </div>
+                        <div class="dt-bottom-host" data-table-host="retentionAuthorizationsTable" data-page-window="adjacent"></div>
                     </div>
                 </div>
             </div>
@@ -1194,6 +1180,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script>
 window.pageConfig = {
     routes: {

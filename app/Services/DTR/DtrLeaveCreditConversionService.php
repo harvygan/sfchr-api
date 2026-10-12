@@ -8,6 +8,7 @@ use App\Models\DtrLeaveCreditConversion;
 use App\Models\EmployeeModel;
 use App\Models\LateRecordPost;
 use App\Services\Leave\LeaveCreditBalanceService;
+use App\Services\Leave\LeaveCreditReconciliationService;
 use App\Support\Leave\LeaveCreditBucket;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -237,6 +238,11 @@ final class DtrLeaveCreditConversionService
      */
     public function eligibleBuckets(array $balance): array
     {
+        if (array_key_exists('dtr_leave_credit_conversion_enabled', $balance)
+            && ! (bool) $balance['dtr_leave_credit_conversion_enabled']) {
+            return [];
+        }
+
         $flags = [
             'vl' => 'dtr_leave_credit_conversion_eligible_vl',
             'sl' => 'dtr_leave_credit_conversion_eligible_sl',
@@ -260,6 +266,32 @@ final class DtrLeaveCreditConversionService
             && in_array($legacyBucket, LeaveCreditBucket::all(), true)
             ? [$legacyBucket]
             : [];
+    }
+
+    /**
+     * Return the current authority's pooled DTR-eligible available credit.
+     *
+     * This is deliberately kept beside eligibleBuckets() so controllers,
+     * previews, and posting all apply the same frozen source set.
+     *
+     * @param array<string, mixed> $balance
+     */
+    public function eligibleAvailableUnits(array $balance): int
+    {
+        $available = 0;
+        foreach ($this->eligibleBuckets($balance) as $bucket) {
+            $available += max(0, (int) ($balance['available_'.$bucket.'_units'] ?? 0));
+        }
+
+        return $available;
+    }
+
+    /**
+     * @param array<string, mixed> $balance
+     */
+    public function eligibleAvailableTotal(array $balance): float
+    {
+        return $this->fromUnits($this->eligibleAvailableUnits($balance));
     }
 
     /**
@@ -404,6 +436,19 @@ final class DtrLeaveCreditConversionService
         }
 
         DB::table('laterecordpost')->whereIn('id', $leaveIds)->delete();
+
+        if (LeaveCreditReconciliationService::hasSchema()) {
+            $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
+            if ($employee !== null) {
+                app(LeaveCreditReconciliationService::class)->reconcileCurrent(
+                    $employee,
+                    (int) $year,
+                    LeaveCreditReconciliationService::TRIGGER_DTR_REVERSAL,
+                    0,
+                    'DTR Leave Credit posting reversed during mode change.',
+                );
+            }
+        }
     }
 
     public function scheduledWorkdayMinutes(EmployeeModel $employee, string $date): ?int

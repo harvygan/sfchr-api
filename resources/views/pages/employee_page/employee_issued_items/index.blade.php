@@ -29,7 +29,8 @@
   }
 
   #employeeIssuedItemsTable{
-    width:100% !important;
+    width:max-content !important;
+    min-width:100%;
     margin:0 !important;
   }
 
@@ -95,10 +96,11 @@
     }
   }
 </style>
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing-list-pages.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing-list-pages.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="employee_issued_items_page" role="tabpanel">
+<div class="page-section employee-filing-list-page" id="employee_issued_items_page" role="tabpanel">
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
@@ -115,8 +117,8 @@
     </div>
 
     <div class="card-body p-3">
-      <div class="employee-issued-items-filters">
-        <div class="employee-issued-filter-row">
+      <div class="employee-issued-items-filters employee-other-list-filters">
+        <div class="employee-issued-filter-row employee-other-list-filter-row">
           <div>
             <label class="form-label fw-semibold mb-1">Status</label>
             <select id="employeeIssuedStatusFilter" class="form-select">
@@ -149,28 +151,33 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 w-100" id="employeeIssuedItemsTable">
-          <thead class="table-light text-uppercase small">
-            <tr>
-              <th style="width:70px;">No.</th>
-              <th style="min-width:220px;">Item</th>
-              <th style="width:90px;" class="text-center">Issued</th>
-              <th style="width:90px;" class="text-center">Returned</th>
-              <th style="width:90px;" class="text-center">Lost</th>
-              <th style="width:90px;" class="text-center">Damaged</th>
-              <th style="width:90px;" class="text-center">On Hand</th>
-              <th style="width:120px;">Issued Date</th>
-              <th style="min-width:150px;">Issued By</th>
-              <th style="width:120px;">Condition</th>
-              <th style="min-width:220px;">Remarks</th>
-              <th style="width:120px;" class="text-center">Status</th>
-              <th style="width:120px;">Updated</th>
-              <th style="min-width:140px;">Processed By</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+      <div class="employee-filing-table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 w-100" id="employeeIssuedItemsTable">
+              <thead class="table-light text-uppercase small">
+                <tr>
+                  <th style="width:70px;">No.</th>
+                  <th style="min-width:220px;">Item</th>
+                  <th style="width:90px;" class="text-center">Issued</th>
+                  <th style="width:90px;" class="text-center">Returned</th>
+                  <th style="width:90px;" class="text-center">Lost</th>
+                  <th style="width:90px;" class="text-center">Damaged</th>
+                  <th style="width:90px;" class="text-center">On Hand</th>
+                  <th style="width:120px;">Issued Date</th>
+                  <th style="min-width:150px;">Issued By</th>
+                  <th style="width:120px;">Condition</th>
+                  <th style="min-width:220px;">Remarks</th>
+                  <th style="width:120px;" class="text-center">Status</th>
+                  <th style="width:120px;">Updated</th>
+                  <th style="min-width:140px;">Processed By</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="dt-bottom-host" data-table-host="employeeIssuedItemsTable" data-page-window="adjacent"></div>
       </div>
     </div>
   </div>
@@ -178,6 +185,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script>
 window.employeeIssuedItemsConfig = {
   routes: {

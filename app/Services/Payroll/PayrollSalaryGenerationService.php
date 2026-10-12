@@ -36,6 +36,7 @@ class PayrollSalaryGenerationService
         private readonly PayrollProtectedDeductionOrchestrator $protectedDeductionOrchestrator,
         private readonly EmployeeScheduleResolver $scheduleResolver,
         private readonly LeaveCreditMonetizationService $leaveCreditMonetizationService,
+        private readonly WithholdingTaxCalculator $withholdingTaxCalculator,
     ) {
     }
 
@@ -64,8 +65,18 @@ class PayrollSalaryGenerationService
             'es.ohs',
         ];
 
+        if (Schema::hasColumn('employee', 'holiday_pay_eligible')) {
+            $employeeSelect[] = 'e.holiday_pay_eligible';
+        }
+        $employeeSelect[] = Schema::hasColumn('employee', 'salary_basis')
+            ? 'e.salary_basis'
+            : DB::raw("'Attendance-Based' as salary_basis");
+
         if (Schema::hasColumn('employee', 'obligatory_deduction_exempt')) {
             $employeeSelect[] = 'e.obligatory_deduction_exempt';
+        }
+        if (Schema::hasColumn('employee', 'taxexemp')) {
+            $employeeSelect[] = 'e.taxexemp';
         }
         foreach (['sss_exempt', 'philhealth_exempt', 'pagibig_exempt'] as $field) {
             if (Schema::hasColumn('employee', $field)) {
@@ -265,7 +276,13 @@ class PayrollSalaryGenerationService
                     $query->whereNull('payrel')->orWhere('payrel', '<>', 1);
                 });
             $this->applyCoverageScope($legacyDraftQuery, $coverageType, $dateFrom, $dateTo);
+            $this->excludeOtherBenefitRows($legacyDraftQuery);
             $legacyDraftRows = $legacyDraftQuery->lockForUpdate()->get();
+            $legacyDraftPayrollIds = $legacyDraftRows
+                ->pluck('id')
+                ->map(fn ($id): int => (int) $id)
+                ->filter(fn (int $id): bool => $id > 0)
+                ->values();
             $this->reverseLegacyProtectedDraftEffects($legacyDraftRows);
 
             $this->reversePerEmployeeDeductionPayments($employeeIds, $month, $year, $cutoff, $coverageType, $dateFrom, $dateTo);
@@ -280,6 +297,7 @@ class PayrollSalaryGenerationService
                 ->where('onhold', $onHold);
 
             $this->applyCoverageScope($deletePayrelease, $coverageType, $dateFrom, $dateTo);
+            $this->excludeOtherBenefitRows($deletePayrelease);
             $deletePayrelease->delete();
 
             if (Schema::hasTable('paycontribreak')) {
@@ -293,9 +311,22 @@ class PayrollSalaryGenerationService
                 $deleteBreakdown->delete();
             }
 
+            $this->deleteTaxBaseAuditsForScope(
+                $employeeIds,
+                $month,
+                $year,
+                $cutoff,
+                $onHold,
+                $coverageType,
+                $dateFrom,
+                $dateTo
+            );
+
             foreach ($employeesToGenerate as $employee) {
                 $this->generateEmployee($employee, $month, $year, $cutoff, $onHold, $dateFrom, $dateTo, $coverageType);
             }
+
+            $this->releaseGuard->supersedeDraftLeaveCreditImpacts($legacyDraftPayrollIds);
 
             $generatedCount = $employeesToGenerate->count();
         });
@@ -386,6 +417,7 @@ class PayrollSalaryGenerationService
                     $query->whereNull('payrel')->orWhere('payrel', '<>', 1);
                 });
             $this->applyCoverageScope($legacyDraftRowsQuery, $coverageType, $dateFrom, $dateTo);
+            $this->excludeOtherBenefitRows($legacyDraftRowsQuery);
             $this->reverseLegacyProtectedDraftEffects($legacyDraftRowsQuery->lockForUpdate()->get());
 
             $deletePayrelease = DB::table('payrelease')
@@ -396,6 +428,7 @@ class PayrollSalaryGenerationService
                 ->where('onhold', $onHold);
 
             $this->applyCoverageScope($deletePayrelease, $coverageType, $dateFrom, $dateTo);
+            $this->excludeOtherBenefitRows($deletePayrelease);
             $count = $deletePayrelease->delete();
 
             $this->reverseAccountChargeDeductions($employeeIds, $month, $year, $cutoff, $onHold, $coverageType, $dateFrom, $dateTo);
@@ -416,6 +449,17 @@ class PayrollSalaryGenerationService
                 $this->applyCoverageScope($deleteBreakdown, $coverageType, $dateFrom, $dateTo, 'paycontribreak');
                 $deleteBreakdown->delete();
             }
+
+            $this->deleteTaxBaseAuditsForScope(
+                $employeeIds,
+                $month,
+                $year,
+                $cutoff,
+                $onHold,
+                $coverageType,
+                $dateFrom,
+                $dateTo
+            );
         });
 
         return $count;
@@ -591,7 +635,7 @@ class PayrollSalaryGenerationService
 
         if (!$employee) {
             return [
-                'label' => 'SSS Contribution',
+                'label' => $this->columnLabelFromKey($columnKey),
                 'employee_name' => '',
                 'list' => [],
                 'total' => 0,
@@ -600,6 +644,66 @@ class PayrollSalaryGenerationService
         }
 
         [$payType, $payId] = $this->parseColumnKey($columnKey);
+        if ($payType === 7) {
+            $employeeName = $this->employeeName($employee);
+            if (!Schema::hasTable('payroll_tax_base_audits')) {
+                return [
+                    'kind' => 'tax_base',
+                    'label' => 'Withholding Taxable Compensation',
+                    'employee_name' => $employeeName,
+                    'list' => [],
+                    'total' => 0,
+                    'total_text' => '0.00',
+                    'empty_message' => 'Tax-base audit storage is not installed. Run the payroll tax audit migration, then regenerate this draft.',
+                ];
+            }
+
+            $payrollRunKey = sprintf('%04d-%02d-%d-%s-%s-%s', $year, $month, $cutoff, $coverageType, $dateFrom, $dateTo);
+            $audit = DB::table('payroll_tax_base_audits')
+                ->where('emid', $employeeId)
+                ->where('payroll_run_key', $payrollRunKey)
+                ->where('onhold', $onHold)
+                ->first(['taxable_compensation', 'withholding_tax', 'breakdown_json', 'tax_calculation_json']);
+
+            if (!$audit) {
+                return [
+                    'kind' => 'tax_base',
+                    'label' => 'Withholding Taxable Compensation',
+                    'employee_name' => $employeeName,
+                    'list' => [],
+                    'total' => 0,
+                    'total_text' => '0.00',
+                    'empty_message' => 'This payroll draft has no saved tax-base breakdown yet. Regenerate this draft to capture its calculation inputs.',
+                ];
+            }
+
+            $items = json_decode((string) ($audit->breakdown_json ?? '[]'), true);
+            if (!is_array($items)) {
+                $items = [];
+            }
+            $taxableCompensation = round((float) ($audit->taxable_compensation ?? 0), 2);
+            $withholdingTax = round((float) ($audit->withholding_tax ?? 0), 2);
+            $taxCalculationDetails = json_decode((string) ($audit->tax_calculation_json ?? 'null'), true);
+            if (!is_array($taxCalculationDetails)) {
+                $taxCalculationDetails = null;
+            }
+            $taxCalculationNote = ($taxCalculationDetails['method'] ?? null) === 'tax_table'
+                ? 'The current payroll selects the bracket using the full taxable compensation base. BIR instructions select the bracket using taxable regular compensation and treat supplementary compensation separately; this setup does not classify every taxable benefit as regular or supplementary.'
+                : null;
+
+            return [
+                'kind' => 'tax_base',
+                'label' => 'Withholding Taxable Compensation',
+                'employee_name' => $employeeName,
+                'summary_text' => 'Withholding tax deducted this period: ₱' . number_format($withholdingTax, 2),
+                'list' => $items,
+                'total' => $taxableCompensation,
+                'total_text' => number_format($taxableCompensation, 2),
+                'tax_calculation' => $taxCalculationDetails,
+                'tax_calculation_note' => $taxCalculationNote,
+            ];
+        }
+
         if ($payType !== 4) {
             return [
                 'label' => $this->columnLabelFromKey($columnKey),
@@ -762,6 +866,18 @@ class PayrollSalaryGenerationService
         if ($dateTo && Schema::hasColumn($table, 'payroll_coverage_to')) {
             $query->where("{$table}.payroll_coverage_to", $dateTo);
         }
+    }
+
+    private function excludeOtherBenefitRows($query, string $table = 'payrelease'): void
+    {
+        if (!Schema::hasColumn($table, 'payroll_run_key')) {
+            return;
+        }
+
+        $query->where(function ($scope) use ($table): void {
+            $scope->whereNull("{$table}.payroll_run_key")
+                ->orWhere("{$table}.payroll_run_key", 'not like', 'other-benefits:%');
+        });
     }
 
     private function assertPayrollIsDraft(
@@ -1071,6 +1187,9 @@ class PayrollSalaryGenerationService
         if ($holidayPayBenefitId) {
             $holidayPay = $this->holidayPayAmount($employee, $salaryGrade, $dateFrom, $dateTo);
             $this->addReleaseRow($releaseRows, 3, $holidayPayBenefitId, $holidayPay, 0, 0);
+            if ($holidayPay > 0 && $this->benefitHasSssCon($holidayPayBenefitId)) {
+                $this->addBreakdownRow($breakdownRows, 3, $holidayPayBenefitId, $holidayPay);
+            }
         }
 
         $nightDifferentialBenefitId = $this->nightDifferentialBenefitId();
@@ -1085,6 +1204,9 @@ class PayrollSalaryGenerationService
                 $dateTo
             );
             $this->addReleaseRow($releaseRows, 3, $nightDifferentialBenefitId, $nightDifferential, 0, 0);
+            if ($nightDifferential > 0 && $this->benefitHasSssCon($nightDifferentialBenefitId)) {
+                $this->addBreakdownRow($breakdownRows, 3, $nightDifferentialBenefitId, $nightDifferential);
+            }
         }
 
         if ($previousSecondQuincena > 0) {
@@ -1094,9 +1216,14 @@ class PayrollSalaryGenerationService
         foreach ($this->overtimeRows((int) $employee->dtrid, $month, $year, $cutoff, $dateFrom, $dateTo, $coverageType) as $row) {
             $payId = (int) ($row->payid ?? 0);
             $amount = round((float) ($row->amount ?? 0), 2);
-            $this->addReleaseRow($releaseRows, 2, $payId, $amount, 0, 0);
+            // Apply the same Benefit setup tax flag used by scheduled benefits.
+            // Preserve the legacy taxable treatment if an OT posting has no
+            // matching benefit setup record.
+            $benefitTaxSetting = $this->benefitMeta()[$payId]['tax'] ?? null;
+            $payType = ($benefitTaxSetting === null || (int) $benefitTaxSetting === 1) ? 2 : 3;
+            $this->addReleaseRow($releaseRows, $payType, $payId, $amount, 0, 0);
             if ($amount > 0 && $this->benefitHasSssCon($payId)) {
-                $this->addBreakdownRow($breakdownRows, 2, $payId, $amount);
+                $this->addBreakdownRow($breakdownRows, $payType, $payId, $amount);
             }
         }
 
@@ -1123,16 +1250,20 @@ class PayrollSalaryGenerationService
         $serviceChargeBenefitId = $this->serviceChargeBenefitId();
         if ($serviceChargeBenefitId) {
             foreach ($this->serviceChargeFilings($employeeId, $month, $year, $cutoff, $coverageType) as $row) {
+                $serviceChargeAmount = round((float) ($row->service_charge_amount ?? 0), 2);
                 $this->addReleaseRow(
                     rows: $releaseRows,
                     payType: 3,
                     payId: $serviceChargeBenefitId,
-                    eeAmount: round((float) ($row->service_charge_amount ?? 0), 2),
+                    eeAmount: $serviceChargeAmount,
                     erAmount: 0,
                     lnid: 0,
                     serviceChargeFilingId: (int) ($row->id ?? 0),
                     serviceChargeSourceType: 'service_charge_filing'
                 );
+                if ($serviceChargeAmount > 0 && $this->benefitHasSssCon($serviceChargeBenefitId)) {
+                    $this->addBreakdownRow($breakdownRows, 3, $serviceChargeBenefitId, $serviceChargeAmount);
+                }
             }
         }
 
@@ -1153,6 +1284,9 @@ class PayrollSalaryGenerationService
                     travelOrderId: (int) ($row->id ?? 0),
                     travelOrderSourceType: (string) ($row->source_type ?? 'travel_order_allowance')
                 );
+                if ($amount > 0 && $this->benefitHasSssCon($travelAllowanceBenefitId)) {
+                    $this->addBreakdownRow($breakdownRows, 3, $travelAllowanceBenefitId, $amount);
+                }
             }
         }
 
@@ -1269,15 +1403,6 @@ class PayrollSalaryGenerationService
             }
         }
 
-        foreach ($this->withholdingTaxRows($employeeId, $cutoff, $coverageType, $obligatoryDeductionExempt) as $row) {
-            $payId = (int) ($row->payid ?? 0);
-            $amount = round((float) ($row->amount ?? 0), 2);
-            $this->addReleaseRow($releaseRows, 7, $payId, $amount, 0, 0);
-            if ($amount > 0 && (int) ($row->ssscon ?? 0) === 1) {
-                $this->addBreakdownRow($breakdownRows, 7, $payId, $amount);
-            }
-        }
-
         $sssScheduleRates = $sssId
             ? $this->deductionScheduleRates($sssId, $cutoff, $coverageType)
             : null;
@@ -1321,6 +1446,30 @@ class PayrollSalaryGenerationService
             }
         }
 
+        $taxBaseAudit = $this->taxableCompensationAuditFromReleaseRows($releaseRows);
+        $taxableCompensation = (float) $taxBaseAudit['total'];
+        $withholdingTax = 0.0;
+        $taxCalculationDetails = null;
+        foreach ($this->withholdingTaxRows(
+            $employeeId,
+            $cutoff,
+            $coverageType,
+            $obligatoryDeductionExempt,
+            $taxableCompensation,
+            (int) ($employee->taxexemp ?? 0),
+        ) as $row) {
+            $payId = (int) ($row->payid ?? 0);
+            $amount = round((float) ($row->amount ?? 0), 2);
+            $withholdingTax = round($withholdingTax + $amount, 2);
+            if (is_array($row->tax_details ?? null)) {
+                $taxCalculationDetails = $row->tax_details;
+            }
+            $this->addReleaseRow($releaseRows, 7, $payId, $amount, 0, 0);
+            if ($amount > 0 && (int) ($row->ssscon ?? 0) === 1) {
+                $this->addBreakdownRow($breakdownRows, 7, $payId, $amount);
+            }
+        }
+
         $grossEarnings = round(collect($releaseRows)
             ->filter(fn (array $row) => in_array((int) $row['paytype'], [1, 2, 3], true))
             ->sum(fn (array $row) => (float) $row['eeamt']), 2);
@@ -1342,7 +1491,7 @@ class PayrollSalaryGenerationService
         // so provisional generation never posts their financial ledger.
         foreach ($accountChargeRows->filter(fn (object $row): bool => ! in_array(
             ($row->charge_source_type ?? ''),
-            [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE],
+            [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_COMPANY_LOAN, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE],
             true,
         )) as $row) {
             $payId = (int) ($row->payid ?? 0);
@@ -1552,7 +1701,7 @@ class PayrollSalaryGenerationService
             if (!empty($row['employee_account_charge_id'])
                 && !empty($row['employee_account_charge_schedule_id'])
                 && empty($row['protected_snapshot_actions'])
-                && ! in_array(($row['charge_source_type'] ?? ''), [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE], true)) {
+                && ! in_array(($row['charge_source_type'] ?? ''), [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_COMPANY_LOAN, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE], true)) {
                 $this->accountChargeDeductionService()->postDeduction(
                     employeeId: $employeeId,
                     month: $month,
@@ -1597,6 +1746,22 @@ class PayrollSalaryGenerationService
                 DB::table('paycontribreak')->insert($breakdownPayload);
             }
         }
+
+        $this->saveTaxBaseAudit(
+            employeeId: $employeeId,
+            month: $month,
+            year: $year,
+            cutoff: $cutoff,
+            onHold: $onHold,
+            coverageType: $coverageType,
+            dateFrom: $dateFrom,
+            dateTo: $dateTo,
+            payrollRunKey: $payrollRunKey,
+            taxableCompensation: $taxableCompensation,
+            withholdingTax: $withholdingTax,
+            items: $taxBaseAudit['items'],
+            taxCalculationDetails: $taxCalculationDetails
+        );
     }
 
     /**
@@ -1668,10 +1833,7 @@ class PayrollSalaryGenerationService
 
     private function computeBasicSalary(object $employee, object $salaryGrade, string $dateFrom, string $dateTo, int $cutoff, string $coverageType = 'cutoff'): float
     {
-        $salaryBasis = EmployeeModel::effectiveSalaryBasis(
-            $employee->employee_type ?? null,
-            (int) ($employee->emstat ?? 0) === 1
-        );
+        $salaryBasis = $employee->salary_basis ?? EmployeeModel::SALARY_BASIS_ATTENDANCE_BASED;
         $dayRate = (float) ($salaryGrade->dayamt ?? 0);
         $usesFixedSalary = $salaryBasis === EmployeeModel::SALARY_BASIS_FIXED;
         $attendanceDays = $usesFixedSalary
@@ -1705,10 +1867,7 @@ class PayrollSalaryGenerationService
 
     private function holidayPayAmount(object $employee, object $salaryGrade, string $dateFrom, string $dateTo): float
     {
-        $salaryBasis = EmployeeModel::effectiveSalaryBasis(
-            $employee->employee_type ?? null,
-            (int) ($employee->emstat ?? 0) === 1
-        );
+        $salaryBasis = $employee->salary_basis ?? EmployeeModel::SALARY_BASIS_ATTENDANCE_BASED;
 
         if ($salaryBasis === EmployeeModel::SALARY_BASIS_FIXED) {
             return 0.0;
@@ -1734,7 +1893,7 @@ class PayrollSalaryGenerationService
             return 0.0;
         }
 
-        if ((string) ($employee->work_category ?? 'office') === 'non_office') {
+        if (! $this->isHolidayPayEligible($employee)) {
             return 0.0;
         }
 
@@ -1793,7 +1952,7 @@ class PayrollSalaryGenerationService
             return [];
         }
 
-        if ((string) ($employee->work_category ?? 'office') === 'non_office') {
+        if (! $this->isHolidayPayEligible($employee)) {
             return [];
         }
 
@@ -1869,6 +2028,11 @@ class PayrollSalaryGenerationService
         }
 
         return round($premiumDays, 4);
+    }
+
+    private function isHolidayPayEligible(object $employee): bool
+    {
+        return (bool) ($employee->holiday_pay_eligible ?? true);
     }
 
     /**
@@ -3428,7 +3592,7 @@ class PayrollSalaryGenerationService
         string $coverageType = 'cutoff'
     ): Collection
     {
-        if (!Schema::hasTable('emloan') || !Schema::hasTable('emloansched') || !Schema::hasTable('deduction') || !Schema::hasTable('deducsched')) {
+        if (!Schema::hasTable('emloan') || !Schema::hasTable('emloansched') || !Schema::hasTable('deduction')) {
             return collect();
         }
 
@@ -3440,13 +3604,27 @@ class PayrollSalaryGenerationService
             ? [$schedulePeriod]
             : array_values(array_unique([$cutoff, 3, 1, 2]));
 
-        $loanDeductionIds = DB::table('deduction as d')
+        // The dated emloansched rows are the payroll schedule for a loan.
+        // Do not gate them on deducsched: Company Loans does not use the
+        // generic deduction schedule table to define its repayment periods.
+        $loanDeductionQuery = DB::table('deduction as d')
             ->join('emloan as el', 'd.id', '=', 'el.deduction')
             ->join('emloansched as els', 'els.emloan', '=', 'el.id')
-            ->join('deducsched as ds', 'ds.deducid', '=', 'd.id')
             ->where('els.lmnth', $month)
             ->where('els.lyr', $year)
-            ->whereIn('els.lperiod', $configuredPeriods)
+            ->whereIn('els.lperiod', $configuredPeriods);
+        if (Schema::hasTable('company_loan_requests') && Schema::hasTable('employee_account_charges')) {
+            $loanDeductionQuery->whereNotExists(function ($query): void {
+                $query->selectRaw('1')
+                    ->from('company_loan_requests as clr')
+                    ->join('employee_account_charges as eac', function ($join): void {
+                        $join->on('eac.source_id', '=', 'clr.id')
+                            ->where('eac.source_type', '=', EmployeeAccountCharge::SOURCE_COMPANY_LOAN);
+                    })
+                    ->whereColumn('clr.emloan_id', 'el.id');
+            });
+        }
+        $loanDeductionIds = $loanDeductionQuery
             ->groupBy('el.deduction')
             ->pluck('el.deduction')
             ->map(fn ($id) => (int) $id)
@@ -3459,16 +3637,26 @@ class PayrollSalaryGenerationService
         $rows = collect();
 
         foreach ($loanDeductionIds as $deductionId) {
-            $loanItems = DB::table('emloansched as els')
+            $loanItemsQuery = DB::table('emloansched as els')
                 ->join('emloan as el', 'els.emloan', '=', 'el.id')
                 ->leftJoin('deduction as d', 'd.id', '=', 'el.deduction')
                 ->where('el.employee', $employeeId)
                 ->where('el.deduction', $deductionId)
                 ->where('els.lmnth', $month)
                 ->where('els.lyr', $year)
-                ->whereIn('els.lperiod', $employeePeriods)
-                ->orderBy('el.id')
-                ->get([
+                ->whereIn('els.lperiod', $employeePeriods);
+            if (Schema::hasTable('company_loan_requests') && Schema::hasTable('employee_account_charges')) {
+                $loanItemsQuery->whereNotExists(function ($query): void {
+                    $query->selectRaw('1')
+                        ->from('company_loan_requests as clr')
+                        ->join('employee_account_charges as eac', function ($join): void {
+                            $join->on('eac.source_id', '=', 'clr.id')
+                                ->where('eac.source_type', '=', EmployeeAccountCharge::SOURCE_COMPANY_LOAN);
+                        })
+                        ->whereColumn('clr.emloan_id', 'el.id');
+                });
+            }
+            $loanItems = $loanItemsQuery->orderBy('el.id')->get([
                     'el.id as lnid',
                     'el.deduction as payid',
                     'els.lperiod',
@@ -3639,7 +3827,9 @@ class PayrollSalaryGenerationService
         int $employeeId,
         int $cutoff,
         string $coverageType = 'cutoff',
-        bool $obligatoryDeductionExempt = false
+        bool $obligatoryDeductionExempt = false,
+        float $taxableCompensation = 0.0,
+        int $employeeTaxTableId = 0,
     ): Collection
     {
         if (!Schema::hasTable('emdeduc') || !Schema::hasTable('deduction') || !Schema::hasTable('deducsched')) {
@@ -3663,16 +3853,103 @@ class PayrollSalaryGenerationService
             $amountSelect = "CASE WHEN COALESCE(d.obliga,0) = 1 THEN {$extraSelect} ELSE {$amountSelect} END";
         }
 
-        $withholdingDeduction = DB::table('deducsched as ds')
+        $withholdingDeductionQuery = DB::table('deducsched as ds')
             ->join('deduction as d', 'ds.deducid', '=', 'd.id')
             ->where('d.deductype', '4')
-            ->where('ds.schedtype', $schedulePeriod)
+            ->where('ds.schedtype', $schedulePeriod);
+
+        $assignedTaxDeductionId = null;
+        if (
+            $employeeTaxTableId > 0
+            && Schema::hasTable('taxtablename')
+            && Schema::hasColumn('taxtablename', 'deduction')
+        ) {
+            $assignedTaxDeductionId = (int) DB::table('taxtablename')
+                ->where('id', $employeeTaxTableId)
+                ->value('deduction') ?: null;
+        }
+
+        if ($assignedTaxDeductionId !== null) {
+            // A rate row can exist for ordinary deductions too. Resolve the
+            // scheduled withholding deduction from this employee's assigned
+            // tax table, which has an explicit deduction owner.
+            $withholdingDeductionQuery->where('d.id', $assignedTaxDeductionId);
+        } else {
+            // Legacy records may not have employee.taxexemp populated. In that
+            // case, use the explicitly named tax deduction instead of the
+            // first deductype=4 item (which can be a loan).
+            $withholdingDeductionQuery->where(function ($query) {
+                $query->whereRaw('LOWER(COALESCE(d.name, "")) LIKE ?', ['%tax%']);
+                if (Schema::hasColumn('deduction', 'code')) {
+                    $query->orWhereRaw('LOWER(COALESCE(d.code, "")) LIKE ?', ['%tax%']);
+                }
+            });
+            if (Schema::hasTable('taxtablename') && Schema::hasColumn('taxtablename', 'deduction')) {
+                $withholdingDeductionQuery->whereExists(function ($query) {
+                    $query->selectRaw('1')
+                        ->from('taxtablename as tax_table')
+                        ->whereColumn('tax_table.deduction', 'd.id')
+                        ->whereNotNull('tax_table.taxtitle')
+                        ->whereRaw("TRIM(tax_table.taxtitle) <> ''");
+                });
+            }
+        }
+
+        $withholdingDeduction = $withholdingDeductionQuery
             ->orderBy('d.id')
-            ->first(['d.id']);
+            ->first([
+                'd.id',
+                'd.contritype',
+                'ds.econtri',
+            ]);
 
         if (!$withholdingDeduction) {
             return collect();
         }
+
+        $periodMatchesTable = $coverageType !== 'weekly'
+            && (
+                ((int) ($withholdingDeduction->contritype ?? 0) === 2 && in_array($cutoff, [1, 2], true))
+                || ((int) ($withholdingDeduction->contritype ?? 0) === 1 && $cutoff === 3)
+            );
+
+        $calculatedAmount = null;
+        $taxCalculationDetails = null;
+        if ($periodMatchesTable) {
+            if ($obligatoryDeductionExempt) {
+                $calculatedAmount = 0.0;
+                $taxCalculationDetails = [
+                    'method' => 'exempt',
+                    'explanation' => 'Withholding tax was set to zero because the employee is exempt from obligatory deductions.',
+                    'tax' => 0.0,
+                ];
+            } else {
+                $taxCalculationDetails = $this->withholdingTaxCalculator->calculateDetailed(
+                    employeeId: $employeeId,
+                    deductionId: (int) $withholdingDeduction->id,
+                    taxableCompensation: $taxableCompensation,
+                    employeeSharePercent: (float) ($withholdingDeduction->econtri ?? 100),
+                    employeeTaxTableId: $employeeTaxTableId > 0 ? $employeeTaxTableId : null,
+                );
+                $calculatedAmount = $taxCalculationDetails['tax'] ?? null;
+            }
+
+            if ($calculatedAmount !== null) {
+                $taxCalculationDetails['payroll_period'] = (int) ($withholdingDeduction->contritype ?? 0) === 1
+                    ? 'Monthly'
+                    : 'Semi-monthly';
+                return collect([ (object) [
+                    'payid' => (int) $withholdingDeduction->id,
+                    'amount' => $calculatedAmount,
+                    'ssscon' => 0,
+                    'tax_details' => $taxCalculationDetails,
+                ]])->filter(fn ($row) => (float) $row->amount != 0.0)->values();
+            }
+        }
+
+        $fallbackReason = $periodMatchesTable
+            ? 'A usable tax table could not be resolved, so the scheduled employee tax deduction amount was used.'
+            : 'This payroll coverage does not match the configured monthly or semi-monthly tax-table period, so the scheduled employee tax deduction amount was used.';
 
         return DB::table('emdeduc as ed')
             ->join('deduction as d', 'd.id', '=', 'ed.deducid')
@@ -3681,8 +3958,182 @@ class PayrollSalaryGenerationService
             ->where("ed.{$periodColumn}", $schedulePeriod)
             ->selectRaw("d.id as payid, {$amountSelect} as amount, COALESCE(d.ssscon,0) as ssscon")
             ->get()
+            ->map(function ($row) use ($fallbackReason) {
+                $row->tax_details = [
+                    'method' => 'scheduled_deduction',
+                    'explanation' => $fallbackReason,
+                    'tax' => round((float) ($row->amount ?? 0), 2),
+                ];
+
+                return $row;
+            })
             ->filter(fn ($row) => (float) $row->amount != 0.0)
             ->values();
+    }
+
+    /**
+     * Build the configured taxable compensation base from the same earnings
+     * and deduction rows that will be written to this payroll draft.
+     * Mandatory employee contributions reduce the BIR compensation base.
+     * Other deductions reduce it only when their Taxable flag is enabled.
+     *
+     * @param array<int, array<string, mixed>> $releaseRows
+     */
+    private function taxableCompensationAuditFromReleaseRows(array $releaseRows): array
+    {
+        $taxableCompensation = 0.0;
+        $items = [];
+        $benefitMeta = $this->benefitMeta();
+        $deductionMeta = $this->deductionMeta();
+
+        foreach ($releaseRows as $row) {
+            $payType = (int) ($row['paytype'] ?? 0);
+            $payId = (int) ($row['payid'] ?? 0);
+            $amount = round((float) ($row['eeamt'] ?? 0), 2);
+            if ($amount == 0.0) {
+                continue;
+            }
+
+            $impact = 0.0;
+            $reason = '';
+
+            if ($payType === 1 || $payType === 2) {
+                $impact = $amount;
+                $reason = $payType === 1
+                    ? 'Included as basic salary.'
+                    : 'Included as payroll compensation (pay type 2).';
+            } elseif ($payType === 3) {
+                if ((int) ($benefitMeta[$payId]['tax'] ?? 0) === 1) {
+                    $impact = $amount;
+                    $reason = 'Included because the Benefit setup Taxable checkbox is on.';
+                } else {
+                    $reason = 'Excluded because the Benefit setup Taxable checkbox is off.';
+                }
+            } elseif (in_array($payType, [4, 6], true)) {
+                $deduction = $deductionMeta[$payId] ?? null;
+                if ($deduction !== null) {
+                    $isTaxable = (int) ($deduction['taxable'] ?? 0) === 1;
+                    $exemptionKey = $this->deductionExemptionKey((object) $deduction);
+                    if ($isTaxable || $exemptionKey !== null) {
+                        $impact = -$amount;
+                        $reason = $isTaxable
+                            ? 'Reduces the base because the Deduction setup Taxable checkbox is on.'
+                            : 'Reduces the base as a mandatory employee ' . strtoupper((string) $exemptionKey) . ' contribution.';
+                    } else {
+                        $reason = 'Excluded because it is not marked Taxable and is not identified as a mandatory contribution.';
+                    }
+                } else {
+                    $reason = 'Excluded because the deduction setup record could not be found.';
+                }
+            } elseif ($payType === 5) {
+                $reason = 'Excluded: loan deductions do not reduce this tax base.';
+            } elseif ($payType === 7) {
+                $reason = 'Excluded: withholding tax is calculated after this base, so it is not part of its own calculation.';
+            } else {
+                $reason = 'Excluded because this payroll item type is not used in the withholding tax base.';
+            }
+
+            $taxableCompensation = round($taxableCompensation + $impact, 2);
+            $items[] = [
+                'no' => count($items) + 1,
+                'title' => $this->breakdownTitle($payType, $payId),
+                'source_amount' => $amount,
+                'source_amount_text' => '₱' . number_format($amount, 2),
+                'impact' => round($impact, 2),
+                'amount_text' => ($impact > 0 ? '+' : ($impact < 0 ? '−' : '')) . '₱' . number_format(abs($impact), 2),
+                'detail_text' => 'Payroll amount ₱' . number_format($amount, 2) . ' · ' . $reason,
+            ];
+        }
+
+        $taxableCompensation = round($taxableCompensation, 2);
+        if ($taxableCompensation < 0) {
+            $floorAdjustment = round(abs($taxableCompensation), 2);
+            $items[] = [
+                'no' => count($items) + 1,
+                'title' => 'Minimum taxable compensation adjustment',
+                'source_amount' => $floorAdjustment,
+                'source_amount_text' => '₱' . number_format($floorAdjustment, 2),
+                'impact' => $floorAdjustment,
+                'amount_text' => '+₱' . number_format($floorAdjustment, 2),
+                'detail_text' => 'Adjustment · Taxable compensation cannot be less than 0.00.',
+            ];
+            $taxableCompensation = 0.0;
+        }
+
+        return [
+            'total' => max(0.0, $taxableCompensation),
+            'items' => $items,
+        ];
+    }
+
+    private function saveTaxBaseAudit(
+        int $employeeId,
+        int $month,
+        int $year,
+        int $cutoff,
+        int $onHold,
+        string $coverageType,
+        string $dateFrom,
+        string $dateTo,
+        string $payrollRunKey,
+        float $taxableCompensation,
+        float $withholdingTax,
+        array $items,
+        ?array $taxCalculationDetails
+    ): void {
+        if (!Schema::hasTable('payroll_tax_base_audits')) {
+            return;
+        }
+
+        $now = now();
+        DB::table('payroll_tax_base_audits')->updateOrInsert(
+            [
+                'emid' => $employeeId,
+                'payroll_run_key' => $payrollRunKey,
+                'onhold' => $onHold,
+            ],
+            [
+                'lmnth' => $month,
+                'lyr' => $year,
+                'payprd' => $cutoff,
+                'payroll_coverage_type' => $coverageType,
+                'payroll_coverage_from' => $dateFrom,
+                'payroll_coverage_to' => $dateTo,
+                'taxable_compensation' => round($taxableCompensation, 2),
+                'withholding_tax' => round($withholdingTax, 2),
+                'breakdown_json' => json_encode($items, JSON_THROW_ON_ERROR),
+                'tax_calculation_json' => $taxCalculationDetails === null
+                    ? null
+                    : json_encode($taxCalculationDetails, JSON_THROW_ON_ERROR),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]
+        );
+    }
+
+    private function deleteTaxBaseAuditsForScope(
+        Collection $employeeIds,
+        int $month,
+        int $year,
+        int $cutoff,
+        int $onHold,
+        string $coverageType,
+        ?string $dateFrom,
+        ?string $dateTo
+    ): void {
+        if (!Schema::hasTable('payroll_tax_base_audits') || $employeeIds->isEmpty()) {
+            return;
+        }
+
+        $query = DB::table('payroll_tax_base_audits')
+            ->whereIn('emid', $employeeIds)
+            ->where('lmnth', $month)
+            ->where('lyr', $year)
+            ->where('payprd', $cutoff)
+            ->where('onhold', $onHold);
+
+        $this->applyCoverageScope($query, $coverageType, $dateFrom, $dateTo, 'payroll_tax_base_audits');
+        $query->delete();
     }
 
     private function buildDisplayColumns(Collection $releaseRows): array
@@ -3768,7 +4219,7 @@ class PayrollSalaryGenerationService
                     'paytype' => 7,
                     'payid' => $payId,
                     'sign' => -1,
-                    'clickable' => false,
+                    'clickable' => true,
                 ];
             }
         }
@@ -4211,8 +4662,14 @@ class PayrollSalaryGenerationService
             return $this->deductionMetaMap;
         }
 
-        foreach (DB::table('deduction')->get(['id', 'name', 'taxable', 'ssscon']) as $row) {
+        $columns = ['id', 'name', 'taxable', 'ssscon'];
+        if (Schema::hasColumn('deduction', 'code')) {
+            $columns[] = 'code';
+        }
+
+        foreach (DB::table('deduction')->get($columns) as $row) {
             $this->deductionMetaMap[(int) $row->id] = [
+                'code' => (string) ($row->code ?? ''),
                 'name' => (string) ($row->name ?? ''),
                 'taxable' => (int) ($row->taxable ?? 0),
                 'ssscon' => (int) ($row->ssscon ?? 0),

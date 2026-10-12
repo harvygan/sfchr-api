@@ -1076,7 +1076,7 @@
                         </table>
                     </div>
                 </div>
-                <div class="dt-bottom-host" data-table-host="retentionRequestsTable"></div>
+                <div class="dt-bottom-host" data-table-host="retentionRequestsTable" data-page-window="adjacent"></div>
             </div>
             <div class="d-none" id="retentionStopView">
                 <div class="retention-request-table-shell">
@@ -1088,7 +1088,7 @@
                             </table>
                         </div>
                     </div>
-                    <div class="dt-bottom-host" data-table-host="retentionStopTable"></div>
+                    <div class="dt-bottom-host" data-table-host="retentionStopTable" data-page-window="adjacent"></div>
                 </div>
             </div>
         </div>
@@ -1419,6 +1419,6 @@ window.pageConfig = {
     csrfToken: @json(csrf_token())
 };
 </script>
-<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/transaction/retention_requests.js') }}?v={{ filemtime(public_path('js/transaction/retention_requests.js')) }}"></script>
 @endpush

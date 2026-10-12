@@ -6,10 +6,11 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/service_charge.css') }}?v={{ filemtime(public_path('assets/css/employee_page/service_charge.css')) }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section employee-filing-page" id="serviceChargePage" role="tabpanel">
+<div class="page-section employee-filing-page transaction-dtr-pagination-page" id="serviceChargePage" role="tabpanel">
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
@@ -97,7 +98,7 @@
             </table>
           </div>
         </div>
-        <div class="dt-bottom-host" data-table-host="serviceChargeTable"></div>
+        <div class="dt-bottom-host" data-table-host="serviceChargeTable" data-page-window="adjacent"></div>
       </div>
     </div>
   </div>

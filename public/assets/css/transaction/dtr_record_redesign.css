@@ -10,7 +10,6 @@
   flex-direction: column;
   min-height: min(760px, calc(100vh - 350px));
   overflow: hidden;
-  border: 1px solid #edf1f6 !important;
   border-radius: 16px;
 }
 
@@ -132,93 +131,123 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
-  min-height: 360px;
-  height: clamp(360px, calc(100vh - 560px), 640px);
+  min-height: 0;
   overflow: hidden;
   background: #fff;
-  border: 1px solid var(--dtr-border);
-  border-radius: 12px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: .65rem;
 }
 
 #dtrrecord .dtr-table-shell .dataTables_wrapper,
 #dtrrecord .dtr-table-shell .dt-container {
+  display: block;
+  width: 100% !important;
+  min-width: 100%;
+  overflow: visible;
+}
+
+#dtrrecord .dtr-table-shell .dataTables_wrapper {
+  display: flex;
+  flex-direction: column;
+}
+
+#dtrrecord .dtr-table-responsive {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
   min-height: 0;
-  height: 100%;
-  margin: 0;
+  overflow: hidden;
 }
 
-#dtrrecord .dtr-main-scroll {
+#dtrrecord .dtr-table-scroll {
   position: relative;
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  height: 0;
   min-width: 0;
   min-height: 0;
-  overflow: auto;
-  scrollbar-color: #cbd5e1 #f1f5f9;
-  scrollbar-width: thin;
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: auto;
+  background: #fff;
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
 }
 
-#dtrrecord .dtr-main-scroll::-webkit-scrollbar {
-  width: 9px;
-  height: 9px;
+#dtrrecord .dtr-table-shell .dt-scroll {
+  display: block;
+  width: 100%;
+  min-width: 100%;
+  overflow: visible;
 }
 
-#dtrrecord .dtr-main-scroll::-webkit-scrollbar-track {
-  background: #f1f5f9;
-}
-
-#dtrrecord .dtr-main-scroll::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border: 2px solid #f1f5f9;
-  border-radius: 999px;
-}
-
-#dtrrecord #dtrTable {
+#dtrrecord .dtr-table-shell table {
+  table-layout: auto;
   width: 100% !important;
-  min-width: 1050px;
+  min-width: 1080px !important;
   margin: 0 !important;
   border-collapse: separate;
   border-spacing: 0;
 }
 
-#dtrrecord #dtrTable thead th {
-  position: sticky;
-  z-index: 2;
-  top: 0;
-  padding: 10px 12px;
-  color: #334155;
-  background: #f8fafc;
-  border-top: 0;
-  border-bottom: 1px solid #dbe3ed;
-  font-size: .76rem;
-  font-weight: 700;
+#dtrrecord .dtr-table-shell th,
+#dtrrecord .dtr-table-shell td {
+  padding: .65rem .75rem;
+  vertical-align: middle;
   white-space: nowrap;
 }
 
+#dtrrecord #dtrTable thead th {
+  position: sticky;
+  z-index: 30;
+  top: 0;
+  color: #1f2937;
+  font-size: .875rem;
+  font-weight: 700;
+  letter-spacing: normal;
+  line-height: 1.25;
+  background: #f8fafc;
+  background-clip: padding-box;
+  border-bottom: 1px solid #cfd7e1;
+}
+
 #dtrrecord #dtrTable tbody td {
-  padding: 9px 12px;
   color: #334155;
-  border-color: #edf1f6;
-  font-size: .86rem;
-  vertical-align: middle;
+  font-size: .9rem;
+  line-height: 1.3;
+  background: #fff;
+}
+
+#dtrrecord #dtrTable tbody tr:nth-child(even) > td:not(.dataTables_empty):not(.dt-empty) {
+  background: #fcfcfd;
+}
+
+#dtrrecord #dtrTable tbody tr:hover > td:not(.dataTables_empty):not(.dt-empty) {
+  background: #f8fbff;
 }
 
 #dtrrecord #dtrTable tbody td:nth-child(4) {
-  white-space: normal;
+  white-space: nowrap;
 }
 
 #dtrrecord #dtrTable tbody tr:last-child td {
   border-bottom: 0;
 }
 
-#dtrrecord #dtrTable tbody td.dataTables_empty {
-  height: 84px;
-  color: var(--dtr-muted);
-  text-align: center;
+#dtrrecord #dtrTable tbody td.dataTables_empty,
+#dtrrecord #dtrTable tbody td.dt-empty {
+  height: 52px;
+  padding: .8rem 1rem !important;
+  text-align: center !important;
+  vertical-align: middle;
+  width: 100%;
+  min-width: 0 !important;
+  white-space: normal !important;
 }
 
 #dtrrecord .dtr-main-footer {
@@ -309,12 +338,107 @@
   color: #a8b2c0 !important;
 }
 
+#dtrrecord .dt-bottom-host {
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  background: #fff;
+  border-top: 1px solid rgba(15, 23, 42, .08);
+  overflow: hidden;
+}
+
+#dtrrecord .dt-bottom-host:empty {
+  display: none;
+}
+
+#dtrrecord .dt-bottom {
+  display: grid;
+  grid-template-columns: max-content 1fr max-content;
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+}
+
+#dtrrecord .dt-footer__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+#dtrrecord .dt-footer__select {
+  width: 70px;
+  min-width: 70px;
+  height: 38px;
+  padding: 0 30px 0 12px;
+  border: 1px solid rgba(15, 23, 42, .14);
+  border-radius: 8px;
+  background-color: #fff;
+  box-shadow: none !important;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+#dtrrecord .dt-footer__info {
+  min-width: 0;
+  color: #374151;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: center;
+  white-space: nowrap;
+}
+
+#dtrrecord .dt-footer__paginate {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+#dtrrecord .dt-page-btn {
+  display: inline-flex;
+  min-width: 34px;
+  height: 38px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: #fff;
+  color: #475569;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#dtrrecord .dt-page-btn:hover:not(.is-disabled):not(.is-active),
+#dtrrecord .dt-page-btn.is-active {
+  border-color: rgba(15, 23, 42, .14);
+  background: #f8fafc;
+  color: #111827;
+}
+
+#dtrrecord .dt-page-btn.is-disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
 #dtrrecord .dtr-header-actions .btn,
-#dtrrecord .dtr-main-scroll .btn {
+#dtrrecord .dtr-table-scroll .btn {
   border-radius: 7px;
 }
 
-#dtrrecord .dtr-main-scroll .d-flex.justify-content-center.gap-1 > .btn {
+#dtrrecord .dtr-table-scroll .d-flex.justify-content-end.gap-1 > .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -594,27 +718,20 @@
   }
 
   #dtrrecord .dtr-table-shell {
-    flex: 0 0 auto;
-    height: 460px;
-    min-height: 300px;
+    flex: 1 1 auto;
+    min-height: 0;
   }
 
-  #dtrrecord .dtr-main-footer {
-    grid-template-columns: 1fr 1fr;
+  #dtrrecord .dt-bottom {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 8px;
   }
 
-  #dtrrecord .dtr-main-footer .dataTables_info,
-  #dtrrecord .dtr-main-footer .dt-info {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    justify-self: start;
-    text-align: left;
-  }
-
-  #dtrrecord .dtr-main-footer .dataTables_paginate,
-  #dtrrecord .dtr-main-footer .dt-paging {
-    grid-column: 2;
-    grid-row: 1;
+  #dtrrecord .dt-footer__paginate {
+    justify-self: center;
+    max-width: 100%;
+    overflow-x: auto;
   }
 
   #latePostModal .dtr-post-dialog {
@@ -646,18 +763,12 @@
   }
 
   #dtrrecord .dtr-table-shell {
-    height: 420px;
+    flex: 1 1 auto;
+    min-height: 0;
   }
 
-  #dtrrecord .dtr-main-footer {
-    gap: 5px;
+  #dtrrecord .dt-bottom {
     padding: 8px;
-  }
-
-  #dtrrecord .dtr-main-footer .dataTables_paginate,
-  #dtrrecord .dtr-main-footer .dt-paging {
-    max-width: 100%;
-    overflow-x: auto;
   }
 
   #latePostModal .dtr-post-header {
@@ -671,5 +782,732 @@
 
   #latePostModal .late-leave-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Leave Credit tab layout. Keep the Salary pane's existing presentation intact. */
+#latePostModal:has(#lateLeavePane.show) .modal-dialog {
+  width: min(1320px, calc(100% - 1rem));
+  max-width: 1320px;
+  margin: .5rem auto;
+}
+
+#latePostModal:has(#lateLeavePane.show) .late-post-wrap {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 1rem);
+}
+
+#latePostModal:has(#lateLeavePane.show) .late-post-wrap > .modal-body {
+  min-height: 0;
+  padding: 14px 16px !important;
+  background: #f4f7fb;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+#latePostModal:has(#lateLeavePane.show) .late-post-wrap > .modal-footer {
+  flex: 0 0 auto;
+}
+
+#latePostModal .late-leave-pane {
+  min-width: 0;
+}
+
+#latePostModal .late-leave-pane.show {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 10px;
+}
+
+#latePostModal .late-leave-pane.show > .late-leave-panel:first-child {
+  grid-column: 1;
+  grid-row: 1;
+  margin-bottom: 0 !important;
+}
+
+#latePostModal .late-leave-pane.show > #lateLeaveCreditSummary {
+  grid-column: 2;
+  grid-row: 1;
+  margin-bottom: 0 !important;
+}
+
+#latePostModal .late-leave-pane.show > #lateLeaveCreditBalances,
+#latePostModal .late-leave-pane.show > .late-leave-source-panel,
+#latePostModal .late-leave-pane.show > #lateLeaveSourceBreakdownWrap,
+#latePostModal .late-leave-pane.show > .late-leave-post-period {
+  grid-column: 1 / -1;
+}
+
+#latePostModal .late-leave-pane > .late-leave-panel,
+#latePostModal .late-leave-pane > .late-leave-post-period {
+  margin-bottom: 10px !important;
+  padding: 12px;
+  border-radius: 10px;
+}
+
+#latePostModal .late-leave-pane > .late-leave-panel:last-child {
+  margin-bottom: 0 !important;
+}
+
+#latePostModal .late-leave-pane > .late-leave-post-period:last-child {
+  margin-bottom: 0 !important;
+}
+
+#latePostModal .late-leave-pane .late-leave-section-title {
+  gap: 10px;
+  margin-bottom: 9px;
+}
+
+#latePostModal .late-leave-pane .late-leave-section-title .fw-semibold {
+  font-size: 1rem;
+}
+
+#latePostModal .late-leave-pane .late-leave-section-title .small {
+  font-size: .8rem;
+  line-height: 1.35;
+}
+
+#latePostModal .late-leave-pane > .late-leave-panel:first-child > .row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+#latePostModal .late-leave-pane > .late-leave-panel:first-child > .row > [class*="col-"] {
+  width: auto;
+  min-width: 0;
+  padding: 0;
+}
+
+#latePostModal .late-leave-pane .late-leave-selection-card {
+  padding: 11px 12px;
+  border-radius: 9px;
+}
+
+#latePostModal .late-leave-pane .late-leave-selection-card .small {
+  font-size: .8rem;
+  line-height: 1.35;
+}
+
+#latePostModal .late-leave-pane .late-leave-selection-card .form-label {
+  margin-top: 8px !important;
+}
+
+#latePostModal .late-leave-pane .late-leave-selection-card .form-control-lg {
+  height: 42px;
+  min-height: 42px;
+  padding: 7px 11px;
+  font-size: 1rem;
+}
+
+#latePostModal .late-leave-pane .late-leave-summary-card > .row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+#latePostModal .late-leave-pane .late-leave-summary-card > .row > .late-leave-summary-item {
+  width: auto;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+#latePostModal .late-leave-pane .late-leave-summary-item .small {
+  min-height: 30px;
+  font-size: .7rem;
+  line-height: 1.2;
+}
+
+#latePostModal .late-leave-pane .late-leave-summary-item .fw-semibold {
+  font-size: .88rem;
+}
+
+#latePostModal .late-leave-pane .late-leave-summary-card > .row {
+  column-gap: 18px;
+  row-gap: 8px;
+}
+
+#latePostModal .late-leave-pane .late-leave-balance-grid {
+  gap: 10px;
+}
+
+#latePostModal .late-leave-pane .late-leave-source-panel > .row,
+#latePostModal .late-leave-pane .late-leave-post-period .post-form-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+#latePostModal .late-leave-pane .late-leave-post-period .post-form-actions {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+#latePostModal .late-leave-pane .late-leave-source-panel > .row > [class*="col-"],
+#latePostModal .late-leave-pane .late-leave-post-period .post-form-actions > [class*="col-"] {
+  width: auto;
+  min-width: 0;
+  padding: 0;
+}
+
+#latePostModal .late-leave-pane .late-leave-source-panel .fw-semibold {
+  color: #1e293b;
+  font-size: .88rem;
+}
+
+#latePostModal .late-leave-pane .late-leave-post-period .form-label {
+  margin-bottom: 4px;
+  font-size: .74rem;
+}
+
+#latePostModal .late-leave-pane .late-leave-post-period .form-select {
+  min-height: 38px;
+  height: 38px;
+  font-size: .84rem;
+}
+
+#latePostModal .late-leave-pane #lateLeaveSourceBreakdownWrap {
+  margin-bottom: 10px !important;
+}
+
+@media (max-width: 900px) {
+  #latePostModal .late-leave-pane .late-leave-summary-card > .row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767.98px) {
+  #latePostModal:has(#lateLeavePane.show) .modal-dialog {
+    width: calc(100% - 1rem);
+  }
+
+  #latePostModal:has(#lateLeavePane.show) .late-post-wrap {
+    max-height: calc(100vh - 1rem);
+  }
+
+  #latePostModal .late-leave-pane > .late-leave-panel:first-child > .row,
+  #latePostModal .late-leave-pane .late-leave-source-panel > .row,
+  #latePostModal .late-leave-pane .late-leave-post-period .post-form-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #latePostModal .late-leave-pane.show {
+    display: block;
+  }
+
+  #latePostModal .late-leave-pane.show > .late-leave-panel:first-child,
+  #latePostModal .late-leave-pane.show > #lateLeaveCreditSummary {
+    margin-bottom: 10px !important;
+  }
+
+  #latePostModal .late-leave-pane .late-leave-summary-card > .row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #latePostModal .late-leave-pane .late-leave-section-title {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  #latePostModal .late-leave-pane .late-leave-section-title > .btn {
+    align-self: flex-start;
+  }
+}
+
+@media (max-width: 420px) {
+  #latePostModal .late-leave-pane .late-leave-summary-card > .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #latePostModal:has(#lateLeavePane.show) .late-post-wrap > .modal-footer {
+    padding: 9px 12px !important;
+  }
+
+  #latePostModal .late-post-wrap > .modal-footer .btn {
+    min-height: 36px;
+    padding-inline: 11px;
+    font-size: .82rem;
+  }
+}
+
+/* Compact Leave Credit modal frame and spacing. */
+#latePostModal:has(#lateLeavePane.show) .modal-dialog {
+  width: min(1080px, calc(100% - 1rem));
+  max-width: 1080px;
+}
+
+#latePostModal:has(#lateLeavePane.show) .late-post-wrap {
+  max-height: calc(100vh - 1rem);
+  border-radius: 12px;
+}
+
+#latePostModal:has(#lateLeavePane.show) .late-post-wrap > .modal-header {
+  min-height: 52px;
+  padding: 9px 14px !important;
+}
+
+#latePostModal:has(#lateLeavePane.show) .late-post-wrap > .modal-body {
+  padding: 9px 12px !important;
+}
+
+#latePostModal:has(#lateLeavePane.show) .late-post-wrap > .modal-footer {
+  min-height: 50px;
+  padding: 7px 12px !important;
+}
+
+#latePostModal:has(#lateLeavePane.show) #latePostEmployeeName {
+  margin-bottom: 6px !important;
+  font-size: .95rem;
+}
+
+#latePostModal:has(#lateLeavePane.show) #latePostTabs {
+  margin-bottom: 8px !important;
+}
+
+#latePostModal .late-leave-pane.show {
+  gap: 6px;
+}
+
+#latePostModal .late-leave-pane > .late-leave-panel,
+#latePostModal .late-leave-pane > .late-leave-post-period {
+  margin-bottom: 6px !important;
+  padding: 9px;
+  border-radius: 8px;
+}
+
+#latePostModal .late-leave-pane .late-leave-section-title {
+  gap: 7px;
+  margin-bottom: 6px;
+}
+
+#latePostModal .late-leave-pane .late-leave-section-title .fw-semibold {
+  font-size: .9rem;
+}
+
+#latePostModal .late-leave-pane .late-leave-section-title .small,
+#latePostModal .late-leave-pane .late-leave-selection-card .small {
+  font-size: .72rem;
+  line-height: 1.25;
+}
+
+#latePostModal .late-leave-pane > .late-leave-panel:first-child > .row,
+#latePostModal .late-leave-pane .late-leave-source-panel > .row,
+#latePostModal .late-leave-pane .late-leave-post-period .post-form-actions {
+  gap: 6px;
+}
+
+#latePostModal .late-leave-pane .late-leave-selection-card {
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+
+#latePostModal .late-leave-pane .late-leave-selection-card .selection-title {
+  font-size: .72rem;
+}
+
+#latePostModal .late-leave-pane .late-leave-selected-bucket {
+  margin-top: 6px;
+  padding: 6px 8px;
+}
+
+#latePostModal .late-leave-pane .late-leave-selection-card .form-label {
+  margin-top: 6px !important;
+  margin-bottom: 3px !important;
+  font-size: .78rem;
+}
+
+#latePostModal .late-leave-pane .late-leave-selection-card .form-control-lg {
+  height: 36px;
+  min-height: 36px;
+  padding: 5px 9px;
+  font-size: .9rem;
+}
+
+#latePostModal .late-leave-pane .late-leave-selection-card .d-flex {
+  margin-top: 6px !important;
+  font-size: .72rem;
+}
+
+#latePostModal .late-leave-pane .late-leave-summary-card > .row {
+  column-gap: 12px;
+  row-gap: 5px;
+}
+
+#latePostModal .late-leave-pane .late-leave-summary-item .small {
+  min-height: 24px;
+  font-size: .65rem;
+}
+
+#latePostModal .late-leave-pane .late-leave-summary-item .fw-semibold {
+  font-size: .78rem;
+}
+
+#latePostModal .late-leave-pane #lateLeaveModeHelp .form-text {
+  margin-top: 8px !important;
+  font-size: .72rem;
+}
+
+#latePostModal .late-leave-pane .alert {
+  margin-top: 8px !important;
+}
+
+#latePostModal .late-leave-pane .late-leave-source-panel .fw-semibold {
+  font-size: .78rem;
+}
+
+#latePostModal .late-leave-pane .late-leave-post-period .form-label {
+  margin-bottom: 3px;
+  font-size: .68rem;
+}
+
+#latePostModal .late-leave-pane .late-leave-post-period .form-select {
+  height: 34px;
+  min-height: 34px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  font-size: .75rem;
+}
+
+#latePostModal:has(#lateLeavePane.show) .late-post-wrap > .modal-footer .btn {
+  min-height: 34px;
+  padding: 5px 10px;
+  font-size: .8rem;
+}
+
+/* Post Form follows the same compact, two-column modal pattern as the
+   Account Charge and Retention dialogs. */
+#latePostModal .dtr-post-dialog {
+  width: 100%;
+  max-width: min(94vw, 1240px);
+}
+
+#latePostModal .dtr-post-modal {
+  max-height: calc(100dvh - 2rem);
+  border: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, .22);
+}
+
+#latePostModal .dtr-post-header {
+  min-height: 78px;
+  padding: 1.1rem 1.5rem;
+  border-bottom: 1px solid #e6ebf2;
+  background: #fff;
+}
+
+#latePostModal .dtr-modal-heading {
+  gap: .85rem;
+}
+
+#latePostModal .dtr-modal-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+}
+
+#latePostModal .dtr-post-header .modal-title {
+  color: #172033;
+  font-size: 1.2rem;
+}
+
+#latePostModal .dtr-post-header p {
+  margin-top: 2px;
+  color: #64748b !important;
+  font-size: .9rem;
+}
+
+#latePostModal .dtr-post-body {
+  min-height: 0;
+  padding: 1rem 1.5rem !important;
+  background: #f4f7fb;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+#latePostModal .dtr-post-employee {
+  margin-bottom: .85rem;
+  padding: .65rem .8rem;
+  border-color: #dce8fb;
+}
+
+#latePostModal .dtr-employee-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+#latePostModal .dtr-post-tabs {
+  gap: 0;
+  padding-bottom: 0;
+  border-bottom: 1px solid #dbe3ed;
+}
+
+#latePostModal .dtr-post-tabs .nav-link {
+  padding: .65rem 1rem;
+  color: #64748b;
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 9px 9px 0 0;
+  font-size: .95rem;
+  font-weight: 500;
+}
+
+#latePostModal .dtr-post-tabs .nav-link:hover {
+  color: #0d6efd;
+  background: #fff;
+  border-color: #e6ebf2 #e6ebf2 transparent;
+}
+
+#latePostModal .dtr-post-tabs .nav-link.active {
+  position: relative;
+  z-index: 1;
+  margin-bottom: -1px;
+  color: #0d6efd;
+  background: #fff;
+  border-color: #dbe3ed #dbe3ed #fff;
+  font-weight: 600;
+}
+
+#latePostModal .late-leave-pane.show {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(340px, .85fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+#latePostModal .late-leave-pane.show > .late-leave-panel:first-child {
+  grid-column: 1;
+  grid-row: 1;
+  margin-bottom: 0 !important;
+}
+
+#latePostModal .late-leave-pane.show > #lateLeaveCreditSummary {
+  grid-column: 2;
+  grid-row: 1;
+  margin-bottom: 0 !important;
+}
+
+#latePostModal .late-leave-pane.show > #lateLeaveCreditBalances,
+#latePostModal .late-leave-pane.show > .late-leave-source-panel,
+#latePostModal .late-leave-pane.show > #lateLeaveSourceBreakdownWrap,
+#latePostModal .late-leave-pane.show > .late-leave-post-period {
+  grid-column: 1 / -1;
+}
+
+#latePostModal .late-leave-pane > .late-leave-panel,
+#latePostModal .late-leave-pane > .late-leave-post-period {
+  padding: 1rem;
+  border: 1px solid #dbe5f0;
+  border-radius: 14px;
+  background: #fff;
+}
+
+#latePostModal .late-leave-pane > .late-leave-panel + .late-leave-panel,
+#latePostModal .late-leave-pane > .late-leave-panel + .late-leave-source-panel,
+#latePostModal .late-leave-pane > .late-leave-post-period {
+  margin-top: 1rem;
+}
+
+#latePostModal .late-leave-pane .late-leave-section-title {
+  display: flex;
+  align-items: flex-start;
+  gap: .75rem;
+  margin-bottom: .9rem;
+}
+
+#latePostModal .late-leave-pane .late-leave-section-title > div {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+#latePostModal .late-leave-pane .late-leave-section-title .fw-semibold {
+  color: #172033;
+  font-size: 1rem;
+}
+
+#latePostModal .late-leave-pane .late-leave-section-title .small {
+  color: #64748b !important;
+  font-size: .82rem;
+  line-height: 1.4;
+}
+
+#latePostModal .dtr-section-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  color: #0d6efd;
+  border-radius: 10px;
+  background: #eaf2ff;
+  font-size: .95rem;
+}
+
+#latePostModal .late-leave-pane .late-leave-summary-card > .row {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .7rem;
+}
+
+#latePostModal .late-leave-pane .late-leave-summary-item {
+  min-width: 0;
+  padding: .65rem .75rem;
+  border: 1px solid #e4eaf1;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+#latePostModal .late-leave-pane .late-leave-summary-item .small {
+  min-height: 30px;
+  color: #64748b !important;
+  font-size: .74rem;
+  line-height: 1.25;
+}
+
+#latePostModal .late-leave-pane .late-leave-summary-item .fw-semibold {
+  color: #172033;
+  font-size: .9rem;
+}
+
+#latePostModal .late-leave-pane .late-leave-selection-card {
+  min-height: 100%;
+  padding: .85rem;
+  border: 1px solid #e4eaf1;
+  border-radius: 10px;
+  background: #fbfdff;
+}
+
+#latePostModal .late-leave-pane .late-leave-selection-card .selection-title {
+  color: #334155;
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+#latePostModal .late-leave-pane .late-leave-selection-card .form-control-lg {
+  min-height: 42px;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+#latePostModal .late-leave-pane .late-leave-source-panel > .row,
+#latePostModal .late-leave-pane .late-leave-post-period .post-form-actions {
+  gap: .75rem;
+}
+
+#latePostModal .late-leave-pane .late-leave-post-period {
+  background: #fff;
+}
+
+#latePostModal .late-leave-pane .late-leave-post-period .form-label {
+  margin-bottom: .35rem;
+  color: #334155;
+  font-size: .8rem;
+  font-weight: 600;
+}
+
+#latePostModal .late-leave-pane .late-leave-post-period .form-select,
+#latePostModal .late-leave-pane .late-leave-post-period .select2-container--default .select2-selection--single {
+  min-height: 38px;
+  height: 38px;
+}
+
+#latePostModal .dtr-post-modal > .modal-footer {
+  min-height: 64px;
+  padding: .85rem 1.5rem !important;
+  border-top: 1px solid #e6ebf2;
+  background: #fff;
+}
+
+@media (max-width: 900px) {
+  #latePostModal .late-leave-pane .late-leave-summary-card > .row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767.98px) {
+  #latePostModal .dtr-post-dialog {
+    width: calc(100% - 1rem);
+    margin: .5rem auto;
+  }
+
+  #latePostModal .dtr-post-header,
+  #latePostModal .dtr-post-body,
+  #latePostModal .dtr-post-modal > .modal-footer {
+    padding-left: 1rem !important;
+    padding-right: 1rem !important;
+  }
+
+  #latePostModal .late-leave-pane.show {
+    display: block;
+  }
+
+  #latePostModal .late-leave-pane.show > .late-leave-panel:first-child,
+  #latePostModal .late-leave-pane.show > #lateLeaveCreditSummary {
+    margin-bottom: 1rem !important;
+  }
+
+  #latePostModal .late-leave-pane .late-leave-section-title {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  #latePostModal .late-leave-pane .late-leave-section-title > .btn {
+    align-self: flex-start;
+  }
+}
+
+@media (max-width: 575.98px) {
+  #latePostModal .dtr-post-header {
+    padding-top: .9rem;
+    padding-bottom: .9rem;
+  }
+
+  #latePostModal .late-leave-pane .late-leave-summary-card > .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Final active-pane overrides keep the modal frame consistent with the reference dialogs. */
+#latePostModal:has(#lateLeavePane.show) .dtr-post-dialog {
+  width: 100%;
+  max-width: min(94vw, 1240px);
+  margin: auto;
+}
+#latePostModal:has(#lateLeavePane.show) .dtr-post-modal {
+  max-height: calc(100dvh - 2rem);
+  border-radius: 18px;
+}
+#latePostModal:has(#lateLeavePane.show) .dtr-post-modal > .dtr-post-header {
+  min-height: 78px;
+  padding: 1.1rem 1.5rem !important;
+}
+#latePostModal:has(#lateLeavePane.show) .dtr-post-modal > .dtr-post-body {
+  padding: 1rem 1.5rem !important;
+}
+#latePostModal:has(#lateLeavePane.show) .dtr-post-modal > .modal-footer {
+  min-height: 64px;
+  padding: .85rem 1.5rem !important;
+}
+@media (max-width: 767.98px) {
+  #latePostModal:has(#lateLeavePane.show) .dtr-post-dialog {
+    width: calc(100% - 1rem);
+    margin: .5rem auto;
+  }
+  #latePostModal:has(#lateLeavePane.show) .dtr-post-modal > .dtr-post-header,
+  #latePostModal:has(#lateLeavePane.show) .dtr-post-modal > .dtr-post-body,
+  #latePostModal:has(#lateLeavePane.show) .dtr-post-modal > .modal-footer {
+    padding-left: 1rem !important;
+    padding-right: 1rem !important;
   }
 }

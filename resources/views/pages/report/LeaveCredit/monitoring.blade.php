@@ -3,8 +3,8 @@
 @section('title', 'Leave Credit Monitoring')
 
 @push('styles')
-<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/report/LeaveCredit/Monitoring.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}?v={{ filemtime(public_path('assets/css/report/payslip.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/LeaveCredit/Monitoring.css') }}?v={{ filemtime(public_path('assets/css/report/LeaveCredit/Monitoring.css')) }}">
 
 @endpush
 
@@ -69,10 +69,10 @@
             </select>
           </div>
 
-          <div class="col-lg-4 col-md-6">
+          <div class="col-lg-6 col-md-12">
             <label class="form-label fw-semibold mb-1">Monthly Period</label>
-            <div class="d-flex gap-2">
-              <select class="form-select" id="filterMonth" style="min-width:160px;">
+            <div class="lcm-period-controls">
+              <select class="form-select" id="filterMonth">
                 <option value="1">January</option>
                 <option value="2">February</option>
                 <option value="3">March</option>
@@ -88,7 +88,7 @@
               </select>
 
               @php $currentYear = now()->year; @endphp
-              <select class="form-select" id="filterYear" style="min-width:120px;">
+              <select class="form-select" id="filterYear">
                 @for($year = $currentYear; $year >= $currentYear - 15; $year--)
                   <option value="{{ $year }}" {{ $year == $currentYear ? 'selected' : '' }}>{{ $year }}</option>
                 @endfor
@@ -96,13 +96,10 @@
             </div>
           </div>
 
-          <div class="col-lg-2 col-md-12"></div>
-
-          <div class="col-lg-3 col-md-6"><label class="form-label fw-semibold mb-1">Date From</label><input type="date" class="form-control" id="reportDateFrom"></div>
-          <div class="col-lg-3 col-md-6"><label class="form-label fw-semibold mb-1">Date To</label><input type="date" class="form-control" id="reportDateTo"></div>
-
         </div>
       </div>
+
+      <div id="lcmLoadError" class="alert alert-danger d-none mt-3 mb-3" role="alert"></div>
 
       <ul class="nav nav-tabs lcm-tabs mb-3" id="lcTabs" role="tablist">
         <li class="nav-item" role="presentation">
@@ -229,5 +226,5 @@
         }
     };
 </script>
-<script src="{{ asset('js/report/LeaveCredit/monitoring.js') }}"></script>
+<script src="{{ asset('js/report/LeaveCredit/monitoring.js') }}?v={{ filemtime(public_path('js/report/LeaveCredit/monitoring.js')) }}"></script>
 @endpush

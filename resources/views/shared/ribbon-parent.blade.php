@@ -87,11 +87,13 @@
         str_starts_with($path, 'report/account-charges') => 'utilities',
         str_starts_with($path, 'report/retention') => 'utilities',
         str_starts_with($path, 'report/cash-advance') => 'utilities',
+        str_starts_with($path, 'report/company-loans') => 'utilities',
         str_starts_with($path, 'transaction/employee-account-charges') => 'utilities',
         str_starts_with($path, 'transaction/account-charge') => 'utilities',
         str_starts_with($path, 'transaction/member_obligatory_deduction') => 'utilities',
         str_starts_with($path, 'transaction/holiday') => 'utilities',
         str_starts_with($path, 'transaction/loan') => 'utilities',
+        str_starts_with($path, 'transaction/company-loans') => 'utilities',
         str_starts_with($path, 'transaction/government-loans') => 'utilities',
         str_starts_with($path, 'transaction/cash-advance') => 'utilities',
         str_starts_with($path, 'transaction/retention-requests') => 'utilities',
@@ -231,9 +233,11 @@
                         <i class="bi bi-person-circle"></i> Profile
                     </a>
                     @endif
-                    <a href="javascript:void(0);"
+                    <a href="#appThemeModal"
                        class="rb-menu-link"
                        id="rbThemeSettingsBtn"
+                       data-bs-toggle="modal"
+                       data-bs-target="#appThemeModal"
                        aria-haspopup="dialog"
                        aria-controls="appThemeModal">
                         <i class="bi bi-palette"></i> Theme Settings

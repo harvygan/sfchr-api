@@ -98,6 +98,23 @@
             </select>
           </div>
 
+          <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6">
+            <label class="form-label fw-semibold mb-1">Payroll Schedule</label>
+            <select id="obCoverageType" class="form-select">
+              <option value="cutoff">Regular Cut-Off</option>
+              <option value="weekly">Weekly</option>
+            </select>
+          </div>
+
+          <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6">
+            <label class="form-label fw-semibold mb-1">Payroll Period</label>
+            <select id="obCutoff" class="form-select">
+              <option value="1">15th of the Month</option>
+              <option value="2">30th of the Month</option>
+              <option value="3">15th &amp; 30th of the Month</option>
+            </select>
+          </div>
+
           <div class="col-xl-1 col-lg-2 col-md-4 col-sm-6 ob-filter-col-hold">
             <label class="form-label fw-semibold mb-1">On Hold</label>
             <div class="form-check ob-filter-check">
@@ -156,7 +173,7 @@
         </div>
 
         <div class="row g-3 mb-3">
-          <div class="col-md-4">
+          <div class="col-md-2">
             <label class="form-label fw-semibold mb-1">Post Period</label>
             <select id="obGenMonth" class="form-select">
               @foreach($months as $k => $v)
@@ -172,7 +189,22 @@
               @endfor
             </select>
           </div>
-          <div class="col-md-6">
+          <div class="col-md-3">
+            <label class="form-label fw-semibold mb-1">Payroll Schedule</label>
+            <select id="obGenCoverageType" class="form-select">
+              <option value="cutoff">Regular Cut-Off</option>
+              <option value="weekly">Weekly</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-semibold mb-1">Payroll Period</label>
+            <select id="obGenCutoff" class="form-select">
+              <option value="1">15th of the Month</option>
+              <option value="2">30th of the Month</option>
+              <option value="3">15th &amp; 30th of the Month</option>
+            </select>
+          </div>
+          <div class="col-md-2">
             <label class="form-label fw-semibold mb-1">Type</label>
             <select id="obGenType" class="form-select">
               <option value="bonus">Bonus</option>
@@ -198,7 +230,7 @@
         </div>
 
         <div class="row g-3 mb-3">
-          <div class="col-md-6">
+          <div class="col-md-6" id="obBaseOnWrap">
             <label class="form-label fw-semibold mb-2">Base on</label>
             <div class="d-flex flex-wrap gap-3">
               <div class="form-check">
@@ -211,26 +243,26 @@
               </div>
             </div>
           </div>
-          <div class="col-md-6">
-            <label class="form-label fw-semibold mb-2">Extra Bonus</label>
-            <div class="d-flex gap-2 align-items-center">
-              <div class="form-check mb-0">
-                <input class="form-check-input" type="checkbox" id="obBonusEnabled">
-                <label class="form-check-label" for="obBonusEnabled">Bonus</label>
-              </div>
-              <input type="number" step="0.01" min="0" id="obBonusAmount" class="form-control" value="0.00" disabled>
-            </div>
+          <div class="col-md-6" id="obBonusAmountWrap">
+            <label class="form-label fw-semibold mb-2" for="obBonusAmount">Bonus amount per employee</label>
+            <input type="number" step="0.01" min="0" id="obBonusAmount" class="form-control" value="0.00">
+          </div>
+          <div class="col-md-6" id="obSalaryBenefitAmountWrap" style="display:none;">
+            <label class="form-label fw-semibold mb-2" for="obSalaryBenefitAmount">Amount for this employee</label>
+            <input type="number" step="0.01" min="0" id="obSalaryBenefitAmount" class="form-control" value="0.00">
           </div>
         </div>
 
+        <div class="alert alert-info py-2" id="obBenefitCalculationNote" role="status"></div>
+
         <div class="row g-3 align-items-end">
-          <div class="col-md-6">
+          <div class="col-md-4">
             <div class="form-check">
               <input class="form-check-input" type="checkbox" id="obWithTax">
               <label class="form-check-label" for="obWithTax">Withholding Tax</label>
             </div>
           </div>
-          <div class="col-md-6 d-grid">
+          <div class="col-md-4 d-grid">
             <button type="button" class="btn btn-primary" id="btnStoreOtherBenefits">
               <i class="bi bi-lightning-charge"></i> Generate
             </button>
@@ -254,6 +286,7 @@ window.pageConfig = {
         branches: @json(route('transaction.payroll.other_benefits.branches')),
         departments: @json(route('transaction.payroll.other_benefits.departments')),
         load: @json(route('transaction.payroll.other_benefits.load')),
+        previewAmount: @json(route('transaction.payroll.other_benefits.preview-amount')),
         store: @json(route('transaction.payroll.other_benefits.store')),
         downloadBase: @json(route('transaction.payroll.other_benefits.download', 'TYPE')),
         print: @json(route('transaction.payroll.other_benefits.print'))

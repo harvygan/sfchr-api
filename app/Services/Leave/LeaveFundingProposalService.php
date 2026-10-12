@@ -205,6 +205,13 @@ final class LeaveFundingProposalService
     {
         $summary ??= $this->summary((int) $leave->id);
         $requestedRows = $summary['requested_active'] ?? [];
+        if ($requestedRows === []) {
+            $latestRequestedVersion = (int) ($summary['requested_version'] ?? 0);
+            $requestedRows = collect($summary['requested'] ?? [])
+                ->filter(fn ($row): bool => (int) ($row->version ?? 0) === $latestRequestedVersion)
+                ->values()
+                ->all();
+        }
         $finalRows = $summary['final_active'] ?? [];
 
         $requested = $requestedRows !== []
@@ -221,6 +228,62 @@ final class LeaveFundingProposalService
             'final_source' => $finalRows !== [] ? 'normalized' : ($final !== null ? 'legacy' : null),
             'funding_reason' => collect($finalRows)->sortByDesc('version')->first()?->reason,
         ];
+    }
+
+    /**
+     * Return the approval-window fingerprint for the current authority and
+     * balance semantics. The browser posts this value with approval so a
+     * policy/authority/reservation change cannot be silently approved from a
+     * stale modal.
+     *
+     * @param array<string, mixed> $balance
+     */
+    public function approvalFingerprint(LeaveFile $leave, array $balance, int $requestedVersion): string
+    {
+        $material = [
+            'fingerprint_version' => 1,
+            'leave_id' => (int) $leave->id,
+            'employee_id' => (int) $leave->emid,
+            'credit_year' => $leave->filingdate ? (int) date('Y', strtotime((string) $leave->filingdate)) : null,
+            'number_of_working_days' => $this->units($leave->noworkday),
+            'requested_version' => $requestedVersion,
+            'balance' => [],
+        ];
+
+        foreach ([
+            'configured',
+            'integrity_error',
+            'authority_state',
+            'authority_revision',
+            'authority_revision_id',
+            'policy_id',
+            'policy_revision_id',
+            'snapshot_id',
+            'current_revision',
+            'is_sil_aware',
+            'display_available_vl',
+            'display_available_sl',
+            'display_available_sil',
+            'available_vl_units',
+            'available_sl_units',
+            'available_sil_units',
+            'available_to_file_units',
+            'reserved_vl_units',
+            'reserved_sl_units',
+            'reserved_sil_units',
+            'reserved_total_units',
+            'consumed_total_units',
+            'funded_total_units',
+            'unfunded_total_units',
+            'earned_total_units',
+        ] as $key) {
+            $material['balance'][$key] = $balance[$key] ?? null;
+        }
+
+        return hash(
+            'sha256',
+            json_encode($material, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION),
+        );
     }
 
     /** @return array<string,float> */

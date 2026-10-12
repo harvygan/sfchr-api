@@ -3,9 +3,7 @@ const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
 
-const DT_DOM =
-    "<'dt-scroll'tr>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
+const DT_DOM = "<'dt-scroll'tr>";
 
 let dtrTable = null;
 let employeeDT = null;
@@ -46,6 +44,7 @@ function initTables() {
             { targets: [2], orderable: false, searchable: false, className: 'text-center' }
         ]
     });
+    window.LeaveCreditDataTableFooter?.bind(dtrTable);
 
     employeeDT = $('#employeeTable').DataTable({
         processing: true,

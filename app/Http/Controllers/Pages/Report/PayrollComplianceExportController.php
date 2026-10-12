@@ -411,8 +411,8 @@ class PayrollComplianceExportController extends Controller
                 'semi_monthly_salary' => round((float) ($employee->semi_monthly_salary ?? 0), 2),
                 'daily_rate' => round((float) ($employee->daily_rate ?? 0), 2),
                 'base_days' => round((float) ($employee->base_days ?? 22), 2),
-                'salary_basis' => in_array((string) ($employee->employee_type ?? 'regular'), ['outsourced', 'key_personnel'], true) ? 'Fixed' : 'Attendance-Based',
-                'tagging' => in_array((string) ($employee->employee_type ?? 'regular'), ['outsourced', 'key_personnel'], true) ? 'M' : 'D',
+                'salary_basis' => $employee->salary_basis ?: 'Attendance-Based',
+                'tagging' => ($employee->salary_basis ?: 'Attendance-Based') === 'Fixed' ? 'M' : 'D',
                 'expected_days' => (int) $filters['period_id'] === 3
                     ? round((float) ($employee->base_days ?? 22), 2)
                     : round(((float) ($employee->base_days ?? 22)) / 2, 2),
@@ -521,6 +521,9 @@ class PayrollComplianceExportController extends Controller
                 'e.mname',
                 'e.emrem',
                 DB::raw("COALESCE(e.employee_type, 'regular') as employee_type"),
+                Schema::hasColumn('employee', 'salary_basis')
+                    ? DB::raw("COALESCE(e.salary_basis, 'Attendance-Based') as salary_basis")
+                    : DB::raw("'Attendance-Based' as salary_basis"),
                 DB::raw("COALESCE(e.work_category, 'office') as work_category"),
                 'b.name as branch_name',
                 'd.name as department_name',

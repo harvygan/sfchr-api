@@ -10,6 +10,7 @@
 
     #valeReportPage {
         display: flex;
+        flex-direction: column;
         min-width: 0;
         min-height: clamp(480px, calc(100vh - 350px), 900px);
     }
@@ -27,18 +28,40 @@
         display: flex;
         flex: 1 1 auto;
         flex-direction: column;
+        gap: 1rem;
         min-width: 0;
         min-height: 0;
         overflow: hidden;
+        padding: 1rem 1.25rem 1.25rem !important;
     }
 
     .vale-report-filters {
         flex: 0 0 auto;
         background: #f8fafc;
         border: 1px solid rgba(15, 23, 42, .08);
-        border-radius: 12px;
-        padding: 14px;
-        margin-bottom: 14px;
+        border-radius: 14px;
+        padding: .85rem 1rem;
+        margin-bottom: 0;
+    }
+
+    #valeReportPage .vale-report-filter-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 260px));
+        align-items: end;
+        gap: .85rem 1rem;
+        justify-content: start;
+    }
+
+    #valeReportPage .vale-report-filter-field {
+        min-width: 0;
+    }
+
+    #valeReportPage .vale-report-filter-field .form-label {
+        display: block;
+        margin-bottom: 5px;
+        color: #64748b;
+        font-size: .82rem;
+        font-weight: 600;
     }
 
     .vale-report-filters .form-select,
@@ -120,10 +143,10 @@
         width: 100%;
         max-width: 100%;
         min-width: 0;
-        min-height: 260px;
+        min-height: 220px;
         overflow: hidden;
         border: 1px solid var(--bs-border-color);
-        border-radius: .65rem;
+        border-radius: .85rem;
         background: #fff;
     }
 
@@ -149,6 +172,15 @@
         background: #fff;
         scrollbar-gutter: stable;
         -webkit-overflow-scrolling: touch;
+    }
+
+    #valeReportPage #valeReportTable td.dataTables_empty,
+    #valeReportPage #valeReportTable td.dt-empty {
+        height: 120px;
+        padding: 2rem 1rem;
+        color: #64748b;
+        text-align: center !important;
+        white-space: normal;
     }
 
     #valeReportPage .vale-report-table-shell .dataTables_wrapper,
@@ -288,6 +320,12 @@
         background: #f8fafc;
     }
 
+    @media (max-width: 991.98px) {
+        #valeReportPage .vale-report-filter-grid {
+            grid-template-columns: repeat(2, minmax(0, 260px));
+        }
+    }
+
     @media (max-width: 575.98px) {
         #valeReportSearch {
             width: 100%;
@@ -306,6 +344,10 @@
         #valeReportPage .dt-bottom {
             grid-template-columns: 1fr;
             justify-items: center;
+        }
+
+        #valeReportPage .vale-report-filter-grid {
+            grid-template-columns: 1fr;
         }
 
         #valeReportPage .dt-footer__paginate {
@@ -335,8 +377,8 @@
 
         <div class="card-body p-3">
             <div class="vale-report-filters">
-                <div class="row g-3 align-items-end">
-                    <div class="col-lg-4 col-md-6 vale-report-filter-field">
+                <div class="vale-report-filter-grid">
+                    <div class="vale-report-filter-field">
                         <label class="form-label fw-semibold mb-1" for="valeReportStatus">Status</label>
                         <select class="form-select vale-report-filter-select2" id="valeReportStatus">
                             <option value="all">All Statuses</option>
@@ -347,11 +389,11 @@
                             <option value="rejected">Disapproved</option>
                         </select>
                     </div>
-                    <div class="col-lg-4 col-md-6">
+                    <div class="vale-report-filter-field">
                         <label class="form-label fw-semibold mb-1" for="valeReportFrom">Date From</label>
                         <input type="date" class="form-control" id="valeReportFrom">
                     </div>
-                    <div class="col-lg-4 col-md-6">
+                    <div class="vale-report-filter-field">
                         <label class="form-label fw-semibold mb-1" for="valeReportTo">Date To</label>
                         <input type="date" class="form-control" id="valeReportTo">
                     </div>
@@ -378,7 +420,7 @@
                         </table>
                     </div>
                 </div>
-                <div class="dt-bottom-host" data-table-host="valeReportTable"></div>
+                <div class="dt-bottom-host" data-table-host="valeReportTable" data-page-window="adjacent"></div>
             </div>
         </div>
     </div>
@@ -403,7 +445,7 @@ window.cashAdvancePrintConfig = {
     csrfToken: @json(csrf_token())
 };
 </script>
-<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/report/cash_advance.js') }}"></script>
 <script src="{{ asset('js/cash_advance/cash_advance_print.js') }}"></script>
 @endpush

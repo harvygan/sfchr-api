@@ -196,7 +196,9 @@ class ContributionReportController extends Controller
             ->select(['id', 'code', 'name', 'deductype', 'contritype', 'groupto'])
             ->findOrFail($contriId);
 
-        $isWithholding = (int) $contribution->contritype === 2;
+        // The deduction category determines whether this is withholding tax.
+        // contritype only describes the monthly/semi-monthly calculation basis.
+        $isWithholding = (int) $contribution->deductype === 4;
         $payType = $isWithholding ? 7 : 4;
         $isGroupedByBranch = !$isWithholding && $branchId === null && $deptId === null;
 

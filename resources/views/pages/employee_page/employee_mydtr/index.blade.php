@@ -24,8 +24,8 @@
                     <strong>Machine Logs</strong> are raw biometric/device punches.
                     <strong>Evaluated DTR</strong> is your processed attendance after schedule, adjustments, grace period, leave, OB, and OT rules.
                 </div>
-                <form id="employee-mydtr-filter-form" class="row g-3 align-items-end">
-                    <div class="col-lg-3 col-md-4">
+                <form id="employee-mydtr-filter-form" class="dtr-filter-grid">
+                    <div class="dtr-filter-field">
                         <label for="month" class="form-label fw-semibold mb-1">Month</label>
                         <select id="month" name="month" class="form-select" required>
                             @foreach (range(1, 12) as $month)
@@ -36,7 +36,7 @@
                         </select>
                     </div>
 
-                    <div class="col-lg-3 col-md-4">
+                    <div class="dtr-filter-field">
                         <label for="year" class="form-label fw-semibold mb-1">Year</label>
                         <select id="year" name="year" class="form-select" required>
                             @foreach (range(now()->year, 2015) as $year)
@@ -45,7 +45,7 @@
                         </select>
                     </div>
 
-                    <div class="col-lg-3 col-md-4">
+                    <div class="dtr-filter-field">
                         <label for="type" class="form-label fw-semibold mb-1">Period</label>
                         <select id="type" name="type" class="form-select">
                             <option value="1">15th</option>
@@ -54,8 +54,8 @@
                         </select>
                     </div>
 
-                    <div class="col-lg-3 col-md-12">
-                        <label class="form-label fw-semibold mb-1 d-none d-lg-block">&nbsp;</label>
+                    <div class="dtr-filter-field dtr-filter-actions">
+                        <label class="form-label fw-semibold mb-1">Actions</label>
                         <div class="d-grid gap-2 d-md-flex dtr-action-row">
                             <button type="submit" id="view-dtr-btn" class="btn btn-primary flex-fill">
                                 <i class="bi bi-eye me-1"></i> View

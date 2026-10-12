@@ -45,6 +45,19 @@ class BackOfficeNotificationStatusController extends Controller
         return response()->json(['status' => true]);
     }
 
+    public function markCompanyLoanAdditionalRead(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user instanceof UserModel && $user->hasValidBackOfficeContext(), 403);
+
+        app(BackOfficeNotificationService::class)->markRead(
+            $user,
+            BackOfficeNotificationService::CATEGORY_COMPANY_LOAN_ADDITIONAL
+        );
+
+        return response()->json(['status' => true]);
+    }
+
     public function employeeStatus(Request $request): JsonResponse
     {
         $user = $request->user();

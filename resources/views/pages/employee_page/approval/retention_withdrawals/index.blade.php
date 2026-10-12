@@ -585,6 +585,7 @@
         }
     }
 </style>
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/approval_others_pagination.css') }}?v={{ filemtime(public_path('assets/css/employee_page/approval_others_pagination.css')) }}">
 @endpush
 
 @section('content')
@@ -634,6 +635,7 @@
                     <tbody></tbody>
                 </table>
             </div>
+            <div class="dt-bottom-host" data-table-host="retentionWithdrawalManagerTable" data-page-window="adjacent"></div>
         </div>
     </div>
 </div>
@@ -679,6 +681,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script>
 window.retentionWithdrawalManagerConfig = {
     routes: {

@@ -520,10 +520,7 @@ final class DtrMinuteAllocationService
     ): array {
         $minutes = max(0, $minutes);
         $balance = $this->balances->calculate($employee, $creditYear, CarbonImmutable::parse($to), null, true, true);
-        $availableUnits = 0;
-        foreach ($this->conversions->eligibleBuckets($balance) as $eligibleBucket) {
-            $availableUnits += max(0, (int) ($balance['available_' . $eligibleBucket . '_units'] ?? 0));
-        }
+        $availableUnits = $this->conversions->eligibleAvailableUnits($balance);
 
         try {
             $plan = $this->planLeave(

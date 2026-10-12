@@ -10,6 +10,7 @@ final class PayrollDeductionArrear extends Model
 {
     public const SOURCE_RETENTION = 'retention';
     public const SOURCE_CASH_ADVANCE = 'cash_advance';
+    public const SOURCE_COMPANY_LOAN = 'company_loan';
     public const SOURCE_GOVERNMENT_LOAN = 'government_loan';
     public const SOURCE_GENERAL_CHARGE = 'general_charge';
 

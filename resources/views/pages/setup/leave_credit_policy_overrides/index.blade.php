@@ -5,26 +5,7 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/setup/leave_credit_administration.css') }}?v={{ filemtime(public_path('css/setup/leave_credit_administration.css')) }}">
 <style>
-  #leaveCreditPolicyOverrides { display: block; }
-  body:has(#leaveCreditPolicyOverrides) { height: auto; overflow-x: hidden; overflow-y: auto; }
-  body:has(#leaveCreditPolicyOverrides) .wrapper { height: auto; min-height: calc(100vh - var(--rb-fixed-h)); overflow: visible; }
-  body:has(#leaveCreditPolicyOverrides) .content { overflow: visible; }
-  #leaveCreditPolicyOverrides .override-list-card .card-header { padding: .65rem 1rem; }
-  #leaveCreditPolicyOverrides .override-list-card .card-body { padding: .65rem .85rem .8rem; overflow: visible; }
-  #leaveCreditPolicyOverrides .override-table-shell { overflow: hidden; }
-  #leaveCreditPolicyOverrides .dt-scroll-body { overflow-x: auto !important; overflow-y: auto !important; overscroll-behavior: contain; }
-  #leaveCreditPolicyOverrides .override-table { min-width: 1080px; }
-  #leaveCreditPolicyOverrides .override-table th,
-  #leaveCreditPolicyOverrides .override-table td { padding: .5rem .65rem; font-size: .9rem; vertical-align: middle; }
-  #leaveCreditPolicyOverrides .override-table thead th {
-    background: #f8fafc;
-    color: #1f2937;
-    border-bottom: 1px solid #cbd5e1;
-    font-size: .84rem;
-    font-weight: 700;
-    letter-spacing: normal;
-    white-space: nowrap;
-  }
+  .dt-scroll-body { overflow-x: auto !important; overflow-y: auto !important; }
   #leaveCreditPolicyOverrides .override-employee { min-width: 210px; }
   #leaveCreditPolicyOverrides .override-policy { min-width: 190px; }
   #leaveCreditPolicyOverrides .override-year { min-width: 125px; }
@@ -34,10 +15,6 @@
   #leaveCreditPolicyOverrides .cell-title { font-weight: 600; }
   #leaveCreditPolicyOverrides .cell-secondary { color: var(--bs-secondary-color, #6c757d); font-size: .8rem; line-height: 1.3; }
   #leaveCreditPolicyOverrides .status-list { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
-  #leaveCreditPolicyOverrides .dt-bottom .dt-info,
-  #leaveCreditPolicyOverrides .dt-bottom .dt-length,
-  #leaveCreditPolicyOverrides .dt-bottom .dt-paging { margin: 0; }
-  #leaveCreditPolicyOverrides .dt-bottom .dt-layout-start { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
   #leaveCreditPolicyOverrides .modal-dialog-scrollable .modal-body { overflow-y: auto; }
   #leaveCreditPolicyOverrides .preview-box { padding: .65rem .75rem; border: 1px solid var(--bs-border-color); border-radius: .5rem; background: var(--bs-tertiary-bg, #f8f9fa); }
 </style>
@@ -52,7 +29,6 @@
       'searchPlaceholder' => 'Search overrides...',
       'title' => 'Employee Policy Overrides',
       'helper' => 'Assign employee-specific leave-credit policies when needed.',
-      'tabsBelow' => true,
     ])
     <div class="card-body p-3">
       <div class="leave-credit-filter-panel" aria-label="Employee policy override filters">
@@ -77,20 +53,23 @@
           </div>
         </div>
       </div>
-      @include('pages.setup.leave_credit._module_tabs', ['section' => 'overrides', 'tabsBelowFilters' => true])
       <div class="leave-credit-table-shell override-table-shell">
-        <table class="table table-hover override-table mb-0" id="leaveCreditPolicyOverridesTable">
-          <thead class="table-light text-uppercase small"><tr>
-            <th class="override-employee">Employee</th>
-            <th class="override-policy">Override Policy</th>
-            <th class="override-year">Effective From</th>
-            <th class="override-resolution">Resolved / Status</th>
-            <th class="override-assigned">Assigned</th>
-            <th class="text-end override-row-actions">Actions</th>
-          </tr></thead>
-          <tbody id="leaveCreditPolicyOverridesBody"></tbody>
-        </table>
-        <div class="dt-bottom-host" data-table-host="leaveCreditPolicyOverridesTable"></div>
+        <div class="leave-credit-table-responsive">
+          <div class="leave-credit-table-scroll">
+            <table class="table table-hover override-table mb-0" id="leaveCreditPolicyOverridesTable">
+              <thead class="table-light text-uppercase small"><tr>
+                <th class="override-employee">Employee</th>
+                <th class="override-policy">Override Policy</th>
+                <th class="override-year">Effective From</th>
+                <th class="override-resolution">Resolved / Status</th>
+                <th class="override-assigned">Assigned</th>
+                <th class="text-end override-row-actions">Actions</th>
+              </tr></thead>
+              <tbody id="leaveCreditPolicyOverridesBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="dt-bottom-host" data-table-host="leaveCreditPolicyOverridesTable" data-page-window="adjacent"></div>
       </div>
     </div>
   </div>
@@ -148,7 +127,7 @@ window.leaveCreditPolicyOverrideConfig = {
   }
 };
 </script>
-<script src="{{ asset('js/setup/leave_credit_datatable_viewport.js') }}"></script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_viewport.js') }}"></script>
 <script src="{{ asset('js/setup/leave_credit_policy_overrides.js') }}"></script>
 @endsection

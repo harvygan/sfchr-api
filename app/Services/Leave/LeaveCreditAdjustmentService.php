@@ -549,6 +549,22 @@ final class LeaveCreditAdjustmentService
         $adjustment->created_at = now();
         $adjustment->save();
 
+        if (Schema::hasColumn('leave_credit_adjustments', 'authority_revision_id')
+            && LeaveCreditReconciliationService::hasSchema()) {
+            $authority = app(LeaveCreditReconciliationService::class)->current(
+                (int) $snapshot->employee_id,
+                (int) $snapshot->credit_year,
+            );
+            if ($authority !== null) {
+                $values = ['authority_revision_id' => (int) $authority->id];
+                if (Schema::hasColumn('leave_credit_adjustments', 'cycle_key')) {
+                    $values['cycle_key'] = $authority->cycle_key;
+                }
+                DB::table('leave_credit_adjustments')->where('id', $adjustment->id)->update($values);
+                $adjustment->forceFill($values);
+            }
+        }
+
         return $adjustment;
     }
 
@@ -780,6 +796,14 @@ final class LeaveCreditAdjustmentService
         $isReversal = $adjustment->reverses_adjustment_id !== null;
         $isReversed = ! $isReversal && $adjustment->reversal !== null;
         $status = $isReversal ? 'reversal' : ($isReversed ? 'reversed' : 'active');
+        if (! $isReversal && Schema::hasColumn('leave_credit_adjustments', 'authority_revision_id') && $adjustment->authority_revision_id !== null) {
+            $currentAuthorityId = Schema::hasTable('employee_leave_credit_authority_revisions')
+                ? DB::table('employee_leave_credit_authority_revisions')->where('employee_id', $snapshot?->employee_id)->where('credit_year', $snapshot?->credit_year)->where('is_current', true)->value('id')
+                : null;
+            if ($currentAuthorityId !== null && (int) $currentAuthorityId !== (int) $adjustment->authority_revision_id) {
+                $status = 'inactive_cycle';
+            }
+        }
 
         return [
             'id' => (int) $adjustment->id,
@@ -795,6 +819,8 @@ final class LeaveCreditAdjustmentService
             'source' => $snapshot?->source,
             'source_label' => $snapshot?->source === 'legacy' ? 'Legacy Monthly' : 'Policy',
             'policy_name' => $snapshot?->policy_name_snapshot,
+            'authority_revision_id' => Schema::hasColumn('leave_credit_adjustments', 'authority_revision_id') && $adjustment->authority_revision_id !== null ? (int) $adjustment->authority_revision_id : null,
+            'cycle_key' => Schema::hasColumn('leave_credit_adjustments', 'cycle_key') ? $adjustment->cycle_key : null,
             'vl_amount' => $this->decimal($this->balances->toUnits($adjustment->vl_amount)),
             'sl_amount' => $this->decimal($this->balances->toUnits($adjustment->sl_amount)),
             'sil_amount' => $this->decimal($this->balances->toUnits($adjustment->sil_amount)),

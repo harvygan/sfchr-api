@@ -4,6 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/DTRPost/dtr-post.css') }}?v={{ filemtime(public_path('assets/css/report/DTRPost/dtr-post.css')) }}">
 <style>
   #deductionSearch{
     width:260px;
@@ -12,7 +13,7 @@
 @endpush
 
 @section('content')
-<div class="page-section" id="dtr_salary_deduction" role="tabpanel">
+<div class="page-section dtr-post-report" id="dtr_salary_deduction" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
@@ -40,14 +41,12 @@
 
     <div class="card-body p-3">
 
-      <div class="page-filters">
-        <div class="row g-3 align-items-end">
-
-          <div class="col-lg-4 col-md-6">
-              <label class="form-label fw-semibold mb-1">Post Period</label>
-              <div class="d-flex gap-2">
+      <div class="dtr-filters">
+          <div class="dtr-filter">
+              <label>Post Period</label>
+              <div class="dtr-period-controls">
             
-                <select class="form-select" id="filterMonth" style="min-width:160px;">
+                <select class="form-select" id="filterMonth">
                   <option value="">All Month</option>
                   @foreach([
                     1=>'January',2=>'February',3=>'March',4=>'April',
@@ -59,7 +58,7 @@
                 </select>
             
                 @php $currentYear = now()->year; @endphp
-                <select class="form-select" id="filterYear" style="min-width:120px;">
+                <select class="form-select" id="filterYear">
                   <option value="">All Year</option>
                   @for($year = $currentYear; $year >= $currentYear - 10; $year--)
                     <option value="{{ $year }}">{{ $year }}</option>
@@ -67,10 +66,10 @@
                 </select>
             
               </div>
-            </div>
-            
-            <div class="col-lg-3 col-md-6">
-              <label class="form-label fw-semibold mb-1">Post Period</label>
+          </div>
+
+          <div class="dtr-filter">
+              <label>Cutoff</label>
               <select class="form-select" id="filterCutoff">
                 <option value="">All Cutoff</option>
                 <optgroup label="Regular Cut-Off">
@@ -86,25 +85,26 @@
                   <option value="8">5th Week</option>
                 </optgroup>
               </select>
-            </div>
-
-        </div>
+          </div>
       </div>
 
-      <div class="table-responsive">
-        <div class="table-scroll">
-          <table class="table table-hover align-middle mb-0 w-100" id="deductionTable">
-            <thead class="table-light text-uppercase small">
-              <tr>
-                <th width="80">No.</th>
-                <th>Name</th>
-                <th width="220" class="text-end">Amount</th>
-                <th>Deduction</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 dtr-post-table" id="deductionTable">
+              <thead>
+                <tr>
+                  <th>No.</th>
+                  <th>Name</th>
+                  <th class="text-end">Amount</th>
+                  <th>Deduction</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
+        <div class="dt-bottom-host" data-table-host="deductionTable"></div>
       </div>
 
     </div>
@@ -128,5 +128,6 @@
     }
   };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/report/DTRPost/DeductionSalary.js') }}"></script>
 @endpush

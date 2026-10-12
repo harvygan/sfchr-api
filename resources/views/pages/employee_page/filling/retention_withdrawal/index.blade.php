@@ -5,6 +5,7 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing-list-pages.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing-list-pages.css')) }}">
 <style>
     #employeeRetentionWithdrawalPage .retention-withdrawal-search {
         width: 280px;
@@ -373,7 +374,7 @@
 @endpush
 
 @section('content')
-<div class="page-section employee-filing-page" id="employeeRetentionWithdrawalPage">
+<div class="page-section employee-filing-page employee-filing-list-page" id="employeeRetentionWithdrawalPage">
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
@@ -391,7 +392,7 @@
         <div class="card-body">
             <div class="employee-filing-filters">
                 <div class="row g-3 align-items-end">
-                    <div class="col-lg-3 col-md-6">
+                    <div class="col-12">
                         <label class="form-label fw-semibold mb-1" for="retentionWithdrawalStatus">Status</label>
                         <select class="form-select" id="retentionWithdrawalStatus">
                             <option value="all">All Status</option>
@@ -404,21 +405,26 @@
                 </div>
             </div>
 
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0 w-100" id="retentionWithdrawalFilingTable">
-                    <thead class="table-light text-uppercase small">
-                        <tr>
-                            <th width="70">No.</th>
-                            <th>Date Requested</th>
-                            <th>Amount</th>
-                            <th>Department Approver</th>
-                            <th>Department Status</th>
-                            <th>Status</th>
-                            <th class="text-end">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
+            <div class="employee-filing-table-shell">
+                <div class="table-responsive">
+                    <div class="table-scroll">
+                        <table class="table table-hover align-middle mb-0 w-100" id="retentionWithdrawalFilingTable">
+                            <thead class="table-light text-uppercase small">
+                                <tr>
+                                    <th width="70">No.</th>
+                                    <th>Date Requested</th>
+                                    <th>Amount</th>
+                                    <th>Department Approver</th>
+                                    <th>Department Status</th>
+                                    <th>Status</th>
+                                    <th class="text-end">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="dt-bottom-host" data-table-host="retentionWithdrawalFilingTable" data-page-window="adjacent"></div>
             </div>
         </div>
     </div>
@@ -578,5 +584,6 @@ window.retentionWithdrawalFilingConfig = {
     csrfToken: @json(csrf_token())
 };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/employee_page/filling/retention_withdrawal/retention_withdrawal.js') }}?v={{ filemtime(public_path('js/employee_page/filling/retention_withdrawal/retention_withdrawal.js')) }}"></script>
 @endpush

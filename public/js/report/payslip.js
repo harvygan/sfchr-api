@@ -38,9 +38,8 @@ function initPayslipTable() {
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom:
-            "<'dt-scroll'tr>" +
-            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        dom: "<'dt-scroll'tr>",
+        pageLength: 10,
         columnDefs: [
             {
                 targets: [3, 4, 5, 6, 7],
@@ -67,6 +66,7 @@ function initPayslipTable() {
             $cells.eq(7).html(formatPayslipMoney(sum));
         }
     });
+    window.LeaveCreditDataTableFooter?.bind(payslipTable);
 }
 
 function initPayslipSelect2() {

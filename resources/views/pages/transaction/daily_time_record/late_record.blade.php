@@ -4,14 +4,12 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/transaction/schedule_tables.css') }}?v={{ filemtime(public_path('css/transaction/schedule_tables.css')) }}">
 <style>
   #lateSearch{ width:260px; }
   #laterecord .card-header .btn{ height:38px; padding:0 14px; white-space:nowrap; display:inline-flex; align-items:center; gap:6px; }
-  #laterecord .dataTables_wrapper,
-  #laterecord .dataTables_scroll,
-  #laterecord .dataTables_scrollBody{ width:100% !important; }
-  #laterecord .dataTables_scrollBody{ overflow:visible !important; }
-  #lateTable, #latePostedTable{ width:100% !important; margin:0 !important; }
+  #latePostedTable{ width:100% !important; margin:0 !important; }
   #lateTable th, #lateTable td, #latePostedTable th, #latePostedTable td{ white-space:nowrap; vertical-align:middle; }
   .late-filters{ background:#f8fafc; border:1px solid rgba(15,23,42,.08); border-radius:12px; padding:14px; margin-bottom:14px; }
   .late-filters .form-select, .late-filters .form-control{ height:38px; }
@@ -37,7 +35,7 @@
 @endpush
 
 @section('content')
-<div class="page-section" id="laterecord" role="tabpanel">
+<div class="page-section transaction-dtr-pagination-page" id="laterecord" role="tabpanel">
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
@@ -106,21 +104,26 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 w-100" id="lateTable">
-          <thead class="table-light text-uppercase small">
-            <tr>
-              <th width="70">No.</th>
-              <th width="120">Em ID</th>
-              <th>Name</th>
-              <th width="140" class="text-center">Evaluated Late</th>
-              <th width="140" class="text-center">Posted</th>
-              <th width="160" class="text-center">Remaining</th>
-              <th width="110" class="text-center">Action</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 w-100 dtr-data-table" id="lateTable">
+              <thead class="table-light text-uppercase small">
+                <tr>
+                  <th width="70">No.</th>
+                  <th width="120">Em ID</th>
+                  <th>Name</th>
+                  <th width="140" class="text-center">Evaluated Late</th>
+                  <th width="140" class="text-center">Posted</th>
+                  <th width="160" class="text-center">Remaining</th>
+                  <th width="110" class="text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="dt-bottom-host" data-table-host="lateTable" data-page-window="adjacent"></div>
       </div>
     </div>
   </div>
@@ -270,13 +273,8 @@
               <div class="col-md-3"><div class="small text-muted">Scheduled workday minutes</div><div class="fw-semibold" id="lateLeaveScheduledMinutes">—</div></div>
               <div class="col-md-3"><div class="small text-muted">Leave Credit units</div><div class="fw-semibold" id="lateLeaveUnitsPreview">0.000</div></div>
               <div class="col-md-3"><div class="small text-muted">Pooled Remaining</div><div class="fw-semibold" id="lateLeaveSelectedRemaining">0.000</div></div>
-              <div class="col-md-3"><div class="small text-muted">Pooled Available Before</div><div class="fw-semibold" id="lateLeaveSelectedAvailable">0.000</div></div>
-              <div class="col-md-3"><div class="small text-muted">Pooled Available After</div><div class="fw-semibold" id="lateLeaveSelectedAvailableAfter">0.000</div></div>
-            </div>
-            <div class="row g-2 mb-3" id="lateLeaveCreditBalances">
-              <div class="col-md-4"><div class="small text-muted">VL Remaining / Available</div><div class="fw-semibold"><span id="lateLeaveCreditVlRemaining">0.000</span> / <span id="lateLeaveCreditVlAvailable">0.000</span></div></div>
-              <div class="col-md-4"><div class="small text-muted">SL Remaining / Available</div><div class="fw-semibold"><span id="lateLeaveCreditSlRemaining">0.000</span> / <span id="lateLeaveCreditSlAvailable">0.000</span></div></div>
-              <div class="col-md-4" id="lateLeaveCreditSilBalance"><div class="small text-muted">SIL Remaining / Available</div><div class="fw-semibold"><span id="lateLeaveCreditSilRemaining">0.000</span> / <span id="lateLeaveCreditSilAvailable">0.000</span></div></div>
+              <div class="col-md-3"><div class="small text-muted">Total Available Leave Credit</div><div class="fw-semibold" id="lateLeaveSelectedAvailable">0.000</div></div>
+              <div class="col-md-3"><div class="small text-muted">Remaining After Posting</div><div class="fw-semibold" id="lateLeaveSelectedAvailableAfter">0.000</div></div>
             </div>
             <div class="row g-2 align-items-end post-form-actions">
               <div class="col-md-2">
@@ -358,6 +356,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script>
 window.pageConfig = {
     routes: {
@@ -380,5 +379,5 @@ window.pageConfig = {
     }
 };
 </script>
-<script src="{{ asset('js/transaction/daily_time_record/late_record.js') }}"></script>
+<script src="{{ asset('js/transaction/daily_time_record/late_record.js') }}?v={{ filemtime(public_path('js/transaction/daily_time_record/late_record.js')) }}"></script>
 @endpush

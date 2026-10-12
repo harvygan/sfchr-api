@@ -112,6 +112,9 @@ class EmployeeLeaveController extends Controller
             ->map(function (LeaveFile $leave) {
                 $status = $this->resolveStatus($leave);
                 $dtrEffectStatus = $this->leaveScheduleReviewService->effectStatus($leave);
+                $fundingSummary = $this->leaveFundingProposalService->summary((int) $leave->id);
+                $fundingDisplay = $this->leaveFundingProposalService->displaySummary($leave, $fundingSummary);
+                $isApproved = (int) ($leave->hrrev ?? 0) === 1;
 
                 return [
                     'id'             => $leave->id,
@@ -128,7 +131,12 @@ class EmployeeLeaveController extends Controller
                         && $dtrEffectStatus === 'Pending Legacy Recovery',
                     'dtr_effect_status' => $dtrEffectStatus,
                     'viewable'       => true,
-                    'funding'        => $this->leaveFundingProposalService->summary((int) $leave->id),
+                    'funding'        => $fundingSummary,
+                    'funding_display' => $fundingDisplay,
+                    'primary_funding' => $isApproved
+                        ? ($fundingDisplay['final'] ?? $fundingDisplay['requested'])
+                        : $fundingDisplay['requested'],
+                    'primary_funding_label' => $isApproved ? 'Final Approved Funding' : 'Funding at Filing',
                 ];
             });
 
@@ -284,6 +292,33 @@ class EmployeeLeaveController extends Controller
         $workdays = $this->leaveWorkdayCalculator->calculate($employee, (string) $leave->dincfdate, (string) $leave->dinctdate, $durationType);
         $scheduleReview = $this->leaveScheduleReviewService->review($leave);
         $fundingDisplay = $this->leaveFundingProposalService->displaySummary($leave, $fundingSummary);
+        $currentProjection = null;
+        if ((int) ($leave->hrrev ?? 0) !== 1) {
+            try {
+                $balance = $this->leaveCreditBalanceService->calculate(
+                    $employee,
+                    Carbon::parse($leave->filingdate)->year,
+                    Carbon::parse($leave->filingdate)->toDateString(),
+                    (int) $leave->id,
+                    true,
+                );
+                $currentProjection = $this->leaveFundingProposalService->validateRequestedFunding(
+                    $typeInfo['leave_type'],
+                    (float) $leave->noworkday,
+                    [],
+                    $balance,
+                );
+            } catch (\Throwable) {
+                // Keep historical filing details available even when a
+                // pending request cannot currently be repriced.
+                $currentProjection = null;
+            }
+        }
+        $isApproved = (int) ($leave->hrrev ?? 0) === 1;
+        $primaryFunding = $isApproved
+            ? ($fundingDisplay['final'] ?? $fundingDisplay['requested'])
+            : ($currentProjection ?? $fundingDisplay['requested']);
+        $primaryFundingLabel = $isApproved ? 'Final Approved Funding' : 'Current Projected Funding';
 
         return response()->json([
             'success' => true,
@@ -301,6 +336,9 @@ class EmployeeLeaveController extends Controller
                 'requested_funding' => $fundingSummary['requested'],
                 'final_funding' => $fundingSummary['final'],
                 'funding_display' => $fundingDisplay,
+                'primary_funding' => $primaryFunding,
+                'primary_funding_label' => $primaryFundingLabel,
+                'historical_filing_funding' => $fundingDisplay['requested'],
                 'schedule_review' => $scheduleReview,
                 'dtr_effect' => $scheduleReview['dtr_effect'],
                 'status' => $this->resolveStatus($leave),

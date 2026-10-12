@@ -65,8 +65,8 @@ class OvertimeRequestController extends Controller
 
         $list = Ovtimereq::query()
             ->with([
-                'employee:id,fname,mname,lname,dtrid,branch,work_category',
-                'employeeByDtr:id,fname,mname,lname,dtrid,branch,work_category',
+                'employee:id,fname,mname,lname,dtrid,branch,work_category,holiday_pay_eligible',
+                'employeeByDtr:id,fname,mname,lname,dtrid,branch,work_category,holiday_pay_eligible',
                 'notedBy:id,fname,mname,lname',
                 'approvedBy:id,fname,mname,lname',
                 'segments',
@@ -134,8 +134,8 @@ class OvertimeRequestController extends Controller
 
         $list = Ovtimereq::query()
             ->with([
-                'employee:id,fname,mname,lname,dtrid,branch,work_category',
-                'employeeByDtr:id,fname,mname,lname,dtrid,branch,work_category',
+                'employee:id,fname,mname,lname,dtrid,branch,work_category,holiday_pay_eligible',
+                'employeeByDtr:id,fname,mname,lname,dtrid,branch,work_category,holiday_pay_eligible',
                 'notedBy:id,fname,mname,lname',
                 'approvedBy:id,fname,mname,lname',
                 'segments',
@@ -195,8 +195,8 @@ class OvertimeRequestController extends Controller
     {
         $row = Ovtimereq::query()
             ->with([
-                'employee:id,fname,mname,lname,dtrid,branch,work_category',
-                'employeeByDtr:id,fname,mname,lname,dtrid,branch,work_category',
+                'employee:id,fname,mname,lname,dtrid,branch,work_category,holiday_pay_eligible',
+                'employeeByDtr:id,fname,mname,lname,dtrid,branch,work_category,holiday_pay_eligible',
                 'segments',
             ])
             ->where('id', $id)
@@ -286,8 +286,8 @@ class OvertimeRequestController extends Controller
 
         $row = Ovtimereq::query()
             ->with([
-                'employee:id,fname,mname,lname,dtrid,branch,work_category',
-                'employeeByDtr:id,fname,mname,lname,dtrid,branch,work_category',
+                'employee:id,fname,mname,lname,dtrid,branch,work_category,holiday_pay_eligible',
+                'employeeByDtr:id,fname,mname,lname,dtrid,branch,work_category,holiday_pay_eligible',
             ])
             ->whereKey((int) $validated['request_id'])
             ->where('appnoted', '1')
@@ -360,8 +360,8 @@ class OvertimeRequestController extends Controller
 
         $row = Ovtimereq::query()
             ->with([
-                'employee:id,ecode,fname,mname,lname,dtrid,branch,work_category',
-                'employeeByDtr:id,ecode,fname,mname,lname,dtrid,branch,work_category',
+                'employee:id,ecode,fname,mname,lname,dtrid,branch,work_category,holiday_pay_eligible',
+                'employeeByDtr:id,ecode,fname,mname,lname,dtrid,branch,work_category,holiday_pay_eligible',
                 'segments',
             ])
             ->where('id', $id)

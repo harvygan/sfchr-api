@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\Support\Authorization\DestructiveDatabaseGuard;
 use Tests\TestCase;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 final class LeaveDtrEffectIntegrationTest extends TestCase
 {
@@ -149,6 +150,204 @@ final class LeaveDtrEffectIntegrationTest extends TestCase
         self::assertSame(1, DB::table('leave_request_funding_allocations')->where('leavefile_id', $leaveId)->where('stage', 'final')->where('status', 'active')->count());
         self::assertSame(1, DB::table('obtime')->where('leavefile', $leaveId)->count());
         self::assertSame(1, DB::table('obtimerec')->where('obtimeid', DB::table('obtime')->where('leavefile', $leaveId)->value('id'))->count());
+    }
+
+    public function test_hr_approval_rejects_stale_preview_and_reprices_to_current_paid_unpaid_projection(): void
+    {
+        $leaveId = $this->approvedLeave('2026-09-18', '2026-09-18', [
+            'modleave' => 1,
+            'modname' => 'Vacation Leave',
+            'noworkday' => 2,
+            'leavenoday' => 2,
+            'hrrev' => 0,
+        ]);
+        DB::table('leave_request_funding_allocations')->insert([
+            'leavefile_id' => $leaveId,
+            'stage' => 'requested',
+            'version' => 1,
+            'funding_kind' => 'leave_credit',
+            'bucket' => 'vl',
+            'bucket_key' => 'vl',
+            'days' => '2.000',
+            'status' => 'active',
+            'idempotency_key' => hash('sha256', 'approval-repricing-requested'),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $oldBalance = [
+            'configured' => true,
+            'integrity_error' => false,
+            'integrity_warnings' => [],
+            'credit_year' => 2026,
+            'domain_version' => 2,
+            'is_sil_aware' => true,
+            'display_available_vl' => 2.0,
+            'display_available_sl' => 0.0,
+            'display_available_sil' => 0.0,
+            'available_vl_units' => 2000,
+            'available_sl_units' => 0,
+            'available_sil_units' => 0,
+            'available_to_file_units' => 2000,
+            'authority_revision_id' => 10,
+            'policy_revision_id' => 3,
+            'reserved_total_units' => 0,
+        ];
+        $currentBalance = array_replace($oldBalance, [
+            'display_available_vl' => 1.0,
+            'available_vl_units' => 1000,
+            'available_to_file_units' => 1000,
+            'authority_revision_id' => 11,
+            'policy_revision_id' => 4,
+        ]);
+        $balanceService = $this->createMock(LeaveCreditBalanceService::class);
+        $balanceService->method('calculate')->willReturn($currentBalance);
+        $balanceService->method('bucketForFilingType')->willReturn('vl');
+
+        Auth::setUser(new class extends Authenticatable {
+            public function can($abilities, $arguments = []): bool
+            {
+                return true;
+            }
+        });
+
+        $fundingService = new LeaveFundingProposalService(
+            $balanceService,
+            app(\App\Services\Leave\LeaveWorkdayCalculator::class),
+        );
+        $leave = LeaveFile::query()->findOrFail($leaveId);
+        $staleFingerprint = $fundingService->approvalFingerprint($leave, $oldBalance, 1);
+        $controller = new LeaveController(
+            $this->createMock(ActivityLogger::class),
+            $this->createMock(LeavePrintService::class),
+            $balanceService,
+            $fundingService,
+            app(LeaveDtrEffectService::class),
+            app(LeaveScheduleReviewService::class),
+        );
+
+        try {
+            $controller->approve(Request::create('/transaction/leave/approve', 'POST', [
+                'id' => $leaveId,
+                'funding_version' => 1,
+                'approval_fingerprint' => $staleFingerprint,
+            ]));
+            self::fail('A stale approval preview must be rejected.');
+        } catch (HttpExceptionInterface $exception) {
+            self::assertSame(409, $exception->getStatusCode());
+        }
+
+        self::assertSame(0, (int) DB::table('leavefile')->where('id', $leaveId)->value('hrrev'));
+
+        $currentFingerprint = $fundingService->approvalFingerprint($leave, $currentBalance, 1);
+        $response = $controller->approve(Request::create('/transaction/leave/approve', 'POST', [
+            'id' => $leaveId,
+            'funding_version' => 1,
+            'approval_fingerprint' => $currentFingerprint,
+            'funding_reason' => 'Current authority repriced the pending request.',
+        ]));
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(1.0, (float) DB::table('leavefile')->where('id', $leaveId)->value('appday'));
+        self::assertSame(1.0, (float) DB::table('leavefile')->where('id', $leaveId)->value('appwpay'));
+        self::assertSame(1, DB::table('leave_request_funding_allocations')
+            ->where('leavefile_id', $leaveId)
+            ->where('stage', 'final')
+            ->where('bucket_key', 'vl')
+            ->where('status', 'active')
+            ->count());
+        self::assertSame(1, DB::table('leave_request_funding_allocations')
+            ->where('leavefile_id', $leaveId)
+            ->where('stage', 'final')
+            ->where('bucket_key', 'unpaid')
+            ->where('status', 'active')
+            ->count());
+
+        $display = $fundingService->displaySummary(
+            LeaveFile::query()->findOrFail($leaveId),
+            $fundingService->summary($leaveId),
+        );
+        self::assertSame(2.0, (float) $display['requested']['paid_total']);
+        self::assertSame(0.0, (float) $display['requested']['unpaid']);
+        self::assertSame(1.0, (float) $display['final']['paid_total']);
+        self::assertSame(1.0, (float) $display['final']['unpaid']);
+    }
+
+    public function test_zero_credit_pending_leave_remains_approvable_as_fully_unpaid(): void
+    {
+        $leaveId = $this->approvedLeave('2026-09-18', '2026-09-18', [
+            'modleave' => 1,
+            'modname' => 'Vacation Leave',
+            'noworkday' => 1,
+            'leavenoday' => 1,
+            'hrrev' => 0,
+        ]);
+        DB::table('leave_request_funding_allocations')->insert([
+            'leavefile_id' => $leaveId,
+            'stage' => 'requested',
+            'version' => 1,
+            'funding_kind' => 'unpaid',
+            'bucket' => null,
+            'bucket_key' => 'unpaid',
+            'days' => '1.000',
+            'status' => 'active',
+            'idempotency_key' => hash('sha256', 'approval-zero-credit-requested'),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $balance = [
+            'configured' => true,
+            'integrity_error' => false,
+            'integrity_warnings' => [],
+            'credit_year' => 2026,
+            'domain_version' => 2,
+            'is_sil_aware' => true,
+            'display_available_vl' => 0.0,
+            'display_available_sl' => 0.0,
+            'display_available_sil' => 0.0,
+            'available_vl_units' => 0,
+            'available_sl_units' => 0,
+            'available_sil_units' => 0,
+            'available_to_file_units' => 0,
+            'authority_revision_id' => 10,
+            'policy_revision_id' => 3,
+            'reserved_total_units' => 0,
+        ];
+        $balanceService = $this->createMock(LeaveCreditBalanceService::class);
+        $balanceService->method('calculate')->willReturn($balance);
+        $balanceService->method('bucketForFilingType')->willReturn('vl');
+        $fundingService = new LeaveFundingProposalService(
+            $balanceService,
+            app(\App\Services\Leave\LeaveWorkdayCalculator::class),
+        );
+        $leave = LeaveFile::query()->findOrFail($leaveId);
+
+        Auth::setUser(new class extends Authenticatable {
+            public function can($abilities, $arguments = []): bool
+            {
+                return true;
+            }
+        });
+        $controller = new LeaveController(
+            $this->createMock(ActivityLogger::class),
+            $this->createMock(LeavePrintService::class),
+            $balanceService,
+            $fundingService,
+            app(LeaveDtrEffectService::class),
+            app(LeaveScheduleReviewService::class),
+        );
+
+        $response = $controller->approve(Request::create('/transaction/leave/approve', 'POST', [
+            'id' => $leaveId,
+            'funding_version' => 1,
+            'approval_fingerprint' => $fundingService->approvalFingerprint($leave, $balance, 1),
+        ]));
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(1, (int) DB::table('leavefile')->where('id', $leaveId)->value('hrrev'));
+        self::assertSame(0.0, (float) DB::table('leavefile')->where('id', $leaveId)->value('appday'));
+        self::assertSame(1.0, (float) DB::table('leavefile')->where('id', $leaveId)->value('appwpay'));
     }
 
     public function test_unexpected_dtr_failure_returns_generic_error_and_rolls_approval_back(): void

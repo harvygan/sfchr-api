@@ -127,7 +127,7 @@
   }
 
   function assignmentColumn(assignment, index, type) {
-    const display = type === 'display' || type === 'filter' || type === undefined;
+    const display = type === 'display' || type === undefined;
     if (index === 0) {
       const identity = [assignment.employee?.code, assignment.employee?.dtr_id ? `DTR ${assignment.employee.dtr_id}` : null].filter(Boolean).join(' · ');
       return display
@@ -188,8 +188,8 @@
       autoWidth: false,
       responsive: false,
       scrollX: true,
-      scrollY: window.LeaveCreditDataTableViewport?.initialHeight || '430px',
-      scrollCollapse: false,
+      scrollY: window.LeaveCreditDataTableViewport?.initialHeight,
+      scrollCollapse: true,
       layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
       pageLength: 10,
       lengthMenu: [10, 25, 50, 100],
@@ -197,6 +197,7 @@
       language: { emptyTable: 'No employee policy overrides configured yet.', info: 'Showing _START_ to _END_ of _TOTAL_ entries', infoEmpty: 'Showing 0 to 0 of 0 entries', lengthMenu: '_MENU_ entries per page' },
       columnDefs: [{ targets: 5, orderable: false, searchable: false, className: 'text-end' }],
     });
+    window.LeaveCreditDataTableViewport?.bind(dataTable);
     window.LeaveCreditDataTableFooter?.bind(dataTable);
     return dataTable;
   }
@@ -345,8 +346,12 @@
 
   const search = document.getElementById('leaveCreditPolicyOverrideSearch');
   search?.addEventListener('input', () => assignmentTable?.search(search.value).draw());
-  document.getElementById('leaveCreditPolicyOverrideBranchFilter')?.addEventListener('change', () => assignmentTable?.draw());
-  document.getElementById('leaveCreditPolicyOverrideDepartmentFilter')?.addEventListener('change', () => assignmentTable?.draw());
+  const $filters = window.jQuery;
+  if ($filters) {
+    $filters('#leaveCreditPolicyOverrideBranchFilter, #leaveCreditPolicyOverrideDepartmentFilter')
+      .off('change.leaveCreditFilters')
+      .on('change.leaveCreditFilters', () => assignmentTable?.draw());
+  }
   document.getElementById('assignLeaveCreditPolicyButton')?.addEventListener('click', () => openEditor(null));
   form?.addEventListener('submit', saveAssignment);
   document.getElementById('overrideEmployee')?.addEventListener('change', updatePreview);

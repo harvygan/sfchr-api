@@ -34,49 +34,10 @@
             columnDefs: [
                 { targets: [3, 4, 8, 9], className: 'text-end' },
                 { targets: [-1], orderable: false, searchable: false, className: 'text-end' }
-            ],
-            drawCallback: function () {
-                syncTableFooter(this.api());
-            }
+            ]
         });
-    }
 
-    function syncTableFooter(api) {
-        const info = api.page.info();
-        const $length = $('[data-account-table-length="accountChargesTable"]');
-        const $info = $('[data-account-table-info="accountChargesTable"]');
-        const $pagination = $('[data-account-table-pagination="accountChargesTable"]');
-
-        if (!$length.children().length) {
-            $length.html('<label class="account-charges-page-length"><span class="visually-hidden">Entries per page</span><select class="form-select form-select-sm" aria-label="Entries per page"><option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option></select><span>entries per page</span></label>');
-            $length.find('select').on('change', function () {
-                api.page.len(Number(this.value)).draw();
-            });
-        }
-
-        const displayed = info.recordsDisplay;
-        const from = displayed ? info.start + 1 : 0;
-        $info.text(`Showing ${from} to ${info.end} of ${displayed} entries`);
-
-        if (!info.pages) {
-            $pagination.empty();
-            return;
-        }
-
-        const current = info.page;
-        const firstVisible = Math.max(0, Math.min(current - 2, info.pages - 5));
-        const lastVisible = Math.min(info.pages, firstVisible + 5);
-        const makeButton = (label, page, ariaLabel, disabled = false, active = false) =>
-            `<button type="button" class="${active ? 'active' : ''}" data-account-page="${page}" aria-label="${ariaLabel}"${active ? ' aria-current="page"' : ''}${disabled ? ' disabled' : ''}>${label}</button>`;
-
-        let buttons = makeButton('&laquo;', 'first', 'First page', current === 0)
-            + makeButton('&lsaquo;', 'previous', 'Previous page', current === 0);
-        for (let page = firstVisible; page < lastVisible; page += 1) {
-            buttons += makeButton(String(page + 1), page, `Page ${page + 1}`, false, page === current);
-        }
-        buttons += makeButton('&rsaquo;', 'next', 'Next page', current >= info.pages - 1)
-            + makeButton('&raquo;', 'last', 'Last page', current >= info.pages - 1);
-        $pagination.html(buttons);
+        window.LeaveCreditDataTableFooter?.bind(table);
     }
 
     function loadRows() {
@@ -161,11 +122,6 @@
         $(document).on('click', '.btn-account-charge-detail', function () {
             $.get(route(ROUTES.show, $(this).data('id'))).done(response => renderDetails(response.data || {}))
                 .fail(xhr => window.Swal?.fire('Error', xhr.responseJSON?.message || 'Failed to load Account Charge details.', 'error'));
-        });
-        $(document).on('click', '[data-account-table-pagination="accountChargesTable"] [data-account-page]', function () {
-            const page = $(this).attr('data-account-page');
-            const target = ['first', 'last', 'next', 'previous'].includes(page) ? page : Number(page);
-            table.page(target).draw('page');
         });
         $(document).on('click', '.btn-account-charge-print', function () {
             const url = route(ROUTES.print, $(this).data('id'));

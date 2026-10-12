@@ -7,10 +7,9 @@ $(document).ready(function () {
         searching: true,
         ordering: false,
         lengthChange: true,
-        dom:
-            "<'dt-scroll'tr>" +
-  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>"
+        dom: "<'dt-scroll'tr>"
     });
+    window.LeaveCreditDataTableFooter?.bind(attendanceTable);
 
     loadDeductions();
     loadTardiness();

@@ -5,10 +5,12 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/transaction/dtr_filling/obtime.css') }}?v={{ filemtime(public_path('assets/css/transaction/dtr_filling/obtime.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/transaction/schedule_tables.css') }}?v={{ filemtime(public_path('css/transaction/schedule_tables.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="obtime" role="tabpanel">
+<div class="page-section transaction-dtr-pagination-page" id="obtime" role="tabpanel">
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
@@ -77,7 +79,7 @@
             <div class="table-shell">
                 <div class="table-responsive">
                     <div class="table-scroll">
-                        <table class="table table-hover align-middle mb-0 obDataTable" id="obTable">
+                        <table class="table table-hover align-middle mb-0 obDataTable dtr-data-table" id="obTable">
                             <thead>
                                 <tr>
                                     <th class="col-no">No.</th>
@@ -95,7 +97,7 @@
                         </table>
                     </div>
                 </div>
-                <div class="dt-bottom-host" data-table-host="obTable"></div>
+                <div class="dt-bottom-host" data-table-host="obTable" data-page-window="adjacent"></div>
             </div>
         </div>
     </div>
@@ -349,6 +351,7 @@ window.pageConfig = {
     }
 };
 </script>
-<script src="{{ asset('js/transaction/dtr_filling/ob_time.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/transaction/dtr_filling/ob_time.js') }}?v={{ filemtime(public_path('js/transaction/dtr_filling/ob_time.js')) }}"></script>
 <script src="{{ asset('js/official_business/official_business_print.js') }}"></script>
 @endpush

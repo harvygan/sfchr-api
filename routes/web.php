@@ -70,6 +70,7 @@ use App\Http\Controllers\Pages\Transactions\Payroll\OtherBenefitsController;
 
 use App\Http\Controllers\Pages\Transactions\CompanyIssuedItemTransactionController;
 use App\Http\Controllers\Pages\Transactions\LoanController;
+use App\Http\Controllers\Pages\Transactions\CompanyLoanController;
 use App\Http\Controllers\Pages\Transactions\CashAdvanceController;
 use App\Http\Controllers\Pages\Transactions\RetentionRequestController;
 use App\Http\Controllers\Pages\Transactions\GovernmentLoanController;
@@ -86,6 +87,7 @@ use App\Http\Controllers\Pages\Report\PayslipController;
 use App\Http\Controllers\Pages\Report\RetentionReportController;
 use App\Http\Controllers\Pages\Report\ReportExportSettingsController;
 use App\Http\Controllers\Pages\Report\CashAdvanceReportController;
+use App\Http\Controllers\Pages\Report\CompanyLoanReportController;
 use App\Http\Controllers\Employee_Pages\EmployeeRetentionWithdrawalFilingController;
 use App\Http\Controllers\Employee_Pages\OperationsManagerRetentionWithdrawalApprovalController;
 
@@ -146,6 +148,8 @@ use App\Http\Controllers\Employee_Pages\EmployeeAnnouncementController;
 use App\Http\Controllers\Employee_Pages\EmployeeMemoController;
 use App\Http\Controllers\Employee_Pages\EmployeeAccountRestrictionController;
 use App\Http\Controllers\Employee_Pages\EmployeeCashAdvanceController;
+use App\Http\Controllers\Employee_Pages\EmployeeCompanyLoanController;
+use App\Http\Controllers\Employee_Pages\EmployeeCompanyLoanApprovalController;
 use App\Http\Controllers\Employee_Pages\EmployeeProfileController;
 use App\Http\Controllers\Employee_Pages\EmployeePayablesController;
 use App\Http\Controllers\Employee_Pages\EmployeeRetentionController;
@@ -191,6 +195,10 @@ Route::middleware(['auth', 'backoffice.notifications.read'])->group(function () 
     Route::post('notification-status/cash-advance-additional/read', [BackOfficeNotificationStatusController::class, 'markCashAdvanceAdditionalRead'])
         ->middleware('backoffice.context')
         ->name('backoffice.notifications.cash-advance-additional.read');
+
+    Route::post('notification-status/company-loan-additional/read', [BackOfficeNotificationStatusController::class, 'markCompanyLoanAdditionalRead'])
+        ->middleware('backoffice.context')
+        ->name('backoffice.notifications.company-loan-additional.read');
 
 Route::prefix('employee_page')
     ->name('employee_page.')
@@ -501,6 +509,26 @@ Route::prefix('employee_page')
                         Route::get('/{id}/history', 'history')->whereNumber('id')->name('history');
                     });
 
+                Route::prefix('company-loans')
+                    ->name('company_loans.')
+                    ->middleware('permission:view employee company loans')
+                    ->controller(EmployeeCompanyLoanController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')->name('index');
+                        Route::get('/list', 'list')->name('list');
+                        Route::post('/store', 'store')
+                            ->middleware('permission:employee company loan filing')
+                            ->name('store');
+                        Route::get('/{id}/additional-deduction-cutoffs', 'additionalDeductionCutoffs')->whereNumber('id')
+                            ->middleware('permission:employee company loan additional deduction request')->name('additional_deduction_cutoffs');
+                        Route::post('/{id}/additional-deduction', 'requestAdditionalDeduction')->whereNumber('id')
+                            ->middleware('permission:employee company loan additional deduction request')->name('additional_deduction');
+                        Route::get('/{id}/history', 'history')->whereNumber('id')->name('history');
+                        Route::get('/{id}/print', 'print')->whereNumber('id')->name('print');
+                        Route::get('/{id}/letter', 'letter')->whereNumber('id')->name('letter');
+                        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+                    });
+
                 Route::prefix('retention')
                     ->name('retention.')
                     ->controller(EmployeeRetentionFilingController::class)
@@ -668,6 +696,18 @@ Route::prefix('employee_page')
                         Route::get('/{id}/letter', 'letter')->whereNumber('id')->name('letter');
                         Route::post('/{id}/approve', 'approve')->whereNumber('id')->name('approve');
                         Route::post('/{id}/reject', 'reject')->whereNumber('id')->name('reject');
+                    });
+
+                Route::prefix('company_loans')
+                    ->name('company_loans.')
+                    ->controller(EmployeeCompanyLoanApprovalController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')->middleware('permission:employee company loan approvals view')->name('index');
+                        Route::get('/list', 'list')->middleware('permission:employee company loan approvals view')->name('list');
+                        Route::post('/{id}/approve', 'approve')->whereNumber('id')->middleware('permission:employee company loan approvals approve')->name('approve');
+                        Route::post('/{id}/reject', 'reject')->whereNumber('id')->middleware('permission:employee company loan approvals reject')->name('reject');
+                        Route::get('/{id}/letter', 'letter')->whereNumber('id')->middleware('permission:employee company loan approvals view')->name('letter');
+                        Route::get('/{id}/history', 'histories')->whereNumber('id')->middleware('permission:employee company loan approvals view')->name('histories');
                     });
 
                 Route::prefix('government_loans')
@@ -877,6 +917,17 @@ Route::prefix('report')
                 Route::get('/print-settings', 'printSettings')->name('print_settings');
                 Route::post('/print-settings', 'savePrintSettings')->name('print_settings.save');
                 Route::get('/{id}/print', 'print')->whereNumber('id')->name('print');
+            });
+
+        Route::prefix('company-loans')
+            ->name('company_loans.')
+            ->controller(CompanyLoanReportController::class)
+            ->group(function () {
+                Route::get('/', 'index')->name('index')->middleware('permission:report company loans view');
+                Route::get('/list', 'list')->name('list')->middleware('permission:report company loans view');
+                Route::get('/print-settings', 'printSettings')->name('print_settings')->middleware('permission:company loans print settings manage');
+                Route::post('/print-settings', 'savePrintSettings')->name('print_settings.save')->middleware('permission:company loans print settings manage');
+                Route::get('/{id}/print', 'print')->whereNumber('id')->name('print')->middleware('permission:company loans print');
             });
 
         Route::prefix('company-issued-items')
@@ -2391,6 +2442,10 @@ Route::prefix('transaction')
                     ->middleware('permission:view payroll other benefits')
                     ->name('load');
 
+                  Route::get('/preview-amount', 'previewAmount')
+                      ->middleware('permission:create payroll other benefits')
+                      ->name('preview-amount');
+
                 Route::post('/store', 'store')
                     ->middleware('permission:create payroll other benefits')
                     ->name('store');
@@ -2414,7 +2469,7 @@ Route::prefix('transaction')
     ->group(function () {
         Route::get('/', 'index')
             ->name('index')
-            ->middleware('permission:transother loan');
+            ->middleware('permission:transaction company loans');
 
         Route::get('/load', 'load')
             ->name('load')
@@ -2464,6 +2519,71 @@ Route::prefix('transaction')
                     ->middleware('permission:transother loan upd');
             });
     });
+
+    Route::prefix('company-loans')
+        ->name('company_loans.')
+        ->controller(CompanyLoanController::class)
+        ->group(function () {
+            Route::get('/', 'index')
+                ->name('index')
+                ->middleware('permission:transaction company loans');
+
+            Route::get('/list', 'list')
+                ->name('list')
+                ->middleware('permission:transaction company loans');
+
+            Route::get('/deductions', 'deductions')
+                ->name('deductions')
+                ->middleware('permission:transaction company loans');
+
+            Route::get('/additional-deduction-requests', 'additionalDeductionRequests')
+                ->name('additional_deduction_requests')
+                ->middleware('permission:transaction company loans');
+            Route::get('/additional-deduction-requests/{id}/cutoffs', 'additionalDeductionCutoffs')
+                ->whereNumber('id')->name('additional_deduction_cutoffs')
+                ->middleware('permission:transaction company loans');
+            Route::post('/additional-deduction-requests/{id}/approve', 'approveAdditionalDeduction')
+                ->whereNumber('id')->name('additional_deduction_approve')
+                ->middleware('permission:transaction company loan additional deduction approve');
+            Route::post('/additional-deduction-requests/{id}/reject', 'rejectAdditionalDeduction')
+                ->whereNumber('id')->name('additional_deduction_reject')
+                ->middleware('permission:transaction company loan additional deduction reject');
+
+            Route::get('/{id}/letter', 'letter')
+                ->whereNumber('id')
+                ->name('letter')
+                ->middleware('permission:transaction company loans');
+
+            Route::get('/{id}/history', 'histories')
+                ->whereNumber('id')
+                ->name('histories')
+                ->middleware('permission:transaction company loans');
+
+            Route::get('/{id}/projected-amortization', 'projectedAmortization')
+                ->whereNumber('id')
+                ->name('projected_amortization')
+                ->middleware('permission:transaction company loans');
+
+            Route::post('/{id}/preview', 'preview')
+                ->whereNumber('id')
+                ->name('preview')
+                ->middleware('permission:transaction company loan approve');
+
+            Route::post('/{id}/term-options', 'termOptions')
+                ->whereNumber('id')
+                ->name('term_options')
+                ->middleware('permission:transaction company loan approve');
+
+            Route::post('/{id}/approve', 'approve')
+                ->whereNumber('id')
+                ->name('approve')
+                ->middleware('permission:transaction company loan approve');
+
+            Route::post('/{id}/reject', 'reject')
+                ->whereNumber('id')
+                ->name('reject')
+                ->middleware('permission:transaction company loan reject');
+        });
 
     Route::prefix('government-loans')
         ->name('government_loans.')
@@ -3153,6 +3273,7 @@ Route::prefix('setup')
         Route::post('/', [LeaveCreditPolicyController::class, 'store'])->name('store')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
         Route::post('/default/clear', [LeaveCreditPolicyController::class, 'clearDefault'])->name('clear-default')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
         Route::put('/{policy}', [LeaveCreditPolicyController::class, 'update'])->whereNumber('policy')->name('update')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
+        Route::post('/{policy}/revision-preview', [LeaveCreditPolicyController::class, 'previewRevision'])->whereNumber('policy')->name('revision-preview')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
         Route::post('/{policy}/operational-settings/preview', [LeaveCreditPolicyController::class, 'previewOperationalSettings'])->whereNumber('policy')->name('operational-settings.preview')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
         Route::post('/{policy}/operational-settings/apply', [LeaveCreditPolicyController::class, 'applyOperationalSettings'])->whereNumber('policy')->name('operational-settings.apply')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
         Route::post('/{policy}/default', [LeaveCreditPolicyController::class, 'setDefault'])->whereNumber('policy')->name('set-default')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
@@ -3171,6 +3292,7 @@ Route::prefix('setup')
                 Route::post('/{employee}/preview', [LeaveCreditYearInitializationController::class, 'preview'])->whereNumber('employee')->name('preview-input')->middleware(['auth', 'backoffice.context', 'permission:initialize leave credits']);
         Route::post('/{employee}', [LeaveCreditYearInitializationController::class, 'initialize'])->whereNumber('employee')->name('initialize')->middleware(['auth', 'backoffice.context', 'permission:initialize leave credits']);
         Route::post('/{employee}/reset', [LeaveCreditYearInitializationController::class, 'reset'])->whereNumber('employee')->name('reset')->middleware(['auth', 'backoffice.context', 'permission:initialize leave credits']);
+        Route::post('/{employee}/reinitialize', [LeaveCreditYearInitializationController::class, 'reinitialize'])->whereNumber('employee')->name('reinitialize')->middleware(['auth', 'backoffice.context', 'permission:initialize leave credits']);
     });
 
     Route::prefix('leave-credit-adjustments')->name('leave-credit-adjustments.')->group(function () {

@@ -7,10 +7,12 @@ use App\Models\DeductionModel;
 use App\Models\EmployeeModel;
 use App\Models\EmLoanModel;
 use App\Models\EmLoanScheduleModel;
+use App\Services\BackOfficeNotificationService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -19,10 +21,13 @@ class LoanController extends Controller
     private const MODULE_KEY = 'loan';
 
     public function __construct(
-        private readonly ActivityLogger $activityLogger
+        private readonly ActivityLogger $activityLogger,
     ) {
-        $this->middleware('permission:transother loan')->only([
+        $this->middleware('permission:transaction company loans')->only([
             'index',
+        ]);
+
+        $this->middleware('permission:transother loan')->only([
             'load',
             'deductions',
             'employees',
@@ -48,12 +53,25 @@ class LoanController extends Controller
 
     public function index()
     {
+        $user = Auth::user();
+        $notificationState = app(BackOfficeNotificationService::class)->state($user);
+
         $this->logActivity(
             actionKey: 'view',
-            activity: 'Viewed employee loan transactions page.'
+            activity: 'Viewed Company Loans page.'
         );
 
-        return view('pages.transaction.loan');
+        return view('pages.transaction.loan', [
+            'canViewCompanyLoans' => $user?->can('transaction company loans') ?? false,
+            'isEmployeeApproval' => false,
+            'companyLoanRoutePrefix' => 'transaction.company_loans',
+            'canApproveCompanyLoan' => $user?->can('transaction company loan approve') ?? false,
+            'canRejectCompanyLoan' => $user?->can('transaction company loan reject') ?? false,
+            'canApproveCompanyLoanAdditionalDeduction' => $user?->can('transaction company loan additional deduction approve') ?? false,
+            'canRejectCompanyLoanAdditionalDeduction' => $user?->can('transaction company loan additional deduction reject') ?? false,
+            'additionalCompanyLoanDeductionHasUnread' => (bool) ($notificationState['categories'][BackOfficeNotificationService::CATEGORY_COMPANY_LOAN_ADDITIONAL]['has_unread'] ?? false),
+            'defaultStartMonth' => now()->format('Y-m'),
+        ]);
     }
 
     public function deductions(): JsonResponse

@@ -12,6 +12,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Response;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class OtherBenefitsController extends Controller
@@ -31,6 +33,7 @@ class OtherBenefitsController extends Controller
 
         $this->middleware('permission:create payroll other benefits')->only([
             'store',
+            'previewAmount',
         ]);
 
         $this->middleware('permission:download payroll other benefits')->only([
@@ -87,6 +90,24 @@ class OtherBenefitsController extends Controller
         ]);
     }
 
+    public function previewAmount(Request $request): JsonResponse
+    {
+        $filters = $this->validatedFilters($request, false);
+        $meta = $this->generationService->typeMeta($filters['type']);
+
+        if (! $filters['generate_employee_id'] || ! in_array($meta['key'], ['13th', '14th'], true)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Select one employee and choose 13th or 14th Month Pay to preview an amount.',
+            ], 422);
+        }
+
+        return response()->json([
+            'status' => true,
+            'data' => ['amount' => $this->generationService->previewAmount($filters)],
+        ]);
+    }
+
     public function store(Request $request): JsonResponse
     {
         try {
@@ -97,10 +118,12 @@ class OtherBenefitsController extends Controller
             $this->logActivity(
                 actionKey: 'create',
                 activity: sprintf(
-                    'Generated payroll other benefits: type=%s, month=%02d, year=%d, branch=%s, department=%s, employee=%s, on_hold=%s, for_regular=%s, for_probationary=%s, base_on=%s, bonus_enabled=%s, bonus_amount=%s, with_tax=%s, matched_employees=%d, eligible_employees=%d, rows_written=%d.',
+                    'Generated payroll other benefits: type=%s, month=%02d, year=%d, schedule=%s, payroll_period=%s, branch=%s, department=%s, employee=%s, on_hold=%s, for_regular=%s, for_probationary=%s, base_on=%s, benefit_amount_override=%s, bonus_enabled=%s, bonus_amount=%s, with_tax=%s, matched_employees=%d, eligible_employees=%d, rows_written=%d, skipped_released=%d, skipped_legacy=%d.',
                     $meta['label'],
                     $filters['month'],
                     $filters['year'],
+                    $filters['payroll_schedule_label'],
+                    $filters['payroll_period_label'],
                     $this->branchAuditLabel($filters['branch_id']),
                     $this->departmentAuditLabel($filters['department_id']),
                     $this->employeeAuditLabel($filters['generate_employee_id']),
@@ -108,12 +131,17 @@ class OtherBenefitsController extends Controller
                     $this->yesNoLabel((int) $filters['for_regular']),
                     $this->yesNoLabel((int) $filters['for_probationary']),
                     $filters['base_on'],
+                    $filters['benefit_amount_override'] === null
+                        ? 'automatic'
+                        : number_format((float) $filters['benefit_amount_override'], 2, '.', ''),
                     $this->yesNoLabel((int) $filters['bonus_enabled']),
                     number_format((float) $filters['bonus_amount'], 2, '.', ''),
                     $this->yesNoLabel((int) $filters['with_tax']),
                     $result['employee_count'],
                     $result['eligible_count'],
-                    $result['row_count']
+                    $result['row_count'],
+                    $result['skipped_released_count'],
+                    $result['skipped_legacy_count']
                 ),
                 employeeId: $filters['generate_employee_id']
             );
@@ -121,13 +149,20 @@ class OtherBenefitsController extends Controller
             return response()->json([
                 'status' => true,
                 'message' => sprintf(
-                    '%s generated. Matched employees: %d. Eligible employees: %d. Rows written to payrelease: %d.',
+                    '%s generated. Matched employees: %d. Eligible employees: %d. Rows written: %d. Skipped because already released: %d. Skipped for older unmarked rows needing review: %d.',
                     $meta['label'],
                     $result['employee_count'],
                     $result['eligible_count'],
                     $result['row_count'],
+                    $result['skipped_released_count'],
+                    $result['skipped_legacy_count'],
                 ),
             ]);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'status' => false,
+                'message' => collect($e->errors())->flatten()->first() ?? 'The selected payroll schedule is invalid.',
+            ], 422);
         } catch (\Throwable $e) {
             return response()->json([
                 'status' => false,
@@ -146,10 +181,12 @@ class OtherBenefitsController extends Controller
         $this->logActivity(
             actionKey: 'print',
             activity: sprintf(
-                'Printed payroll other benefits report: type=%s, month=%02d, year=%d, branch=%s, department=%s, employee=%s, on_hold=%s, rows=%d, grand_total=%s.',
+                'Printed payroll other benefits report: type=%s, month=%02d, year=%d, schedule=%s, payroll_period=%s, branch=%s, department=%s, employee=%s, on_hold=%s, rows=%d, grand_total=%s.',
                 $meta['label'],
                 $filters['month'],
                 $filters['year'],
+                $filters['payroll_schedule_label'],
+                $filters['payroll_period_label'],
                 $this->branchAuditLabel($filters['branch_id']),
                 $this->departmentAuditLabel($filters['department_id']),
                 $this->employeeAuditLabel($filters['generate_employee_id']),
@@ -175,7 +212,14 @@ class OtherBenefitsController extends Controller
         $dataset = $this->generationService->dataset($filters);
         $meta = $this->generationService->typeMeta($filters['type']);
         $downloadType = strtolower(trim($type));
-        $filenameBase = sprintf('other-benefits-%s-%04d-%02d', Str::slug($meta['label']), $filters['year'], $filters['month']);
+        $filenameBase = sprintf(
+            'other-benefits-%s-%04d-%02d-%s-%d',
+            Str::slug($meta['label']),
+            $filters['year'],
+            $filters['month'],
+            $filters['payroll_coverage_type'],
+            $filters['cutoff']
+        );
 
         if (!in_array($downloadType, ['csv', 'xls', 'word', 'pdf'], true)) {
             return response()->json([
@@ -187,11 +231,13 @@ class OtherBenefitsController extends Controller
         $this->logActivity(
             actionKey: 'download',
             activity: sprintf(
-                'Downloaded payroll other benefits report: type=%s, format=%s, month=%02d, year=%d, branch=%s, department=%s, employee=%s, on_hold=%s, rows=%d, grand_total=%s.',
+                'Downloaded payroll other benefits report: type=%s, format=%s, month=%02d, year=%d, schedule=%s, payroll_period=%s, branch=%s, department=%s, employee=%s, on_hold=%s, rows=%d, grand_total=%s.',
                 $meta['label'],
                 strtoupper($downloadType),
                 $filters['month'],
                 $filters['year'],
+                $filters['payroll_schedule_label'],
+                $filters['payroll_period_label'],
                 $this->branchAuditLabel($filters['branch_id']),
                 $this->departmentAuditLabel($filters['department_id']),
                 $this->employeeAuditLabel($filters['generate_employee_id']),
@@ -217,17 +263,23 @@ class OtherBenefitsController extends Controller
 
     private function validatedFilters(Request $request, bool $strict): array
     {
+        $coverageType = (string) $request->input('payroll_coverage_type', 'cutoff');
+        $allowedPeriods = $coverageType === 'weekly' ? [1, 2, 3, 4, 5] : [1, 2, 3];
+
         $validated = $request->validate([
             'branch' => ['nullable', 'integer'],
             'department' => ['nullable', 'integer'],
             'month' => [$strict ? 'required' : 'nullable', 'integer', 'between:1,12'],
             'year' => [$strict ? 'required' : 'nullable', 'integer', 'min:2000', 'max:2100'],
             'type' => [$strict ? 'required' : 'nullable', 'string', 'in:bonus,13th,14th'],
+            'payroll_coverage_type' => ['nullable', 'string', 'in:cutoff,weekly'],
+            'cutoff' => [$strict ? 'required' : 'nullable', 'integer', Rule::in($allowedPeriods)],
             'on_hold' => ['nullable', 'integer', 'in:0,1'],
             'generate_employee_id' => ['nullable', 'integer'],
             'for_regular' => ['nullable', 'integer', 'in:0,1'],
             'for_probationary' => ['nullable', 'integer', 'in:0,1'],
             'base_on' => [$strict ? 'required' : 'nullable', 'string', 'in:full,half'],
+            'benefit_amount_override' => ['nullable', 'numeric', 'min:0'],
             'bonus_enabled' => ['nullable', 'integer', 'in:0,1'],
             'bonus_amount' => ['nullable', 'numeric', 'min:0'],
             'with_tax' => ['nullable', 'integer', 'in:0,1'],
@@ -236,8 +288,28 @@ class OtherBenefitsController extends Controller
         $month = (int) ($validated['month'] ?? date('n'));
         $year = (int) ($validated['year'] ?? date('Y'));
         $type = (string) ($validated['type'] ?? 'bonus');
+        $coverageType = (string) ($validated['payroll_coverage_type'] ?? 'cutoff');
+        $cutoff = (int) ($validated['cutoff'] ?? 1);
+        $coverage = $this->coverageDates($year, $month, $coverageType, $cutoff);
         $meta = $this->generationService->typeMeta($type);
-        $bonusEnabled = (int) ($validated['bonus_enabled'] ?? 0);
+        $bonusAmount = round((float) ($validated['bonus_amount'] ?? 0), 2);
+        if ($strict && $meta['key'] === 'bonus' && $bonusAmount <= 0) {
+            throw ValidationException::withMessages([
+                'bonus_amount' => 'Enter a bonus amount greater than zero. Salary is not added to this amount.',
+            ]);
+        }
+        $generateEmployeeId = isset($validated['generate_employee_id']) && $validated['generate_employee_id'] !== null && $validated['generate_employee_id'] !== ''
+            ? (int) $validated['generate_employee_id']
+            : null;
+        $benefitAmountOverride = isset($validated['benefit_amount_override']) && $validated['benefit_amount_override'] !== ''
+            ? round((float) $validated['benefit_amount_override'], 2)
+            : null;
+        if ($strict && $generateEmployeeId && in_array($meta['key'], ['13th', '14th'], true) && $benefitAmountOverride === null) {
+            throw ValidationException::withMessages([
+                'benefit_amount_override' => 'Wait for the calculated amount, or enter an amount before generating.',
+            ]);
+        }
+        $bonusEnabled = $meta['key'] === 'bonus' && $bonusAmount > 0 ? 1 : 0;
 
         return [
             'branch_id' => isset($validated['branch']) && $validated['branch'] !== null && $validated['branch'] !== ''
@@ -249,18 +321,73 @@ class OtherBenefitsController extends Controller
             'month' => $month,
             'year' => $year,
             'type' => $type,
+            'payroll_coverage_type' => $coverageType,
+            'cutoff' => $cutoff,
+            'base_date_from' => $coverage['from'],
+            'base_date_to' => $coverage['to'],
+            'payroll_schedule_label' => $coverageType === 'weekly' ? 'Weekly' : 'Regular Cut-Off',
+            'payroll_period_label' => $this->payrollPeriodLabel($coverageType, $cutoff),
             'on_hold' => (int) ($validated['on_hold'] ?? 0),
             'run_type' => (int) $meta['run_type'],
-            'generate_employee_id' => isset($validated['generate_employee_id']) && $validated['generate_employee_id'] !== null && $validated['generate_employee_id'] !== ''
-                ? (int) $validated['generate_employee_id']
-                : null,
+            'generate_employee_id' => $generateEmployeeId,
             'for_regular' => (int) ($validated['for_regular'] ?? 1),
             'for_probationary' => (int) ($validated['for_probationary'] ?? 0),
             'base_on' => (string) ($validated['base_on'] ?? 'full'),
+            'benefit_amount_override' => $benefitAmountOverride,
             'bonus_enabled' => $bonusEnabled,
-            'bonus_amount' => $bonusEnabled === 1 ? round((float) ($validated['bonus_amount'] ?? 0), 2) : 0.0,
+            'bonus_amount' => $bonusEnabled === 1 ? $bonusAmount : 0.0,
             'with_tax' => (int) ($validated['with_tax'] ?? 0),
         ];
+    }
+
+    private function coverageDates(int $year, int $month, string $coverageType, int $period): array
+    {
+        $monthStart = new \DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month));
+        $daysInMonth = (int) $monthStart->format('t');
+
+        if ($coverageType === 'weekly') {
+            $startDay = (($period - 1) * 7) + 1;
+            if ($startDay > $daysInMonth) {
+                throw ValidationException::withMessages([
+                    'cutoff' => 'The selected month does not have a 5th payroll week.',
+                ]);
+            }
+            $endDay = min($startDay + 6, $daysInMonth);
+        } elseif ($period === 1) {
+            $startDay = 1;
+            $endDay = 15;
+        } elseif ($period === 2) {
+            $startDay = 16;
+            $endDay = $daysInMonth;
+        } else {
+            $startDay = 1;
+            $endDay = $daysInMonth;
+        }
+
+        return [
+            'from' => $monthStart->setDate($year, $month, $startDay)->format('Y-m-d'),
+            'to' => $monthStart->setDate($year, $month, $endDay)->format('Y-m-d'),
+        ];
+    }
+
+    private function payrollPeriodLabel(string $coverageType, int $period): string
+    {
+        if ($coverageType === 'weekly') {
+            return match ($period) {
+                1 => '1st Week',
+                2 => '2nd Week',
+                3 => '3rd Week',
+                4 => '4th Week',
+                5 => '5th Week',
+                default => 'Unknown Week',
+            };
+        }
+
+        return [
+            1 => '15th of the Month',
+            2 => '30th of the Month',
+            3 => '15th & 30th of the Month',
+        ][$period] ?? 'Unknown Payroll Period';
     }
 
     private function downloadCsv(array $columns, array $rows, string $grandTotal, string $typeLabel, string $filename)

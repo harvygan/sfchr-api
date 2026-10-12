@@ -5,10 +5,11 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/report/DTRPost/DTRLateSummary.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/DTRPost/dtr-post.css') }}?v={{ filemtime(public_path('assets/css/report/DTRPost/dtr-post.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="dtr_late_records" role="tabpanel">
+<div class="page-section dtr-post-report" id="dtr_late_records" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
@@ -40,31 +41,30 @@
 
     <div class="card-body p-3">
 
-      <div class="page-filters">
-        <div class="row g-3 align-items-end">
-
-          <div class="col-lg-3 col-md-6">
-            <label class="form-label fw-semibold mb-1">Branch</label>
+      <div class="dtr-filters">
+        <div class="dtr-filter">
+            <label>Branch</label>
             <select class="form-select" id="filterBranch">
               <option value="">All Branch</option>
               @foreach($branches as $branch)
                 <option value="{{ $branch->id }}">{{ $branch->name }}</option>
               @endforeach
             </select>
-          </div>
+        </div>
 
-          <div class="col-lg-4 col-md-6">
-            <label class="form-label fw-semibold mb-1">Department</label>
+        <div class="dtr-filter">
+            <label>Department</label>
             <select class="form-select" id="filterDepartment">
               <option value="">All Department</option>
               @foreach($departments as $department)
                 <option value="{{ $department->id }}">{{ $department->name }}</option>
               @endforeach
             </select>
-          </div>
+        </div>
 
-          <div class="col-lg-2 col-md-4">
-            <label class="form-label fw-semibold mb-1">Month</label>
+        <div class="dtr-filter">
+            <label>Post Period</label>
+            <div class="dtr-period-controls">
             <select class="form-select" id="filterMonth">
               @foreach([
                 '01'=>'January','02'=>'February','03'=>'March','04'=>'April','05'=>'May','06'=>'June',
@@ -73,18 +73,13 @@
                 <option value="{{ $k }}">{{ $m }}</option>
               @endforeach
             </select>
-          </div>
-
-          <div class="col-lg-1 col-md-2">
-            <label class="form-label fw-semibold mb-1">Year</label>
             @php $currentYear = now()->year; @endphp
             <select class="form-select" id="filterYear" name="year">
               @for($year = $currentYear; $year >= $currentYear - 10; $year--)
                 <option value="{{ $year }}">{{ $year }}</option>
               @endfor
             </select>
-          </div>
-
+            </div>
         </div>
       </div>
 

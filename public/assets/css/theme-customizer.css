@@ -550,6 +550,15 @@ table > tbody > tr:hover > * {
     color: var(--theme-text) !important;
 }
 
+table.dataTable tbody td.dataTables_empty,
+table.dataTable tbody td.dt-empty,
+table tbody td.dataTables_empty,
+table tbody td.dt-empty {
+    background-color: var(--theme-surface) !important;
+    border-color: var(--theme-border) !important;
+    color: var(--theme-muted) !important;
+}
+
 .table-shell,
 .table-scroll,
 .table-card,
@@ -575,13 +584,10 @@ table > tbody > tr:hover > * {
 /* Leave Credit administration has its own fixed light surfaces. Keep them
    paired with the active text palette so dark themes retain readable contrast. */
 .leave-credit-page .leave-credit-module-nav,
-.leave-credit-page .policy-management-panel,
-.leave-credit-page .leave-credit-filter-panel,
-.leave-credit-page .initialization-panel,
 .leave-credit-page .leave-credit-table-shell,
+.leave-credit-page .leave-credit-table-responsive,
+.leave-credit-page .leave-credit-table-scroll,
 .leave-credit-page .leave-credit-table-shell .dt-container,
-.leave-credit-page .leave-credit-table-shell .dt-scroll,
-.leave-credit-page .leave-credit-table-shell .dt-scroll-body,
 .leave-credit-page .dt-bottom,
 .leave-credit-page .dt-bottom-host {
     background-color: var(--theme-surface) !important;
@@ -590,23 +596,33 @@ table > tbody > tr:hover > * {
     color: var(--theme-text) !important;
 }
 
-.leave-credit-page .leave-credit-module-nav__title,
-.leave-credit-page .policy-default-name,
-.leave-credit-page .policy-default-field .form-label {
+.leave-credit-page .policy-management-panel,
+.leave-credit-page .leave-credit-filter-panel,
+.leave-credit-page .initialization-panel {
+    background-color: color-mix(in srgb, var(--theme-primary) 3%, var(--theme-surface)) !important;
+    background-image: none !important;
+    border-color: var(--theme-border) !important;
     color: var(--theme-text) !important;
 }
 
-.leave-credit-page .leave-credit-module-nav__helper {
+.leave-credit-page .leave-credit-module-nav__title,
+.leave-credit-page .policy-default-name {
+    color: var(--theme-text) !important;
+}
+
+.leave-credit-page .leave-credit-module-nav__helper,
+.leave-credit-page .policy-default-label,
+.leave-credit-page .policy-default-field .form-label {
     color: var(--theme-muted) !important;
 }
 
-.leave-credit-page .leave-credit-module-nav__tabs--underlined .btn[aria-current="page"] {
+.leave-credit-page .leave-credit-module-tabs .nav-link.active[aria-current="page"] {
     background-color: var(--theme-surface) !important;
     border-color: var(--theme-border) var(--theme-border) var(--theme-surface) !important;
     color: var(--theme-primary) !important;
 }
 
-.leave-credit-page .leave-credit-module-nav__tabs--underlined .btn:not([aria-current="page"]):hover {
+.leave-credit-page .leave-credit-module-tabs .nav-link:not(.active):hover {
     background-color: color-mix(in srgb, var(--theme-primary) 8%, var(--theme-surface)) !important;
     color: var(--theme-primary) !important;
 }
@@ -701,7 +717,6 @@ table > tbody > tr:hover > * {
 .nav-tabs .nav-item.show .nav-link {
     background-color: var(--theme-surface) !important;
     border-color: var(--theme-border) var(--theme-border) var(--theme-surface) !important;
-    border-bottom-color: var(--theme-primary) !important;
     color: var(--theme-primary) !important;
 }
 
@@ -1440,6 +1455,12 @@ input[type="range"] {
     color: var(--theme-text) !important;
 }
 
+.modal :is([class$="-section-title"], [class*="-section-title "]) {
+    background-color: transparent !important;
+    background-image: none !important;
+    border-color: transparent !important;
+}
+
 .modal :is(
     .card-header,
     [class$="-card-head"], [class*="-card-head "],
@@ -1602,13 +1623,13 @@ input[type="range"] {
 }
 
 #privModal .priv-item {
-    background-color: color-mix(in srgb, var(--theme-primary) 5%, var(--theme-surface)) !important;
+    background-color: var(--theme-surface) !important;
     border-color: var(--theme-border) !important;
     color: var(--theme-text) !important;
 }
 
 #privModal .priv-item:hover {
-    background-color: color-mix(in srgb, var(--theme-primary) 12%, var(--theme-surface)) !important;
+    background-color: var(--theme-surface) !important;
     border-color: color-mix(in srgb, var(--theme-primary) 45%, var(--theme-border)) !important;
 }
 

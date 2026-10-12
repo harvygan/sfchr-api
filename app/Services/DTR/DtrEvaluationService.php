@@ -1496,7 +1496,7 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
 
     private function isHolidayPayEligible(EmployeeModel $employee): bool
     {
-        return (string) ($employee->work_category ?? 'office') !== 'non_office';
+        return (bool) ($employee->holiday_pay_eligible ?? true);
     }
 
     private function computeApprovedOtMinutes(EmployeeModel $employee, string $date, ?DtrRec $row, bool $holiday): int

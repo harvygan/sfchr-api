@@ -219,14 +219,12 @@
     #employeeRetentionApprovalsPage #retentionApprovalsTable .dataTables_empty,
     #employeeRetentionApprovalsPage #retentionApprovalsTable .dt-empty {
         padding: 32px 16px !important;
-        color: #64748b;
         text-align: center;
     }
 
     #employeeRetentionApprovalsPage .dt-bottom-host {
         flex: 0 0 auto;
         overflow: hidden;
-        border-top: 1px solid #e5ebf2;
         background: #fff;
     }
 
@@ -436,6 +434,10 @@
     #retentionApprovalDetailsModal .general-charge-details-identity { min-width: 0; }
     #retentionApprovalDetailsModal .general-charge-details-summary { display: flex; flex: 0 0 auto; flex-direction: column; align-items: flex-end; gap: 5px; text-align: right; }
     #retentionApprovalDetailsModal .general-charge-details-summary strong { color: #1769ff; font-size: 1.55rem; line-height: 1.15; }
+    #retentionApprovalDetailsModal .general-charge-details-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(300px, .8fr); gap: 14px; align-items: start; margin-bottom: 14px; }
+    #retentionApprovalDetailsModal .general-charge-details-main,
+    #retentionApprovalDetailsModal .general-charge-details-side { display: flex; min-width: 0; flex-direction: column; gap: 14px; }
+    #retentionApprovalDetailsModal .general-charge-details-layout .retention-details-card { height: auto; margin-bottom: 0; }
     #retentionApprovalDetailsModal .general-charge-details .retention-details-content-grid { gap: 14px; margin-bottom: 14px; }
     #retentionApprovalDetailsModal .general-charge-details .retention-details-content-grid .retention-details-card { height: auto; }
     #retentionApprovalDetailsModal .general-charge-details .retention-details-card { margin-bottom: 14px; }
@@ -451,6 +453,7 @@
     #retentionApprovalDetailsModal .general-charge-remarks { margin-top: 12px; }
     #retentionApprovalDetailsModal .general-charge-remarks .form-label { margin-bottom: 5px; color: #475569; font-size: .84rem; font-weight: 600; }
     @media (max-width: 900px) {
+        #retentionApprovalDetailsModal .general-charge-details-layout { grid-template-columns: 1fr; }
         #retentionApprovalDetailsModal .retention-details-content-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 575.98px) {
@@ -525,7 +528,7 @@
                     </table>
                     </div>
                 </div>
-                <div class="dt-bottom-host" data-table-host="retentionApprovalsTable"></div>
+                <div class="dt-bottom-host" data-table-host="retentionApprovalsTable" data-page-window="adjacent"></div>
             </div>
         </div>
     </div>

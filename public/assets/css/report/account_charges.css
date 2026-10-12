@@ -2,7 +2,7 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    min-height: 0;
+    min-height: clamp(460px, calc(100vh - 350px), 860px);
 }
 
 #accountChargesReportPage > .card {
@@ -12,7 +12,7 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    border: 1px solid rgba(15, 23, 42, .06) !important;
+    border: 0 !important;
     border-radius: 16px;
     background: #fff;
 }
@@ -22,7 +22,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 24px;
-    padding: 18px 20px;
+    min-height: 76px;
+    padding: 16px 20px;
     border-bottom: 1px solid #e5eaf0;
 }
 
@@ -57,6 +58,7 @@
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
+    gap: 1rem;
     min-width: 0;
     min-height: 0;
     padding: 16px 20px 20px !important;
@@ -82,10 +84,10 @@
 
 #accountChargesReportPage .account-charges-report-filters {
     flex: 0 0 auto;
-    margin-bottom: 14px;
-    padding: 14px;
+    margin-bottom: 0 !important;
+    padding: .85rem 1rem;
     border: 1px solid #e5eaf0;
-    border-radius: 12px;
+    border-radius: 14px;
     background: #f8fafc;
 }
 
@@ -142,18 +144,19 @@
     min-height: 0;
     overflow: hidden;
     border: 1px solid #e9ecef;
-    border-radius: .75rem;
+    border-radius: .85rem;
     background: #fff;
 }
 
 #accountChargesReportPage .account-charges-table-scroll {
     position: relative;
     display: block;
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    height: 0;
     width: 100%;
     min-width: 0;
     min-height: 0;
-    max-height: min(62vh, 680px);
+    max-height: none;
     overflow-x: auto;
     overflow-y: auto;
     scrollbar-gutter: stable;
@@ -172,8 +175,8 @@
     table-layout: auto;
     border-collapse: separate;
     border-spacing: 0;
-    width: 100% !important;
-    min-width: 1560px;
+    width: max-content !important;
+    min-width: 100% !important;
     margin: 0 !important;
 }
 
@@ -183,7 +186,7 @@
     z-index: 2;
     padding: .7rem .75rem;
     border-bottom: 1px solid #dce3eb;
-    background: #f8f9fa;
+    background: #f1f5f9;
     color: #0f172a;
     font-size: .78rem;
     font-weight: 700;
@@ -202,13 +205,11 @@
 
 #accountChargesReportPage #accountChargesTable tbody td.dataTables_empty {
     height: 68px;
-    color: #64748b;
     text-align: center;
 }
 
 #accountChargesReportPage #accountChargesTable th:last-child,
 #accountChargesReportPage #accountChargesTable td:last-child {
-    min-width: 88px;
     text-align: right;
 }
 
@@ -237,7 +238,7 @@
     justify-content: space-between;
     gap: 1rem;
     width: 100%;
-    min-height: 64px;
+    min-height: 68px;
     box-sizing: border-box;
     padding: .75rem 1rem;
     border-top: 1px solid #e7ecf2;
@@ -305,6 +306,101 @@
 #accountChargesReportPage .account-charges-table-footer-pagination button:disabled {
     cursor: not-allowed;
     opacity: .45;
+}
+
+/* Shared Retention-style DataTables footer. */
+#accountChargesReportPage .dt-bottom-host {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    background: #fff;
+    border-top: 1px solid rgba(15, 23, 42, .08);
+    overflow: hidden;
+}
+
+#accountChargesReportPage .dt-bottom-host:empty {
+    display: none;
+}
+
+#accountChargesReportPage .dt-bottom {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    align-items: center;
+    column-gap: 16px;
+    row-gap: 8px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+}
+
+#accountChargesReportPage .dt-footer__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: #374151;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+#accountChargesReportPage .dt-footer__select {
+    width: 70px;
+    min-width: 70px;
+    height: 38px;
+    padding: 0 30px 0 12px;
+    border: 1px solid rgba(15, 23, 42, .14);
+    border-radius: 8px;
+    background-color: #fff;
+    box-shadow: none !important;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+#accountChargesReportPage .dt-footer__info {
+    min-width: 0;
+    color: #374151;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: center;
+    white-space: nowrap;
+}
+
+#accountChargesReportPage .dt-footer__paginate {
+    display: flex;
+    align-items: center;
+    justify-self: end;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+#accountChargesReportPage .dt-page-btn {
+    display: inline-flex;
+    min-width: 34px;
+    height: 38px;
+    align-items: center;
+    justify-content: center;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: #fff;
+    color: #475569;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1;
+    cursor: pointer;
+}
+
+#accountChargesReportPage .dt-page-btn:hover:not(.is-disabled):not(.is-active),
+#accountChargesReportPage .dt-page-btn.is-active {
+    border-color: rgba(15, 23, 42, .14);
+    background: #f8fafc;
+    color: #111827;
+}
+
+#accountChargesReportPage .dt-page-btn.is-disabled {
+    opacity: .45;
+    cursor: not-allowed;
 }
 
 #accountChargeDetailsModal .modal-dialog {
@@ -635,6 +731,27 @@
         grid-column: 2;
         grid-row: 1;
         margin-left: 0;
+    }
+
+    #accountChargesReportPage .dt-bottom {
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: .65rem .9rem;
+    }
+
+    #accountChargesReportPage .dt-footer__length {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    #accountChargesReportPage .dt-footer__paginate {
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    #accountChargesReportPage .dt-footer__info {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        text-align: center;
     }
 
     .account-charge-details-panels {

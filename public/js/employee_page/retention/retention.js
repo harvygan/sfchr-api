@@ -29,11 +29,11 @@ function escapeHtml(value) {
     return String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
 }
 
-function badge(status) {
-    const colors = { pending: 'warning', approved: 'info', rejected: 'danger', released: 'success', active: 'success', inactive: 'secondary', completed: 'success', posted: 'success', projected: 'secondary', deferred_minimum_take_home: 'warning', reversed: 'warning', stopped: 'dark' };
-    const labels = { rejected: 'Disapproved', posted: 'Deducted', projected: 'Scheduled', deferred_minimum_take_home: 'Deferred — Minimum Take-Home', reversed: 'Reversed', stopped: 'Stopped', completed: 'Completed' };
+function badge(status, displayLabel = null) {
+    const colors = { pending: 'warning', approved: 'info', rejected: 'danger', released: 'success', active: 'success', inactive: 'secondary', completed: 'success', posted: 'success', projected: 'secondary', projected_with_carryover: 'info', deferred_higher_priority: 'warning', deferred_multiple_constraints: 'warning', deferred_payroll_constraint: 'warning', deferred_minimum_take_home: 'warning', partially_deferred: 'warning', reversed: 'warning', stopped: 'dark' };
+    const labels = { rejected: 'Disapproved', posted: 'Deducted', projected: 'Scheduled', projected_with_carryover: 'Scheduled + Carried Forward', deferred_minimum_take_home: 'Deferred — Minimum Take-Home', reversed: 'Reversed', stopped: 'Stopped', completed: 'Completed' };
     const fallback = String(status || '').replaceAll('_', ' ');
-    const label = { ended: 'Ended', cancelled: 'Cancelled' }[status] || labels[status] || (fallback ? fallback.charAt(0).toUpperCase() + fallback.slice(1) : '');
+    const label = displayLabel || { ended: 'Ended', cancelled: 'Cancelled' }[status] || labels[status] || (fallback ? fallback.charAt(0).toUpperCase() + fallback.slice(1) : '');
     const color = { ended: 'dark', cancelled: 'secondary' }[status] || colors[status] || 'secondary';
     return `<span class="badge bg-${color}">${escapeHtml(label)}</span>`;
 }
@@ -230,13 +230,13 @@ function initTables() {
         ...tableOptions,
         language: { ...tableOptions.language, emptyTable: 'No payroll retention transactions have been posted yet.' }
     });
-    setupRetentionTableControls(retentionTransactionsTable, 'retentionTransactionsTable');
+    window.LeaveCreditDataTableFooter?.bind(retentionTransactionsTable);
 
     retentionWithdrawalsTable = $('#retentionWithdrawalsTable').DataTable({
         ...tableOptions,
         language: { ...tableOptions.language, emptyTable: 'No withdrawal requests found.' }
     });
-    setupRetentionTableControls(retentionWithdrawalsTable, 'retentionWithdrawalsTable');
+    window.LeaveCreditDataTableFooter?.bind(retentionWithdrawalsTable);
 
     retentionProjectedTable = $('#retentionProjectedTable').DataTable({
         ...tableOptions,
@@ -246,13 +246,15 @@ function initTables() {
             { data: 'cutoff_label' },
             { data: 'semi_monthly_amount' },
             { data: 'monthly_amount' },
+            { data: 'deferred_amount' },
+            { data: 'carryover_amount' },
             { data: 'projected_total' },
             { data: 'authorization_count' },
             { data: 'status' }
         ],
         language: { ...tableOptions.language, emptyTable: 'No Retention deduction schedule is available.' }
     });
-    setupRetentionTableControls(retentionProjectedTable, 'retentionProjectedTable');
+    window.LeaveCreditDataTableFooter?.bind(retentionProjectedTable);
 
     retentionAuthorizationsTable = $('#retentionAuthorizationsTable').DataTable({
         ...tableOptions,
@@ -270,7 +272,7 @@ function initTables() {
         ],
         language: { ...tableOptions.language, emptyTable: 'No Retention authorizations found.' }
     });
-    setupRetentionTableControls(retentionAuthorizationsTable, 'retentionAuthorizationsTable');
+    window.LeaveCreditDataTableFooter?.bind(retentionAuthorizationsTable);
 }
 
 function loadSummary() {
@@ -341,9 +343,11 @@ function loadBreakdown() {
             cutoff_label: escapeHtml(row.cutoff_label || ''),
             semi_monthly_amount: projectionDisplay(row.semi_monthly_amount, row.semi_monthly_percentage_display),
             monthly_amount: projectionDisplay(row.monthly_amount, row.monthly_percentage_display),
+            deferred_amount: money(row.deferred_amount),
+            carryover_amount: money(row.carryover_amount),
             projected_total: projectionDisplay(row.projected_total, row.percentage_display),
             authorization_count: row.authorization_count || 0,
-            status: badge(row.status)
+            status: badge(row.status, row.status_display)
         }));
         retentionProjectedTable.draw();
     }});
@@ -416,9 +420,11 @@ function showAuthorization(settingId, requestId) {
         const projected=(data.projected||[]).map(row=>{
             const percentage=row.deduction_method==='percentage';
             const method=percentage?`${row.deduction_percentage}% of Gross Income`:'Fixed amount per Cut-off';
+            const carryover=Number(row.carryover_amount||0);
             const amount=row.actual_amount!==null&&row.actual_amount!==undefined?money(row.actual_amount):(Number(row.deferred_amount||0)>0?money(row.deferred_amount):(percentage?'Calculated at payroll':money(row.amount)));
-            return `<tr><td>${escapeHtml(row.installment)}</td><td>${escapeHtml(row.scheduled_date)}</td><td>${escapeHtml(row.payroll_cutoff)}</td><td>${escapeHtml(method)}</td><td>${escapeHtml(amount)}</td><td>${escapeHtml(percentage?'No fixed target':money(row.projected_remaining))}</td><td>${escapeHtml(row.status_display||row.status)}</td></tr>`;
-        }).join('')||'<tr><td colspan="7">No deduction schedule is available.</td></tr>';
+            const projectedTotal=row.projected_total!==null&&row.projected_total!==undefined?money(row.projected_total):(percentage?(carryover>0?`Calculated at payroll + ${money(carryover)}`:'Calculated at payroll'):'-');
+            return `<tr><td>${escapeHtml(row.installment)}</td><td>${escapeHtml(row.scheduled_date)}</td><td>${escapeHtml(row.payroll_cutoff)}</td><td>${escapeHtml(method)}</td><td>${escapeHtml(amount)}</td><td>${money(row.deferred_amount)}</td><td>${money(carryover)}</td><td>${escapeHtml(projectedTotal)}</td><td>${escapeHtml(percentage?'No fixed target':money(row.projected_remaining))}</td><td>${escapeHtml(row.status_display||row.status)}</td></tr>`;
+        }).join('')||'<tr><td colspan="10">No deduction schedule is available.</td></tr>';
         const actualRows=(data.actual||[]).map(row=>`<tr><td>${escapeHtml(row.date)}</td><td>${money(row.amount)}</td><td>${escapeHtml(row.payroll_run_key||'')}</td><td>${money(row.running_balance)}</td></tr>`).join('')||'<tr><td colspan="4" class="retention-details-empty">No actual payroll deductions have been posted.</td></tr>';
 
         const detailsBody = $('#retentionAuthorizationDetailsBody');
@@ -469,7 +475,7 @@ function showAuthorization(settingId, requestId) {
                 ${retentionDetailsCardHeader('Deduction schedule', 'Scheduled payroll periods for this authorization', 'fa-calendar-alt')}
                 <div class="retention-details-table-wrap retention-details-table-wrap--schedule table-responsive">
                     <table class="table table-hover retention-details-table">
-                        <thead><tr><th>No.</th><th>Month / Cut-off</th><th>Cut-off</th><th>Method</th><th>Actual / Deferred Amount</th><th>Remaining</th><th>Status</th></tr></thead>
+                        <thead><tr><th>No.</th><th>Month / Cut-off</th><th>Cut-off</th><th>Method</th><th>Actual / Scheduled</th><th>Deferred Amount</th><th>Carryover Added</th><th>Projected Total</th><th>Remaining</th><th>Status</th></tr></thead>
                         <tbody>${projected}</tbody>
                     </table>
                 </div>

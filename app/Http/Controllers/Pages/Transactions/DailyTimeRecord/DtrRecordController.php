@@ -796,6 +796,7 @@ class DtrRecordController extends Controller
             ? 0.0
             : $this->leaveCreditBalances->fromUnits($this->leaveCreditConversions->minutesToUnits(max(0, $leaveSourceMinutes), $scheduledWorkdayMinutes));
         $dtrEligibleBuckets = $this->leaveCreditConversions->eligibleBuckets($leaveCredit);
+        $dtrAvailableTotal = $this->leaveCreditConversions->eligibleAvailableTotal($leaveCredit);
         $previewMinutes = $request->filled('preview_minutes')
             ? max(0, (int) $request->input('preview_minutes'))
             : max(0, (int) $aggregate['remaining_unallocated_minutes']);
@@ -891,12 +892,8 @@ class DtrRecordController extends Controller
                     'available_vl' => $leaveCredit['display_available_vl'] ?? 0,
                     'available_sl' => $leaveCredit['display_available_sl'] ?? 0,
                     'available_sil' => $leaveCredit['display_available_sil'] ?? 0,
-                    'available_total' => round(
-                        (float) ($leaveCredit['display_available_vl'] ?? 0)
-                        + (float) ($leaveCredit['display_available_sl'] ?? 0)
-                        + ($isSilAware ? (float) ($leaveCredit['display_available_sil'] ?? 0) : 0),
-                        3
-                    ),
+                    'available_total' => $dtrAvailableTotal,
+                    'dtr_available_total' => $dtrAvailableTotal,
                     'dtr_leave_credit_conversion_configured' => Schema::hasColumn('leave_credit_year_snapshots', 'dtr_leave_credit_conversion_enabled'),
                     'dtr_leave_credit_conversion_enabled' => (bool) ($leaveCredit['dtr_leave_credit_conversion_enabled'] ?? false),
                     'dtr_leave_credit_conversion_bucket' => $leaveCredit['dtr_leave_credit_conversion_bucket'] ?? null,

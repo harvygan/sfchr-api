@@ -80,12 +80,14 @@ class DtrLatePostCoverageContractTest extends TestCase
             self::assertStringContainsString($field, $controller);
         }
         foreach (['lateLeaveCreditBalances', 'lateLeaveCreditVlRemaining', 'lateLeaveCreditVlAvailable', 'lateLeaveCreditSlRemaining', 'lateLeaveCreditSlAvailable', 'lateLeaveCreditSilBalance', 'lateLeaveCreditSilRemaining', 'lateLeaveCreditSilAvailable'] as $id) {
-            self::assertStringContainsString('id="'.$id.'"', $view);
-            self::assertStringContainsString("#{$id}", $script);
+            self::assertStringNotContainsString('id="'.$id.'"', $view);
         }
+        self::assertStringContainsString('Total Available Leave Credit', $view);
+        self::assertStringNotContainsString('Available VL', $view);
+        self::assertStringNotContainsString('Available SL', $view);
+        self::assertStringNotContainsString('Available SIL', $view);
         self::assertStringContainsString("optionBucket === 'sil'", $script);
         self::assertStringContainsString('eligibleBuckets.includes(optionBucket)', $script);
-        self::assertStringContainsString("toggleClass('d-none', !silAware)", $script);
     }
 
     public function test_leave_credit_modal_uses_schedule_and_frozen_snapshot_policy_context(): void
@@ -108,7 +110,7 @@ class DtrLatePostCoverageContractTest extends TestCase
             'Automatic source order',
             'Scheduled workday minutes',
             'Leave Credit units',
-            'Pooled Available Before',
+            'Total Available Leave Credit',
             'lateLeavePolicySummary',
         ] as $label) {
             self::assertStringContainsString($label, $view);
@@ -116,7 +118,7 @@ class DtrLatePostCoverageContractTest extends TestCase
         self::assertStringContainsString('updateLateLeaveCreditPreview', $script);
         self::assertStringContainsString('eligibleBuckets', $controller);
         self::assertStringContainsString('eligibleBuckets', $script);
-        self::assertStringContainsString("$('#lateLeaveCreditBalances').addClass('d-none')", $script);
+        self::assertStringNotContainsString('lateLeaveCreditBalances', $view);
         self::assertStringContainsString("bucket: ''", $script);
         self::assertStringContainsString("bucket: trim((string) (\$validated['bucket'] ?? '')) !== ''", $controller);
         $allocator = $this->source('app/Services/DTR/DtrMinuteAllocationService.php');
@@ -228,7 +230,7 @@ class DtrLatePostCoverageContractTest extends TestCase
         self::assertStringContainsString('scheduled <= 0 || units <= 0', $lateScript);
 
         self::assertStringContainsString('Leave Credit conversion is not enabled for this employee policy.', $dtrScript);
-        self::assertStringContainsString('The preview uses the authoritative schedule and pooled balance.', $dtrScript);
+        self::assertStringContainsString('The preview uses server-verified balances. Posting checks the balance again before saving.', $dtrScript);
         self::assertStringContainsString("'uncovered_minutes' =>", $this->source('app/Services/DTR/DtrMinuteAllocationService.php'));
     }
 

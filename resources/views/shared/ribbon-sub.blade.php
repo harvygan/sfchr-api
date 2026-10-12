@@ -205,6 +205,11 @@
             <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Cash Advance</span>
           </a>
           @endcan
+          @can('report company loans view')
+          <a class="rb-tile" href="{{ route('report.company_loans.index') }}">
+            <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/report-icons/company loans.png"></i><span>Company Loans</span>
+          </a>
+          @endcan
         </div>
       </div>
 
@@ -221,9 +226,12 @@
             <i class="fi-rr-calendar-day" data-rb-icon="/images/transaction-icons/holiday.png"></i><span>Holiday</span>
           </a>
           @endCan
-          @can('transother loan')
-          <a class="rb-tile" href="{{ url('/transaction/loan') }}">
-            <i class="fi-rr-bank" data-rb-icon="/images/transaction-icons/loan.png"></i><span>Loan</span>
+          @can('transaction company loans')
+          <a class="rb-tile" data-live-notification-category="company_loans" href="{{ route('transaction.loan.index') }}">
+            <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/report-icons/company loans.png"></i><span>Company Loans</span>
+            @if($backOfficeNotificationState['categories']['company_loans']['has_unread'] ?? false)
+              <span class="rb-tile-dot" data-notification-dot-category="company_loans" aria-label="New Company Loan requests"></span>
+            @endif
           </a>
           @endcan
           @canany(['transaction general charge atd file', 'transaction general charge atd cancel', 'transaction general charge setup manage'])
@@ -642,6 +650,14 @@
             @endif
           </a>
           @endcan
+          @can('view employee company loans')
+          <a class="rb-tile" data-live-notification-category="filing_company_loan" href="{{ route('employee_page.filling.company_loans.index') }}">
+            <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/report-icons/company loans.png"></i><span>Company Loans</span>
+            @if($employeeFilingNotificationState['categories']['filing_company_loan']['has_unread'] ?? false)
+              <span class="rb-tile-dot" data-notification-dot-category="filing_company_loan" aria-label="Updated Company Loan request status"></span>
+            @endif
+          </a>
+          @endcan
           @can('employee retention filing')
           <a class="rb-tile" data-live-notification-category="filing_retention" href="{{ route('employee_page.filling.retention.index') }}">
             <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention Filing</span>
@@ -764,6 +780,14 @@
             <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Cash Advance Request</span>
             @if(($employeeApprovalCounts['cash_advance_requests'] ?? 0) > 0)
               <span class="rb-tile-dot" data-notification-dot-category="cash_advance_requests" aria-label="Pending cash advance requests"></span>
+            @endif
+          </a>
+          @endcan
+          @can('employee company loan approvals view')
+          <a class="rb-tile" data-live-notification-category="company_loan_requests" href="{{ route('employee_page.approval.company_loans.index') }}">
+            <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/report-icons/company loans.png"></i><span>Company Loan Request</span>
+            @if(($employeeApprovalCounts['company_loan_requests'] ?? 0) > 0)
+              <span class="rb-tile-dot" data-notification-dot-category="company_loan_requests" aria-label="Pending Company Loan requests"></span>
             @endif
           </a>
           @endcan

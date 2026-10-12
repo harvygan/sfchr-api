@@ -13,6 +13,7 @@ final class DepartmentApproverPermissionBundle
         'retention' => ['operations manager retention approvals approve', 'operations manager retention approvals view'],
         'retention_withdrawal' => ['operations manager retention withdrawal approvals approve', 'operations manager retention withdrawal approvals view'],
         'cash_advance' => ['operations manager cash advance approvals approve', 'operations manager cash advance approvals view'],
+        'company_loan' => ['employee company loan approvals approve', 'employee company loan approvals view'],
         'government_loan' => ['employee government loan approvals approve', 'employee government loan approvals view'],
         'service_charge' => ['employee service charge approval approve', 'employee service charge approval view'],
         'general_charge' => ['employee general charge approvals approve', 'employee general charge approvals view'],

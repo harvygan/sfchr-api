@@ -56,6 +56,7 @@ function initTravelOrderTables() {
             queueTableSync('toTable');
         }
     });
+    window.LeaveCreditDataTableFooter?.bind(toDT);
 
     employeePickerDT = $('#employeePickerTableTO').DataTable({
         processing: true,
@@ -332,6 +333,10 @@ function renderFooter(selector) {
 
     const tableId = $table.attr('id');
     const dt = getTableApiById(tableId);
+    if (dt && window.LeaveCreditDataTableFooter) {
+        window.LeaveCreditDataTableFooter.bind(dt);
+        return;
+    }
     const host = footerHost(tableId);
 
     if (!dt || !host) return;

@@ -4,6 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/loan/loan-reports.css') }}?v={{ filemtime(public_path('assets/css/report/loan/loan-reports.css')) }}">
 <style>
   #lmpSearch{
     width:280px;
@@ -21,7 +22,7 @@
 @endpush
 
 @section('content')
-<div class="page-section" id="loan_monthly_period" role="tabpanel">
+<div class="page-section loan-report-page" id="loan_monthly_period" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
@@ -49,94 +50,93 @@
 
     <div class="card-body p-3">
 
-      <div class="page-filters">
-        <div class="row g-2 align-items-end">
+      <div class="page-filters loan-monthly-filters">
+        <div class="loan-report-filter">
+          <label for="filterBranch">Branch</label>
+          <select class="form-select" id="filterBranch">
+            <option value="">All Branch</option>
+            @foreach($branches as $branch)
+              <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+            @endforeach
+          </select>
+        </div>
 
-          <div class="col-lg col-md-6">
-            <label class="form-label fw-semibold mb-1">Branch</label>
-            <select class="form-select" id="filterBranch">
-              <option value="">All Branch</option>
-              @foreach($branches as $branch)
-                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
-              @endforeach
-            </select>
-          </div>
+        <div class="loan-report-filter">
+          <label for="filterDepartment">Department</label>
+          <select class="form-select" id="filterDepartment">
+            <option value="">All Department</option>
+            @foreach($departments as $department)
+              <option value="{{ $department->id }}">{{ $department->name }}</option>
+            @endforeach
+          </select>
+        </div>
 
-          <div class="col-lg col-md-6">
-            <label class="form-label fw-semibold mb-1">Department</label>
-            <select class="form-select" id="filterDepartment">
-              <option value="">All Department</option>
-              @foreach($departments as $department)
-                <option value="{{ $department->id }}">{{ $department->name }}</option>
-              @endforeach
-            </select>
-          </div>
+        <div class="loan-report-filter">
+          <label for="filterLoan">Loan</label>
+          <select class="form-select" id="filterLoan">
+            <option value="">All</option>
+          </select>
+        </div>
 
-          <div class="col-lg col-md-6">
-            <label class="form-label fw-semibold mb-1">Loan</label>
-            <select class="form-select" id="filterLoan">
-              <option value="">All</option>
-            </select>
-          </div>
+        <div class="loan-report-filter">
+          <label for="filterMonth">Month</label>
+          <select class="form-select" id="filterMonth">
+            <option value="">All Month</option>
+            <option value="1">Jan</option>
+            <option value="2">Feb</option>
+            <option value="3">Mar</option>
+            <option value="4">Apr</option>
+            <option value="5">May</option>
+            <option value="6">Jun</option>
+            <option value="7">Jul</option>
+            <option value="8">Aug</option>
+            <option value="9">Sep</option>
+            <option value="10">Oct</option>
+            <option value="11">Nov</option>
+            <option value="12">Dec</option>
+          </select>
+        </div>
 
-          <div class="col-lg-auto col-md-6">
-            <label class="form-label fw-semibold mb-1">Month</label>
-            <select class="form-select" id="filterMonth" style="min-width:130px;">
-              <option value="">All Month</option>
-              <option value="1">Jan</option>
-              <option value="2">Feb</option>
-              <option value="3">Mar</option>
-              <option value="4">Apr</option>
-              <option value="5">May</option>
-              <option value="6">Jun</option>
-              <option value="7">Jul</option>
-              <option value="8">Aug</option>
-              <option value="9">Sep</option>
-              <option value="10">Oct</option>
-              <option value="11">Nov</option>
-              <option value="12">Dec</option>
-            </select>
-          </div>
+        <div class="loan-report-filter">
+          <label for="filterYear">Year</label>
+          @php $currentYear = now()->year; @endphp
+          <select class="form-select" id="filterYear">
+            <option value="">All Year</option>
+            @for($year = $currentYear; $year >= $currentYear - 15; $year--)
+              <option value="{{ $year }}">{{ $year }}</option>
+            @endfor
+          </select>
+        </div>
 
-          <div class="col-lg-auto col-md-6">
-            <label class="form-label fw-semibold mb-1">Year</label>
-            @php $currentYear = now()->year; @endphp
-            <select class="form-select" id="filterYear" style="min-width:100px;">
-              <option value="">All Year</option>
-              @for($year = $currentYear; $year >= $currentYear - 15; $year--)
-                <option value="{{ $year }}">{{ $year }}</option>
-              @endfor
-            </select>
-          </div>
-
-          <div class="col-lg-auto col-md-6">
-            <label class="form-label fw-semibold mb-1">Cutoff</label>
-            <select class="form-select" id="filterCutoff" style="min-width:210px;">
-              <option value="both" selected>15th &amp; 30th of the month</option>
-              <option value="15">15th of the month</option>
-              <option value="30">30th of the month</option>
-            </select>
-          </div>
-
+        <div class="loan-report-filter">
+          <label for="filterCutoff">Cutoff</label>
+          <select class="form-select" id="filterCutoff">
+            <option value="both" selected>15th &amp; 30th of the month</option>
+            <option value="15">15th of the month</option>
+            <option value="30">30th of the month</option>
+          </select>
         </div>
       </div>
 
-      <div class="table-responsive">
-        <div class="table-scroll">
-          <table class="table table-hover align-middle mb-0 w-100" id="loanMonthlyTable">
-            <thead class="table-light text-uppercase small">
-              <tr>
-                <th width="80">No.</th>
-                <th>Name</th>
-                <th width="180" class="td-center">Account #</th>
-                <th width="170" class="td-center">Beginning<br>Month</th>
-                <th width="170" class="td-center">Remaining<br>Month</th>
-                <th width="160" class="td-right">Amount</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 loan-report-table" id="loanMonthlyTable">
+              <thead>
+                <tr>
+                  <th>No.</th>
+                  <th>Name</th>
+                  <th class="td-center">Account #</th>
+                  <th class="td-center">Beginning Month</th>
+                  <th class="td-center">Remaining Month</th>
+                  <th class="td-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
+        <div class="dt-bottom-host" data-table-host="loanMonthlyTable"></div>
       </div>
 
     </div>
@@ -146,6 +146,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script>
 $(document).ready(function () {
 
@@ -180,9 +181,9 @@ $(document).ready(function () {
     autoWidth: false,
     responsive: false,
     scrollX: false,
-    dom:
-        "<'dt-scroll'tr>" +
-        "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+    dom: "<'dt-scroll'tr>",
+    pageLength: 10,
+    lengthMenu: [10, 25, 50, 100],
     language: {
       emptyTable: 'No monthly period data found.'
     },
@@ -191,6 +192,8 @@ $(document).ready(function () {
       { targets: [5], className: 'td-right', render: d => money(d) },
     ],
   });
+
+  window.LeaveCreditDataTableFooter?.bind(table);
 
   $('#lmpSearch').on('keyup', function(){
     table.search(this.value).draw();

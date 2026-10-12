@@ -65,11 +65,12 @@ $(function () {
 
     const table = $('#retentionWithdrawalManagerTable').DataTable({
         pageLength: 10,
-        dom: "<'dt-scroll't><'dt-bottom'lip>",
+        dom: "<'dt-scroll'tr>",
         language: {
             emptyTable: 'No retention withdrawal requests found.'
         }
     });
+    window.LeaveCreditDataTableFooter?.bind(table);
 
     function load() {
         $.get(config.routes.list, { status: statusSelect.val() })

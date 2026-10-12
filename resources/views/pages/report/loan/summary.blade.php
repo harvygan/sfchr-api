@@ -4,6 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/loan/loan-reports.css') }}?v={{ filemtime(public_path('assets/css/report/loan/loan-reports.css')) }}">
 <style>
   #lsSearch{
     width:260px;
@@ -12,7 +13,7 @@
 @endpush
 
 @section('content')
-<div class="page-section" id="loan_summary" role="tabpanel">
+<div class="page-section loan-report-page" id="loan_summary" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
@@ -42,57 +43,56 @@
 
     <div class="card-body p-3">
 
-      <div class="page-filters">
-        <div class="row g-2 align-items-end">
+      <div class="page-filters loan-summary-filters">
+        <div class="loan-report-filter">
+          <label for="filterBranch">Branch</label>
+          <select class="form-select" id="filterBranch">
+            <option value="">All Branch</option>
+            @foreach($branches as $branch)
+              <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+            @endforeach
+          </select>
+        </div>
 
-          <div class="col-lg col-md-6">
-            <label class="form-label fw-semibold mb-1">Branch</label>
-            <select class="form-select" id="filterBranch">
-              <option value="">All Branch</option>
-              @foreach($branches as $branch)
-                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
-              @endforeach
-            </select>
-          </div>
+        <div class="loan-report-filter">
+          <label for="filterDepartment">Department</label>
+          <select class="form-select" id="filterDepartment">
+            <option value="">All Department</option>
+            @foreach($departments as $department)
+              <option value="{{ $department->id }}">{{ $department->name }}</option>
+            @endforeach
+          </select>
+        </div>
 
-          <div class="col-lg col-md-6">
-            <label class="form-label fw-semibold mb-1">Department</label>
-            <select class="form-select" id="filterDepartment">
-              <option value="">All Department</option>
-              @foreach($departments as $department)
-                <option value="{{ $department->id }}">{{ $department->name }}</option>
-              @endforeach
-            </select>
-          </div>
-
-          <div class="col-lg col-md-6">
-            <label class="form-label fw-semibold mb-1">Loan</label>
-            <select class="form-select" id="filterLoan">
-              <option value="">All Loan</option>
-              @foreach($loans as $loan)
-                <option value="{{ $loan->id }}">{{ $loan->name }}</option>
-              @endforeach
-            </select>
-          </div>
-
+        <div class="loan-report-filter">
+          <label for="filterLoan">Loan</label>
+          <select class="form-select" id="filterLoan">
+            <option value="">All Loan</option>
+            @foreach($loans as $loan)
+              <option value="{{ $loan->id }}">{{ $loan->name }}</option>
+            @endforeach
+          </select>
         </div>
       </div>
 
-      <div class="table-responsive">
-        <div class="table-scroll">
-          <table class="table table-hover align-middle mb-0 w-100" id="loanSummaryTable">
-            <thead class="table-light text-uppercase small">
-              <tr>
-                <th width="80">No.</th>
-                <th>Name</th>
-                <th width="200" class="text-end">Loan Amount</th>
-                <th width="200" class="text-end">Amount Paid</th>
-                <th width="200" class="text-end">Balance</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 loan-report-table" id="loanSummaryTable">
+              <thead>
+                <tr>
+                  <th>No.</th>
+                  <th>Name</th>
+                  <th class="text-end">Loan Amount</th>
+                  <th class="text-end">Amount Paid</th>
+                  <th class="text-end">Balance</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
+        <div class="dt-bottom-host" data-table-host="loanSummaryTable"></div>
       </div>
 
     </div>
@@ -116,5 +116,6 @@
         }
     };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/report/loan/summary.js') }}"></script>
 @endpush

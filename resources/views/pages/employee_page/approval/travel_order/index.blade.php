@@ -5,6 +5,7 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/travelpassapproval.css') }}?v={{ filemtime(public_path('assets/css/employee_page/travelpassapproval.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/approval_others_pagination.css') }}?v={{ filemtime(public_path('assets/css/employee_page/approval_others_pagination.css')) }}">
 @endpush
 
 @section('content')
@@ -69,7 +70,7 @@
                         </table>
                     </div>
                 </div>
-                <div class="dt-bottom-host" data-table-host="tpApprovalTable"></div>
+                <div class="dt-bottom-host" data-table-host="tpApprovalTable" data-page-window="adjacent"></div>
             </div>
         </div>
     </div>

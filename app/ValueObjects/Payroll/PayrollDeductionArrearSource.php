@@ -25,9 +25,9 @@ final readonly class PayrollDeductionArrearSource
             return;
         }
 
-        if ($sourceType === PayrollDeductionArrear::SOURCE_CASH_ADVANCE) {
+        if (in_array($sourceType, [PayrollDeductionArrear::SOURCE_CASH_ADVANCE, PayrollDeductionArrear::SOURCE_COMPANY_LOAN], true)) {
             if (! $accountChargeId || $retentionScheduleId || $governmentLoanId || $governmentLoanScheduleId) {
-                throw new InvalidArgumentException('Cash Advance arrears require an account charge reference.');
+                throw new InvalidArgumentException('Cash Advance and Company Loan arrears require an account charge reference.');
             }
 
             return;

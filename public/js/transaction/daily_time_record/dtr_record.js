@@ -46,6 +46,7 @@ let lateLeaveCreditState = {
     salaryRemainingMinutes: 0,
     breakdown: [],
     available: { vl: 0, sl: 0, sil: 0 },
+    availableTotal: 0,
     remaining: { vl: 0, sl: 0, sil: 0 }
 };
 
@@ -100,8 +101,7 @@ const DT_DOM =
     "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
 
 const DTR_DOM =
-    "<'dtr-main-scroll'tr>" +
-    "<'dtr-main-footer'lip>";
+    "<'dt-scroll'tr>";
 
 const dtrTable = $('#dtrTable').DataTable({
     deferRender: true,
@@ -114,14 +114,16 @@ const dtrTable = $('#dtrTable').DataTable({
     responsive: false,
     scrollX: false,
     dom: DTR_DOM,
+    layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
     pageLength: 10,
     language: {
         emptyTable: 'No final DTR records found.'
     },
     columnDefs: [
-        { targets: [7], orderable: false, searchable: false, className: 'text-center' }
+        { targets: [7], orderable: false, searchable: false, className: 'text-end' }
     ]
 });
+window.LeaveCreditDataTableFooter?.bind(dtrTable);
 
 const monthlyTable = $('#monthlyTable').DataTable({
     deferRender: true,
@@ -341,10 +343,6 @@ function bindEvents() {
         openMonthlyModal();
     });
 
-    $('#btnRefreshDtr').on('click', function () {
-        window.location.reload();
-    });
-
     $('#btnPrintAllDtr').on('click', function () {
         printAllDtr();
     });
@@ -461,7 +459,6 @@ function applyPermissionUI() {
     }
 
     if (!PERMISSIONS.view) {
-        $('#btnRefreshDtr').addClass('d-none');
         $('#dtrSearch').prop('disabled', true);
         $('#branch').prop('disabled', true);
         $('#department').prop('disabled', true);
@@ -513,11 +510,6 @@ function initSelect2() {
     $('#lateLeavePostMonth, #lateLeavePostYear, #lateLeavePostCoverageType, #lateLeavePostCutoff').select2({
         ...s2Base,
         dropdownParent: $('#latePostModal')
-    });
-
-    $('#dtrrecord .dtr-main-footer select').select2({
-        width: '72px',
-        minimumResultsForSearch: Infinity
     });
 
     $('#otPostMonth, #otPostYear, #otPostSchedule, #otPostCutoff').select2({
@@ -1095,7 +1087,7 @@ function loadDtrRecords() {
                 const postedOtCount = Number(r.posted_ot_count || 0);
                 const postedOtLabel = r.posted_ot_label || (ot || 'Posted');
                 const latePostShortcut = PERMISSIONS.postLate && (lateMinutes > 0 || remainingLateMinutes > 0 || displayedLateHasMinutes)
-                    ? ` <button type="button" class="btn btn-sm btn-outline-primary ms-1 dtr-late-post-shortcut" title="Post late as salary" aria-label="Post late as salary for ${escapeHtml(name)}" onclick="openLatePostModal('${escapeJs(dtrid)}','${escapeJs(name)}','')"><i class="fas fa-plus" aria-hidden="true"></i></button>`
+                    ? ` <button type="button" class="btn btn-sm btn-outline-primary ms-1 dtr-late-post-shortcut" title="Post late as salary" aria-label="Post late as salary for ${escapeHtml(name)}" onclick="openLatePostModal('${escapeJs(dtrid)}','${escapeJs(name)}','')"><span aria-hidden="true">+</span></button>`
                     : '';
 
                 const lateHtml = postedLateCount > 0
@@ -1107,7 +1099,7 @@ function loadDtrRecords() {
                         : `<span class="click-pill disabled">${escapeHtml(late)}</span>`);
 
                 const otHtml = postedOtCount > 0
-                    ? `<span class="click-pill posted" onclick="openOtPostedList('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(postedOtLabel)}</span>${PERMISSIONS.postOt && otMinutes > 0 ? ` <button type="button" class="btn btn-sm btn-outline-primary ms-1" title="Post remaining OT rows" aria-label="Post remaining overtime rows for ${escapeHtml(name)}" onclick="openOtPostModal('${escapeJs(dtrid)}','${escapeJs(name)}')"><i class="fas fa-plus" aria-hidden="true"></i></button>` : ''}`
+                    ? `<span class="click-pill posted" onclick="openOtPostedList('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(postedOtLabel)}</span>${PERMISSIONS.postOt && otMinutes > 0 ? ` <button type="button" class="btn btn-sm btn-outline-primary ms-1" title="Post remaining OT rows" aria-label="Post remaining overtime rows for ${escapeHtml(name)}" onclick="openOtPostModal('${escapeJs(dtrid)}','${escapeJs(name)}')"><i class="bi bi-plus"></i></button>` : ''}`
                     : (otMinutes > 0
                         ? (PERMISSIONS.postOt
                             ? `<span class="click-pill" onclick="openOtPostModal('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(ot)}</span>`
@@ -1117,26 +1109,26 @@ function loadDtrRecords() {
                 const printOneUrl = `${ROUTES.printOne}?employee_id=${encodeURIComponent(employeeRowId)}&dtrid=${encodeURIComponent(dtrid)}&month=${encodeURIComponent(f.month)}&year=${encodeURIComponent(f.year)}&cutoff=${encodeURIComponent(f.cutoff)}&base_from=${encodeURIComponent(f.base_from || '')}&base_to=${encodeURIComponent(f.base_to || '')}`;
 
                 const actions = `
-                    <div class="d-flex justify-content-center gap-1">
-                        <button type="button" class="btn btn-outline-primary" title="DTR Detail" aria-label="View DTR details for ${escapeHtml(name)}" onclick="openDtrAll('${escapeJs(dtrid)}','${escapeJs(name)}')">
-                            <i class="fas fa-eye" aria-hidden="true"></i>
+                    <div class="d-flex justify-content-end gap-1">
+                        <button type="button" class="btn btn-outline-secondary" title="DTR Detail" aria-label="View DTR details for ${escapeHtml(name)}" onclick="openDtrAll('${escapeJs(dtrid)}','${escapeJs(name)}')">
+                            <i class="bi bi-list-ul"></i>
                         </button>
                         ${PERMISSIONS.adjust ? `
                             <button type="button" class="btn btn-outline-success" title="Adjust" aria-label="Adjust DTR for ${escapeHtml(name)}" onclick="openAdjustPassword('${escapeJs(dtrid)}','${escapeJs(name)}')">
-                                <i class="fas fa-edit" aria-hidden="true"></i>
+                                <i class="bi bi-pencil-square"></i>
                             </button>
                         ` : ''}
                         ${PERMISSIONS.evaluate ? `
-                            <button type="button" class="btn btn-outline-success" title="Evaluate" aria-label="Evaluate DTR for ${escapeHtml(name)}" onclick="evaluateOneMonthly('${escapeJs(dtrid)}','${escapeJs(name)}')">
-                              <i class="fas fa-clipboard-check" aria-hidden="true"></i>
+                            <button type="button" class="btn btn-outline-info" title="Evaluate" aria-label="Evaluate DTR for ${escapeHtml(name)}" onclick="evaluateOneMonthly('${escapeJs(dtrid)}','${escapeJs(name)}')">
+                              <i class="bi bi-clipboard-check-fill me-1"></i>
                             </button>
-                            <button type="button" class="btn btn-outline-success" title="OT Evaluate" aria-label="Evaluate overtime for ${escapeHtml(name)}" onclick="evaluateOneOt('${escapeJs(dtrid)}')">
-                                 <i class="fas fa-check-circle" aria-hidden="true"></i>
+                            <button type="button" class="btn btn-outline-primary" title="OT Evaluate" aria-label="Evaluate overtime for ${escapeHtml(name)}" onclick="evaluateOneOt('${escapeJs(dtrid)}')">
+                                 <i class="bi bi-patch-check-fill me-1"></i>
                             </button>
                         ` : ''}
                         ${PERMISSIONS.print ? `
-                            <button type="button" class="btn btn-outline-secondary" title="Print" aria-label="Print DTR for ${escapeHtml(name)}" onclick="window.open('${printOneUrl}', '_blank')">
-                                <i class="fas fa-print" aria-hidden="true"></i>
+                            <button type="button" class="btn btn-outline-success" title="Print" aria-label="Print DTR for ${escapeHtml(name)}" onclick="window.open('${printOneUrl}', '_blank')">
+                                <i class="bi bi-printer-fill"></i>
                             </button>
                         ` : ''}
                         ${PERMISSIONS.delete ? `
@@ -1803,6 +1795,7 @@ function fillLatePostModal(data) {
             sl: Number(leaveCredit.available_sl ?? 0),
             sil: Number(leaveCredit.available_sil ?? 0)
         },
+        availableTotal: Number(leaveCredit.available_total ?? leaveCredit.dtr_available_total ?? 0),
         remaining: {
             vl: Number(leaveCredit.remaining_vl ?? 0),
             sl: Number(leaveCredit.remaining_sl ?? 0),
@@ -1812,17 +1805,6 @@ function fillLatePostModal(data) {
     if (lateLeaveCreditState.eligibleBuckets.length === 0 && lateLeaveCreditState.bucket) {
         lateLeaveCreditState.eligibleBuckets = [lateLeaveCreditState.bucket];
     }
-    $('#lateLeaveCreditVlRemaining').text(Number(leaveCredit.remaining_vl ?? 0).toFixed(3));
-    $('#lateLeaveCreditVlAvailable').text(Number(leaveCredit.available_vl ?? 0).toFixed(3));
-    $('#lateLeaveCreditSlRemaining').text(Number(leaveCredit.remaining_sl ?? 0).toFixed(3));
-    $('#lateLeaveCreditSlAvailable').text(Number(leaveCredit.available_sl ?? 0).toFixed(3));
-    $('#lateLeaveCreditSilRemaining').text(Number(leaveCredit.remaining_sil ?? 0).toFixed(3));
-    $('#lateLeaveCreditSilAvailable').text(Number(leaveCredit.available_sil ?? 0).toFixed(3));
-    $('#lateLeaveCreditVlAfter').text(Number(leaveCredit.available_vl ?? 0).toFixed(3));
-    $('#lateLeaveCreditSlAfter').text(Number(leaveCredit.available_sl ?? 0).toFixed(3));
-    $('#lateLeaveCreditSilAfter').text(Number(leaveCredit.available_sil ?? 0).toFixed(3));
-    $('#lateLeaveCreditSilBalance').toggleClass('d-none', !silAware);
-    $('#lateLeaveCreditBalances').toggleClass('d-none', !leaveCredit.configured || !leaveCredit.dtr_leave_credit_conversion_enabled);
     $('#lateLeaveBucket option').each(function () {
         const optionBucket = String($(this).val()).toLowerCase();
         $(this).prop('disabled', (!silAware && optionBucket === 'sil')
@@ -1887,7 +1869,6 @@ function syncLateLeaveBucketCards() {
 function toggleLateLeavePostingMode() {
     const leaveCredit = Boolean(lateLeaveCreditState.enabled && lateLeaveCreditState.eligibleBuckets.length > 0);
     $('#lateLeaveBucketWrap').toggleClass('d-none', !leaveCredit);
-    $('#lateLeaveCreditBalances').addClass('d-none');
     $('#lateLeaveMinutesWrap, #lateLeaveModeHelp').toggleClass('d-none', !leaveCredit);
     $('#lateLeaveMinutesToPost').prop('disabled', !leaveCredit);
     syncLateLeaveBucketCards();

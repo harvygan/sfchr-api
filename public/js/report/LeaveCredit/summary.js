@@ -28,12 +28,10 @@ function initializeTable() {
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom:
-            "<'dt-scroll'tr>" +
-            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        dom: 't',
         columnDefs: [
             {
-                targets: [3, 4, 5, 6, 7, 8, 9, 10],
+                targets: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
                 className: 'text-end lcs-num'
             },
             {
@@ -46,6 +44,7 @@ function initializeTable() {
             }
         ],
     });
+
 }
 
 function initializeSelect2() {
@@ -74,11 +73,11 @@ function initializeSelect2() {
         ...select2Config,
         minimumResultsForSearch: Infinity
     });
+    window.LeaveCreditDataTableFooter?.bind(leaveCreditSummaryTable);
 }
 
 function applyPermissionUI() {
     if (!PERMISSIONS.view) {
-        $('#btnRefresh').prop('disabled', true).addClass('disabled');
         $('#filterBranch').prop('disabled', true);
         $('#filterDepartment').prop('disabled', true);
         $('#filterYear').prop('disabled', true);
@@ -96,14 +95,6 @@ function bindEvents() {
     });
 
     $('#filterBranch, #filterDepartment, #filterYear').on('change', function () {
-        if (!PERMISSIONS.view) {
-            return;
-        }
-
-        loadSummary();
-    });
-
-    $('#btnRefresh').on('click', function () {
         if (!PERMISSIONS.view) {
             return;
         }
@@ -202,6 +193,12 @@ function render(rows) {
             escapeHtml(row.employee_name ?? ''),
             `<div class="fw-semibold">${escapeHtml(row.status ?? 'Not Initialized')}</div>
              <small class="text-muted">${escapeHtml(row.source_display ?? row.source_label ?? row.policy_name_snapshot ?? '—')}</small>`,
+            displayNum(row.entitlement),
+            displayNum(row.consumed),
+            displayNum(row.funded),
+            displayNum(row.unfunded),
+            displayNum(row.reserved),
+            displayNum(row.available),
             bucketCell(row.opening_vl, row.opening_sl, row.opening_sil, row.is_sil_aware),
             bucketCell(row.accrued_vl, row.accrued_sl, row.accrued_sil, row.is_sil_aware),
             bucketCell(row.adjustment_vl, row.adjustment_sl, row.adjustment_sil, row.is_sil_aware),

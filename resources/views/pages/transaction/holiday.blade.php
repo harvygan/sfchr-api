@@ -6,12 +6,44 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 
 <style>
-  #holidaySearch{
-    width:280px;
+  #holidaypage{
+    display:flex;
+    min-width:0;
+    min-height:clamp(460px, calc(100vh - 350px), 860px);
+    flex-direction:column;
+  }
+
+  #holidaypage > .card{
+    display:flex;
+    min-width:0;
+    min-height:0;
+    flex:1 1 auto;
+    flex-direction:column;
+    overflow:hidden;
+  }
+
+  #holidaypage > .card > .card-header{
+    min-height:76px;
+    padding:1rem 1.25rem;
+    border-bottom:1px solid var(--bs-border-color);
+  }
+
+  #holidaypage > .card > .card-header > div:first-child{
+    min-width:0;
+    flex:1 1 auto;
+  }
+
+  #holidaypage .holiday-page-tools{
+    display:flex;
+    flex:0 0 auto;
+    align-items:center;
+    justify-content:flex-end;
+    flex-wrap:wrap;
+    gap:.5rem;
   }
 
   #holidaypage .card-header .btn{
-    height:38px;
+    min-height:38px;
     padding:0 14px;
     display:inline-flex;
     align-items:center;
@@ -19,42 +51,36 @@
     white-space:nowrap;
   }
 
-  #holidaypage .dataTables_wrapper,
-  #holidaypage .dataTables_scroll,
-  #holidaypage .dataTables_scrollBody{
-    width:100% !important;
+  #holidaySearch{
+    width:280px;
+    min-height:38px;
   }
 
-  #holidaypage .dataTables_scrollBody{
-    overflow:visible !important;
-  }
-
-  #holidayTable{
-    width:100% !important;
-    margin:0 !important;
-  }
-
-  #holidayTable th,
-  #holidayTable td{
-    white-space:nowrap;
-    vertical-align:middle;
-    font-size:.9rem;
-  }
-
-  #holidayTable thead th{
-    white-space:nowrap;
-  }
-
-  #holidayTable tbody td:nth-child(3){
-    white-space:normal;
+  #holidaypage > .card > .card-body{
+    display:flex;
+    min-width:0;
+    min-height:0;
+    flex:1 1 auto;
+    flex-direction:column;
+    gap:1rem;
+    overflow:hidden;
+    padding:1rem 1.25rem 1.25rem !important;
   }
 
   .holiday-filters{
+    display:grid;
+    grid-template-columns:minmax(0,260px) minmax(0,260px);
+    gap:.85rem 1rem;
+    justify-content:start;
+    flex:0 0 auto;
+    padding:.85rem 1rem;
+    border:1px solid var(--bs-border-color);
+    border-radius:.65rem;
     background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
+  }
+
+  .holiday-filter-field{
+    min-width:0;
   }
 
   .holiday-filters .form-select,
@@ -63,10 +89,264 @@
   }
 
   .holiday-filters .form-label{
-    margin:0;
+    display:block;
+    margin-bottom:.35rem !important;
+    color:#475569;
     font-size:.85rem;
     font-weight:600;
+  }
+
+  .holiday-filter-help{
+    display:flex;
+    align-items:flex-end;
+    padding-bottom:.55rem;
+    color:#64748b;
+    font-size:.9rem;
+  }
+
+  .holiday-table-shell{
+    display:flex;
+    min-width:0;
+    min-height:220px;
+    flex:1 1 auto;
+    flex-direction:column;
+    overflow:hidden;
+    border:1px solid var(--bs-border-color);
+    border-radius:.65rem;
+    background:#fff;
+  }
+
+  .holiday-table-viewport{
+    display:flex;
+    min-width:0;
+    min-height:0;
+    flex:1 1 auto;
+    flex-direction:column;
+    overflow:hidden;
+  }
+
+  .holiday-table-scroll{
+    position:relative;
+    min-width:0;
+    min-height:0;
+    height:0;
+    flex:1 1 0;
+    overflow-x:auto;
+    overflow-y:auto;
+    background:#fff;
+    scrollbar-gutter:stable;
+    -webkit-overflow-scrolling:touch;
+  }
+
+  .holiday-table-scroll .dt-container,
+  .holiday-table-scroll .dataTables_wrapper,
+  .holiday-table-scroll .dt-scroll{
+    display:block;
+    width:max-content;
+    min-width:100%;
+    overflow:visible;
+  }
+
+  .holiday-table-scroll .dt-container,
+  .holiday-table-scroll .dataTables_wrapper{
+    display:flex;
+    flex-direction:column;
+  }
+
+  #holidayTable{
+    width:max-content !important;
+    min-width:100% !important;
+    margin:0 !important;
+    table-layout:auto;
+    border-collapse:separate;
+    border-spacing:0;
+  }
+
+  #holidayTable th,
+  #holidayTable td{
+    padding:.65rem .75rem;
+    vertical-align:middle;
+    white-space:nowrap;
+  }
+
+  #holidayTable thead th{
+    position:sticky;
+    top:0;
+    z-index:30;
+    color:#1f2937;
+    font-size:.875rem;
+    font-weight:700;
+    line-height:1.25;
+    background:#f8fafc;
+    background-clip:padding-box;
+    border-bottom:1px solid #cfd7e1;
+  }
+
+  #holidayTable tbody td{
+    color:#334155;
+    font-size:.9rem;
+    line-height:1.3;
+    background:#fff;
+  }
+
+  #holidayTable tbody td:nth-child(3){
+    max-width:220px;
+    white-space:normal;
+  }
+
+  #holidayTable tbody tr:nth-child(even) td{
+    background:#fcfcfd;
+  }
+
+  #holidayTable tbody tr:hover td{
+    background:#f8fbff;
+  }
+
+  #holidayTable tbody tr td.dataTables_empty,
+  #holidayTable tbody tr td.dt-empty{
+    width:100%;
+    min-width:0 !important;
+    height:52px;
+    padding:12px 16px !important;
+    color:#64748b;
+    text-align:center !important;
+    vertical-align:middle;
+    background:#fff !important;
+    white-space:normal !important;
+  }
+
+  #holidayTable th:last-child,
+  #holidayTable td:last-child{
+    text-align:center;
+  }
+
+  .holiday-table-shell .btn{
+    min-height:34px;
+    padding:.25rem .65rem;
+    white-space:nowrap;
+  }
+
+  .holiday-table-shell .dt-bottom-host{
+    flex:0 0 auto;
+    width:100%;
+    min-width:0;
+    max-width:100%;
+    background:#fff;
+    border-top:1px solid rgba(15,23,42,.08);
+    overflow:hidden;
+  }
+
+  .holiday-table-shell .dt-bottom-host:empty{display:none;}
+
+  .holiday-table-shell .dt-bottom{
+    display:grid;
+    grid-template-columns:max-content 1fr max-content;
+    align-items:center;
+    column-gap:16px;
+    row-gap:8px;
+    width:100%;
+    box-sizing:border-box;
+    padding:8px 10px;
+  }
+
+  .holiday-table-shell .dt-footer__label{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    margin:0;
+    color:#374151;
+    font-size:13px;
+    font-weight:500;
+    white-space:nowrap;
+  }
+
+  .holiday-table-shell .dt-footer__select{
+    width:70px;
+    min-width:70px;
+    height:38px;
+    padding:0 30px 0 12px;
+    border:1px solid rgba(15,23,42,.14);
+    border-radius:8px;
+    background:#fff;
+    box-shadow:none !important;
+    font-size:14px;
+    font-weight:500;
+  }
+
+  .holiday-table-shell .dt-footer__info{
+    min-width:0;
+    color:#374151;
+    font-size:14px;
+    font-weight:500;
+    text-align:center;
+    white-space:nowrap;
+  }
+
+  .holiday-table-shell .dt-footer__paginate{
+    display:flex;
+    align-items:center;
+    justify-self:end;
+    gap:4px;
+    white-space:nowrap;
+  }
+
+  .holiday-table-shell .dt-page-btn{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-width:34px;
+    height:38px;
+    padding:0 10px;
+    border:1px solid transparent;
+    border-radius:8px;
+    background:#fff;
     color:#475569;
+    font-size:14px;
+    font-weight:500;
+    line-height:1;
+    cursor:pointer;
+  }
+
+  .holiday-table-shell .dt-page-btn:hover:not(.is-disabled):not(.is-active),
+  .holiday-table-shell .dt-page-btn.is-active{
+    border-color:rgba(15,23,42,.14);
+    background:#f8fafc;
+    color:#111827;
+  }
+
+  .holiday-table-shell .dt-page-btn.is-disabled{
+    cursor:not-allowed;
+    opacity:.45;
+  }
+
+  @media (max-width:991.98px){
+    #holidaypage .holiday-page-tools{
+      width:100%;
+      justify-content:flex-end;
+    }
+    .holiday-filters{
+      grid-template-columns:repeat(2,minmax(0,260px));
+    }
+  }
+
+  @media (max-width:767.98px){
+    #holidaypage > .card > .card-header{
+      align-items:flex-start !important;
+      flex-direction:column;
+    }
+    #holidaypage .holiday-page-tools{
+      width:100%;
+      justify-content:flex-start;
+    }
+    #holidaySearch{width:100%;min-width:0;}
+    #holidaypage > .card > .card-body{padding:.75rem !important;}
+    .holiday-filters{grid-template-columns:1fr;}
+    .holiday-filter-help{padding-bottom:0;}
+    .holiday-table-shell .dt-bottom{
+      grid-template-columns:1fr;
+      justify-items:center;
+    }
+    .holiday-table-shell .dt-footer__paginate{justify-self:center;}
   }
 
 </style>
@@ -83,7 +363,7 @@
         <small class="text-muted">Auto-loads when you change the year.</small>
       </div>
 
-      <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
+      <div class="holiday-page-tools">
         @can('transother holiday add')
         <button class="btn btn-primary" type="button" id="btnAddHoliday">
           <i class="bi bi-plus-circle"></i> Add New
@@ -108,11 +388,10 @@
       </div>
     </div>
 
-    <div class="card-body p-3">
+    <div class="card-body">
 
       <div class="holiday-filters">
-        <div class="row g-3 align-items-end">
-          <div class="col-lg-3 col-md-6">
+          <div class="holiday-filter-field">
             <label class="form-label fw-semibold mb-1">Year</label>
             <select id="hYear" class="form-select">
               <option value="">All</option>
@@ -123,32 +402,30 @@
             </select>
           </div>
 
-          <div class="col-lg-9 col-md-6">
-            <label class="form-label fw-semibold mb-1 d-none d-lg-block">&nbsp;</label>
-            <div class="text-muted small">
-              Tip: Change year to auto-load holiday records.
-            </div>
+          <div class="holiday-filter-field holiday-filter-help">
+            Tip: Change year to auto-load holiday records.
           </div>
-        </div>
       </div>
 
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 w-100" id="holidayTable">
+      <div class="holiday-table-shell">
+        <div class="holiday-table-viewport">
+          <div class="holiday-table-scroll" role="region" aria-label="Holiday records" tabindex="0">
+            <table class="table table-hover align-middle mb-0" id="holidayTable">
           <thead class="table-light text-uppercase small">
             <tr>
-              <th style="width:70px;">No.</th>
-              <th style="width:140px;">Scope</th>
+              <th>No.</th>
+              <th>Scope</th>
               <th>Description</th>
-              <th style="width:180px;">Branch</th>
-              <th style="width:140px;">Date</th>
-              <th style="width:170px;">Pay Classification</th>
-              <th style="width:150px;">Pay Mode</th>
-              <th style="width:130px;">Worked Pay %</th>
-              <th style="width:150px;">No-Work Pay</th>
-              <th style="width:105px;">No-Work %</th>
-              <th style="width:110px;">OT Factor %</th>
-              <th style="width:140px;">Rest-Day Work Rate %</th>
-              <th style="width:120px;" class="text-center">Action</th>
+              <th>Branch</th>
+              <th>Date</th>
+              <th>Pay Classification</th>
+              <th>Pay Mode</th>
+              <th>Worked Pay %</th>
+              <th>No-Work Pay</th>
+              <th>No-Work %</th>
+              <th>OT Factor %</th>
+              <th>Rest-Day Work Rate %</th>
+              <th class="text-center">Action</th>
               <th style="display:none;">ID</th>
               <th style="display:none;">BranchID</th>
               <th style="display:none;">TypeRaw</th>
@@ -162,7 +439,10 @@
             </tr>
           </thead>
           <tbody></tbody>
-        </table>
+            </table>
+          </div>
+        </div>
+        <div class="dt-bottom-host" data-table-host="holidayTable" data-page-window="adjacent"></div>
       </div>
 
     </div>
@@ -444,5 +724,6 @@ window.pageConfig = {
     }
 };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/transaction/holiday.js') }}?v={{ filemtime(public_path('js/transaction/holiday.js')) }}"></script>
 @endpush

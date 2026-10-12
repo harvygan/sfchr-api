@@ -9,6 +9,8 @@ use App\Models\EmployeeLeaveCreditPolicyAssignment;
 use App\Models\EmployeeModel;
 use App\Models\LeaveCreditPolicy;
 use App\Models\LeaveCreditPolicySetting;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 final class LeaveCreditPolicyResolver
 {
@@ -40,13 +42,13 @@ final class LeaveCreditPolicyResolver
         if ($assignment !== null && $targetYear >= $assignment->effective_from_year) {
             $this->assertOperationalPolicy($assignment->policy, 'employee override');
 
-            return ['source' => 'employee_override', 'policy' => $assignment->policy, 'assignment' => $assignment];
+            return ['source' => 'employee_override', 'policy' => $this->policyForYear($assignment->policy, $targetYear), 'assignment' => $assignment];
         }
 
         if ($setting?->default_policy_id !== null) {
             $this->assertOperationalPolicy($setting->defaultPolicy, 'company default');
 
-            return ['source' => 'company_default', 'policy' => $setting->defaultPolicy, 'assignment' => $assignment];
+            return ['source' => 'company_default', 'policy' => $this->policyForYear($setting->defaultPolicy, $targetYear), 'assignment' => $assignment];
         }
 
         return ['source' => 'none', 'policy' => null, 'assignment' => $assignment];
@@ -68,5 +70,30 @@ final class LeaveCreditPolicyResolver
         ], true)) {
             throw new InvalidLeaveCreditPolicyAssignment("The configured {$source} uses a leave-credit strategy that is not operationally enabled.");
         }
+    }
+
+    private function policyForYear(?LeaveCreditPolicy $policy, int $targetYear): ?LeaveCreditPolicy
+    {
+        if ($policy === null || ! Schema::hasTable('leave_credit_policy_revisions')) {
+            return $policy;
+        }
+
+        $revision = DB::table('leave_credit_policy_revisions')
+            ->where('policy_id', $policy->getKey())
+            ->where('credit_year', $targetYear)
+            ->orderByDesc('revision_no')
+            ->first();
+        if ($revision === null) {
+            return $policy;
+        }
+
+        $payload = is_string($revision->payload) ? json_decode($revision->payload, true) : $revision->payload;
+        if (! is_array($payload)) {
+            return $policy;
+        }
+
+        $effective = clone $policy;
+        $effective->setRawAttributes(array_replace($policy->getAttributes(), $payload), true);
+        return $effective;
     }
 }

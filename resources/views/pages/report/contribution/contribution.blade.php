@@ -4,34 +4,11 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/contribution/contribution.css') }}?v={{ filemtime(public_path('assets/css/report/contribution/contribution.css')) }}">
 
 <style>
   #contributionSearch{
     width:260px;
-  }
-
-  .contrib-flex-row{
-    display:flex;
-    flex-wrap:nowrap !important;
-    gap:16px;
-    width:100%;
-    overflow-x:auto;
-    padding-bottom:2px;
-  }
-
-  .contrib-flex-row > [class*="col-"]{
-    flex:1 1 0;
-    min-width:180px;
-    max-width:none;
-  }
-
-  .contrib-flex-row > .col-lg-3:nth-child(4){
-    flex:1.4 1 0;
-  }
-
-  .contrib-period .form-select,
-  .contrib-period .select2-container{
-    flex:1 1 0;
   }
 
   #contributionTable th,
@@ -65,7 +42,7 @@
 @endpush
 
 @section('content')
-<div class="page-section" id="contribution" role="tabpanel">
+<div class="page-section contribution-report-page" id="contribution" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
@@ -93,11 +70,9 @@
 
     <div class="card-body p-3">
 
-      <div class="page-filters contrib-filters">
-        <div class="row g-3 align-items-end contrib-flex-row">
-
-          <div class="col-lg-3 col-md-6">
-            <label class="form-label">Branch</label>
+      <div class="report-filters contribution-filters">
+          <div class="report-filter">
+            <label for="filterBranch">Branch</label>
             <select class="form-select" id="filterBranch">
               <option value="">All Branch</option>
               @foreach($branches as $branch)
@@ -106,8 +81,8 @@
             </select>
           </div>
 
-          <div class="col-lg-3 col-md-6">
-            <label class="form-label">Department</label>
+          <div class="report-filter">
+            <label for="filterDepartment">Department</label>
             <select class="form-select" id="filterDepartment">
               <option value="">All Department</option>
               @foreach($departments as $department)
@@ -116,8 +91,8 @@
             </select>
           </div>
 
-          <div class="col-lg-3 col-md-6">
-            <label class="form-label">Contribution</label>
+          <div class="report-filter">
+            <label for="filterContribution">Contribution</label>
             <select class="form-select" id="filterContribution">
               <option value="">Select Contribution</option>
               @foreach($contributions as $c)
@@ -128,9 +103,9 @@
             </select>
           </div>
 
-          <div class="col-lg-3 col-md-6">
-            <label class="form-label">Monthly Period</label>
-            <div class="d-flex gap-2 contrib-period">
+          <div class="report-filter">
+            <label>Monthly Period</label>
+            <div class="report-period-controls">
               <select class="form-select" id="filterMonth">
                 @for($m = 1; $m <= 12; $m++)
                   <option value="{{ $m }}" @selected($m === (int) now()->format('n'))>
@@ -148,32 +123,35 @@
             </div>
           </div>
 
-          <div class="col-lg-3 col-md-6">
-            <label class="form-label">Schedule Type</label>
+          <div class="report-filter">
+            <label for="filterScheduleType">Schedule Type</label>
             <select class="form-select" id="filterScheduleType">
               <option value="regular">Regular Cut-Off</option>
               <option value="weekly">Weekly</option>
             </select>
           </div>
 
-          <div class="col-lg-3 col-md-6">
-            <label class="form-label">Post Period</label>
+          <div class="report-filter">
+            <label for="filterCutoff">Post Period</label>
             <select class="form-select" id="filterCutoff">
               <option value="1">15th of the Month</option>
               <option value="2">30th of the Month</option>
               <option value="3">15th and 30th of the Month</option>
             </select>
           </div>
-
-        </div>
       </div>
 
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 w-100" id="contributionTable">
-          <thead class="table-light text-uppercase small"></thead>
-          <tbody></tbody>
-          <tfoot></tfoot>
-        </table>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 contribution-table" id="contributionTable">
+              <thead></thead>
+              <tbody></tbody>
+              <tfoot></tfoot>
+            </table>
+          </div>
+        </div>
+        <div class="dt-bottom-host" data-table-host="contributionTable"></div>
       </div>
 
     </div>
@@ -190,5 +168,6 @@
     canViewReport: @json($canViewReport ?? false)
   };
 </script>
-<script src="{{ asset('js/report/contribution/contribution.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/report/contribution/contribution.js') }}?v={{ filemtime(public_path('js/report/contribution/contribution.js')) }}"></script>
 @endpush

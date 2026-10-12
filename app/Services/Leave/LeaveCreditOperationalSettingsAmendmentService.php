@@ -328,14 +328,22 @@ final class LeaveCreditOperationalSettingsAmendmentService
     /** @param array<int, array<string, mixed>> $details @return array<string, mixed> */
     private function summary(LeaveCreditPolicy $policy, int $creditYear, array $details, ?string $reason = null): array
     {
+        $eligible = count(array_filter($details, static fn (array $detail): bool => $detail['skip_reason'] === null));
+        $willUpdate = count(array_filter($details, static fn (array $detail): bool => $detail['will_update'] === true));
+
         return [
             'policy_id' => (int) $policy->id,
             'credit_year' => $creditYear,
-            'eligible_snapshots' => count(array_filter($details, static fn (array $detail): bool => $detail['skip_reason'] === null)),
-            'will_update' => count(array_filter($details, static fn (array $detail): bool => $detail['will_update'] === true)),
+            'eligible_snapshots' => $eligible,
+            'will_update' => $willUpdate,
             'updated' => count(array_filter($details, static fn (array $detail): bool => $detail['updated'] === true)),
             'locked_monetization' => count(array_filter($details, static fn (array $detail): bool => $detail['monetization_locked'] === true)),
             'skipped' => count(array_filter($details, static fn (array $detail): bool => $detail['skip_reason'] !== null)),
+            'no_op_reason' => $willUpdate === 0
+                ? ($eligible > 0
+                    ? 'No operational settings changed. Grant/entitlement changes must be applied through Current-Year Policy Revision or Next-Year Policy Revision.'
+                    : 'No eligible initialized snapshots are available for operational settings in this credit year.')
+                : null,
             'reason' => $reason,
             'details' => $details,
         ];

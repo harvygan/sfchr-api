@@ -96,7 +96,7 @@ final class PayrollProtectedDeductionFinalizationService
 
             foreach ($rows as $row) {
                 if ($this->snapshotActions($row) !== null || $this->hasLegacyProtectedReference($row)) {
-                    throw new LogicException('Payroll with finalized Retention, Cash Advance, General Charge, or Government Loan deductions cannot be unreleased without a formal audited reversal.');
+                    throw new LogicException('Payroll with finalized Retention, Cash Advance, Company Loan, General Charge, or Government Loan deductions cannot be unreleased without a formal audited reversal.');
                 }
             }
 
@@ -164,7 +164,7 @@ final class PayrollProtectedDeductionFinalizationService
     private function validateAction(array $action): array
     {
         if ((int) ($action['version'] ?? 0) !== 1
-            || ! in_array($action['domain'] ?? null, ['retention', 'cash_advance', 'general_charge', 'government_loan'], true)
+            || ! in_array($action['domain'] ?? null, ['retention', 'cash_advance', 'company_loan', 'general_charge', 'government_loan'], true)
             || ! in_array($action['kind'] ?? null, ['current', 'arrear_resolution', 'deferred_current'], true)
             || (int) ($action['amount_cents'] ?? 0) <= 0) {
             throw new LogicException('A payroll protected-deduction snapshot contains an unsupported or invalid action.');
@@ -263,8 +263,9 @@ final class PayrollProtectedDeductionFinalizationService
     {
         $groups = [];
         foreach ($actions as $action) {
-            if ($action['domain'] !== 'cash_advance') continue;
+            if (! in_array($action['domain'], ['cash_advance', 'company_loan'], true)) continue;
             $key = implode('|', [
+                (string) $action['domain'],
                 (int) $action['charge_id'], (int) $action['schedule_id'], (string) $action['payroll_run_key'],
                 (int) $action['month'], (int) $action['year'], (int) $action['period'],
             ]);
@@ -283,15 +284,18 @@ final class PayrollProtectedDeductionFinalizationService
                 ->where('employee_account_charge_id', (int) $action['charge_id'])
                 ->lockForUpdate()->first();
             $amount = $group['amount_cents'] / 100;
+            $expectedSourceType = $action['domain'] === 'company_loan'
+                ? EmployeeAccountCharge::SOURCE_COMPANY_LOAN
+                : EmployeeAccountCharge::SOURCE_CASH_ADVANCE;
             if (! $charge
                 || ! $schedule
                 || (int) $charge->employee_id !== (int) $action['employee_id']
-                || $charge->source_type !== EmployeeAccountCharge::SOURCE_CASH_ADVANCE
+                || $charge->source_type !== $expectedSourceType
                 || ! (bool) $charge->authorized_for_deduction
                 || ! in_array($charge->status, [EmployeeAccountCharge::STATUS_APPROVED, EmployeeAccountCharge::STATUS_ACTIVE, EmployeeAccountCharge::STATUS_ONGOING], true)
                 || ! in_array($schedule->status, [EmployeeAccountChargeSchedule::STATUS_PENDING, EmployeeAccountChargeSchedule::STATUS_PARTIAL, EmployeeAccountChargeSchedule::STATUS_REVERSED], true)
                 || round((float) $charge->remaining_balance, 2) < round($amount, 2)) {
-                throw new LogicException('A Cash Advance source became ineligible after payroll generation; release was stopped.');
+                throw new LogicException('A Cash Advance or Company Loan source became ineligible after payroll generation; release was stopped.');
             }
 
             $existing = EmployeeAccountChargeDeduction::query()
@@ -301,7 +305,7 @@ final class PayrollProtectedDeductionFinalizationService
                 ->where('status', EmployeeAccountChargeDeduction::STATUS_POSTED)
                 ->exists();
             if ($existing) {
-                throw new LogicException('A Cash Advance posting already exists without a released payroll marker; manual review is required.');
+                throw new LogicException('A Cash Advance or Company Loan posting already exists without a released payroll marker; manual review is required.');
             }
 
             $this->cashAdvances->postDeduction(
@@ -509,7 +513,10 @@ final class PayrollProtectedDeductionFinalizationService
         if (! $charge || ! $schedule
             || (int) $charge->employee_id !== (int) $action['employee_id']
             || (int) $schedule->employee_account_charge_id !== (int) $charge->id
-            || ! in_array($charge->source_type, [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE], true)
+            || ! in_array($charge->source_type, [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_COMPANY_LOAN, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE], true)
+            || ($action['domain'] === 'cash_advance' && $charge->source_type !== EmployeeAccountCharge::SOURCE_CASH_ADVANCE)
+            || ($action['domain'] === 'company_loan' && $charge->source_type !== EmployeeAccountCharge::SOURCE_COMPANY_LOAN)
+            || ($action['domain'] === 'general_charge' && $charge->source_type !== EmployeeAccountCharge::SOURCE_GENERAL_CHARGE)
             || ! (bool) $charge->authorized_for_deduction
             || ! in_array($schedule->status, [EmployeeAccountChargeSchedule::STATUS_PENDING, EmployeeAccountChargeSchedule::STATUS_PARTIAL, EmployeeAccountChargeSchedule::STATUS_REVERSED], true)) {
             throw new LogicException('A deferred account-charge schedule became ineligible after payroll generation; release was stopped.');
@@ -586,7 +593,7 @@ final class PayrollProtectedDeductionFinalizationService
             }
         }
 
-        if (in_array(($row->charge_source_type ?? null), [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE], true)) {
+        if (in_array(($row->charge_source_type ?? null), [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_COMPANY_LOAN, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE], true)) {
             if (empty($row->employee_account_charge_id) || empty($row->employee_account_charge_schedule_id)) {
                 throw new LogicException('A legacy account-charge payroll row has incomplete source references; release was stopped.');
             }
@@ -626,7 +633,7 @@ final class PayrollProtectedDeductionFinalizationService
             || ! empty($row->government_loan_id)
             || ! empty($row->government_loan_schedule_id)
             || ! empty($row->government_loan_transaction_id)
-            || (in_array(($row->charge_source_type ?? null), [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE], true)
+            || (in_array(($row->charge_source_type ?? null), [EmployeeAccountCharge::SOURCE_CASH_ADVANCE, EmployeeAccountCharge::SOURCE_COMPANY_LOAN, EmployeeAccountCharge::SOURCE_GENERAL_CHARGE], true)
                 && (! empty($row->employee_account_charge_id) || ! empty($row->employee_account_charge_schedule_id)))) {
             return true;
         }

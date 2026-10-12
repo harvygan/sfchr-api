@@ -10,10 +10,12 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/transaction/dtr_filling/leavefilling.css') }}">
+<link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/transaction/schedule_tables.css') }}?v={{ filemtime(public_path('css/transaction/schedule_tables.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="leavepage" role="tabpanel">
+<div class="page-section transaction-dtr-pagination-page" id="leavepage" role="tabpanel">
     <div class="card border-0 shadow-sm">
 
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -107,7 +109,7 @@
                     <div class="table-shell">
                         <div class="table-responsive">
                             <div class="table-scroll">
-                                <table class="table table-hover align-middle mb-0 leaveTable" id="leavePendingTable">
+                                <table class="table table-hover align-middle mb-0 leaveTable dtr-data-table" id="leavePendingTable">
                                     <thead>
                                         <tr>
                                             <th class="col-no">No.</th>
@@ -125,7 +127,7 @@
                                 </table>
                             </div>
                         </div>
-                        <div class="dt-bottom-host" data-table-host="leavePendingTable"></div>
+                        <div class="dt-bottom-host" data-table-host="leavePendingTable" data-page-window="adjacent"></div>
                     </div>
                 </div>
 
@@ -133,7 +135,7 @@
                     <div class="table-shell">
                         <div class="table-responsive">
                             <div class="table-scroll">
-                                <table class="table table-hover align-middle mb-0 leaveTable" id="leaveApprovedTable">
+                                <table class="table table-hover align-middle mb-0 leaveTable dtr-data-table" id="leaveApprovedTable">
                                     <thead>
                                         <tr>
                                             <th class="col-no">No.</th>
@@ -151,7 +153,7 @@
                                 </table>
                             </div>
                         </div>
-                        <div class="dt-bottom-host" data-table-host="leaveApprovedTable"></div>
+                        <div class="dt-bottom-host" data-table-host="leaveApprovedTable" data-page-window="adjacent"></div>
                     </div>
                 </div>
 
@@ -159,7 +161,7 @@
                     <div class="table-shell">
                         <div class="table-responsive">
                             <div class="table-scroll">
-                                <table class="table table-hover align-middle mb-0 leaveTable" id="leaveDisapprovedTable">
+                                <table class="table table-hover align-middle mb-0 leaveTable dtr-data-table" id="leaveDisapprovedTable">
                                     <thead>
                                         <tr>
                                             <th class="col-no">No.</th>
@@ -177,7 +179,7 @@
                                 </table>
                             </div>
                         </div>
-                        <div class="dt-bottom-host" data-table-host="leaveDisapprovedTable"></div>
+                        <div class="dt-bottom-host" data-table-host="leaveDisapprovedTable" data-page-window="adjacent"></div>
                     </div>
                 </div>
 
@@ -192,6 +194,7 @@
             @csrf
             <input type="hidden" id="leave_action_id">
             <input type="hidden" id="funding_version" value="0">
+            <input type="hidden" id="approval_fingerprint" value="">
 
             <div class="modal-header">
                 <div class="lf-modal-title">
@@ -250,7 +253,7 @@
                             </div>
 
                             <div>
-                                <div class="lf-section-title">Application &amp; Automatic Funding</div>
+                                <div class="lf-section-title">Current Projected Final Funding</div>
                                 <div class="lf-credit-strip lf-credit-strip-3">
                                     <div><span>Total Leave Days</span><strong id="view_apply_total"></strong></div>
                                     <div><span>Paid</span><strong id="view_apply_paid"></strong></div>
@@ -269,7 +272,7 @@
                             </div>
 
                             <div>
-                                <div class="lf-section-title">Employee Requested Funding</div>
+                                <div class="lf-section-title">Employee Requested Funding (Funding at Filing)</div>
                                 <div class="lf-credit-strip">
                                     <div><span>Paid</span><strong id="view_requested_paid"></strong></div>
                                     <div><span>Unpaid</span><strong id="view_requested_unpaid"></strong></div>
@@ -288,8 +291,8 @@
                             <div>
                                 <div class="lf-section-title">Current Credit Context</div>
                                 <div class="lf-balance-list">
-                                    <div class="lf-balance-row"><span>Available pooled credit</span><strong id="view_available_total"></strong></div>
-                                    <div class="lf-balance-row"><span>Reserved pooled credit</span><strong id="view_reserved_total"></strong></div>
+                                    <div class="lf-balance-row"><span>Available for this request</span><strong id="view_available_total"></strong></div>
+                                    <div class="lf-balance-row"><span>Other active reservations</span><strong id="view_reserved_total"></strong></div>
                                 </div>
                             </div>
 
@@ -393,6 +396,7 @@ window.pageConfig = {
     }
 };
 </script>
-<script src="{{ asset('js/transaction/dtr_filling/leave.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/transaction/dtr_filling/leave.js') }}?v={{ filemtime(public_path('js/transaction/dtr_filling/leave.js')) }}"></script>
 <script src="{{ asset('js/leave/leave_print.js') }}"></script>
 @endpush

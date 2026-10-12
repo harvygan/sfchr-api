@@ -228,6 +228,7 @@ class PayrollSheetController extends Controller
         }
 
         try {
+            $this->releaseGuard->assertNoStaleLeaveCreditImpacts($employeeId, $filters);
             $result = $this->protectedDeductionFinalizer->releaseEmployeeScope($employeeId, $filters);
         } catch (\Throwable $exception) {
             return response()->json(['status' => false, 'message' => $this->payrollActionFailureMessage($exception)], 409);
@@ -304,6 +305,7 @@ class PayrollSheetController extends Controller
         $failedEmployeeCount = 0;
         foreach ($employeeIds as $employeeId) {
             try {
+                $this->releaseGuard->assertNoStaleLeaveCreditImpacts($employeeId, $filters);
                 $result = $this->protectedDeductionFinalizer->releaseEmployeeScope($employeeId, $filters);
                 $outcomes[] = [
                     'employee_id' => $employeeId,
@@ -510,6 +512,9 @@ class PayrollSheetController extends Controller
 
         $hasMonetizationLink = Schema::hasColumn('payrelease', 'leave_credit_monetization_id')
             && Schema::hasTable('leave_credit_monetizations');
+        $specialBenefitTypeExpression = Schema::hasColumn('payrelease', 'payroll_run_key')
+            ? "MAX(CASE WHEN pr.payroll_run_key LIKE 'other-benefits:bonus:%' THEN 'bonus' WHEN pr.payroll_run_key LIKE 'other-benefits:13th:%' THEN '13th' WHEN pr.payroll_run_key LIKE 'other-benefits:14th:%' THEN '14th' ELSE NULL END)"
+            : null;
         $releaseRowsQuery = DB::table('payrelease as pr')
             ->join('employee as e', 'e.id', '=', 'pr.emid')
             ->where('pr.lmnth', $filters['month'])
@@ -524,6 +529,12 @@ class PayrollSheetController extends Controller
             ->orderBy('pr.payid')
             ->orderBy('pr.emid');
 
+        if ($specialBenefitTypeExpression !== null) {
+            // Keep the source run key in each group so normal salary and
+            // separately generated benefit rows never collapse together.
+            $releaseRowsQuery->groupBy('pr.payroll_run_key');
+        }
+
         $this->applyCoverageScope($releaseRowsQuery, $filters, 'pr');
         if ($hasMonetizationLink) {
             $releaseRowsQuery->leftJoin('leave_credit_monetizations as lcm', 'lcm.id', '=', 'pr.leave_credit_monetization_id')
@@ -535,6 +546,9 @@ class PayrollSheetController extends Controller
                 'pr.payid',
                 DB::raw('SUM(COALESCE(pr.eeamt,0)) as amount'),
             ];
+        if ($specialBenefitTypeExpression !== null) {
+            $releaseColumns[] = DB::raw($specialBenefitTypeExpression . ' as payroll_special_type');
+        }
         if (Schema::hasColumn('payrelease', 'leave_credit_monetization_id')) {
             $releaseRowsQuery->groupBy('pr.leave_credit_monetization_id');
             $releaseColumns[] = 'pr.leave_credit_monetization_id';
@@ -623,13 +637,18 @@ class PayrollSheetController extends Controller
             foreach ($employeeReleaseRows as $releaseRow) {
                 $payType = (int) $releaseRow->paytype;
                 $payId = (int) $releaseRow->payid;
+                $specialBenefitType = $this->normalizeSpecialBenefitType($releaseRow->payroll_special_type ?? null);
                 $amount = round((float) $releaseRow->amount, 2);
-                $key = $this->payrollColumnKey($payType, $payId, (int) ($releaseRow->government_loan_id ?? 0), (int) ($releaseRow->leave_credit_monetization_id ?? 0));
+                $key = $this->payrollColumnKey($payType, $payId, (int) ($releaseRow->government_loan_id ?? 0), (int) ($releaseRow->leave_credit_monetization_id ?? 0), $specialBenefitType);
 
                 $cells[$key] = round(($cells[$key] ?? 0) + $amount, 2);
 
                 if ($payType === 1) {
-                    $salaryTotal += $amount;
+                    if ($specialBenefitType !== null) {
+                        $benefitTotal += $amount;
+                    } else {
+                        $salaryTotal += $amount;
+                    }
                 } elseif (in_array($payType, [2, 3], true)) {
                     $benefitTotal += $amount;
                     if ((int) ($releaseRow->leave_credit_monetization_id ?? 0) > 0
@@ -729,14 +748,26 @@ class PayrollSheetController extends Controller
         foreach ($releaseRows as $row) {
             $payType = (int) $row->paytype;
             $payId = (int) $row->payid;
+            $specialBenefitType = $this->normalizeSpecialBenefitType($row->payroll_special_type ?? null);
 
             if ($payType === 1) {
-                $columnMap['salary'] = [
-                    'key' => 'salary',
-                    'label' => 'Salary',
-                    'paytype' => 1,
-                    'payid' => 0,
-                ];
+                if ($specialBenefitType !== null) {
+                    $key = 'special_' . $specialBenefitType;
+                    $columnMap[$key] = [
+                        'key' => $key,
+                        'label' => $this->specialBenefitLabel($specialBenefitType),
+                        'paytype' => 1,
+                        'payid' => 0,
+                        'special_type' => $specialBenefitType,
+                    ];
+                } else {
+                    $columnMap['salary'] = [
+                        'key' => 'salary',
+                        'label' => 'Salary',
+                        'paytype' => 1,
+                        'payid' => 0,
+                    ];
+                }
                 continue;
             }
 
@@ -776,17 +807,17 @@ class PayrollSheetController extends Controller
 
         $columns = array_values($columnMap);
         usort($columns, function (array $a, array $b) {
-            return [$a['paytype'], $a['payid'], $a['leave_credit_monetization_id'] ?? 0]
-                <=> [$b['paytype'], $b['payid'], $b['leave_credit_monetization_id'] ?? 0];
+            return [$a['paytype'], $a['payid'], $a['leave_credit_monetization_id'] ?? 0, $a['special_type'] ?? '']
+                <=> [$b['paytype'], $b['payid'], $b['leave_credit_monetization_id'] ?? 0, $b['special_type'] ?? ''];
         });
 
         return $columns;
     }
 
-    private function payrollColumnKey(int $payType, int $payId, int $governmentLoanId = 0, int $monetizationId = 0): string
+    private function payrollColumnKey(int $payType, int $payId, int $governmentLoanId = 0, int $monetizationId = 0, ?string $specialBenefitType = null): string
     {
         if ($payType === 1) {
-            return 'salary';
+            return $specialBenefitType !== null ? 'special_' . $specialBenefitType : 'salary';
         }
         if ($governmentLoanId > 0) {
             return 'government_loan';
@@ -796,6 +827,22 @@ class PayrollSheetController extends Controller
         }
 
         return 'p'.$payType.'_'.$payId;
+    }
+
+    private function normalizeSpecialBenefitType(?string $type): ?string
+    {
+        $type = strtolower(trim((string) $type));
+
+        return in_array($type, ['bonus', '13th', '14th'], true) ? $type : null;
+    }
+
+    private function specialBenefitLabel(string $type): string
+    {
+        return match ($type) {
+            '13th' => '13th Month Pay',
+            '14th' => '14th Month Pay',
+            default => 'Bonus',
+        };
     }
 
     private function benefitMeta(): array

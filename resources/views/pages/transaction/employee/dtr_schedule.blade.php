@@ -4,6 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
 
 <style>
   #dtrSearch{
@@ -133,7 +134,7 @@
 @endpush
 
 @section('content')
-<div class="page-section" id="dtr_schedule" role="tabpanel">
+<div class="page-section transaction-employee-pagination-page" id="dtr_schedule" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
@@ -207,6 +208,7 @@
           <tbody></tbody>
         </table>
       </div>
+      <div class="dt-bottom-host" data-table-host="dtrTable" data-page-window="adjacent"></div>
 
     </div>
   </div>
@@ -523,5 +525,6 @@ window.pageConfig = {
     }
 };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/transaction/employee/dtr_schedule.js') }}?v={{ filemtime(public_path('js/transaction/employee/dtr_schedule.js')) }}"></script>
 @endpush

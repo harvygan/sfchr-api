@@ -63,6 +63,7 @@ function initTables() {
             queueTableSync('dtrAdjTable');
         }
     });
+    window.LeaveCreditDataTableFooter?.bind(dtrAdjTable);
 
     employeeModalTable = $('#employeeModalTable').DataTable({
         processing: true,
@@ -328,6 +329,10 @@ function renderFooter(selector) {
 
     const tableId = $table.attr('id');
     const dt = getTableApiById(tableId);
+    if (dt && window.LeaveCreditDataTableFooter) {
+        window.LeaveCreditDataTableFooter.bind(dt);
+        return;
+    }
     const host = footerHost(tableId);
 
     if (!dt || !host) return;

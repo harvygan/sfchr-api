@@ -5,12 +5,6 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/setup/leave_credit_administration.css') }}?v={{ filemtime(public_path('css/setup/leave_credit_administration.css')) }}">
 <style>
-  #leaveCreditAdjustments { display: block; }
-  body:has(#leaveCreditAdjustments) { height: auto; overflow-x: hidden; overflow-y: auto; }
-  body:has(#leaveCreditAdjustments) .wrapper { height: auto; min-height: calc(100vh - var(--rb-fixed-h)); overflow: visible; }
-  body:has(#leaveCreditAdjustments) .content { overflow: visible; }
-  #leaveCreditAdjustments .adjustment-list-card .card-header { padding: .65rem 1rem; }
-  #leaveCreditAdjustments .adjustment-list-card .card-body { padding: .65rem .85rem .8rem; overflow: visible; }
   #leaveCreditAdjustments .adjustment-snapshot-select2 + .select2 { width: 100% !important; }
   #leaveCreditAdjustments .adjustment-snapshot-select2 + .select2 .select2-selection--single {
     height: 38px;
@@ -19,19 +13,6 @@
   }
   #leaveCreditAdjustments .adjustment-snapshot-select2 + .select2 .select2-selection__rendered { line-height: 36px; }
   #leaveCreditAdjustments .adjustment-snapshot-select2 + .select2 .select2-selection__arrow { height: 36px; }
-  #leaveCreditAdjustments .dt-scroll-body { overflow-x: auto !important; overflow-y: auto !important; overscroll-behavior: contain; }
-  #leaveCreditAdjustments .adjustment-table { min-width: 1150px; }
-  #leaveCreditAdjustments .adjustment-table th,
-  #leaveCreditAdjustments .adjustment-table td { padding: .5rem .65rem; font-size: .9rem; vertical-align: middle; }
-  #leaveCreditAdjustments .adjustment-table thead th {
-    background: #f8fafc;
-    color: #1f2937;
-    border-bottom: 1px solid #cbd5e1;
-    font-size: .84rem;
-    font-weight: 700;
-    letter-spacing: normal;
-    white-space: nowrap;
-  }
   #leaveCreditAdjustments .adjustment-employee { min-width: 210px; }
   #leaveCreditAdjustments .adjustment-year { min-width: 170px; }
   #leaveCreditAdjustments .adjustment-amount { min-width: 175px; }
@@ -40,10 +21,6 @@
   #leaveCreditAdjustments .adjustment-actions { min-width: 115px; }
   #leaveCreditAdjustments .cell-title { font-weight: 600; }
   #leaveCreditAdjustments .cell-secondary { color: var(--bs-secondary-color, #6c757d); font-size: .8rem; line-height: 1.3; }
-  #leaveCreditAdjustments .dt-bottom .dt-info,
-  #leaveCreditAdjustments .dt-bottom .dt-length,
-  #leaveCreditAdjustments .dt-bottom .dt-paging { margin: 0; }
-  #leaveCreditAdjustments .dt-bottom .dt-layout-start { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
   #leaveCreditAdjustments .adjustment-preview-grid dt { color: var(--bs-secondary-color); font-weight: 500; }
   #leaveCreditAdjustments .adjustment-preview-grid dd { font-weight: 600; }
   #leaveCreditAdjustments .delta-positive { color: var(--bs-success); }
@@ -54,54 +31,57 @@
 @section('content')
 <div id="leaveCreditAdjustments" class="page-section leave-credit-page">
   <div class="card border-0 shadow-sm leave-credit-page-card adjustment-list-card">
-  @include('pages.setup.leave_credit._module_nav', [
-    'section' => 'adjustments',
-    'searchId' => 'leaveCreditAdjustmentSearch',
-    'searchPlaceholder' => 'Search adjustments...',
-    'title' => 'Leave Credit Adjustments',
-    'helper' => 'Post audited balance corrections and review adjustment history.',
-    'tabsBelow' => true,
-  ])
-  <div class="card-body p-3">
-  <div class="leave-credit-filter-panel" aria-label="Leave credit adjustment filters">
-    <div class="leave-credit-filter-grid">
-      <div class="leave-credit-filter-field">
-        <label class="form-label" for="leaveCreditAdjustmentBranchFilter">Branch</label>
-        <select class="form-select leave-credit-filter-select2" id="leaveCreditAdjustmentBranchFilter">
-          <option value="">All Branch</option>
-          @foreach ($branches as $branch)
-            <option value="{{ $branch->id }}">{{ $branch->name }}</option>
-          @endforeach
-        </select>
-      </div>
-      <div class="leave-credit-filter-field">
-        <label class="form-label" for="leaveCreditAdjustmentDepartmentFilter">Department</label>
-        <select class="form-select leave-credit-filter-select2" id="leaveCreditAdjustmentDepartmentFilter">
-          <option value="">All Department</option>
-          @foreach ($departments as $department)
-            <option value="{{ $department->id }}">{{ $department->name }}</option>
-          @endforeach
-        </select>
-      </div>
-    </div>
+    @include('pages.setup.leave_credit._module_nav', [
+      'section' => 'adjustments',
+      'searchId' => 'leaveCreditAdjustmentSearch',
+      'searchPlaceholder' => 'Search adjustments...',
+      'title' => 'Leave Credit Adjustments',
+      'helper' => 'Post audited balance corrections and review adjustment history.',
+    ])
+    <div class="card-body p-3">
+      <div class="leave-credit-filter-panel" aria-label="Leave credit adjustment filters">
+        <div class="leave-credit-filter-grid">
+          <div class="leave-credit-filter-field">
+            <label class="form-label" for="leaveCreditAdjustmentBranchFilter">Branch</label>
+            <select class="form-select leave-credit-filter-select2" id="leaveCreditAdjustmentBranchFilter">
+              <option value="">All Branch</option>
+              @foreach ($branches as $branch)
+                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+              @endforeach
+            </select>
+          </div>
+          <div class="leave-credit-filter-field">
+            <label class="form-label" for="leaveCreditAdjustmentDepartmentFilter">Department</label>
+            <select class="form-select leave-credit-filter-select2" id="leaveCreditAdjustmentDepartmentFilter">
+              <option value="">All Department</option>
+              @foreach ($departments as $department)
+                <option value="{{ $department->id }}">{{ $department->name }}</option>
+              @endforeach
+            </select>
+          </div>
+        </div>
       </div>
 
-      @include('pages.setup.leave_credit._module_tabs', ['section' => 'adjustments', 'tabsBelowFilters' => true])
+      <h2 class="h6 mt-3 mb-2">Adjustment History</h2>
       <div class="leave-credit-table-shell adjustment-table-shell">
-      <table class="table table-hover adjustment-table mb-0" id="leaveCreditAdjustmentsTable">
-        <thead class="table-light text-uppercase small"><tr>
-          <th class="adjustment-employee">Employee</th>
-          <th class="adjustment-year">Credit Year / Source</th>
-          <th class="adjustment-amount">Adjustment</th>
-          <th class="adjustment-effective">Effective Date / Reason</th>
-          <th class="adjustment-posted">Posted / Status</th>
-          <th class="text-end adjustment-actions">Actions</th>
-        </tr></thead>
-        <tbody id="leaveCreditAdjustmentsBody"></tbody>
-        </table>
-      <div class="dt-bottom-host" data-table-host="leaveCreditAdjustmentsTable"></div>
+        <div class="leave-credit-table-responsive">
+          <div class="leave-credit-table-scroll">
+            <table class="table table-hover adjustment-table mb-0" id="leaveCreditAdjustmentsTable">
+              <thead class="table-light text-uppercase small"><tr>
+                <th class="adjustment-employee">Employee</th>
+                <th class="adjustment-year">Credit Year / Source</th>
+                <th class="adjustment-amount">Adjustment</th>
+                <th class="adjustment-effective">Effective Date / Reason</th>
+                <th class="adjustment-posted">Posted / Status</th>
+                <th class="text-end adjustment-actions">Actions</th>
+              </tr></thead>
+              <tbody id="leaveCreditAdjustmentsBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="dt-bottom-host" data-table-host="leaveCreditAdjustmentsTable" data-page-window="adjacent"></div>
       </div>
-  </div>
+    </div>
   </div>
 
   <div class="modal fade" id="leaveCreditAdjustmentModal" tabindex="-1" aria-hidden="true">
@@ -200,7 +180,7 @@ window.leaveCreditAdjustmentConfig = {
   }
 };
 </script>
-<script src="{{ asset('js/setup/leave_credit_datatable_viewport.js') }}"></script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_viewport.js') }}"></script>
 <script src="{{ asset('js/setup/leave_credit_adjustments.js') }}"></script>
 @endsection

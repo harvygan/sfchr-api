@@ -4,6 +4,8 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/transaction/schedule_tables.css') }}?v={{ filemtime(public_path('css/transaction/schedule_tables.css')) }}">
 <style>
   #payslipSearch{
     width:280px;
@@ -21,7 +23,7 @@
 @endpush
 
 @section('content')
-<div class="page-section" id="payslip" role="tabpanel">
+<div class="page-section transaction-dtr-pagination-page" id="payslip" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
@@ -151,38 +153,41 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-        <div class="table-scroll">
-          <table class="table table-hover align-middle mb-0 w-100" id="payslipTable">
-            <thead class="table-light text-uppercase small">
-              <tr>
-                <th width="70">No.</th>
-                <th width="180">Acct #</th>
-                <th width="320">Name</th>
-                <th width="150" class="text-end">Salary</th>
-                <th width="150" class="text-end">Overtime</th>
-                <th width="150" class="text-end">Benefits</th>
-                <th width="160" class="text-end">Deduction</th>
-                <th width="150" class="text-end">Total</th>
-                <th width="120" class="text-center">Action</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-            <tfoot>
-              <tr class="total-row">
-                <td></td>
-                <td></td>
-                <td class="text-center">TOTAL</td>
-                <td></td>
-                <td></td>
-                <td></td>
-                <td></td>
-                <td class="text-end"></td>
-                <td></td>
-              </tr>
-            </tfoot>
-          </table>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 dtr-data-table" id="payslipTable">
+              <thead class="table-light text-uppercase small">
+                <tr>
+                  <th>No.</th>
+                  <th>Acct #</th>
+                  <th>Name</th>
+                  <th class="text-end">Salary</th>
+                  <th class="text-end">Overtime</th>
+                  <th class="text-end">Benefits</th>
+                  <th class="text-end">Deduction</th>
+                  <th class="text-end">Total</th>
+                  <th class="text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+              <tfoot>
+                <tr class="total-row">
+                  <td></td>
+                  <td></td>
+                  <td class="text-center">TOTAL</td>
+                  <td></td>
+                  <td></td>
+                  <td></td>
+                  <td></td>
+                  <td class="text-end"></td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
         </div>
+        <div class="dt-bottom-host" data-table-host="payslipTable" data-page-window="adjacent"></div>
       </div>
 
     </div>
@@ -282,5 +287,6 @@
         }
     };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/report/payslip.js') }}?v={{ filemtime(public_path('js/report/payslip.js')) }}"></script>
 @endpush

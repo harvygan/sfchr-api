@@ -12,10 +12,11 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/leave.css') }}?v={{ filemtime(public_path('assets/css/employee_page/leave.css')) }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing-list-pages.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing-list-pages.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section employee-filing-page" id="employeeLeave" role="tabpanel">
+<div class="page-section employee-filing-page employee-filing-list-page" id="employeeLeave" role="tabpanel">
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
@@ -54,22 +55,27 @@
                 </div>
             </div>
 
-            <div class="table-responsive">
-                <table class="table table-hover align-middle w-100 mb-0" id="leaveTable">
-                    <thead class="table-light text-uppercase small">
-                        <tr>
-                            <th width="70">No.</th>
-                            <th width="140">Filing Date</th>
-                            <th width="180">Inclusive Date</th>
-                            <th width="180">Duration</th>
-                            <th width="160" class="text-center">Number of Working Days</th>
-                            <th width="110" class="text-center">Leave Day</th>
-                            <th width="120">Status</th>
-                            <th width="150" class="text-end">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
+            <div class="employee-filing-table-shell">
+                <div class="table-responsive">
+                    <div class="table-scroll">
+                        <table class="table table-hover align-middle w-100 mb-0" id="leaveTable">
+                            <thead class="table-light text-uppercase small">
+                                <tr>
+                                    <th width="70">No.</th>
+                                    <th width="140">Filing Date</th>
+                                    <th width="180">Inclusive Date</th>
+                                    <th width="180">Duration</th>
+                                    <th width="160" class="text-center">Number of Working Days</th>
+                                    <th width="110" class="text-center">Leave Day</th>
+                                    <th width="120">Status</th>
+                                    <th width="150" class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="dt-bottom-host" data-table-host="leaveTable" data-page-window="adjacent"></div>
             </div>
         </div>
     </div>
@@ -579,12 +585,12 @@
                     </div>
                     <div class="leave-detail-funding-grid">
                         <div class="leave-detail-funding-card">
-                            <h6>Requested</h6>
-                            <div id="leaveDetailRequestedFunding"></div>
+                            <h6 id="leaveDetailPrimaryFundingLabel">Current Projected Funding</h6>
+                            <div id="leaveDetailPrimaryFunding"></div>
                         </div>
                         <div class="leave-detail-funding-card">
-                            <h6>Final Approved</h6>
-                            <div id="leaveDetailFinalFunding"></div>
+                            <h6>Funding at Filing (Historical Requested)</h6>
+                            <div id="leaveDetailHistoricalFunding"></div>
                         </div>
                     </div>
                 </section>
@@ -646,5 +652,6 @@ window.pageConfig = {
     }
 };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/employee_page/filling/leave/leave.js') }}?v={{ filemtime(public_path('js/employee_page/filling/leave/leave.js')) }}"></script>
 @endpush

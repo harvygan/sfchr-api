@@ -372,37 +372,40 @@ function renderGeneralChargeDetails(row) {
                 </div>
             </div>
 
-            <div class="retention-details-content-grid">
-                ${retentionDetailsCard('Charge details', 'Review the category and reason filed for this charge.', 'fa-file-alt', `
-                    <div class="retention-details-info-grid">
-                        ${retentionDetailsInfo('Category', row.category_label)}
-                        ${retentionDetailsInfo('Incident date', row.incident_date)}
-                        ${retentionDetailsInfo('Reason', row.description, { wide: true })}
-                        ${retentionDetailsInfo('Filing remarks', row.filing_remarks, { wide: true })}
-                    </div>
-                `)}
-                ${retentionDetailsCard('Supporting document', 'Document filed with this Account Charge.', 'fa-paperclip', documentHtml)}
-                ${retentionDetailsCard('Deduction terms', 'The schedule starts only after you acknowledge these terms.', 'fa-calendar-check', `
-                    <div class="retention-details-info-grid">
-                        ${retentionDetailsInfo('Department approver', row.department_approver)}
-                        ${retentionDetailsInfo('Installments', row.number_of_installments)}
-                        ${retentionDetailsInfo('Amount per installment', `PHP ${money(row.installment_amount)}`)}
-                        ${retentionDetailsInfo('Payroll frequency', row.frequency_label)}
-                        ${retentionDetailsInfo('First deduction period', row.start_period, { wide: true })}
-                        ${retentionDetailsInfo('Filed date', row.filed_at)}
-                        ${retentionDetailsInfo('Filed by', row.filed_by)}
-                    </div>
-                `)}
-            </div>
-
-            ${retentionDetailsCard('Proposed payroll schedule', 'Review each planned deduction before acknowledging.', 'fa-list-ol', `
-                <div class="general-charge-schedule-wrap" role="region" aria-label="Proposed payroll schedule" tabindex="0">
-                    <table class="table table-sm align-middle general-charge-schedule-table">
-                        <thead><tr><th>Installment</th><th>Payroll period</th><th class="text-end">Amount</th><th>Status</th></tr></thead>
-                        <tbody>${schedule}</tbody>
-                    </table>
+            <div class="general-charge-details-layout">
+                <div class="general-charge-details-main">
+                    ${retentionDetailsCard('Charge details', 'Review the category and reason filed for this charge.', 'fa-file-alt', `
+                        <div class="retention-details-info-grid">
+                            ${retentionDetailsInfo('Category', row.category_label)}
+                            ${retentionDetailsInfo('Incident date', row.incident_date)}
+                            ${retentionDetailsInfo('Reason', row.description, { wide: true })}
+                            ${retentionDetailsInfo('Filing remarks', row.filing_remarks, { wide: true })}
+                        </div>
+                    `)}
+                    ${retentionDetailsCard('Deduction terms', 'The schedule starts only after you acknowledge these terms.', 'fa-calendar-check', `
+                        <div class="retention-details-info-grid">
+                            ${retentionDetailsInfo('Department approver', row.department_approver)}
+                            ${retentionDetailsInfo('Installments', row.number_of_installments)}
+                            ${retentionDetailsInfo('Amount per installment', `PHP ${money(row.installment_amount)}`)}
+                            ${retentionDetailsInfo('Payroll frequency', row.frequency_label)}
+                            ${retentionDetailsInfo('First deduction period', row.start_period, { wide: true })}
+                            ${retentionDetailsInfo('Filed date', row.filed_at)}
+                            ${retentionDetailsInfo('Filed by', row.filed_by)}
+                        </div>
+                    `)}
                 </div>
-            `)}
+                <div class="general-charge-details-side">
+                    ${retentionDetailsCard('Supporting document', 'Document filed with this Account Charge.', 'fa-paperclip', documentHtml)}
+                    ${retentionDetailsCard('Proposed payroll schedule', 'Review each planned deduction before acknowledging.', 'fa-list-ol', `
+                        <div class="general-charge-schedule-wrap" role="region" aria-label="Proposed payroll schedule" tabindex="0">
+                            <table class="table table-sm align-middle general-charge-schedule-table">
+                                <thead><tr><th>Installment</th><th>Payroll period</th><th class="text-end">Amount</th><th>Status</th></tr></thead>
+                                <tbody>${schedule}</tbody>
+                            </table>
+                        </div>
+                    `)}
+                </div>
+            </div>
 
             ${retentionDetailsCard('Authorization statement', 'Acknowledge only if you agree to these exact terms.', 'fa-shield-alt', `
                 <div class="retention-approval-statement-card">

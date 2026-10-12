@@ -28,7 +28,8 @@
   }
 
   #employeeMemoTable{
-    width:100% !important;
+    width:max-content !important;
+    min-width:100%;
     margin:0 !important;
   }
 
@@ -150,10 +151,11 @@
     min-width:120px;
   }
 </style>
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing-list-pages.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing-list-pages.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="employee_memos_page" role="tabpanel">
+<div class="page-section employee-filing-list-page" id="employee_memos_page" role="tabpanel">
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
@@ -173,8 +175,8 @@
       <div id="employeeMemoSuspensionBanner" class="alert alert-danger d-none mb-3"></div>
       <div id="employeeMemoActionBanner" class="alert alert-warning d-none mb-3"></div>
 
-      <div class="employee-memo-filters">
-        <div class="employee-memo-filter-row">
+      <div class="employee-memo-filters employee-other-list-filters">
+        <div class="employee-memo-filter-row employee-other-list-filter-row">
           <div>
             <label class="form-label fw-semibold mb-1">Type of Offense</label>
             <select id="employeeMemoCategoryFilter" class="form-select">
@@ -214,24 +216,29 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 w-100" id="employeeMemoTable">
-          <thead class="table-light text-uppercase small">
-            <tr>
-              <th style="width:70px;">No.</th>
-              <th style="width:120px;" class="text-center">Severity</th>
-              <th style="width:170px;">Type of Offense</th>
-              <th style="min-width:220px;">Title</th>
-              <th style="width:140px;" class="text-center">Status</th>
-              <th style="width:170px;">Assigned</th>
-              <th style="width:130px;" class="text-center">Attachment</th>
-              <th style="min-width:220px;">My Response</th>
-              <th style="min-width:220px;">Admin Decision</th>
-              <th style="width:150px;" class="text-center">Action</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+      <div class="employee-filing-table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 w-100" id="employeeMemoTable">
+              <thead class="table-light text-uppercase small">
+                <tr>
+                  <th style="width:70px;">No.</th>
+                  <th style="width:120px;" class="text-center">Severity</th>
+                  <th style="width:170px;">Type of Offense</th>
+                  <th style="min-width:220px;">Title</th>
+                  <th style="width:140px;" class="text-center">Status</th>
+                  <th style="width:170px;">Assigned</th>
+                  <th style="width:130px;" class="text-center">Attachment</th>
+                  <th style="min-width:220px;">My Response</th>
+                  <th style="min-width:220px;">Admin Decision</th>
+                  <th style="width:150px;" class="text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="dt-bottom-host" data-table-host="employeeMemoTable" data-page-window="adjacent"></div>
       </div>
     </div>
   </div>
@@ -291,6 +298,7 @@
 @endsection
 
 @section('scripts')
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script>
 window.employeeMemoRoutes = {
   list: @json(route('employee_page.memos.list')),

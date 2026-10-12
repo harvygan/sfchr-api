@@ -13,18 +13,19 @@
     autoWidth: false,
     responsive: false,
     scrollX: false,
-    dom: "<'government-loan-dt-scroll'tr>",
+    dom: "<'dt-scroll'tr>",
+    layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
     pageLength: 10,
     language: { emptyTable: 'No Government Loan applications found for the selected filters.' },
-    columnDefs: [{ targets: [0, 7], orderable: false, searchable: false }, { targets: [4, 7], className: 'text-end' }],
-    drawCallback: renderGovernmentLoanFooter,
+    columnDefs: [{ targets: [0, 7], orderable: false, searchable: false }, { targets: [4, 7], className: 'text-end' }]
   });
-  renderGovernmentLoanFooter();
+  window.LeaveCreditDataTableFooter?.bind(table);
   const pageError = document.querySelector('#governmentLoanAdminError');
   const termsError = document.querySelector('#governmentLoanTermsError');
   const requestSummary = document.querySelector('#governmentLoanRequestSummary');
   const detailBody = document.querySelector('#governmentLoanAdminDetailBody');
   const scheduleBody = document.querySelector('#governmentLoanScheduleBody');
+  const scheduleButton = document.querySelector('#governmentLoanPreviewButton');
   const status = document.querySelector('#governmentLoanStatus');
   const agencyStatus = document.querySelector('#governmentLoanAgencyStatus');
   const tableSearch = document.querySelector('#governmentLoanAdminSearch');
@@ -65,6 +66,15 @@
   let estimateTimer = null;
   let previewSequence = 0;
   let latestPreview = null;
+  let scheduleVisible = false;
+  const setScheduleVisible = visible => {
+    scheduleVisible = visible;
+    scheduleBody.classList.toggle('d-none', !visible);
+    scheduleButton.setAttribute('aria-expanded', String(visible));
+    scheduleButton.innerHTML = visible
+      ? '<i class="fas fa-eye-slash me-1" aria-hidden="true"></i>Hide Full Schedule'
+      : '<i class="fas fa-calendar-alt me-1" aria-hidden="true"></i>View Full Schedule';
+  };
   const queuePreview = () => { clearTimeout(previewTimer); previewTimer = setTimeout(() => refreshPreview(), 250); };
   const queueEstimate = () => { clearTimeout(estimateTimer); estimateTimer = setTimeout(refreshEstimate, 250); };
 
@@ -120,61 +130,6 @@
       actions.push(`<button type="button" class="btn btn-sm government-loan-action-btn government-loan-action-reject" data-reject="${row.id}" title="Disapprove Government Loan" aria-label="Disapprove Government Loan"><i class="fas fa-ban" aria-hidden="true"></i></button>`);
     }
     return `<div class="government-loan-table-actions">${actions.join('')}</div>`;
-  }
-
-  function renderGovernmentLoanFooter() {
-    const $lengthHost = $('[data-government-table-length="governmentLoanAdminTable"]');
-    const $info = $('[data-government-table-info="governmentLoanAdminTable"]');
-    const $pagination = $('[data-government-table-pagination="governmentLoanAdminTable"]');
-    if (!$lengthHost.length || !table) return;
-
-    if (!$lengthHost.find('select').length) {
-      const $lengthSelect = $('<select>', {
-        class: 'form-select form-select-sm government-loan-table-length-select',
-        'aria-label': 'Entries per page'
-      });
-      [10, 25, 50, 100].forEach(value => $lengthSelect.append($('<option>', { value, text: value })));
-      $lengthHost.empty().append(
-        $('<label>', { class: 'mb-0 d-inline-flex align-items-center gap-2' })
-          .append($lengthSelect)
-          .append($('<span>', { text: 'entries per page' }))
-      );
-      $lengthSelect.on('change', function () { table.page.len(Number(this.value)).draw(); });
-    }
-
-    const info = table.page.info();
-    const total = Number(info.recordsDisplay || 0);
-    const start = total ? info.start + 1 : 0;
-    const end = total ? info.end : 0;
-    const currentPage = Number(info.page || 0);
-    const pageCount = Number(info.pages || 0);
-    $info.text(`Showing ${start} to ${end} of ${total} entries`);
-    $lengthHost.find('select').val(String(info.length));
-    $pagination.empty();
-
-    function pageButton(text, page, disabled, active, ariaLabel) {
-      const $button = $('<button>', { type: 'button', class: active ? 'active' : '', text, 'aria-label': ariaLabel || text, disabled });
-      if (!disabled && !active) $button.on('click', () => table.page(page).draw('page'));
-      return $button;
-    }
-
-    $pagination
-      .append(pageButton('«', 0, pageCount === 0 || currentPage === 0, false, 'First page'))
-      .append(pageButton('‹', currentPage - 1, pageCount === 0 || currentPage === 0, false, 'Previous page'));
-
-    if (pageCount > 0) {
-      const pages = pageCount <= 5
-        ? Array.from({ length: pageCount }, (_, page) => page)
-        : [0, ...(currentPage > 2 ? ['ellipsis-start'] : []), ...Array.from({ length: Math.max(0, Math.min(pageCount - 2, currentPage + 1) - Math.max(1, currentPage - 1) + 1) }, (_, index) => Math.max(1, currentPage - 1) + index), ...(currentPage < pageCount - 3 ? ['ellipsis-end'] : []), pageCount - 1];
-      pages.forEach(page => {
-        if (typeof page !== 'number') { $pagination.append($('<span>', { class: 'government-loan-pagination-ellipsis', text: '…' })); return; }
-        $pagination.append(pageButton(String(page + 1), page, false, page === currentPage, `Page ${page + 1}`));
-      });
-    }
-
-    $pagination
-      .append(pageButton('›', currentPage + 1, pageCount === 0 || currentPage >= pageCount - 1, false, 'Next page'))
-      .append(pageButton('»', pageCount - 1, pageCount === 0 || currentPage >= pageCount - 1, false, 'Last page'));
   }
 
   function period(value) {
@@ -316,7 +271,7 @@
       <div class="government-loan-process-hero-main">
         <span class="government-loan-process-hero-icon"><i class="fas fa-landmark" aria-hidden="true"></i></span>
         <div>
-          <div class="government-loan-detail-eyebrow">Government Loan Request</div>
+          <div class="government-loan-detail-eyebrow">Government Loan</div>
           <h4>${escapeHtml(row.employee || '-')}</h4>
           <p>${escapeHtml(employeeSubtitle)}</p>
         </div>
@@ -504,6 +459,10 @@
       || (values.start_month && values.start_pay_period);
     if (!values.government_loan_id || !values.approved_principal || !values.official_total_payable || !manualStartReady || (values.coverage_type !== 'whole_month' && !values.selected_periods.length) || (!fixed && (values.calculator_mode === 'term' ? !values.term_months : !values.official_monthly_amortization)) || (fixed && (!values.planned_end_year || !values.planned_end_month || (values.coverage_type !== 'whole_month' && !values.planned_end_payroll_period)))) {
       preview.textContent = 'Complete the authoritative schedule inputs to calculate a preview.';
+      if (scheduleVisible) {
+        scheduleBody.innerHTML = '';
+        setScheduleVisible(false);
+      }
       return;
     }
     const requestId = ++previewSequence;
@@ -516,9 +475,21 @@
       if (fixed || mode.value === 'term') monthly.value = result.official_monthly_amortization;
       if (fixed || mode.value !== 'term') term.value = result.effective_term_months || result.month_count;
       preview.textContent = (result.effective_term_months || result.month_count) + " month(s), " + (result.eligible_installments || result.cutoff_count) + " payroll period(s), exact total ₱" + money(result.official_total_payable);
-      if (showFull) { scheduleBody.innerHTML = scheduleTable(result); humanizeScheduleTable(scheduleBody); bootstrap.Modal.getOrCreateInstance(document.querySelector('#governmentLoanScheduleModal')).show(); }
+      if (showFull || scheduleVisible) {
+        scheduleBody.innerHTML = scheduleTable(result);
+        humanizeScheduleTable(scheduleBody);
+        setScheduleVisible(true);
+      }
     } catch (data) {
-      if (requestId === previewSequence) { preview.textContent = message(data); startPeriod.textContent = 'Unable to calculate'; plannedEnd.textContent = 'Unable to calculate'; }
+      if (requestId === previewSequence) {
+        preview.textContent = message(data);
+        startPeriod.textContent = 'Unable to calculate';
+        plannedEnd.textContent = 'Unable to calculate';
+        if (showFull || scheduleVisible) {
+          scheduleBody.innerHTML = `<div class="alert alert-warning mb-0">${escapeHtml(message(data))}</div>`;
+          setScheduleVisible(true);
+        }
+      }
     }
   }
 
@@ -536,6 +507,8 @@
 
   function fillForm(row) {
     form.reset();
+    scheduleBody.innerHTML = '';
+    setScheduleVisible(false);
     form.elements.government_loan_id.value = row.id;
     requestSummary.innerHTML = summaryMarkup(row);
     document.querySelector('#governmentLoanOfficialReference').textContent = row.official_loan_reference || 'Generated upon activation';
@@ -642,7 +615,13 @@
   ['approved_principal', 'official_total_payable', 'official_monthly_amortization', 'term_months'].forEach(name => form.elements[name].addEventListener('input', queuePreview));
   ['approved_principal', 'interest_rate_percent', 'fees'].forEach(name => form.elements[name].addEventListener('input', queueEstimate));
   useEstimateButton.addEventListener('click', () => { if (!latestEstimate) return; form.elements.official_total_payable.value = latestEstimate.estimated_total; queuePreview(); });
-  document.querySelector('#governmentLoanPreviewButton').addEventListener('click', () => refreshPreview(true));
+  scheduleButton.addEventListener('click', () => {
+    if (scheduleVisible) {
+      setScheduleVisible(false);
+      return;
+    }
+    refreshPreview(true);
+  });
 
   tableElement.addEventListener('click', async event => {
     const action = window.GovernmentLoanActionDispatch?.fromTarget(event.target, tableElement);
@@ -661,11 +640,6 @@
         await load();
       }
     } catch (data) { setMessage(pageError, data); }
-  });
-
-  document.querySelector('#governmentLoanSaveButton').addEventListener('click', async () => {
-    try { await fetchJson(endpoint(cfg.routes.update, form.elements.government_loan_id.value), { method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrf }, body: JSON.stringify(formData()) }); await Swal.fire({ icon: 'success', title: 'Processing details saved.', timer: 1600, showConfirmButton: false }); await load(); }
-    catch (data) { setMessage(termsError, data); }
   });
 
   form.addEventListener('submit', async event => {

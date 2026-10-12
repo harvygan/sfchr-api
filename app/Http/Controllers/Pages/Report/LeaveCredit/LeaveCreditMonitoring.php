@@ -88,8 +88,15 @@ class LeaveCreditMonitoring extends Controller
 
     private function employees(Request $request): Collection
     {
+        $columns = ['id', 'dtrid', 'fname', 'mname', 'lname'];
+        foreach (['branch', 'dept'] as $column) {
+            $columns[] = Schema::hasColumn('employee', $column)
+                ? $column
+                : DB::raw('NULL as '.$column);
+        }
+
         return EmployeeModel::query()
-            ->select('id', 'dtrid', 'fname', 'mname', 'lname', 'branch', 'dept')
+            ->select($columns)
             ->when($request->filled('branch_id'), fn ($q) => $q->where('branch', $request->branch_id))
             ->when($request->filled('department_id'), fn ($q) => $q->where('dept', $request->department_id))
             ->orderBy('lname')
@@ -143,7 +150,7 @@ class LeaveCreditMonitoring extends Controller
             ->get($columns);
 
         foreach ($rows as $row) {
-            $buckets = $this->canonicalConsumedBuckets($row, $hasBucket);
+            $buckets = $this->leaveReportData->sourceUsageBuckets($row, $hasBucket);
             $employeeKey = (string) $row->emid;
             $dateKey = Carbon::parse($row->dateeffect)->toDateString();
             $key = $daily ? $employeeKey . '|' . $dateKey : $employeeKey;
@@ -183,6 +190,15 @@ class LeaveCreditMonitoring extends Controller
             return [];
         }
 
+        $normalizedSourceIds = Schema::hasTable('dtr_leave_credit_conversions')
+            ? DB::table('dtr_leave_credit_conversions')
+                ->where('status', 'active')
+                ->pluck('source_record_id')
+                ->filter()
+                ->map(fn ($id): string => (string) $id)
+                ->all()
+            : [];
+
         $rows = DB::table('laterecordpost as lp')
             ->join('leavecreditrec as lcr', function ($join) {
                 $join->on('lcr.recid', '=', 'lp.id')
@@ -191,6 +207,7 @@ class LeaveCreditMonitoring extends Controller
             ->whereIn('lp.emid', $dtrids)
             ->whereBetween('lp.postdate', [$from->toDateString(), $to->toDateString()])
             ->where('lp.crtype', '2')
+            ->when($normalizedSourceIds !== [], fn ($q) => $q->whereNotIn('lp.id', $normalizedSourceIds))
             ->get(['lp.emid', 'lp.id as source_id', 'lp.postdate', 'lcr.sickrec', 'lcr.vacrec'])
             ->unique(fn ($row): string => (string) $row->emid . '|' . (string) $row->source_id);
 
@@ -237,11 +254,12 @@ class LeaveCreditMonitoring extends Controller
             return [];
         }
 
+        $hasPostingMode = Schema::hasColumn('dtr_leave_credit_conversions', 'posting_mode');
         $rows = DB::table('dtr_leave_credit_conversions')
             ->whereIn('employee_id', $employees->pluck('id')->filter()->unique()->values())
             ->whereBetween('source_date', [$from->toDateString(), $to->toDateString()])
             ->where('status', 'active')
-            ->where('posting_mode', 'leave_credit')
+            ->when($hasPostingMode, fn ($q) => $q->where('posting_mode', 'leave_credit'))
             ->get(['employee_id', 'source_date', 'bucket', 'leave_units']);
 
         $map = [];
@@ -287,25 +305,6 @@ class LeaveCreditMonitoring extends Controller
         return ['sl' => 0.0, 'vl' => 0.0, 'sil' => 0.0];
     }
 
-    /** @return array{sl: float, vl: float, sil: float} */
-    private function canonicalConsumedBuckets(object $row, bool $hasBucket): array
-    {
-        $sl = (float) ($row->sl ?? 0);
-        $vl = (float) ($row->vl ?? 0);
-        $sil = (float) ($row->sil ?? 0);
-
-        if (! $hasBucket || ! property_exists($row, 'leave_credit_bucket')) {
-            return ['sl' => $sl, 'vl' => $vl, 'sil' => $sil];
-        }
-
-        return match (strtolower((string) ($row->leave_credit_bucket ?? ''))) {
-            'vl' => ['sl' => 0.0, 'vl' => $vl, 'sil' => 0.0],
-            'sl' => ['sl' => $sl, 'vl' => 0.0, 'sil' => 0.0],
-            'sil' => ['sl' => 0.0, 'vl' => 0.0, 'sil' => $sil],
-            default => ['sl' => $sl, 'vl' => $vl, 'sil' => 0.0],
-        };
-    }
-
     private function addPair(array $a, array $b): array
     {
         return [
@@ -341,10 +340,33 @@ class LeaveCreditMonitoring extends Controller
             ]);
         }
 
+        // Summary incurred values must be the same month-scoped source usage
+        // shown by the SL/VL/SIL tabs. Remaining/available/value stay sourced
+        // from the authoritative Leave Credit balance below.
+        [$yearStart, $monthStart, $monthEnd] = $this->monthBounds($month, $year);
+        $usageEnd = $asOf->lessThan($monthEnd) ? Carbon::instance($asOf) : $monthEnd;
+        $usage = [];
+        $usageMaps = [
+            $this->loadLeaveConsumeMap($employees, $monthStart, $usageEnd, false),
+            $this->loadLatePostMap($employees, $monthStart, $usageEnd, false),
+            $this->loadNormalizedConversionMap($employees, $monthStart, $usageEnd, false),
+        ];
+        foreach ($employees as $employee) {
+            $employeeId = (int) $employee->id;
+            $usage[$employeeId] = $this->emptyBuckets();
+            foreach ($usageMaps as $map) {
+                $usage[$employeeId] = $this->addPair($usage[$employeeId], $map[$employeeId] ?? $this->emptyBuckets());
+            }
+            foreach ($usage[$employeeId] as $bucket => $value) {
+                $usage[$employeeId][$bucket] = $this->trunc($value, 3);
+            }
+        }
+
         return collect($this->creditReportData->rows($employees, $year, $asOf))
             ->values()
-            ->map(function (array $row): array {
+            ->map(function (array $row) use ($usage): array {
                 $configured = (bool) ($row['configured'] ?? false);
+                $sourceUsage = $usage[(int) ($row['employee_id'] ?? 0)] ?? $this->emptyBuckets();
 
                 return [
                     'employee_name' => $row['employee_name'],
@@ -357,26 +379,27 @@ class LeaveCreditMonitoring extends Controller
                     'as_of_date' => $row['as_of_date'],
                     'sl_monthly' => $configured ? $row['monthly_accrual_sl'] : null,
                     'sl_earned' => $configured ? $row['earned_sl'] : null,
-                    'sl_incurred' => $configured ? $row['consumed_sl'] : null,
+                    'sl_incurred' => $configured ? $sourceUsage['sl'] : null,
                     'sl_accum' => $configured ? $row['remaining_sl'] : null,
                     'sl_available' => $configured ? $row['available_sl'] : null,
                     'vl_monthly' => $configured ? $row['monthly_accrual_vl'] : null,
                     'vl_earned' => $configured ? $row['earned_vl'] : null,
-                    'vl_incurred' => $configured ? $row['consumed_vl'] : null,
+                    'vl_incurred' => $configured ? $sourceUsage['vl'] : null,
                     'vl_accum' => $configured ? $row['remaining_vl'] : null,
                     'vl_available' => $configured ? $row['available_vl'] : null,
                     'sil_monthly' => $configured ? $row['monthly_accrual_sil'] : null,
                     'sil_earned' => $configured ? $row['earned_sil'] : null,
-                    'sil_incurred' => $configured ? $row['consumed_sil'] : null,
+                    'sil_incurred' => $configured ? $sourceUsage['sil'] : null,
                     'sil_monetized' => $configured ? $row['monetized_sil'] : null,
                     'sil_accum' => $configured ? $row['remaining_sil'] : null,
                     'sil_available' => $configured ? $row['available_sil'] : null,
-                    'total_accum' => $configured
-                        ? round((float) $row['remaining_vl'] + (float) $row['remaining_sl'] + (float) $row['remaining_sil'], 3)
-                        : null,
-                    'total_available' => $configured
-                        ? round((float) $row['available_vl'] + (float) $row['available_sl'] + (float) $row['available_sil'], 3)
-                        : null,
+                    'total_accum' => $configured ? ($row['remaining_total'] ?? null) : null,
+                    'total_available' => $configured ? ($row['available'] ?? null) : null,
+                    'entitlement' => $configured ? ($row['entitlement'] ?? null) : null,
+                    'consumed' => $configured ? ($row['consumed'] ?? null) : null,
+                    'funded' => $configured ? ($row['funded'] ?? null) : null,
+                    'unfunded' => $configured ? ($row['unfunded'] ?? null) : null,
+                    'reserved' => $configured ? ($row['reserved'] ?? null) : null,
                     'remaining_leave_value' => $configured ? ($row['remaining_leave_value'] ?? 0) : null,
                     'integrity_error' => $row['integrity_error'],
                     'integrity_warnings' => $row['integrity_warnings'],

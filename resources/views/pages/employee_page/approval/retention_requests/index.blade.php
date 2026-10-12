@@ -983,6 +983,7 @@
         }
     }
 </style>
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/approval_others_pagination.css') }}?v={{ filemtime(public_path('assets/css/employee_page/approval_others_pagination.css')) }}">
 @endpush
 
 @section('content')
@@ -1052,7 +1053,7 @@
                             </table>
                         </div>
                     </div>
-                    <div class="dt-bottom-host" data-table-host="retentionManagerTable"></div>
+                    <div class="dt-bottom-host" data-table-host="retentionManagerTable" data-page-window="adjacent"></div>
                 </div>
             </div>
 
@@ -1077,7 +1078,7 @@
                             </table>
                         </div>
                     </div>
-                    <div class="dt-bottom-host" data-table-host="retentionManagerStopTable"></div>
+                    <div class="dt-bottom-host" data-table-host="retentionManagerStopTable" data-page-window="adjacent"></div>
                 </div>
             </div>
         </div>

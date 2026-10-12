@@ -181,7 +181,6 @@
         stickySyncFrame = requestAnimationFrame(function () {
             stickySyncFrame = requestAnimationFrame(function () {
                 syncStickyHeader();
-                renderFooter();
             });
         });
     }
@@ -218,6 +217,8 @@
             searching: true,
             ordering: false,
             lengthChange: true,
+            pageLength: 10,
+            lengthMenu: [10, 25, 50, 100],
             autoWidth: false,
             responsive: false,
             scrollX: false,
@@ -233,6 +234,8 @@
                 queueStickyHeaderSync();
             }
         });
+
+        window.LeaveCreditDataTableFooter?.bind(overtimeTable);
     }
 
     function setDefaultDates() {

@@ -191,8 +191,9 @@ $(function () {
             lengthChange: true,
             autoWidth: false,
             responsive: false,
-            dom: dtDom,
+            dom: "<'dt-scroll'tr>",
             pageLength: 10,
+            lengthMenu: [10, 25, 50, 100],
             language: {
                 emptyTable: 'No official business record found.'
             },
@@ -201,6 +202,8 @@ $(function () {
                 { targets: [8], orderable: false, searchable: false, className: 'text-end' }
             ]
         });
+
+        window.LeaveCreditDataTableFooter?.bind(obTable);
 
         employeeModalTable = $employeeModalTable.DataTable({
             processing: true,

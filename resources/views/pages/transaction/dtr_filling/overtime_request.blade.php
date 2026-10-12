@@ -5,10 +5,12 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/transaction/dtr_filling/overtimerequest.css') }}">
+<link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/transaction/schedule_tables.css') }}?v={{ filemtime(public_path('css/transaction/schedule_tables.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="otrequest" role="tabpanel">
+<div class="page-section transaction-dtr-pagination-page" id="otrequest" role="tabpanel">
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
@@ -85,7 +87,7 @@
                     <div class="table-shell">
                         <div class="table-responsive">
                             <div class="table-scroll">
-                                <table class="table table-hover align-middle mb-0 otReqTable" id="otrTableReq">
+                                <table class="table table-hover align-middle mb-0 otReqTable dtr-data-table" id="otrTableReq">
                                     <thead>
                                         <tr>
                                             <th class="col-no">No.</th>
@@ -103,7 +105,7 @@
                                 </table>
                             </div>
                         </div>
-                        <div class="dt-bottom-host" data-table-host="otrTableReq"></div>
+                        <div class="dt-bottom-host" data-table-host="otrTableReq" data-page-window="adjacent"></div>
                     </div>
                 </div>
 
@@ -111,7 +113,7 @@
                     <div class="table-shell">
                         <div class="table-responsive">
                             <div class="table-scroll">
-                                <table class="table table-hover align-middle mb-0 otReqTable" id="otrTableApproved">
+                                <table class="table table-hover align-middle mb-0 otReqTable dtr-data-table" id="otrTableApproved">
                                     <thead>
                                         <tr>
                                             <th class="col-no">No.</th>
@@ -129,7 +131,7 @@
                                 </table>
                             </div>
                         </div>
-                        <div class="dt-bottom-host" data-table-host="otrTableApproved"></div>
+                        <div class="dt-bottom-host" data-table-host="otrTableApproved" data-page-window="adjacent"></div>
                     </div>
                 </div>
             </div>
@@ -276,6 +278,7 @@ window.overtimePrintSettingsConfig = {
     save: @json(route('transaction.dtr_filling.overtime_request.settings.save'))
 };
 </script>
-<script src="{{ asset('js/transaction/dtr_filling/overtime_request.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/transaction/dtr_filling/overtime_request.js') }}?v={{ filemtime(public_path('js/transaction/dtr_filling/overtime_request.js')) }}"></script>
 <script src="{{ asset('js/overtime/overtime_print_settings.js') }}"></script>
 @endpush

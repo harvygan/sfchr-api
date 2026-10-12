@@ -3,6 +3,8 @@
 @section('title', 'Company Issued Items Report')
 
 @push('styles')
+<link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/transaction/schedule_tables.css') }}?v={{ filemtime(public_path('css/transaction/schedule_tables.css')) }}">
 <style>
   #issuedMonitoringSearch{
     width:280px;
@@ -25,9 +27,24 @@
     font-weight:600;
   }
 
-  .issued-monitoring-table{
-    width:100% !important;
-    margin:0 !important;
+  #issueditemsmonitoringpage > .card > .card-body{
+    gap:0;
+  }
+
+  #issueditemsmonitoringpage .tab-content{
+    display:flex;
+    flex:1 1 auto;
+    flex-direction:column;
+    min-width:0;
+    min-height:0;
+  }
+
+  #issueditemsmonitoringpage .tab-content > .tab-pane.show.active{
+    display:flex;
+    flex:1 1 auto;
+    flex-direction:column;
+    min-width:0;
+    min-height:0;
   }
 
   .issued-monitoring-table th,
@@ -53,7 +70,7 @@
 @endpush
 
 @section('content')
-<div class="page-section" id="issueditemsmonitoringpage" role="tabpanel">
+<div class="page-section transaction-dtr-pagination-page" id="issueditemsmonitoringpage" role="tabpanel">
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
@@ -118,70 +135,85 @@
 
       <div class="tab-content">
         <div class="tab-pane fade show active" id="active-holdings-pane" role="tabpanel">
-          <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 issued-monitoring-table" id="issuedMonitoringActiveTable">
-              <thead class="table-light text-uppercase small">
-                <tr>
-                  <th style="width:70px;">No.</th>
-                  <th style="min-width:220px;">Employee</th>
-                  <th style="min-width:220px;">Item</th>
-                  <th style="width:90px;" class="text-center">Issued</th>
-                  <th style="width:90px;" class="text-center">On Hand</th>
-                  <th style="width:120px;">Issued Date</th>
-                  <th style="min-width:150px;">Issued By</th>
-                  <th style="width:120px;">Condition</th>
-                  <th style="min-width:220px;">Accountability Remarks</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
+          <div class="table-shell">
+            <div class="table-responsive">
+              <div class="table-scroll">
+                <table class="table table-hover align-middle mb-0 dtr-data-table issued-monitoring-table" id="issuedMonitoringActiveTable">
+                  <thead class="table-light text-uppercase small">
+                    <tr>
+                      <th>No.</th>
+                      <th>Employee</th>
+                      <th>Item</th>
+                      <th class="text-center">Issued</th>
+                      <th class="text-center">On Hand</th>
+                      <th>Issued Date</th>
+                      <th>Issued By</th>
+                      <th>Condition</th>
+                      <th>Accountability Remarks</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="dt-bottom-host" data-table-host="issuedMonitoringActiveTable" data-page-window="adjacent"></div>
           </div>
         </div>
 
         <div class="tab-pane fade" id="employee-summary-pane" role="tabpanel">
-          <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 issued-monitoring-table" id="issuedMonitoringEmployeeTable">
-              <thead class="table-light text-uppercase small">
-                <tr>
-                  <th style="width:70px;">No.</th>
-                  <th style="min-width:240px;">Employee</th>
-                  <th style="width:120px;" class="text-center">Active Qty</th>
-                  <th style="width:120px;" class="text-center">Returned Qty</th>
-                  <th style="width:120px;" class="text-center">Lost Qty</th>
-                  <th style="width:120px;" class="text-center">Damaged Qty</th>
-                  <th style="width:130px;" class="text-center">Transactions</th>
-                  <th style="width:140px;">Latest Issue</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
+          <div class="table-shell">
+            <div class="table-responsive">
+              <div class="table-scroll">
+                <table class="table table-hover align-middle mb-0 dtr-data-table issued-monitoring-table" id="issuedMonitoringEmployeeTable">
+                  <thead class="table-light text-uppercase small">
+                    <tr>
+                      <th>No.</th>
+                      <th>Employee</th>
+                      <th class="text-center">Active Qty</th>
+                      <th class="text-center">Returned Qty</th>
+                      <th class="text-center">Lost Qty</th>
+                      <th class="text-center">Damaged Qty</th>
+                      <th class="text-center">Transactions</th>
+                      <th>Latest Issue</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="dt-bottom-host" data-table-host="issuedMonitoringEmployeeTable" data-page-window="adjacent"></div>
           </div>
         </div>
 
         <div class="tab-pane fade" id="history-log-pane" role="tabpanel">
-          <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 issued-monitoring-table" id="issuedMonitoringHistoryTable">
-              <thead class="table-light text-uppercase small">
-                <tr>
-                  <th style="width:70px;">No.</th>
-                  <th style="min-width:220px;">Employee</th>
-                  <th style="min-width:200px;">Item</th>
-                  <th style="width:90px;" class="text-center">Issued</th>
-                  <th style="width:90px;" class="text-center">Returned</th>
-                  <th style="width:90px;" class="text-center">Lost</th>
-                  <th style="width:90px;" class="text-center">Damaged</th>
-                  <th style="width:90px;" class="text-center">On Hand</th>
-                  <th style="width:120px;">Issued Date</th>
-                  <th style="min-width:140px;">Issued By</th>
-                  <th style="width:120px;">Condition</th>
-                  <th style="min-width:220px;">Accountability Remarks</th>
-                  <th style="width:120px;" class="text-center">Status</th>
-                  <th style="width:120px;">Updated</th>
-                  <th style="min-width:140px;">Processed By</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
+          <div class="table-shell">
+            <div class="table-responsive">
+              <div class="table-scroll">
+                <table class="table table-hover align-middle mb-0 dtr-data-table issued-monitoring-table" id="issuedMonitoringHistoryTable">
+                  <thead class="table-light text-uppercase small">
+                    <tr>
+                      <th>No.</th>
+                      <th>Employee</th>
+                      <th>Item</th>
+                      <th class="text-center">Issued</th>
+                      <th class="text-center">Returned</th>
+                      <th class="text-center">Lost</th>
+                      <th class="text-center">Damaged</th>
+                      <th class="text-center">On Hand</th>
+                      <th>Issued Date</th>
+                      <th>Issued By</th>
+                      <th>Condition</th>
+                      <th>Accountability Remarks</th>
+                      <th class="text-center">Status</th>
+                      <th>Updated</th>
+                      <th>Processed By</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="dt-bottom-host" data-table-host="issuedMonitoringHistoryTable" data-page-window="adjacent"></div>
           </div>
         </div>
       </div>
@@ -200,5 +232,6 @@ window.pageConfig = {
   }
 };
 </script>
-<script src="{{ asset('js/transaction/company_issued_items_monitoring.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/transaction/company_issued_items_monitoring.js') }}?v={{ filemtime(public_path('js/transaction/company_issued_items_monitoring.js')) }}"></script>
 @endpush

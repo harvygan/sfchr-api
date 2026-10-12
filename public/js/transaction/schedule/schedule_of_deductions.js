@@ -3,7 +3,8 @@ const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
 
-const DT_DOM =
+const DT_DOM = "<'dt-scroll'tr>";
+const MODAL_DT_DOM =
     "<'dt-scroll'tr>" +
     "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
 
@@ -57,6 +58,7 @@ function initTables() {
             { targets: [2, 3, 4, 5], orderable: false, searchable: false }
         ]
     });
+    window.LeaveCreditDataTableFooter?.bind(sodTable);
 
     sodPickTable = $('#sodPickTable').DataTable({
         deferRender: true,
@@ -68,7 +70,7 @@ function initTables() {
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom: DT_DOM,
+        dom: MODAL_DT_DOM,
         pageLength: 10,
         language: {
             emptyTable: 'No available deductions for the selected schedule type.'

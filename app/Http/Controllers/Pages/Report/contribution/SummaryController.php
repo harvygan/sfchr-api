@@ -135,7 +135,7 @@ class SummaryController extends Controller
 
         if (!empty($filters['contribution_id'])) {
             $contribution = DeductionModel::query()
-                ->select(['id', 'name', 'contritype'])
+                ->select(['id', 'name', 'deductype'])
                 ->find($filters['contribution_id']);
         }
 
@@ -150,7 +150,7 @@ class SummaryController extends Controller
             ];
         }
 
-        $mode = ((int) $contribution->contritype === 2) ? 'tax' : 'contribution';
+        $mode = ((int) $contribution->deductype === 4) ? 'tax' : 'contribution';
         $payType = ($mode === 'tax') ? 7 : 4;
 
         $summaryRows = LegacyPayReleaseModel::query()
@@ -262,14 +262,12 @@ class SummaryController extends Controller
         }
 
         $contribution = DeductionModel::query()
-            ->select(['id', 'name', 'contritype'])
+            ->select(['id', 'name', 'deductype'])
             ->find($contributionId);
 
-        $type = match ((int) ($contribution?->contritype ?? 0)) {
-            1 => 'Contribution',
-            2 => 'Withholding Tax',
-            default => 'Unknown',
-        };
+        $type = (int) ($contribution?->deductype ?? 0) === 4
+            ? 'Withholding Tax'
+            : ($contribution ? 'Contribution' : 'Unknown');
 
         return 'id=' . $contributionId
             . ', name=' . ($contribution?->name ?? 'Unknown')

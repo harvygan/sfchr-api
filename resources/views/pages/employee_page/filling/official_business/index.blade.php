@@ -6,10 +6,11 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/officialbusiness.css') }}?v={{ filemtime(public_path('assets/css/employee_page/officialbusiness.css')) }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing-list-pages.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing-list-pages.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section employee-filing-page" id="employeeOB" role="tabpanel">
+<div class="page-section employee-filing-page employee-filing-list-page" id="employeeOB" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -49,23 +50,28 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 w-100" id="obTable">
-          <thead class="table-light text-uppercase small">
-            <tr>
-              <th width="70">No.</th>
-              <th>Name</th>
-              <th width="130">Filing Date</th>
-              <th width="100" class="text-center">AM In</th>
-              <th width="100" class="text-center">AM Out</th>
-              <th width="100" class="text-center">PM In</th>
-              <th width="100" class="text-center">PM Out</th>
-              <th>Status</th>
-              <th width="140" class="text-end">Action</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+      <div class="employee-filing-table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 w-100" id="obTable">
+              <thead class="table-light text-uppercase small">
+                <tr>
+                  <th width="70">No.</th>
+                  <th>Name</th>
+                  <th width="130">Filing Date</th>
+                  <th width="100" class="text-center">AM In</th>
+                  <th width="100" class="text-center">AM Out</th>
+                  <th width="100" class="text-center">PM In</th>
+                  <th width="100" class="text-center">PM Out</th>
+                  <th>Status</th>
+                  <th width="140" class="text-end">Action</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="dt-bottom-host" data-table-host="obTable" data-page-window="adjacent"></div>
       </div>
     </div>
   </div>
@@ -353,5 +359,6 @@ window.pageConfig = {
     }
 };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/employee_page/filling/official_business/official_business.js') }}?v={{ filemtime(public_path('js/employee_page/filling/official_business/official_business.js')) }}"></script>
 @endpush

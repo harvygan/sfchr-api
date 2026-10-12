@@ -49,10 +49,6 @@ $(document).ready(function () {
     }
 
     function initTables() {
-        const dtDom =
-            "<'dt-scroll'tr>" +
-            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
-
         summaryTable = $('#summaryTable').DataTable({
             processing: true,
             paging: true,
@@ -62,7 +58,7 @@ $(document).ready(function () {
             autoWidth: false,
             responsive: false,
             scrollX: false,
-            dom: dtDom,
+            dom: 't',
             columnDefs: [
                 {
                     targets: [3, 4, 5, 6, 7, 8, 9, 10],
@@ -80,7 +76,7 @@ $(document).ready(function () {
             autoWidth: false,
             responsive: false,
             scrollX: false,
-            dom: dtDom,
+            dom: 't',
             columnDefs: [
                 {
                     targets: [2],
@@ -101,7 +97,7 @@ $(document).ready(function () {
             autoWidth: false,
             responsive: false,
             scrollX: false,
-            dom: dtDom,
+            dom: 't',
             columnDefs: [
                 {
                     targets: [2],
@@ -122,7 +118,7 @@ $(document).ready(function () {
             autoWidth: false,
             responsive: false,
             scrollX: false,
-            dom: dtDom,
+            dom: 't',
             columnDefs: [
                 {
                     targets: [2],
@@ -143,7 +139,7 @@ $(document).ready(function () {
             autoWidth: false,
             responsive: false,
             scrollX: false,
-            dom: dtDom,
+            dom: 't',
             columnDefs: [
                 {
                     targets: -1,
@@ -153,6 +149,10 @@ $(document).ready(function () {
                 }
             ]
         });
+
+        [summaryTable, sickTable, vacationTable, silTable, employeeTable]
+            .forEach(table => window.LeaveCreditDataTableFooter?.bind(table));
+
     }
 
     function initSelect2() {
@@ -239,6 +239,8 @@ $(document).ready(function () {
     function renderSummary(rows) {
         summaryTable.clear();
 
+        renderCanonicalSummary(rows[0] || null);
+
         rows.forEach((row, index) => {
             summaryTable.row.add([
                 index + 1,
@@ -259,6 +261,31 @@ $(document).ready(function () {
         });
 
         summaryTable.draw();
+    }
+
+    function renderCanonicalSummary(row) {
+        const panel = $('#lciCanonicalSummary');
+        if (!row) {
+            panel.addClass('d-none');
+            return;
+        }
+
+        const setText = (selector, value) => $(selector).text(value === null || value === undefined || value === '' ? '—' : value);
+        const number = (value) => value === null || value === undefined ? '—' : numFmt(value);
+
+        $('#lciSummaryEmployee').text(row.employee_name || '');
+        setText('#lciAuthorityState', row.authority_state || row.status || 'Not Initialized');
+        setText('#lciPolicy', row.policy_name_snapshot || 'Not Initialized');
+        setText('#lciPolicyRevision', row.policy_revision_id);
+        setText('#lciAuthorityRevision', row.authority_revision);
+        setText('#lciEntitlement', number(row.entitlement));
+        setText('#lciConsumed', number(row.consumed));
+        setText('#lciFunded', number(row.funded));
+        setText('#lciUnfunded', number(row.unfunded));
+        setText('#lciReserved', number(row.reserved));
+        setText('#lciAvailable', number(row.available));
+        setText('#lciAsOf', row.as_of_date);
+        panel.removeClass('d-none');
     }
 
     function displayNum(value) {
@@ -515,7 +542,8 @@ $(document).ready(function () {
                 loadActiveTab();
             }
 
-            getActiveTable().search($('#lciSearch').val()).draw();
+            const table = getActiveTable();
+            table.search($('#lciSearch').val()).columns.adjust().draw(false);
         });
 
         $('#btnPrint').on('click', function () {

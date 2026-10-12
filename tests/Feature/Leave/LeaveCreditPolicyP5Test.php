@@ -135,6 +135,38 @@ final class LeaveCreditPolicyP5Test extends AuthorizationContextTestCase
         self::assertSame($beforeGrants + 4, DB::table('role_has_permissions')->count());
     }
 
+    public function test_server_side_reset_reinitialize_policy_revision_and_payroll_permissions_are_enforced(): void
+    {
+        $employee = $this->makeEmployee(250);
+        $policy = $this->policy('Permission Matrix');
+        $this->setDefault($policy);
+        $this->initialize($employee, $this->preview($employee)->json('data'))->assertCreated();
+        $initialized = $this->preview($employee)->json('data');
+
+        $this->actingAs($this->unauthorized)->getJson(route('setup.leave-credit-year-initialization.preview', $employee))->assertForbidden();
+        $this->actingAs($this->unauthorized)->postJson(route('setup.leave-credit-year-initialization.reset', $employee), [
+            'fingerprint' => $initialized['reset_fingerprint'], 'reason' => 'blocked reset',
+        ])->assertForbidden();
+
+        $this->actingAs($this->initializer)->postJson(route('setup.leave-credit-year-initialization.reset', $employee), [
+            'fingerprint' => $initialized['reset_fingerprint'], 'reason' => 'permission reset',
+        ])->assertOk();
+        $this->preview($employee)->assertOk();
+
+        $this->actingAs($this->unauthorized)->getJson(route('setup.leave-credit-year-initialization.preview', $employee))->assertForbidden();
+        $this->actingAs($this->unauthorized)->postJson(route('setup.leave-credit-year-initialization.reinitialize', $employee), [
+            'fingerprint' => 'blocked', 'reason' => 'blocked reinitialize',
+        ])->assertForbidden();
+
+        $this->actingAs($this->unauthorized)->postJson(route('setup.leave-credit-policies.revision-preview', $policy), [
+            'scope' => 'current_year', 'credit_year' => 2026,
+        ])->assertForbidden();
+        $this->actingAs($this->unauthorized)->putJson(route('setup.leave-credit-policies.update', $policy), [])->assertForbidden();
+        $this->actingAs($this->unauthorized)->getJson(route('transaction.payroll.payroll_sheet.load', [
+            'month' => 9, 'year' => 2026, 'cutoff' => 1,
+        ]))->assertForbidden();
+    }
+
     public function test_valid_initialization_creates_exact_atomic_pair_and_frozen_mapping(): void
     {
         $employee = $this->makeEmployee(202, 1202, '2020-04-15');

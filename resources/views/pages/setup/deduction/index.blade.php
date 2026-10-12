@@ -59,12 +59,13 @@
     text-align: right;
   }
 </style>
+<link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
 @endpush
 
 @section('content')
 
 @can('view deduction')
-<div id="deduction" class="page-section">
+<div id="deduction" class="page-section setup-core-pagination-page">
   <div class="card border-0 shadow-sm">
 
     <div class="card-header bg-white d-flex justify-content-between align-items-center">
@@ -103,6 +104,7 @@
           <tbody></tbody>
         </table>
       </div>
+      <div class="dt-bottom-host" data-table-host="DeductionsTable" data-page-window="adjacent"></div>
     </div>
 
   </div>
@@ -430,5 +432,6 @@
   };
 </script>
 
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/setup/deduction.js') }}"></script>
 @endsection

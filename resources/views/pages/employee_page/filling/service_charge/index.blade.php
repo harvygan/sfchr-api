@@ -6,10 +6,11 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/service_charge.css') }}?v={{ filemtime(public_path('assets/css/employee_page/service_charge.css')) }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing-list-pages.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing-list-pages.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section employee-filing-page" id="employeeServiceChargePage" role="tabpanel">
+<div class="page-section employee-filing-page employee-filing-list-page" id="employeeServiceChargePage" role="tabpanel">
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
@@ -24,9 +25,9 @@
       </div>
     </div>
     <div class="card-body p-3">
-      <div class="page-filters mb-3">
+      <div class="page-filters">
         <div class="row g-3 align-items-end">
-          <div class="col-md-3">
+          <div class="col-12">
             <label class="form-label fw-semibold mb-1">Status</label>
             <select id="escStatus" class="form-select">
               <option value="all">All Status</option>
@@ -40,23 +41,28 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0 w-100" id="escTable">
-          <thead class="table-light text-uppercase small">
-            <tr>
-              <th width="70">No.</th>
-              <th>Filing Date</th>
-              <th>Payroll Period</th>
-              <th>Department Approver</th>
-              <th class="text-end">Amount</th>
-              <th>Status</th>
-              <th>Applied</th>
-              <th>Reason</th>
-              <th class="text-end">Actions</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+      <div class="employee-filing-table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 w-100" id="escTable">
+              <thead class="table-light text-uppercase small">
+                <tr>
+                  <th width="70">No.</th>
+                  <th>Filing Date</th>
+                  <th>Payroll Period</th>
+                  <th>Department Approver</th>
+                  <th class="text-end">Amount</th>
+                  <th>Status</th>
+                  <th>Applied</th>
+                  <th>Reason</th>
+                  <th class="text-end">Actions</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="dt-bottom-host" data-table-host="escTable" data-page-window="adjacent"></div>
       </div>
     </div>
   </div>
@@ -153,5 +159,6 @@ window.pageConfig = {
   }
 };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/employee_page/filling/service_charge/service_charge.js') }}?v={{ filemtime(public_path('js/employee_page/filling/service_charge/service_charge.js')) }}"></script>
 @endpush

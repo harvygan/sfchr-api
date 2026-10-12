@@ -41,7 +41,8 @@
   }
 
   #employeeAnnouncementTable{
-    width:100% !important;
+    width:max-content !important;
+    min-width:100%;
     margin:0 !important;
   }
 
@@ -151,10 +152,11 @@
     }
   }
 </style>
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing-list-pages.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing-list-pages.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="employee_announcements_page" role="tabpanel">
+<div class="page-section employee-filing-list-page" id="employee_announcements_page" role="tabpanel">
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
@@ -171,8 +173,8 @@
     </div>
 
     <div class="card-body p-3">
-      <div class="employee-announcement-filters">
-        <div class="employee-announcement-filter-row">
+      <div class="employee-announcement-filters employee-other-list-filters">
+        <div class="employee-announcement-filter-row employee-other-list-filter-row">
           <div>
             <label class="form-label fw-semibold mb-1">Date From</label>
             <input type="date" id="employeeAnnouncementDateFrom" class="form-control" value="{{ $announcementMonthStart }}">
@@ -189,22 +191,27 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 w-100" id="employeeAnnouncementTable">
-          <thead class="table-light text-uppercase small">
-            <tr>
-              <th style="width:70px;">No.</th>
-              <th style="width:90px;" class="text-center">Status</th>
-              <th style="min-width:240px;">Title</th>
-              <th style="width:170px;">Posted</th>
-              <th style="min-width:170px;">Posted By</th>
-              <th style="width:120px;" class="text-center">Files</th>
-              <th style="width:140px;" class="text-center">Seen</th>
-              <th style="width:120px;" class="text-center">Action</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+      <div class="employee-filing-table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 w-100" id="employeeAnnouncementTable">
+              <thead class="table-light text-uppercase small">
+                <tr>
+                  <th style="width:70px;">No.</th>
+                  <th style="width:90px;" class="text-center">Status</th>
+                  <th style="min-width:240px;">Title</th>
+                  <th style="width:170px;">Posted</th>
+                  <th style="min-width:170px;">Posted By</th>
+                  <th style="width:120px;" class="text-center">Files</th>
+                  <th style="width:140px;" class="text-center">Seen</th>
+                  <th style="width:120px;" class="text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="dt-bottom-host" data-table-host="employeeAnnouncementTable" data-page-window="adjacent"></div>
       </div>
     </div>
   </div>
@@ -242,6 +249,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script>
 window.employeeAnnouncementConfig = {
   defaults: {

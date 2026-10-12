@@ -179,13 +179,16 @@
             lengthChange: true,
             autoWidth: false,
             responsive: false,
-            dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+            dom: "<'dt-scroll'tr>",
             pageLength: 10,
+            lengthMenu: [10, 25, 50, 100],
             language: { emptyTable: 'No travel pass records found. Click "Add New" to file one.' },
             columnDefs: [
                 { targets: [6], orderable: false, searchable: false, className: 'text-end' }
             ]
         });
+
+        window.LeaveCreditDataTableFooter?.bind(travelPassTable);
 
         $.fn.dataTable.ext.search.push(function (settings, data) {
             if (settings.nTable.id !== 'tpTable') return true;

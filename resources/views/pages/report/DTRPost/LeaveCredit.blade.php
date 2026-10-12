@@ -4,6 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/DTRPost/dtr-post.css') }}?v={{ filemtime(public_path('assets/css/report/DTRPost/dtr-post.css')) }}">
 <style>
   #lcSearch{
     width:260px;
@@ -12,7 +13,7 @@
 @endpush
 
 @section('content')
-<div class="page-section" id="leave_credits" role="tabpanel">
+<div class="page-section dtr-post-report" id="leave_credits" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
@@ -40,14 +41,11 @@
 
     <div class="card-body p-3">
 
-      <div class="page-filters">
-        <div class="row g-3 align-items-end">
-
-          <div class="col-lg-4 col-md-6">
-            <label class="form-label fw-semibold mb-1">Post Period</label>
-            <div class="d-flex gap-2">
-
-              <select class="form-select" id="filterMonth" style="min-width:160px;">
+      <div class="dtr-filters">
+        <div class="dtr-filter">
+          <label>Post Period</label>
+          <div class="dtr-period-controls">
+              <select class="form-select" id="filterMonth">
                 <option value="" selected>All Month</option>
                 @foreach([
                   1=>'January',2=>'February',3=>'March',4=>'April',5=>'May',
@@ -59,34 +57,35 @@
               </select>
 
               @php $currentYear = now()->year; @endphp
-              <select class="form-select" id="filterYear" style="min-width:140px;">
+              <select class="form-select" id="filterYear">
                 <option value="" selected>All Year</option>
                 @for($year = $currentYear; $year >= $currentYear - 10; $year--)
                   <option value="{{ $year }}">{{ $year }}</option>
                 @endfor
               </select>
 
-            </div>
           </div>
-
         </div>
       </div>
 
-      <div class="table-responsive">
-        <div class="table-scroll">
-          <table class="table table-hover align-middle mb-0 w-100" id="leaveCreditsTable">
-            <thead class="table-light text-uppercase small">
-              <tr>
-                <th width="80">No.</th>
-                <th>Name</th>
-                <th width="220" class="text-end">Sick Leave</th>
-                <th width="220" class="text-end">Vacation Leave</th>
-                <th width="220" class="text-end">Service Incentive Leave</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 dtr-post-table" id="leaveCreditsTable">
+              <thead>
+                <tr>
+                  <th>No.</th>
+                  <th>Name</th>
+                  <th class="text-end">Sick Leave</th>
+                  <th class="text-end">Vacation Leave</th>
+                  <th class="text-end">Service Incentive Leave</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
+        <div class="dt-bottom-host" data-table-host="leaveCreditsTable"></div>
       </div>
 
     </div>
@@ -110,5 +109,6 @@
     }
   };
 </script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/report/DTRPost/LeaveCredit.js') }}"></script>
 @endpush

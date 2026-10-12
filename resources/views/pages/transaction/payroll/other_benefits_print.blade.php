@@ -30,6 +30,8 @@
     <h2>{{ $typeLabel }}</h2>
     <p class="meta">
         Post Period: {{ date('F', mktime(0, 0, 0, (int) $filters['month'], 1)) }} {{ $filters['year'] }}
+        &nbsp;|&nbsp; Payroll Schedule: {{ $filters['payroll_schedule_label'] }}
+        &nbsp;|&nbsp; Payroll Period: {{ $filters['payroll_period_label'] }}
         &nbsp;|&nbsp; On Hold: {{ (int) $filters['on_hold'] === 1 ? 'Yes' : 'No' }}
     </p>
 

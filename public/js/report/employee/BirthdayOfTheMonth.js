@@ -19,7 +19,7 @@ $(document).ready(function () {
 
     function initTable() {
         birthdayMonthTable = $('#birthdayMonthTable').DataTable({
-            processing: true,
+            processing: false,
             paging: true,
             searching: true,
             ordering: false,
@@ -27,9 +27,9 @@ $(document).ready(function () {
             autoWidth: false,
             responsive: false,
             scrollX: false,
-            dom:
-                "<'dt-scroll'tr>" +
-                "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+            dom: "<'dt-scroll'tr>",
+            pageLength: 10,
+            lengthMenu: [10, 25, 50, 100],
             columnDefs: [
                 { targets: [4], className: 'text-end' }
             ],
@@ -37,6 +37,10 @@ $(document).ready(function () {
                 emptyTable: 'No birthday celebrants found.'
             }
         });
+
+        if (window.LeaveCreditDataTableFooter) {
+            window.LeaveCreditDataTableFooter.bind(birthdayMonthTable);
+        }
     }
 
     function initSelect2() {

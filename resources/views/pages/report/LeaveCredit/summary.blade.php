@@ -1,9 +1,9 @@
 @extends('layouts.app')
-
 @section('title', 'Leave Credit Summary')
 
 @push('styles')
-<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}?v={{ filemtime(public_path('assets/css/report/payslip.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/LeaveCredit/Summary.css') }}?v={{ filemtime(public_path('assets/css/report/LeaveCredit/Summary.css')) }}">
 <style>
   #lcsSearch{
     width:280px;
@@ -36,10 +36,6 @@
                id="lcsSearch"
                class="form-control form-control-sm table-search"
                placeholder="Search...">
-
-        <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnRefresh" type="button">
-          <i class="bi bi-arrow-clockwise"></i> Refresh
-        </button>
 
         <button class="btn btn-warning btn-sm px-3 fw-semibold" id="btnDownload" type="button">
           <i class="bi bi-download"></i> Download
@@ -96,14 +92,21 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-        <div class="table-scroll">
-          <table class="table table-hover align-middle mb-0 w-100" id="leaveCreditSummaryTable">
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 w-100" id="leaveCreditSummaryTable">
             <thead class="table-light text-uppercase small">
               <tr>
                 <th width="70">No.</th>
                 <th width="260">Employee</th>
                 <th width="190">Status / Source</th>
+                <th width="120" class="text-end">Entitlement</th>
+                <th width="120" class="text-end">Consumed</th>
+                <th width="120" class="text-end">Funded / Paid</th>
+                <th width="120" class="text-end">Unfunded / Unpaid</th>
+                <th width="120" class="text-end">Reserved</th>
+                <th width="120" class="text-end">Available</th>
                 <th width="150" class="text-end">Opening<br>VL / SL / SIL</th>
                 <th width="150" class="text-end">Accrued<br>VL / SL / SIL</th>
                 <th width="150" class="text-end">Adjustments<br>VL / SL / SIL</th>
@@ -117,8 +120,10 @@
               </tr>
             </thead>
             <tbody></tbody>
-          </table>
+            </table>
+          </div>
         </div>
+        <div class="dt-bottom-host" data-table-host="leaveCreditSummaryTable" data-hide-page-numbers="true"></div>
       </div>
 
     </div>
@@ -142,5 +147,6 @@
         }
     };
 </script>
-<script src="{{ asset('js/report/LeaveCredit/summary.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/report/LeaveCredit/summary.js') }}?v={{ filemtime(public_path('js/report/LeaveCredit/summary.js')) }}"></script>
 @endpush

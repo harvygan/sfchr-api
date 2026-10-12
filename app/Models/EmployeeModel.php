@@ -106,7 +106,9 @@ class EmployeeModel extends Model
         'dateeffect',
         'dateperma',
         'employee_type',
+        'salary_basis',
         'work_category',
+        'holiday_pay_eligible',
         'dateregsign',
         'reasonforresign',
         'lastdaywork',
@@ -126,6 +128,7 @@ class EmployeeModel extends Model
         'sss_exempt' => 'boolean',
         'philhealth_exempt' => 'boolean',
         'pagibig_exempt' => 'boolean',
+        'holiday_pay_eligible' => 'boolean',
         'superid' => 'integer',
         'emrem' => 'integer',
         'dateregsign' => 'date:Y-m-d',
@@ -173,37 +176,6 @@ class EmployeeModel extends Model
         return ((string) ($this->work_category ?? 'office')) === 'non_office'
             ? 'Non-Office'
             : 'Office';
-    }
-
-    public function getHolidayPayEligibleAttribute(): bool
-    {
-        return ((string) ($this->work_category ?? 'office')) !== 'non_office';
-    }
-
-    public function getSalaryBasisAttribute(): string
-    {
-        return self::salaryBasisForEmployeeType($this->employee_type);
-    }
-
-    public static function salaryBasisForEmployeeType(?string $employeeType): string
-    {
-        return self::usesFixedSalary($employeeType)
-            ? self::SALARY_BASIS_FIXED
-            : self::SALARY_BASIS_ATTENDANCE_BASED;
-    }
-
-    public static function effectiveSalaryBasis(?string $employeeType, bool $isProbationary): string
-    {
-        if ($isProbationary) {
-            return self::SALARY_BASIS_ATTENDANCE_BASED;
-        }
-
-        return self::salaryBasisForEmployeeType($employeeType);
-    }
-
-    public static function usesFixedSalary(?string $employeeType): bool
-    {
-        return in_array((string) ($employeeType ?: 'regular'), ['outsourced', 'key_personnel'], true);
     }
 
     public function travelPasses()

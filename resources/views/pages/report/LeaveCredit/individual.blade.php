@@ -3,7 +3,8 @@
 @section('title', 'Leave Credit Individual')
 
 @push('styles')
-<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}?v={{ filemtime(public_path('assets/css/report/payslip.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/LeaveCredit/Individual.css') }}?v={{ filemtime(public_path('assets/css/report/LeaveCredit/Individual.css')) }}">
 
 <style>
   #lciSearch{
@@ -47,8 +48,14 @@
     gap:6px;
   }
 
-  .lci-tabs .nav-link{
-    font-weight:600;
+  .lci-canonical-summary{
+    border:1px solid rgba(13,110,253,.18);
+    background:#f8fbff;
+  }
+
+  .lci-canonical-summary .summary-value{
+    font-variant-numeric:tabular-nums;
+    white-space:nowrap;
   }
 
   @media (max-width: 992px){
@@ -136,7 +143,7 @@
         </div>
       </div>
 
-      <ul class="nav nav-tabs lci-tabs" id="lciTabs" role="tablist">
+      <ul class="nav nav-tabs lci-tabs mb-3" id="lciTabs" role="tablist">
         <li class="nav-item" role="presentation">
           <button class="nav-link active" id="tab-summary" data-bs-toggle="tab" data-bs-target="#pane-summary" type="button" role="tab">
             Summary
@@ -159,12 +166,35 @@
         </li>
       </ul>
 
-      <div class="tab-content pt-3" id="lciTabContent">
+      <div class="tab-content" id="lciTabContent">
 
         <div class="tab-pane fade show active" id="pane-summary" role="tabpanel" aria-labelledby="tab-summary">
-          <div class="table-responsive">
-            <div class="table-scroll">
-              <table class="table table-hover align-middle mb-0 w-100" id="summaryTable">
+          <section id="lciCanonicalSummary" class="lci-canonical-summary rounded-3 p-3 mb-3 d-none" aria-live="polite">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+              <div>
+                <h6 class="mb-0 fw-semibold">Current Authority Summary</h6>
+                <small class="text-muted">Authoritative pooled position as of the selected year.</small>
+              </div>
+              <span id="lciSummaryEmployee" class="fw-semibold"></span>
+            </div>
+            <div class="row g-2 small">
+              <div class="col-6 col-md-3"><span class="text-muted d-block">Authority State</span><span id="lciAuthorityState" class="summary-value fw-semibold"></span></div>
+              <div class="col-6 col-md-3"><span class="text-muted d-block">Policy</span><span id="lciPolicy" class="summary-value fw-semibold"></span></div>
+              <div class="col-6 col-md-3"><span class="text-muted d-block">Policy Revision</span><span id="lciPolicyRevision" class="summary-value fw-semibold"></span></div>
+              <div class="col-6 col-md-3"><span class="text-muted d-block">Authority Revision</span><span id="lciAuthorityRevision" class="summary-value fw-semibold"></span></div>
+              <div class="col-6 col-md-3"><span class="text-muted d-block">Entitlement</span><span id="lciEntitlement" class="summary-value fw-semibold"></span></div>
+              <div class="col-6 col-md-3"><span class="text-muted d-block">Consumed</span><span id="lciConsumed" class="summary-value fw-semibold"></span></div>
+              <div class="col-6 col-md-3"><span class="text-muted d-block">Funded / Paid</span><span id="lciFunded" class="summary-value fw-semibold"></span></div>
+              <div class="col-6 col-md-3"><span class="text-muted d-block">Unfunded / Unpaid</span><span id="lciUnfunded" class="summary-value fw-semibold"></span></div>
+              <div class="col-6 col-md-3"><span class="text-muted d-block">Reserved</span><span id="lciReserved" class="summary-value fw-semibold"></span></div>
+              <div class="col-6 col-md-3"><span class="text-muted d-block">Available</span><span id="lciAvailable" class="summary-value fw-semibold"></span></div>
+              <div class="col-6 col-md-3"><span class="text-muted d-block">As Of</span><span id="lciAsOf" class="summary-value fw-semibold"></span></div>
+            </div>
+          </section>
+          <div class="table-shell lci-summary-table-shell">
+            <div class="table-responsive">
+              <div class="table-scroll">
+                <table class="table table-bordered table-hover align-middle mb-0 w-100" id="summaryTable">
                 <thead class="table-light text-uppercase small">
                   <tr>
                     <th width="90">No.</th>
@@ -183,15 +213,18 @@
                   </tr>
                 </thead>
                 <tbody></tbody>
-              </table>
+                </table>
+              </div>
             </div>
+            <div class="dt-bottom-host" data-table-host="summaryTable" data-hide-page-numbers="true"></div>
           </div>
         </div>
 
         <div class="tab-pane fade" id="pane-sl" role="tabpanel" aria-labelledby="tab-sl">
-          <div class="table-responsive">
-            <div class="table-scroll">
-              <table class="table table-hover align-middle mb-0 w-100" id="sickTable">
+          <div class="table-shell lci-simple-table-shell">
+            <div class="table-responsive">
+              <div class="table-scroll">
+                <table class="table table-bordered table-hover align-middle mb-0 w-100" id="sickTable">
                 <thead class="table-light text-uppercase small">
                   <tr>
                     <th width="90">No.</th>
@@ -200,15 +233,18 @@
                   </tr>
                 </thead>
                 <tbody></tbody>
-              </table>
+                </table>
+              </div>
             </div>
+            <div class="dt-bottom-host" data-table-host="sickTable" data-hide-page-numbers="true"></div>
           </div>
         </div>
 
         <div class="tab-pane fade" id="pane-vl" role="tabpanel" aria-labelledby="tab-vl">
-          <div class="table-responsive">
-            <div class="table-scroll">
-              <table class="table table-hover align-middle mb-0 w-100" id="vacationTable">
+          <div class="table-shell lci-simple-table-shell">
+            <div class="table-responsive">
+              <div class="table-scroll">
+                <table class="table table-bordered table-hover align-middle mb-0 w-100" id="vacationTable">
                 <thead class="table-light text-uppercase small">
                   <tr>
                     <th width="90">No.</th>
@@ -217,15 +253,18 @@
                   </tr>
                 </thead>
                 <tbody></tbody>
-              </table>
+                </table>
+              </div>
             </div>
+            <div class="dt-bottom-host" data-table-host="vacationTable" data-hide-page-numbers="true"></div>
           </div>
         </div>
 
         <div class="tab-pane fade" id="pane-sil" role="tabpanel" aria-labelledby="tab-sil">
-          <div class="table-responsive">
-            <div class="table-scroll">
-              <table class="table table-hover align-middle mb-0 w-100" id="silTable">
+          <div class="table-shell lci-simple-table-shell">
+            <div class="table-responsive">
+              <div class="table-scroll">
+                <table class="table table-bordered table-hover align-middle mb-0 w-100" id="silTable">
                 <thead class="table-light text-uppercase small">
                   <tr>
                     <th width="90">No.</th>
@@ -234,8 +273,10 @@
                   </tr>
                 </thead>
                 <tbody></tbody>
-              </table>
+                </table>
+              </div>
             </div>
+            <div class="dt-bottom-host" data-table-host="silTable" data-hide-page-numbers="true"></div>
           </div>
         </div>
 
@@ -262,6 +303,9 @@
             <label class="form-label fw-semibold">Branch</label>
             <select class="form-select" id="empFilterBranch">
               <option value="">All Branch</option>
+              @foreach(($branches ?? collect()) as $branch)
+                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+              @endforeach
             </select>
           </div>
 
@@ -269,6 +313,9 @@
             <label class="form-label fw-semibold">Department</label>
             <select class="form-select" id="empFilterDepartment">
               <option value="">All Department</option>
+              @foreach(($departments ?? collect()) as $department)
+                <option value="{{ $department->id }}">{{ $department->name }}</option>
+              @endforeach
             </select>
           </div>
 
@@ -282,8 +329,10 @@
           </div>
         </div>
 
-        <div class="table-responsive">
-          <table class="table table-hover align-middle w-100" id="employeeTable">
+        <div class="employee-list-shell">
+          <div class="table-responsive">
+            <div class="table-scroll">
+              <table class="table table-hover align-middle w-100" id="employeeTable">
             <thead class="table-light text-uppercase small">
               <tr>
                 <th width="70">No.</th>
@@ -296,7 +345,10 @@
               </tr>
             </thead>
             <tbody></tbody>
-          </table>
+              </table>
+            </div>
+          <div class="dt-bottom-host" data-table-host="employeeTable" data-hide-page-numbers="true"></div>
+          </div>
         </div>
       </div>
 
@@ -324,5 +376,6 @@
     }
   };
 </script>
-<script src="{{ asset('js/report/LeaveCredit/individual.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/report/LeaveCredit/individual.js') }}?v={{ filemtime(public_path('js/report/LeaveCredit/individual.js')) }}"></script>
 @endpush

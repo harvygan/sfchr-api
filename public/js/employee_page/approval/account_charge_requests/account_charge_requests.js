@@ -6,14 +6,34 @@
     const money = value => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const route = (template, id) => String(template || '').replace('__ID__', encodeURIComponent(id));
     let table;
+    let activeStatus = 'pending';
+    let listRequestSequence = 0;
+
+    function departmentStatus(row) {
+        if (row.status === 'cancelled') return { label: 'Cancelled', tone: 'secondary', className: 'cancelled' };
+        const status = row.department_approval_status === 'pending' && row.status === 'rejected'
+            ? 'rejected'
+            : (row.department_approval_status || 'pending');
+        if (status === 'approved') return { label: 'Approved', tone: 'success', className: 'approved' };
+        if (status === 'rejected') return { label: 'Disapproved', tone: 'danger', className: 'rejected' };
+        return { label: 'Pending', tone: 'warning', className: 'pending' };
+    }
+
+    function departmentStatusBadge(row) {
+        const status = departmentStatus(row);
+        return `<span class="badge bg-${status.tone}${status.tone === 'warning' ? ' text-dark' : ''}">${status.label}</span>`;
+    }
 
     function showError(xhr, fallback) {
         const errors = Object.values(xhr?.responseJSON?.errors || {}).flat().filter(Boolean);
         window.Swal?.fire('Unable to continue', errors.join('<br>') || xhr?.responseJSON?.message || fallback, 'error');
     }
 
-    function loadRows() {
-        $.get(routes.list).done(response => {
+    function loadRows(status = activeStatus) {
+        activeStatus = status;
+        const requestSequence = ++listRequestSequence;
+        $.get(routes.list, { status }).done(response => {
+            if (requestSequence !== listRequestSequence) return;
             table.clear();
             (response.data || []).forEach(row => table.row.add([
                 escapeHtml(row.reference_no),
@@ -24,11 +44,14 @@
                 escapeHtml(row.number_of_installments),
                 escapeHtml(row.frequency_label),
                 escapeHtml(row.filed_at),
-                `<button type="button" class="btn btn-sm btn-outline-primary account-charge-review account-charge-approval-action" data-id="${escapeHtml(row.id)}" title="Review account charge" aria-label="Review account charge"><i class="fas fa-eye" aria-hidden="true"></i></button>`
+                departmentStatusBadge(row),
+                `<button type="button" class="btn btn-sm btn-outline-primary account-charge-review account-charge-approval-action" data-id="${escapeHtml(row.id)}" title="View account charge" aria-label="View account charge"><i class="fas fa-eye" aria-hidden="true"></i></button>`
             ]));
             table.draw();
             window.refreshNotifications?.();
-        }).fail(xhr => showError(xhr, 'Could not load assigned Account Charges.'));
+        }).fail(xhr => {
+            if (requestSequence === listRequestSequence) showError(xhr, 'Could not load assigned Account Charges.');
+        });
     }
 
     function detailField(label, value, wide = false) {
@@ -54,6 +77,7 @@
         const installmentCount = row.number_of_installments ?? (row.schedule || []).length;
         const visibleScheduleRows = Math.min(Math.max((row.schedule || []).length, 1), 4);
         const scheduleViewportHeight = 44 + (visibleScheduleRows * 44);
+        const approvalStatus = departmentStatus(row);
 
         return `<section class="account-charge-review-hero">
             <div class="account-charge-review-identity">
@@ -68,7 +92,7 @@
             <div class="account-charge-review-amount">
                 <span>Total charge</span>
                 <strong>PHP ${money(row.total_amount)}</strong>
-                <span class="account-charge-review-status">Pending Department Review</span>
+                <span class="account-charge-review-status account-charge-review-status--${approvalStatus.className}">${approvalStatus.label}</span>
             </div>
         </section>
 
@@ -86,6 +110,7 @@
                 ${detailField('Installments', installmentCount)}
                 ${detailField('Payroll frequency', row.frequency_label)}
             `)}
+            ${supportingDocumentHtml(row)}
         </div>
 
         <section class="account-charge-review-schedule">
@@ -99,16 +124,22 @@
 
     function supportingDocumentHtml(row) {
         const document = row.supporting_document;
-        return document?.download_url
-            ? `<div class="border rounded p-3 mb-3"><h6>Supporting Document</h6><a class="btn btn-sm btn-outline-primary" href="${escapeHtml(document.download_url)}" target="_blank" rel="noopener">View / Download Document</a><div class="small text-muted mt-1">${escapeHtml(document.original_filename || 'Supporting document')}</div></div>`
-            : '<div class="border rounded p-3 mb-3"><h6>Supporting Document</h6><span class="text-muted">No supporting document</span></div>';
+        const filename = escapeHtml(document?.original_filename || 'Supporting document');
+        const fileContent = document?.download_url
+            ? `<a class="account-charge-review-document__link" href="${escapeHtml(document.download_url)}" target="_blank" rel="noopener noreferrer">View / Download Document</a><div class="small text-muted mt-1">${filename}</div>`
+            : '<span class="text-muted">No supporting document</span>';
+        return `<section class="account-charge-review-card account-charge-review-document">
+            <header class="account-charge-review-card__header"><span class="account-charge-review-card__icon"><i class="fas fa-paperclip" aria-hidden="true"></i></span><div><h6>Supporting document</h6><p>Document filed with this Account Charge.</p></div></header>
+            <div class="account-charge-review-card__body">${fileContent}</div>
+        </section>`;
     }
 
     function showDetails(row) {
-        $('#accountChargeApprovalDetailBody').html(detailRows(row)).prepend(supportingDocumentHtml(row));
+        $('#accountChargeApprovalDetailBody').html(detailRows(row));
         const actions = [];
-        if (config.canReject) actions.push(`<button type="button" class="btn btn-outline-danger" id="accountChargeReject" data-id="${escapeHtml(row.id)}"><i class="fas fa-ban me-1" aria-hidden="true"></i>Disapprove</button>`);
-        if (config.canApprove) actions.push(`<button type="button" class="btn btn-success" id="accountChargeApprove" data-id="${escapeHtml(row.id)}"><i class="fas fa-check me-1" aria-hidden="true"></i>Approve</button>`);
+        const isPending = row.department_approval_status === 'pending' && row.status === 'pending';
+        if (isPending && config.canReject) actions.push(`<button type="button" class="btn btn-outline-danger" id="accountChargeReject" data-id="${escapeHtml(row.id)}"><i class="fas fa-ban me-1" aria-hidden="true"></i>Disapprove</button>`);
+        if (isPending && config.canApprove) actions.push(`<button type="button" class="btn btn-success" id="accountChargeApprove" data-id="${escapeHtml(row.id)}"><i class="fas fa-check me-1" aria-hidden="true"></i>Approve</button>`);
         actions.push('<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i>Close</button>');
         $('#accountChargeApprovalDetailFooter').addClass('account-charge-review-modal__footer').html(actions.join(''));
         $('#accountChargeApprovalDetailModal').modal('show');
@@ -126,6 +157,14 @@
     }
 
     $(function () {
+        const statusFilter = $('#accountChargeApprovalStatus');
+        if ($.fn.select2 && !statusFilter.hasClass('select2-hidden-accessible')) {
+            statusFilter.select2({
+                width: '100%',
+                minimumResultsForSearch: Infinity
+            });
+        }
+
         table = $('#accountChargeApprovalsTable').DataTable({
             pageLength: 10,
             responsive: false,
@@ -134,12 +173,15 @@
             searching: true,
             lengthChange: true,
             dom: "<'dt-scroll'tr>",
-            language: { emptyTable: 'No Account Charges are currently assigned to you.' }
+            language: { emptyTable: 'No Account Charge requests found for this status.' }
         });
         window.LeaveCreditDataTableFooter?.bind(table);
         $('#accountChargeApprovalSearch').on('input', function () { table.search(this.value).draw(); });
         loadRows();
-        $('#accountChargeApprovalRefresh').on('click', loadRows);
+        statusFilter.on('change', function () {
+            table.page('first');
+            loadRows(String(this.value));
+        });
         $(document).on('click', '.account-charge-review', function () {
             $.get(route(routes.show, $(this).data('id'))).done(response => showDetails(response.data || {})).fail(xhr => showError(xhr, 'Could not load this Account Charge.'));
         });

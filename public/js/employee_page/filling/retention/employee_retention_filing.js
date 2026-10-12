@@ -9,13 +9,16 @@
         searching: true,
         ordering: false,
         lengthChange: true,
+        pageLength: 10,
+        lengthMenu: [10, 25, 50, 100],
         autoWidth: false,
         responsive: false,
-        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-        pageLength: 10,
+        scrollX: false,
+        dom: "<'dt-scroll'tr>",
         language: { emptyTable: 'No retention filing found.' },
         columnDefs: [{ targets: [8], orderable: false, searchable: false, className: 'text-end' }]
     });
+    window.LeaveCreditDataTableFooter?.bind(table);
 
     function escapeHtml(value) {
         return $('<div>').text(value ?? '').html();

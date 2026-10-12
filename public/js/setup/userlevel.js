@@ -15,9 +15,7 @@ $(document).ready(function () {
   lengthChange: true,
   autoWidth: false,
   responsive: false,
-  dom:
-    "<'dt-scroll'tr>" +
-  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+  dom: "<'dt-scroll'tr>",
   pageLength: 10,
   columnDefs: [
     { targets: 0, orderable: false, searchable: false, className: 'text-center' },
@@ -32,6 +30,7 @@ $(document).ready(function () {
     });
   }
 });
+  window.LeaveCreditDataTableFooter?.bind(ulTable);
 
   loadRoles();
 

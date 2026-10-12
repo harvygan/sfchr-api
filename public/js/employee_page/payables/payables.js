@@ -22,7 +22,8 @@ function sourceLabel(sourceType) {
         cash_advance: 'Cash Advance',
         general_charge: 'General Employee Charge',
         government_loan: 'Government Loan',
-        loan: 'Loan',
+        loan: 'Company Loans',
+        company_loan: 'Company Loans',
         other: 'Other Charge'
     };
 
@@ -137,7 +138,7 @@ function initTable() {
             { targets: [7, 8], className: 'text-center' }
         ]
     });
-    setupPayablesTableControls(payablesTable);
+    window.LeaveCreditDataTableFooter?.bind(payablesTable);
 
     $('#payablesSearch').on('keyup', function () {
         payablesTable.search(this.value).draw();
@@ -157,10 +158,26 @@ function initPayablesSelect2() {
         placeholder: 'Select an available cutoff',
         allowClear: true
     });
+
+    $('#payableCompanyLoanAdditionalPeriod').select2({
+        width: '100%',
+        dropdownParent: $('#payableCompanyLoanAdditionalModal'),
+        placeholder: 'Select a payroll period',
+        allowClear: true
+    });
 }
 
 function detailTable(title, rows, columns) {
     const emptyMessage = title.includes('Actual Payroll') ? 'No payroll deduction has been posted yet.' : 'No records found.';
+    const cellValue = (column, row) => {
+        const value = row[column.key];
+        if (value === null || value === undefined || value === '') return '-';
+        if (typeof column.format === 'function') return column.format(value, row);
+        if (column.numeric) return money(value);
+        if (column.key === 'status' && value === 'rejected') return 'Disapproved';
+        return escapeHtml(value);
+    };
+
     return `
         <div class="payable-detail-table">
             <div class="payable-detail-table-heading">
@@ -169,9 +186,9 @@ function detailTable(title, rows, columns) {
             </div>
             <div class="table-responsive">
             <table class="table table-sm table-bordered align-middle mb-0">
-                <thead><tr>${columns.map(col => `<th>${col.label}</th>`).join('')}</tr></thead>
+                <thead><tr>${columns.map(col => `<th class="${col.numeric ? 'text-end' : ''}">${col.label}</th>`).join('')}</tr></thead>
                 <tbody>
-                    ${(rows || []).map(row => `<tr>${columns.map(col => `<td>${escapeHtml(col.key === 'status' && row[col.key] === 'rejected' ? 'Disapproved' : row[col.key] ?? '')}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${columns.length}" class="text-muted">${emptyMessage}</td></tr>`}
+                    ${(rows || []).map(row => `<tr>${columns.map(col => `<td class="${col.numeric ? 'text-end' : ''}">${cellValue(col, row)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${columns.length}" class="text-muted">${emptyMessage}</td></tr>`}
                 </tbody>
             </table>
             </div>
@@ -204,7 +221,7 @@ function detailHero(row, type, subtitle) {
     return `
         <div class="payable-detail-hero">
             <div class="payable-detail-hero-main">
-                <span class="payable-detail-hero-icon"><i class="bi ${row.source_type === 'government_loan' ? 'bi-building' : row.source_type === 'loan' ? 'bi-bank' : 'bi-cash-stack'}" aria-hidden="true"></i></span>
+                <span class="payable-detail-hero-icon"><i class="bi ${row.source_type === 'government_loan' ? 'bi-building' : ['loan', 'company_loan'].includes(row.source_type) ? 'bi-bank' : 'bi-cash-stack'}" aria-hidden="true"></i></span>
                 <div>
                     <div class="payable-detail-eyebrow">${escapeHtml(type)}</div>
                     <h4>${escapeHtml(row.deduction_name || subtitle || type)}</h4>
@@ -222,7 +239,10 @@ function actionButtonsMarkup(row) {
     const buttons = [`<button type="button" class="btn btn-sm btn-outline-primary retention-table-action-btn btn-view-payable" data-id="${row.id}" data-type="${escapeHtml(row.record_type || 'account_charge')}" title="View payable details" aria-label="View payable details"><i class="fas fa-eye" aria-hidden="true"></i></button>`];
 
     if (row.source_type === 'cash_advance' && ['approved', 'active', 'ongoing'].includes(row.status) && Number(row.remaining_balance) > 0) {
-        buttons.push(`<button type="button" class="btn btn-sm btn-outline-warning retention-table-action-btn btn-payable-additional" data-id="${row.id}" title="Request additional deduction" aria-label="Request additional deduction"><i class="fas fa-plus-circle" aria-hidden="true"></i></button>`);
+        buttons.push(`<button type="button" class="btn btn-sm btn-outline-warning retention-table-action-btn btn-payable-additional" data-id="${row.id}" data-additional-type="cash_advance" title="Request additional recurring deduction" aria-label="Request additional recurring deduction"><i class="fas fa-plus-circle" aria-hidden="true"></i></button>`);
+    }
+    if (row.record_type === 'loan' && row.company_loan_request_id && CFG.canRequestCompanyLoanAdditionalDeduction && row.company_loan_additional_eligible) {
+        buttons.push(`<button type="button" class="btn btn-sm btn-outline-warning retention-table-action-btn btn-payable-additional" data-id="${row.company_loan_request_id}" data-additional-type="company_loan" title="Request additional recurring deduction" aria-label="Request additional recurring deduction"><i class="fas fa-plus-circle" aria-hidden="true"></i></button>`);
     }
 
     return `<div class="retention-table-actions">${buttons.join('')}</div>`;
@@ -232,6 +252,7 @@ function payableTypeMarkup(row) {
     const type = sourceLabel(row.source_type);
     const iconMap = {
         loan: 'bi-bank',
+        company_loan: 'bi-bank',
         cash_advance: 'bi-cash-stack',
         general_charge: 'bi-receipt',
         government_loan: 'bi-building',
@@ -251,7 +272,7 @@ function payableTypeMarkup(row) {
 function payableNameMarkup(row) {
     return `
         <div class="fw-semibold">${escapeHtml(row.deduction_name || '-')}</div>
-        <small class="d-block text-muted mt-1">${escapeHtml(row.record_type === 'government_loan' ? 'Official government-agency obligation' : (row.record_type === 'loan' ? 'Legacy loan deduction record' : 'Employee account charge'))}</small>
+        <small class="d-block text-muted mt-1">${escapeHtml(row.record_type === 'government_loan' ? 'Official government-agency obligation' : (row.record_type === 'loan' ? (row.company_loan_request_id ? 'Company Loan payroll deduction' : 'Legacy loan deduction record') : 'Employee account charge'))}</small>
     `;
 }
 
@@ -264,7 +285,7 @@ function renderSummary(records) {
         summary.total += amount;
         summary.paid += paid;
         summary.balance += balance;
-        if (row.source_type === 'loan') summary.loan += amount;
+        if (['loan', 'company_loan'].includes(row.source_type)) summary.loan += amount;
         if (row.source_type === 'cash_advance') summary.cashAdvance += amount;
         if (row.source_type === 'general_charge') summary.accountCharge += amount;
         if (row.source_type === 'government_loan') summary.governmentLoan += amount;
@@ -307,6 +328,12 @@ function loadPayables() {
     $.get(ROUTES.list, function (response) {
         payablesRecords = response.data || [];
         renderPayables();
+    }).fail(function (xhr) {
+        payablesRecords = [];
+        renderPayables();
+        if (window.Swal) {
+            Swal.fire('Unable to load payables', xhr.responseJSON?.message || 'The payable records could not be loaded.', 'error');
+        }
     });
 }
 
@@ -340,22 +367,33 @@ function showPayable(id, type) {
                 </div>
                 <div class="payable-detail-note"><i class="bi bi-info-circle"></i> Government Loan payroll deductions are not enabled in Phase 3. Paid remains based only on effective Government Loan transactions.</div>
                 ${detailTable('Official Amortization Schedule', row.schedules, [
-                    { key: 'installment_sequence', label: 'No.' }, { key: 'period', label: 'Payroll Period' }, { key: 'base_amount', label: 'Scheduled Amount' }, { key: 'remaining_after', label: 'Remaining After' }, { key: 'status_display', label: 'Status' }
+                    { key: 'installment_sequence', label: 'No.' },
+                    { key: 'period', label: 'Payroll Period' },
+                    { key: 'base_amount', label: 'Scheduled Amount', numeric: true },
+                    { key: 'deferred_amount', label: 'Skipped Amount', numeric: true },
+                    { key: 'carryover_amount', label: 'Skipped Amount Added', numeric: true },
+                    { key: 'projected_total', label: 'Projected Total', numeric: true },
+                    { key: 'remaining_after', label: 'Remaining After', numeric: true },
+                    { key: 'status_display', label: 'Status' }
                 ])}
             `);
             $('#payableDetailsModal').modal('show');
             return;
         }
+        const isLoan = ['loan', 'company_loan'].includes(row.source_type);
+        const summaryTitle = isLoan ? 'Company Loan summary' : 'Payable summary';
+        const summarySubtitle = isLoan ? 'Current Company Loan information.' : 'Current account charge information.';
+        const scheduleSubtitle = isLoan ? 'Review the scheduled payroll repayment.' : 'Review the recurring payroll deduction.';
         $('#payableDetailsBody').html(`
             ${detailHero(row, typeLabel, subtitle)}
             <div class="payable-detail-panels">
-                ${detailPanel('Payable summary', 'Current account charge information.', 'bi-receipt-cutoff', `<div class="payable-detail-grid">
+                ${detailPanel(summaryTitle, summarySubtitle, isLoan ? 'bi-bank' : 'bi-receipt-cutoff', `<div class="payable-detail-grid">
                     ${detailValue('Approved', `PHP ${money(row.approved_amount)}`, 'payable-detail-value--amount')}
                     ${detailValue('Paid', `PHP ${money(row.paid_amount)}`)}
                     ${detailValue('Balance', `PHP ${money(row.remaining_balance)}`, 'payable-detail-value--amount')}
                     ${detailValue('Status', badge(row.status))}
                 </div>`)}
-                ${detailPanel('Deduction schedule', 'Review the recurring payroll deduction.', 'bi-calendar3', `<div class="payable-detail-grid">
+                ${detailPanel('Deduction schedule', scheduleSubtitle, 'bi-calendar3', `<div class="payable-detail-grid">
                     ${detailValue('Effective recurring deduction', `PHP ${money(row.effective_recurring_deduction)}`)}
                     ${detailValue('Projected payments', escapeHtml(row.projected_remaining_payment_count ?? 0))}
                     ${detailValue('Next deduction', escapeHtml(row.next_deduction_period || '-'))}
@@ -365,20 +403,21 @@ function showPayable(id, type) {
             ${detailTable('Projected Amortization Plan', row.schedules, [
                 { key: 'installment_sequence', label: 'No.' },
                 { key: 'period', label: 'Schedule Period' },
-                { key: 'base_amount', label: 'Base Amount' },
-                { key: 'additional_amount', label: 'Additional Amount' },
-                { key: 'projected_total', label: 'Projected Total' },
-                { key: 'remaining_after', label: 'Projected Remaining' },
+                { key: 'base_amount', label: 'Base Amount', numeric: true },
+                { key: 'additional_amount', label: 'Additional Amount', numeric: true },
+                { key: 'carryover_amount', label: 'Skipped Amount Added', numeric: true },
+                { key: 'projected_total', label: 'Projected Total', numeric: true },
+                { key: 'remaining_after', label: 'Projected Remaining', numeric: true },
                 { key: 'status_display', label: 'Status' }
             ])}
             ${detailTable('Actual Payroll Deduction History', row.deductions, [
                 { key: 'coverage', label: 'Payroll Coverage' },
                 { key: 'scheduled_date', label: 'Scheduled Installment' },
-                { key: 'base_due_amount', label: 'Base Due' },
-                { key: 'additional_due_amount', label: 'Additional Due' },
-                { key: 'carryover_amount', label: 'Carryover' },
-                { key: 'attempted_amount', label: 'Attempted' },
-                { key: 'amount', label: 'Deducted' },
+                { key: 'base_due_amount', label: 'Base Due', numeric: true },
+                { key: 'additional_due_amount', label: 'Additional Due', numeric: true },
+                { key: 'carryover_amount', label: 'Carryover', numeric: true },
+                { key: 'attempted_amount', label: 'Attempted', numeric: true },
+                { key: 'amount', label: 'Deducted', numeric: true },
                 { key: 'status', label: 'Status' },
                 { key: 'posted_at', label: 'Posted At' }
             ])}
@@ -396,6 +435,36 @@ function showPayable(id, type) {
     });
 }
 
+function showCompanyLoanAdditionalRequest(id) {
+    const row = payablesRecords.find(item => String(item.company_loan_request_id) === String(id));
+    if (!row) {
+        Swal.fire('Unable to load request', 'The Company Loan record is no longer available.', 'error');
+        return;
+    }
+
+    const form = document.getElementById('payableCompanyLoanAdditionalForm');
+    form.reset();
+    $('#payableCompanyLoanAdditionalId').val(id);
+    $('#payableCompanyLoanAdditionalBalance').text(`PHP ${money(row.remaining_balance)}`);
+    $('#payableCompanyLoanAdditionalBase').text(`PHP ${money(row.base_deduction ?? row.deduction_per_payroll)}`);
+    $('#payableCompanyLoanAdditionalCurrent').text(`PHP ${money(row.current_additional_deduction)}`);
+
+    const $period = $('#payableCompanyLoanAdditionalPeriod');
+    $period.html('<option value="">Loading available payroll periods...</option>').prop('disabled', true).trigger('change');
+    $.get(ROUTES.companyLoanAdditionalDeductionCutoffs.replace('__ID__', id)).done(function (response) {
+        const periods = response.data || [];
+        if (!periods.length) {
+            $period.html('<option value="">No available payroll periods</option>').prop('disabled', true).trigger('change');
+            Swal.fire('No payroll periods available', 'There are no future unposted payroll periods available for this Company Loan.', 'info');
+            return;
+        }
+        $period.html('<option value="">Select a payroll period</option>' + periods.map(period => `<option value="${escapeHtml(period.key)}">${escapeHtml(period.label)}</option>`).join('')).prop('disabled', false).val('').trigger('change');
+        $('#payableCompanyLoanAdditionalModal').modal('show');
+    }).fail(function (xhr) {
+        Swal.fire('Unable to load periods', xhr.responseJSON?.message || 'Unable to load available payroll periods.', 'error');
+    });
+}
+
 $(function () {
     initTable();
     loadPayables();
@@ -405,6 +474,12 @@ $(function () {
     });
     $(document).on('click', '.btn-payable-additional', function () {
         const id = $(this).data('id');
+        const additionalType = $(this).data('additional-type') || 'cash_advance';
+        const isCompanyLoan = additionalType === 'company_loan';
+        if (isCompanyLoan) {
+            showCompanyLoanAdditionalRequest(id);
+            return;
+        }
         $.get(ROUTES.additionalDeductionCutoffs.replace('__ID__', id)).done(function (response) {
             const cutoffs = response.data || [];
             if (!cutoffs.length) {
@@ -413,9 +488,43 @@ $(function () {
             }
             $('#payableAdditionalDeductionForm')[0].reset();
             $('#payableAdditionalId').val(id);
+            $('#payableAdditionalType').val(additionalType);
+            $('#payableAdditionalModalTitle').text('Request Additional Recurring Deduction');
+            $('#payableAdditionalModalDescription').text('Submit an adjustment to a future recurring payroll deduction.');
+            $('#payableAdditionalModalAlert').text('The approved amount replaces the recurring addition from the selected scheduled cutoff forward.');
+            $('#payableAdditionalEffectiveLabel').text('Effective cutoff');
+            $('#payableAdditionalEffectiveCutoff').attr('name', 'requested_effective_cutoff');
+            $('#payableAdditionalReason').attr('placeholder', 'Explain why this additional deduction is needed');
             $('#payableAdditionalEffectiveCutoff').html('<option value="">Select an available cutoff</option>' + cutoffs.map(cutoff => `<option value="${escapeHtml(cutoff.key)}">${escapeHtml(cutoff.label)}</option>`).join('')).trigger('change');
             $('#payableAdditionalDeductionModal').modal('show');
-        }).fail(function (xhr) { Swal.fire('Error', xhr.responseJSON?.message || 'Failed to load available Cash Advance cutoffs.', 'error'); });
+        }).fail(function (xhr) { Swal.fire('Error', xhr.responseJSON?.message || `Failed to load available ${isCompanyLoan ? 'Company Loan payroll periods' : 'Cash Advance cutoffs'}.`, 'error'); });
     });
-    $('#payableAdditionalDeductionForm').on('submit', function (event) { event.preventDefault(); const id = $('#payableAdditionalId').val(); $.ajax({ type: 'POST', url: ROUTES.additionalDeduction.replace('__ID__', id), data: $(this).serialize(), headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') }, success: function (response) { $('#payableAdditionalDeductionModal').modal('hide'); Swal.fire('Submitted', response.message || 'Request submitted.', 'success'); loadPayables(); }, error: function (xhr) { Swal.fire('Error', xhr.responseJSON?.message || 'Failed to submit request.', 'error'); } }); });
+    $('#payableAdditionalDeductionForm').on('submit', function (event) {
+        event.preventDefault();
+        const id = $('#payableAdditionalId').val();
+        $.ajax({ type: 'POST', url: ROUTES.additionalDeduction.replace('__ID__', id), data: $(this).serialize(), headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') }, success: function (response) { $('#payableAdditionalDeductionModal').modal('hide'); Swal.fire('Submitted', response.message || 'Request submitted.', 'success'); loadPayables(); }, error: function (xhr) { Swal.fire('Error', xhr.responseJSON?.message || 'Failed to submit request.', 'error'); } });
+    });
+    $('#payableCompanyLoanAdditionalForm').on('submit', function (event) {
+        event.preventDefault();
+        const form = this;
+        if (!form.reportValidity()) return;
+        const id = $('#payableCompanyLoanAdditionalId').val();
+        $('#payableCompanyLoanAdditionalSubmit').prop('disabled', true);
+        $.ajax({
+            type: 'POST',
+            url: ROUTES.companyLoanAdditionalDeduction.replace('__ID__', id),
+            data: $(form).serialize(),
+            headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+            success: function (response) {
+                $('#payableCompanyLoanAdditionalModal').modal('hide');
+                Swal.fire('Submitted', response.message || 'Additional Company Loan deduction request submitted to HR.', 'success');
+                loadPayables();
+            },
+            error: function (xhr) {
+                const errors = xhr.responseJSON?.errors || {};
+                const message = Object.values(errors).map(items => items?.[0]).filter(Boolean).join('<br>') || xhr.responseJSON?.message || 'Unable to submit the request.';
+                Swal.fire('Unable to submit', message, 'error');
+            }
+        }).always(() => $('#payableCompanyLoanAdditionalSubmit').prop('disabled', false));
+    });
 });

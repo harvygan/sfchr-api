@@ -3,6 +3,8 @@
 @section('title', 'Schedule of Benefits')
 
 @push('styles')
+    <link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/transaction/schedule_tables.css') }}?v={{ filemtime(public_path('css/transaction/schedule_tables.css')) }}">
     <style>
         #sobSearch{
             width:260px;
@@ -17,17 +19,6 @@
             white-space:nowrap;
         }
 
-        #schedbenefits .dataTables_wrapper,
-        #schedbenefits .dataTables_scroll,
-        #schedbenefits .dataTables_scrollBody{
-            width:100% !important;
-        }
-
-        #schedbenefits .dataTables_scrollBody{
-            overflow:visible !important;
-        }
-
-        #sobTable,
         #sobPickTable{
             width:100% !important;
             margin:0 !important;
@@ -136,7 +127,7 @@
 @endpush
 
 @section('content')
-    <div class="page-section" id="schedbenefits" role="tabpanel">
+    <div class="page-section transaction-schedule-pagination-page" id="schedbenefits" role="tabpanel">
 
         <div class="card border-0 shadow-sm">
 
@@ -192,19 +183,24 @@
                     </div>
                 </div>
 
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 w-100" id="sobTable">
-                        <thead class="table-light text-uppercase small">
-                        <tr>
-                            <th width="70">No.</th>
-                            <th>Benefit Name</th>
-                            <th width="220">Employee Share</th>
-                            <th width="220" class="text-center">Schedule Type</th>
-                            <th width="120" class="text-center">Action</th>
-                        </tr>
-                        </thead>
-                        <tbody></tbody>
-                    </table>
+                <div class="table-shell">
+                    <div class="table-responsive">
+                        <div class="table-scroll">
+                            <table class="table table-hover align-middle mb-0 w-100 schedule-data-table" id="sobTable">
+                                <thead class="table-light text-uppercase small">
+                                    <tr>
+                                        <th width="70">No.</th>
+                                        <th>Benefit Name</th>
+                                        <th width="220">Employee Share</th>
+                                        <th width="220" class="text-center">Schedule Type</th>
+                                        <th width="120" class="text-center">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="dt-bottom-host" data-table-host="sobTable" data-page-window="adjacent"></div>
                 </div>
 
             </div>
@@ -281,6 +277,7 @@
 @endsection
 
 @push('scripts')
+    <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
     <script>
         window.pageConfig = {
             routes: {

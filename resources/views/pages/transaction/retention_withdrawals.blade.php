@@ -47,20 +47,24 @@
             </div>
 
             <div class="retention-withdrawal-table-shell">
-                <table class="table table-hover align-middle mb-0 w-100" id="retentionWithdrawalsTable">
-                    <thead class="table-light text-uppercase small">
-                        <tr>
-                            <th>Employee</th>
-                            <th class="text-end">Requested Amount</th>
-                            <th class="text-end">Current Balance</th>
-                            <th>Request Date</th>
-                            <th>Status</th>
-                            <th class="text-end">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
-                <div class="dt-bottom-host" data-table-host="retentionWithdrawalsTable"></div>
+                <div class="retention-withdrawal-table-viewport">
+                    <div class="retention-withdrawal-table-scroll" role="region" aria-label="Retention withdrawal requests" tabindex="0">
+                        <table class="table table-hover align-middle mb-0 w-100" id="retentionWithdrawalsTable">
+                            <thead class="table-light text-uppercase small">
+                                <tr>
+                                    <th>Employee</th>
+                                    <th class="text-end">Requested Amount</th>
+                                    <th class="text-end">Current Balance</th>
+                                    <th>Request Date</th>
+                                    <th>Status</th>
+                                    <th class="text-end">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="dt-bottom-host" data-table-host="retentionWithdrawalsTable" data-page-window="adjacent"></div>
             </div>
         </div>
     </div>
@@ -134,7 +138,7 @@ window.pageConfig = {
     csrfToken: @json(csrf_token())
 };
 </script>
-<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
-<script src="{{ asset('js/transaction/retention_withdrawals.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/transaction/retention_withdrawals.js') }}?v={{ filemtime(public_path('js/transaction/retention_withdrawals.js')) }}"></script>
 <script src="{{ asset('js/transaction/retention_withdrawal_print.js') }}"></script>
 @endpush

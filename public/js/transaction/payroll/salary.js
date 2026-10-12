@@ -1107,25 +1107,80 @@ function openSalaryDetail(employeeId, columnKey) {
         successCallback: function (res) {
             const data = res?.data || {};
             const list = data.list || [];
+            const isTaxBase = data.kind === 'tax_base';
 
             $('#salaryDetailTitle').text((data.label || 'Salary') + ' Breakdown');
             $('#salaryDetailEmployee').text(data.employee_name || 'Employee');
             $('#salaryDetailTotal').text(data.total_text || '0.00');
+            $('#salaryDetailAmountHeader').text(isTaxBase ? 'Taxable-base effect' : 'Amount');
+            $('#salaryDetailTotalLabel').text(isTaxBase ? 'Taxable compensation base' : 'Total');
+            if (isTaxBase && data.summary_text) {
+                $('#salaryDetailSummary').text(data.summary_text).removeClass('d-none');
+            } else {
+                $('#salaryDetailSummary').text('').addClass('d-none');
+            }
+
+            const taxCalculation = isTaxBase && data.tax_calculation ? data.tax_calculation : null;
+            const pesoValue = function (value) {
+                return '\u20B1' + formatMoney(value);
+            };
+            const precisePesoValue = function (value) {
+                return '\u20B1' + Number(value || 0).toLocaleString(undefined, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 4
+                });
+            };
+            let calculationText = '';
+            let taxNote = '';
+            if (taxCalculation?.method === 'tax_table') {
+                const peso = pesoValue;
+                const rangeText = taxCalculation.bracket_min === null
+                    ? 'no matching configured bracket'
+                    : taxCalculation.bracket_max === null
+                        ? `${peso(taxCalculation.bracket_min)} and above`
+                        : `${peso(taxCalculation.bracket_min)} to ${peso(taxCalculation.bracket_max)}`;
+                const bracketText = taxCalculation.bracket_noh
+                    ? `NOH ${taxCalculation.bracket_noh} (${rangeText})`
+                    : rangeText;
+
+                calculationText = `Table: ${taxCalculation.tax_table_title || 'Configured tax table'} (#${taxCalculation.tax_table_id}); period: ${taxCalculation.payroll_period || 'Not specified'}; selected bracket: ${bracketText}. Bracket input: ${peso(taxCalculation.taxable_compensation)}. Formula: ${peso(taxCalculation.fixed_tax)} + (${peso(taxCalculation.excess_amount)} × ${formatMoney(taxCalculation.rate_percent)}%) = ${precisePesoValue(taxCalculation.tax_before_employee_share)} before employee share; ${formatMoney(taxCalculation.employee_share_percent)}% share gives ${peso(taxCalculation.tax)} after cent rounding.`;
+                taxNote = data.tax_calculation_note || '';
+            } else if (taxCalculation?.method === 'scheduled_deduction') {
+                calculationText = `Method: scheduled employee tax deduction, ${pesoValue(taxCalculation.tax)}. ${taxCalculation.explanation || ''}`;
+            } else if (taxCalculation?.method === 'exempt') {
+                calculationText = taxCalculation.explanation || 'No withholding tax was calculated.';
+            }
+
+            if (calculationText) {
+                $('#salaryDetailCalculation').text(calculationText).removeClass('d-none');
+            } else {
+                $('#salaryDetailCalculation').text('').addClass('d-none');
+            }
+            if (taxNote) {
+                $('#salaryDetailTaxNoteText').text(taxNote + ' ');
+                $('#salaryDetailTaxNote').removeClass('d-none');
+            } else {
+                $('#salaryDetailTaxNoteText').text('');
+                $('#salaryDetailTaxNote').addClass('d-none');
+            }
 
             if (!list.length) {
                 $('#salaryDetailTbody').html(`
                     <tr>
-                        <td colspan="3" class="text-center text-muted">No detail available.</td>
+                        <td colspan="3" class="text-center text-muted">${escapeHtml(data.empty_message || 'No detail available.')}</td>
                     </tr>
                 `);
             } else {
                 let html = '';
 
                 list.forEach(function (row) {
+                    const description = isTaxBase && row.detail_text
+                        ? `<div class="small text-muted mt-1">${escapeHtml(row.detail_text)}</div>`
+                        : '';
                     html += `
                         <tr>
                             <td>${escapeHtml(String(row.no ?? ''))}</td>
-                            <td>${escapeHtml(row.title ?? '')}</td>
+                            <td><div>${escapeHtml(row.title ?? '')}</div>${description}</td>
                             <td class="text-end">${escapeHtml(row.amount_text ?? '0.00')}</td>
                         </tr>
                     `;
