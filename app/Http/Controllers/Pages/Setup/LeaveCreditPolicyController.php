@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\LeaveCreditPolicy;
 use App\Services\Leave\LeaveCreditOperationalSettingsAmendmentService;
 use App\Services\Leave\LeaveCreditPolicyManagementService;
+use App\Services\Leave\LeaveCreditReconciliationService;
 use App\Support\Leave\LeaveMonetizationClassification;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
@@ -59,6 +60,23 @@ final class LeaveCreditPolicyController extends Controller
         return response()->json([
             'message' => 'Leave-credit policy updated.',
             'data' => $this->present($updated, $this->management->defaultPolicyId()),
+        ]);
+    }
+
+    public function previewRevision(Request $request, LeaveCreditPolicy $policy): JsonResponse
+    {
+        $data = $request->validate([
+            'scope' => ['required', Rule::in(['current_year', 'next_year'])],
+            'credit_year' => ['required', 'integer', 'between:2000,2100'],
+        ]);
+
+        return response()->json([
+            'message' => 'Leave-credit policy revision impact preview prepared.',
+            'data' => app(LeaveCreditReconciliationService::class)->previewPolicyRevision(
+                $policy,
+                (int) $data['credit_year'],
+                (string) $data['scope'],
+            ),
         ]);
     }
 
@@ -184,6 +202,9 @@ final class LeaveCreditPolicyController extends Controller
             'dtr_leave_credit_conversion_eligible_sl' => ['sometimes', 'boolean'],
             'dtr_leave_credit_conversion_eligible_sil' => ['sometimes', 'boolean'],
             'is_active' => ['required', 'boolean'],
+            'revision_scope' => ['nullable', Rule::in(['current_year', 'next_year'])],
+            'credit_year' => ['nullable', 'integer', 'between:2000,2100'],
+            'revision_reason' => ['nullable', 'string', 'max:1000'],
         ]);
     }
 

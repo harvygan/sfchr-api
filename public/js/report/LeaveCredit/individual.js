@@ -239,6 +239,8 @@ $(document).ready(function () {
     function renderSummary(rows) {
         summaryTable.clear();
 
+        renderCanonicalSummary(rows[0] || null);
+
         rows.forEach((row, index) => {
             summaryTable.row.add([
                 index + 1,
@@ -259,6 +261,31 @@ $(document).ready(function () {
         });
 
         summaryTable.draw();
+    }
+
+    function renderCanonicalSummary(row) {
+        const panel = $('#lciCanonicalSummary');
+        if (!row) {
+            panel.addClass('d-none');
+            return;
+        }
+
+        const setText = (selector, value) => $(selector).text(value === null || value === undefined || value === '' ? '—' : value);
+        const number = (value) => value === null || value === undefined ? '—' : numFmt(value);
+
+        $('#lciSummaryEmployee').text(row.employee_name || '');
+        setText('#lciAuthorityState', row.authority_state || row.status || 'Not Initialized');
+        setText('#lciPolicy', row.policy_name_snapshot || 'Not Initialized');
+        setText('#lciPolicyRevision', row.policy_revision_id);
+        setText('#lciAuthorityRevision', row.authority_revision);
+        setText('#lciEntitlement', number(row.entitlement));
+        setText('#lciConsumed', number(row.consumed));
+        setText('#lciFunded', number(row.funded));
+        setText('#lciUnfunded', number(row.unfunded));
+        setText('#lciReserved', number(row.reserved));
+        setText('#lciAvailable', number(row.available));
+        setText('#lciAsOf', row.as_of_date);
+        panel.removeClass('d-none');
     }
 
     function displayNum(value) {

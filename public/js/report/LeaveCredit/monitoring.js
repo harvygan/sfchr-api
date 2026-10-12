@@ -673,28 +673,19 @@ function renderAllFooters() {
 }
 
 function ajaxRequestSafe(options) {
-    if (typeof ajaxRequest === 'function') {
-        return ajaxRequest(options);
-    }
-
+    // The shared legacy helper emits its own SweetAlert and does not declare a
+    // response type. Monitoring needs the exact JSON contract so Summary
+    // cannot be cleared by a helper-level response/parser mismatch while the
+    // daily tabs continue rendering.
     return $.ajax({
         type: options.method || 'GET',
         url: options.url,
         data: options.data || {},
+        dataType: 'json',
         headers: {
             'X-CSRF-TOKEN': CSRF
         },
-        success: function (response) {
-            if (typeof options.successCallback === 'function') {
-                options.successCallback(response);
-            }
-        },
-        error: function (xhr) {
-            if (typeof options.errorCallback === 'function') {
-                options.errorCallback(xhr);
-            }
-        }
-    });
+    }).done(options.successCallback).fail(options.errorCallback);
 }
 
 function currentFilters() {
@@ -719,10 +710,15 @@ function loadSummary() {
         url: ROUTES.summary,
         data: currentFilters(),
         successCallback: function (response) {
-            renderSummary(response?.data || []);
+            clearLoadError();
+            const rows = Array.isArray(response?.data)
+                ? response.data
+                : (Array.isArray(response) ? response : []);
+            renderSummary(rows);
         },
         errorCallback: function (xhr) {
             console.error('Leave Credit Monitoring summary error:', xhr?.responseJSON || xhr);
+            showLoadError(xhr, 'summary');
             renderSummary([]);
         }
     });
@@ -734,13 +730,27 @@ function loadDaily(type) {
         url: type === 'SL' ? ROUTES.sick : (type === 'VL' ? ROUTES.vacation : ROUTES.sil),
         data: currentFilters(),
         successCallback: function (response) {
-            renderDaily(type, response?.data || []);
+            clearLoadError();
+            const rows = Array.isArray(response?.data)
+                ? response.data
+                : (Array.isArray(response) ? response : []);
+            renderDaily(type, rows);
         },
         errorCallback: function (xhr) {
             console.error(`Leave Credit Monitoring ${type} error:`, xhr?.responseJSON || xhr);
+            showLoadError(xhr, type);
             renderDaily(type, []);
         }
     });
+}
+
+function clearLoadError() {
+    $('#lcmLoadError').addClass('d-none').empty();
+}
+
+function showLoadError(xhr, section) {
+    const message = xhr?.responseJSON?.message || `Unable to load Leave Credit Monitoring ${section} data.`;
+    $('#lcmLoadError').removeClass('d-none').text(message);
 }
 
 function renderSummary(rows) {

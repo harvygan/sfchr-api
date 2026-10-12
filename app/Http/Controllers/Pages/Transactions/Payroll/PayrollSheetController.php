@@ -228,6 +228,7 @@ class PayrollSheetController extends Controller
         }
 
         try {
+            $this->releaseGuard->assertNoStaleLeaveCreditImpacts($employeeId, $filters);
             $result = $this->protectedDeductionFinalizer->releaseEmployeeScope($employeeId, $filters);
         } catch (\Throwable $exception) {
             return response()->json(['status' => false, 'message' => $this->payrollActionFailureMessage($exception)], 409);
@@ -304,6 +305,7 @@ class PayrollSheetController extends Controller
         $failedEmployeeCount = 0;
         foreach ($employeeIds as $employeeId) {
             try {
+                $this->releaseGuard->assertNoStaleLeaveCreditImpacts($employeeId, $filters);
                 $result = $this->protectedDeductionFinalizer->releaseEmployeeScope($employeeId, $filters);
                 $outcomes[] = [
                     'employee_id' => $employeeId,

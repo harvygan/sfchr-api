@@ -152,7 +152,7 @@
                                 <div><span class="la-info-label">Inclusive To</span><strong class="la-info-value" id="view_inclusive_to"></strong></div>
                             </div>
 
-                            <div class="la-subsection-label">Leave Days &amp; Automatic Funding</div>
+                            <div class="la-subsection-label">Current Projected Funding</div>
                             <div class="la-credit-grid la-credit-grid-requested">
                                 <div><span>Total Leave Days</span><strong id="view_apply_total"></strong></div>
                                 <div><span>Paid</span><strong id="view_apply_paid"></strong></div>
@@ -188,7 +188,7 @@
                             <div><h6>Funding &amp; Leave Credits</h6><small>Requested, available and reserved balances</small></div>
                         </div>
                         <div class="la-card-body la-funding-body">
-                            <div class="la-subsection-label">Automatic Funding Requested</div>
+                            <div class="la-subsection-label">Funding at Filing (Historical Requested)</div>
                             <div class="la-credit-grid">
                                 <div><span>Paid</span><strong id="view_requested_paid"></strong></div>
                                 <div><span>Unpaid</span><strong id="view_requested_unpaid"></strong></div>
@@ -196,8 +196,8 @@
                             </div>
                             <div class="la-subsection-label la-balance-heading">Credit Balances</div>
                             <div class="la-balance-grid">
-                                <div class="la-balance-row"><span>Available pooled credit</span><strong id="view_available_total"></strong></div>
-                                <div class="la-balance-row"><span>Reserved pooled credit</span><strong id="view_reserved_total"></strong></div>
+                                <div class="la-balance-row"><span>Available for this request</span><strong id="view_available_total"></strong></div>
+                                <div class="la-balance-row"><span>Other active reservations</span><strong id="view_reserved_total"></strong></div>
                             </div>
                             <div class="la-final-funding"><span>Final Approved Funding</span><strong id="view_final_funding">Pending HR approval</strong></div>
                         </div>

@@ -68,7 +68,7 @@
     return alert(error?.status === 422 ? 'Validation Error' : 'Error', message || fallback, 'error');
   }
   function statusBadge(row) {
-    const style = row.status === 'ready' ? 'text-bg-success' : row.status === 'initialized' ? 'text-bg-primary' : 'text-bg-danger';
+    const style = row.status === 'ready' ? 'text-bg-success' : row.status === 'initialized' ? 'text-bg-primary' : row.status === 'reset' ? 'text-bg-warning' : 'text-bg-danger';
     return `<span class="badge ${style}">${escapeHtml(row.status_label || row.status)}</span>`;
   }
   function rowColumn(row, index, type) {
@@ -84,7 +84,7 @@
       return display ? `<div class="cell-title">${escapeHtml(policy)}</div><div class="cell-secondary">${escapeHtml(detail)}</div>` : `${policy} ${detail}`;
     }
     if (index === 3) {
-      const detail = row.status === 'blocked' ? row.blocker : (row.status === 'initialized' ? `${row.resolution_source_label || ''} snapshot` : 'Preview available');
+      const detail = row.status === 'blocked' ? row.blocker : (row.status === 'initialized' ? `${row.resolution_source_label || ''} authority` : (row.status === 'reset' ? 'Reset; reinitialization required' : 'Preview available'));
       return display ? `<div>${statusBadge(row)}</div><div class="cell-secondary mt-1">${escapeHtml(detail)}</div>` : `${row.status_label || ''} ${detail || ''}`;
     }
     if (index === 4) {
@@ -113,6 +113,11 @@
           ? `<button type="button" class="btn btn-sm btn-outline-danger leave-credit-action-icon reset-year-initialization" data-employee-id="${row.employee.id}" title="Reset initialization" aria-label="Reset initialization"><i class="fas fa-rotate-left" aria-hidden="true"></i><span class="visually-hidden">Reset initialization</span></button>`
           : '<span class="text-muted small">No action</span>';
       }
+      if (row.status === 'reset') {
+        return row.reinitialize_eligible && row.reinitialize_fingerprint
+          ? `<button type="button" class="btn btn-sm btn-outline-success leave-credit-action-icon reinitialize-year-initialization" data-employee-id="${row.employee.id}" title="Reinitialize leave credits" aria-label="Reinitialize leave credits"><i class="fas fa-rotate-right" aria-hidden="true"></i><span class="visually-hidden">Reinitialize leave credits</span></button>`
+          : '<span class="text-muted small">No action</span>';
+      }
       return `<button type="button" class="btn btn-sm ${row.status === 'ready' ? 'btn-outline-primary' : 'btn-outline-secondary'} leave-credit-action-icon preview-year-initialization" data-employee-id="${row.employee.id}" title="Preview initialization" aria-label="Preview initialization"><i class="fas fa-eye" aria-hidden="true"></i><span class="visually-hidden">Preview initialization</span></button>`;
     }
     return '';
@@ -123,10 +128,16 @@
     if (!confirm || !reset) return;
     const canInitialize = currentPreview?.status === 'ready';
     const canReset = currentPreview?.status === 'initialized' && currentPreview?.reset_eligible === true && !!currentPreview?.reset_fingerprint;
+    const reinitialize = document.getElementById('reinitializeLeaveCreditYearInitialization');
+    const canReinitialize = currentPreview?.status === 'reset' && currentPreview?.reinitialize_eligible === true && !!currentPreview?.reinitialize_fingerprint;
     confirm.disabled = !canInitialize;
     confirm.classList.toggle('d-none', !canInitialize);
     reset.disabled = !canReset;
     reset.classList.toggle('d-none', !canReset);
+    if (reinitialize) {
+      reinitialize.disabled = !canReinitialize;
+      reinitialize.classList.toggle('d-none', !canReinitialize);
+    }
   }
   function initializeDataTable() {
     const $ = window.jQuery;
@@ -140,16 +151,19 @@
       data: rows, rowId: row => rowId(row.employee.id),
       columns: [0, 1, 2, 3, 4, 5].map(index => ({ data: null, render: (data, type, row) => rowColumn(row, index, type) })),
       deferRender: true, paging: true, searching: true, ordering: true, lengthChange: true, autoWidth: false, responsive: false,
-      scrollX: false, dom: 't',
+      scrollX: true, scrollY: window.LeaveCreditDataTableViewport?.initialHeight, scrollCollapse: true,
+      layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
       pageLength: 10, lengthMenu: [10, 25, 50, 100], order: [[0, 'asc']],
       language: { emptyTable: 'No active employees are available for year initialization.', info: 'Showing _START_ to _END_ of _TOTAL_ entries', infoEmpty: 'Showing 0 to 0 of 0 entries', lengthMenu: '_MENU_ entries per page' },
       columnDefs: [{ targets: 5, orderable: false, searchable: false, className: 'text-end' }],
     });
+    window.LeaveCreditDataTableViewport?.bind(dataTable);
     window.LeaveCreditDataTableFooter?.bind(dataTable);
     return dataTable;
   }
   function previewHtml(row) {
     const policy = row.policy?.name || 'No Policy Configured';
+    const hasCurrentAuthority = row.authority_revision_id !== undefined && row.authority_revision_id !== null;
     const silAware = Number(row.domain_version) === 2 || row.status === 'ready';
     const domain = row.domain_label || (silAware ? 'SIL-aware' : 'Legacy');
     const dash = '—';
@@ -160,16 +174,21 @@
     const blocker = row.blocker ? `<div class="alert alert-danger mb-3"><i class="fas fa-circle-exclamation me-2" aria-hidden="true"></i>${escapeHtml(row.blocker)}</div>` : '';
     const identity = [row.employee?.code, row.employee?.dtr_id ? `DTR ${row.employee.dtr_id}` : null].filter(Boolean).join(' · ');
     const policyItems = [
+      ...(hasCurrentAuthority ? [
+        textDetail('State', row.authority_state || row.status_label || dash),
+        textDetail('Policy Revision', row.policy_revision_id ? `#${row.policy_revision_id} · revision ${row.policy_revision ?? dash}` : dash),
+        textDetail('Authority Revision', row.authority_revision_id ? `#${row.authority_revision_id} · revision ${row.authority_revision ?? dash}` : dash),
+      ] : []),
       textDetail('Domain', domain),
       textDetail('Resolution', row.resolution_source_label || dash),
-      textDetail('Policy', policy),
+      textDetail(hasCurrentAuthority ? 'Current Policy' : 'Policy', policy),
       textDetail('Accrual Strategy', row.accrual_method ? strategyLabel(row.accrual_method) : dash),
       textDetail('Effectivity', `${row.effectivity_label || dash}${row.resolved_effectivity_month_label ? ` · ${row.resolved_effectivity_month_label}` : ''}`),
     ];
     const period = row.accrual_method === 'annual_upfront' ? 'year' : 'month';
-    const creditItems = [detail('Configured Credits', `VL ${escapeHtml(amount(row.vl_credit_amount))} · SL ${escapeHtml(amount(row.sl_credit_amount))}${silAware ? ` · SIL ${escapeHtml(amount(row.sil_credit_amount))}` : ''} / ${period}`)];
+    const creditItems = [detail(hasCurrentAuthority ? 'Current Authority Credits' : 'Configured Credits', `VL ${escapeHtml(amount(row.vl_credit_amount))} · SL ${escapeHtml(amount(row.sl_credit_amount))}${silAware ? ` · SIL ${escapeHtml(amount(row.sil_credit_amount))}` : ''} / ${period}`)];
     if (row.accrual_method === 'annual_upfront') {
-      creditItems.push(detail('Calculated Annual Grant', `VL ${escapeHtml(amount(row.calculated_annual_grant_vl))} · SL ${escapeHtml(amount(row.calculated_annual_grant_sl))}${silAware ? ` · SIL ${escapeHtml(amount(row.calculated_annual_grant_sil))}` : ''}${row.annual_proration_method ? ` · ${escapeHtml(row.annual_proration_method)}` : ''}`));
+      creditItems.push(detail(hasCurrentAuthority ? 'Current Annual Grant' : 'Calculated Annual Grant', `VL ${escapeHtml(amount(row.calculated_annual_grant_vl))} · SL ${escapeHtml(amount(row.calculated_annual_grant_sl))}${silAware ? ` · SIL ${escapeHtml(amount(row.calculated_annual_grant_sil))}` : ''}${row.annual_proration_method ? ` · ${escapeHtml(row.annual_proration_method)}` : ''}`));
     }
     const balanceItems = [
       detail('Prior-year Remaining', `VL ${escapeHtml(amount(row.prior_remaining_vl))} · SL ${escapeHtml(amount(row.prior_remaining_sl))}`),
@@ -182,16 +201,51 @@
     );
     const panels = [
       panel('fa-sliders-h', 'Policy and Effectivity', policyItems),
-      panel(row.accrual_method === 'annual_upfront' ? 'fa-calendar-check' : 'fa-calendar-alt', 'Credit Configuration', creditItems),
+      panel(row.accrual_method === 'annual_upfront' ? 'fa-calendar-check' : 'fa-calendar-alt', hasCurrentAuthority ? 'Current Authority Credits' : 'Credit Configuration', creditItems),
       panel('fa-scale-balanced', 'Prior-year Balances', balanceItems),
     ];
-    if (row.status === 'initialized') {
+    if (row.status === 'initialized' || row.status === 'reset') {
       const currentItems = [
+        ...(hasCurrentAuthority ? [
+          detail('Current Entitlement', `VL ${escapeHtml(amount(row.current_entitlement_vl))} · SL ${escapeHtml(amount(row.current_entitlement_sl))}${silAware ? ` · SIL ${escapeHtml(amount(row.current_entitlement_sil))}` : ''} · Total ${escapeHtml(amount(row.current_entitlement_total))}`),
+          detail('Current Source Entitlement', `VL ${escapeHtml(amount(row.current_authority_credits?.entitlement_vl))} · SL ${escapeHtml(amount(row.current_authority_credits?.entitlement_sl))}${silAware ? ` · SIL ${escapeHtml(amount(row.current_authority_credits?.entitlement_sil))}` : ''} · Total ${escapeHtml(amount(row.current_authority_credits?.entitlement_total))}`),
+        ] : []),
         detail('Current Remaining', `VL ${escapeHtml(amount(row.current_remaining_vl))} · SL ${escapeHtml(amount(row.current_remaining_sl))}${silAware ? ` · SIL ${escapeHtml(amount(row.current_remaining_sil))}` : ''}`),
         detail('Current Available', `VL ${escapeHtml(amount(row.current_available_vl))} · SL ${escapeHtml(amount(row.current_available_sl))}${silAware ? ` · SIL ${escapeHtml(amount(row.current_available_sil))}` : ''}`),
       ];
+      if (row.consumed_total !== undefined) currentItems.push(detail('Authority Reconciliation', `Consumed ${escapeHtml(amount(row.consumed_total))} · Funded ${escapeHtml(amount(row.funded_total))} · Unpaid ${escapeHtml(amount(row.unpaid_total))} · Reserved ${escapeHtml(amount(row.reserved_total))}`));
       if (row.current_remaining_leave_value !== null && row.current_remaining_leave_value !== undefined) currentItems.push(amountDetail('Remaining Leave Value', row.current_remaining_leave_value));
-      panels.push(panel('fa-chart-pie', 'Current-year Balance', currentItems));
+      panels.push(panel('fa-chart-pie', hasCurrentAuthority ? 'Current Authority Balance' : 'Current-year Balance', currentItems));
+    }
+    if (row.status === 'initialized' && row.reset_preview) {
+      const impact = row.reset_preview;
+      const resetItems = [
+        amountDetail('Projected Entitlement', impact.entitlement),
+        amountDetail('Consumed Preserved as Unfunded', impact.consumed),
+        amountDetail('Projected Funded', impact.funded),
+        amountDetail('Projected Unfunded', impact.unfunded),
+        amountDetail('Projected Reserved', impact.reserved),
+        amountDetail('Projected Available', impact.available),
+        textDetail('Payroll Impact', impact.released_payroll_impact ? 'Released-payroll correction required' : 'None identified'),
+      ];
+      panels.push(panel('fa-rotate-right', impact.title || 'Projected Reset Result', resetItems));
+    }
+    if (row.status === 'reset' && row.reinitialize_preview) {
+      const impact = row.reinitialize_preview;
+      const reinitializeItems = [
+        textDetail('Current Reset State', `${impact.authority_state || 'reset'} · revision ${impact.authority_revision ?? dash}`),
+        textDetail('Policy Being Used', impact.policy_name || (impact.policy_id ? `Policy #${impact.policy_id}` : dash)),
+        textDetail('Policy Revision', impact.policy_revision_id ? `#${impact.policy_revision_id} · ${impact.policy_revision_hash || dash}` : (impact.policy_revision_hash || dash)),
+        amountDetail('Projected Entitlement', impact.entitlement),
+        amountDetail('Historical Consumed', impact.consumed),
+        amountDetail('Projected Funded', impact.funded),
+        amountDetail('Projected Unfunded', impact.unfunded),
+        amountDetail('Projected Available', impact.available),
+        amountDetail('DTR Impact', impact.dtr_impact),
+        amountDetail('Reservation Impact', impact.reservation_impact),
+        textDetail('Payroll Impact', impact.released_payroll_impact ? 'Released-payroll correction required' : (Array.isArray(impact.payroll_impact) && impact.payroll_impact.length ? 'Payroll impact recorded' : 'None identified')),
+      ];
+      panels.push(panel('fa-rotate-right', impact.title || 'Reinitialize Impact Preview', reinitializeItems));
     }
     const additionalItems = [];
     if (silAware && row.monetization_enabled) {
@@ -283,7 +337,7 @@
     const options = {
       icon: 'warning',
       title: `Reset leave credits for ${currentPreview.credit_year}?`,
-      text: 'This removes the pristine current-year initialization. The employee will return to Not Initialized and must be previewed and initialized again. This cannot be used after operational activity exists.',
+      text: 'This creates a non-destructive Reset authority revision. Historical leave and DTR facts remain visible; a later reinitialization will reconcile them under the current policy.',
       input: 'textarea',
       inputLabel: 'Reason',
       inputPlaceholder: 'Enter the administrative correction reason',
@@ -319,6 +373,40 @@
       reopenDetailsModal();
     }
   }
+  async function confirmReinitialize() {
+    if (!currentPreview || currentPreview.status !== 'reset' || !currentPreview.reinitialize_eligible) return;
+    const options = {
+      icon: 'warning',
+      title: `Reinitialize leave credits for ${currentPreview.credit_year}?`,
+      text: 'This creates a new authority revision under the current applicable policy and reconciles historical usage. Prior manual adjustments stay inactive until a new adjustment is posted.',
+      input: 'textarea', inputLabel: 'Reason', inputPlaceholder: 'Enter the administrative reinitialization reason',
+      inputAttributes: { maxlength: '1000', 'aria-label': 'Reinitialization reason' },
+      inputValidator: value => value?.trim() ? undefined : 'A reason is required.',
+      showCancelButton: true, confirmButtonText: 'Reinitialize', cancelButtonText: 'Cancel'
+    };
+    await hideDetailsModal();
+    const result = window.Swal?.fire
+      ? await window.Swal.fire(options)
+      : { isConfirmed: window.confirm(`${options.title}\n\n${options.text}`), value: window.prompt('Reason') };
+    if (!result.isConfirmed) { reopenDetailsModal(); return; }
+    const reason = String(result.value || '').trim();
+    if (!reason) { reopenDetailsModal(); return; }
+    try {
+      const payload = await request(employeeUrl(config.routes?.reinitialize, currentPreview.employee.id), {
+        method: 'POST', body: JSON.stringify({ fingerprint: currentPreview.reinitialize_fingerprint, reason })
+      });
+      currentPreview = normalizeRow(payload.data); upsertRow(currentPreview); modal?.hide();
+      await alert('Saved', payload.message || 'Leave-credit year reinitialized successfully.', 'success');
+    } catch (error) {
+      if (error.status === 409 && error.payload?.data) {
+        currentPreview = normalizeRow(error.payload.data); upsertRow(currentPreview);
+        document.getElementById('leaveCreditYearInitializationPreview').innerHTML = previewHtml(currentPreview);
+        syncModalActions();
+      }
+      await safeError(error, 'Unable to reinitialize the leave-credit year. Please review the current status and try again.');
+      reopenDetailsModal();
+    }
+  }
   async function confirmInitialization() {
     if (!currentPreview || currentPreview.status !== 'ready') return;
     if (!await refreshManualPreview()) return;
@@ -342,6 +430,7 @@
   initializeEmployeeFilters();
   registerEmployeeFilters();
   initializationTable = initializeDataTable();
+  window.LeaveCreditDataTableViewport?.bind(initializationTable);
   const search = document.getElementById('leaveCreditYearInitializationSearch');
   search?.addEventListener('input', () => initializationTable?.search(search.value).draw());
   const $filters = window.jQuery;
@@ -354,11 +443,14 @@
     const target = event.target instanceof Element ? event.target : null;
     const previewButton = target?.closest('.preview-year-initialization');
     const resetButton = target?.closest('.reset-year-initialization');
+    const reinitializeButton = target?.closest('.reinitialize-year-initialization');
     if (previewButton) void openPreview(previewButton.dataset.employeeId);
     if (resetButton) void openPreview(resetButton.dataset.employeeId);
+    if (reinitializeButton) void openPreview(reinitializeButton.dataset.employeeId);
   });
   document.getElementById('confirmLeaveCreditYearInitialization')?.addEventListener('click', confirmInitialization);
   document.getElementById('resetLeaveCreditYearInitialization')?.addEventListener('click', confirmReset);
+  document.getElementById('reinitializeLeaveCreditYearInitialization')?.addEventListener('click', confirmReinitialize);
   document.getElementById('leaveCreditYearInitializationPreview')?.addEventListener('change', event => {
     if (event.target?.matches?.('#manualOpeningVl, #manualOpeningSl, #manualOpeningSil, #manualOpeningReason')) {
       void refreshManualPreview();

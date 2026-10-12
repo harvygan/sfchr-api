@@ -362,6 +362,20 @@ class DtrLateRecordController extends Controller
             && (Schema::hasColumn('leave_credit_year_snapshots', 'dtr_leave_credit_conversion_bucket')
                 || Schema::hasColumn('leave_credit_year_snapshots', 'dtr_leave_credit_conversion_eligible_vl'));
         $dtrEligibleBuckets = $this->leaveCreditConversions->eligibleBuckets($leaveCredit);
+        $dtrAvailableTotal = $this->leaveCreditConversions->eligibleAvailableTotal($leaveCredit);
+        $previewYear = is_numeric($request->input('post_year'))
+            ? (int) $request->input('post_year')
+            : $yearInt;
+        $leaveCreditPreview = $request->filled('preview_minutes') && $this->minuteAllocations->isAvailable()
+            ? $this->minuteAllocations->previewLeave(
+                employee: $employee,
+                from: $baseFrom,
+                to: $baseTo,
+                minutes: max(0, (int) $request->input('preview_minutes')),
+                bucket: null,
+                creditYear: $previewYear,
+            )
+            : null;
 
         $halfDays = round($days / 2, 3);
         $halfHours = round(($hours / 2) / 10, 3);
@@ -426,7 +440,8 @@ class DtrLateRecordController extends Controller
                     'available_vl' => $availableVl,
                     'available_sl' => $availableSl,
                     'available_sil' => $availableSil,
-                    'available_total' => round($availableVl + $availableSl + ($isSilAware ? $availableSil : 0), 3),
+                    'available_total' => $dtrAvailableTotal,
+                    'dtr_available_total' => $dtrAvailableTotal,
                     'dtr_leave_credit_conversion_configured' => $dtrConversionFieldsAvailable,
                     'dtr_leave_credit_conversion_enabled' => (bool) ($leaveCredit['dtr_leave_credit_conversion_enabled'] ?? false),
                     'dtr_leave_credit_conversion_bucket' => $leaveCredit['dtr_leave_credit_conversion_bucket'] ?? null,
@@ -445,6 +460,7 @@ class DtrLateRecordController extends Controller
                     'remaining_unallocated_minutes' => (int) $aggregate['remaining_unallocated_minutes'],
                     'source_count' => (int) $aggregate['source_count'],
                     'source_breakdown' => $aggregate['sources'],
+                    'preview' => $leaveCreditPreview,
                 ],
             ],
         ]);

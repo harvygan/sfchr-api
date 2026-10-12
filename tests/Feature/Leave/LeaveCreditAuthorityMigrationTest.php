@@ -138,6 +138,158 @@ final class LeaveCreditAuthorityMigrationTest extends AuthorizationContextTestCa
         }
     }
 
+    public function test_revision_reconciliation_migration_backfills_rolls_back_and_reapplies(): void
+    {
+        (require database_path('migrations/2026_09_03_000005_create_leave_credit_adjustments_table.php'))->up();
+
+        $this->employee(301);
+        $policyId = DB::table('leave_credit_policies')->insertGetId([
+            'name' => 'Revision migration fixture',
+            'description' => null,
+            'accrual_method' => 'monthly',
+            'vl_credit_amount' => '1.000',
+            'sl_credit_amount' => '0.500',
+            'effectivity_basis' => 'calendar_year',
+            'effectivity_month' => null,
+            'annual_proration_method' => null,
+            'vl_carryover_enabled' => false,
+            'vl_carryover_limit' => null,
+            'sl_carryover_enabled' => false,
+            'sl_carryover_limit' => null,
+            'is_active' => true,
+            'created_by' => null,
+            'updated_by' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $legacyCreditId = DB::table('emleaverec')->insertGetId([
+            'emid' => 301,
+            'yrleave' => 2026,
+        ]);
+        $snapshotId = DB::table('leave_credit_year_snapshots')->insertGetId([
+            'emleaverec_id' => $legacyCreditId,
+            'employee_id' => 301,
+            'employee_dtr_id_snapshot' => null,
+            'employee_code_snapshot' => 'E301',
+            'credit_year' => 2026,
+            'policy_id' => $policyId,
+            'policy_name_snapshot' => 'Revision migration fixture',
+            'source' => 'policy',
+            'accrual_method' => 'monthly',
+            'vl_credit_amount' => '1.000',
+            'sl_credit_amount' => '0.500',
+            'effectivity_basis' => 'calendar_year',
+            'resolved_effectivity_month' => 1,
+            'annual_proration_method' => null,
+            'calculated_annual_grant_vl' => null,
+            'calculated_annual_grant_sl' => null,
+            'vl_carryover_enabled' => false,
+            'vl_carryover_limit' => null,
+            'sl_carryover_enabled' => false,
+            'sl_carryover_limit' => null,
+            'opening_vl' => '0.000',
+            'opening_sl' => '0.000',
+            'carryover_vl' => '0.000',
+            'carryover_sl' => '0.000',
+            'manual_opening_adjustment_vl' => '0.000',
+            'manual_opening_adjustment_sl' => '0.000',
+            'manual_opening_reason' => null,
+            'initialized_by' => null,
+            'initialized_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $adjustmentId = DB::table('leave_credit_adjustments')->insertGetId([
+            'snapshot_id' => $snapshotId,
+            'effective_date' => '2026-09-01',
+            'vl_amount' => '0.125',
+            'sl_amount' => '0.000',
+            'reason' => 'Migration fixture',
+            'created_by' => null,
+            'created_at' => now(),
+        ]);
+
+        $migration = require database_path('migrations/2026_10_09_000001_create_leave_credit_revision_reconciliation_tables.php');
+        $migration->up();
+
+        self::assertTrue(Schema::hasTable('employee_leave_credit_authority_revisions'));
+        self::assertTrue(Schema::hasColumn('leave_credit_adjustments', 'authority_revision_id'));
+        self::assertTrue(Schema::hasColumn('leave_credit_adjustments', 'cycle_key'));
+        self::assertSame(1, DB::table('leave_credit_policy_revisions')->count());
+        self::assertSame(1, DB::table('employee_leave_credit_authority_revisions')->count());
+        self::assertSame(1, DB::table('leave_credit_reconciliation_runs')->count(), 'Backfill must record an authority history run.');
+
+        $authority = DB::table('employee_leave_credit_authority_revisions')->first();
+        $adjustment = DB::table('leave_credit_adjustments')->where('id', $adjustmentId)->first();
+        self::assertSame('initialized', $authority->state);
+        self::assertSame((int) $authority->id, (int) $adjustment->authority_revision_id);
+        self::assertSame($authority->cycle_key, $adjustment->cycle_key);
+
+        // M08: a repeated invocation against the already-built disposable
+        // schema must preserve the same authority/reconciliation rows.
+        $migration->up();
+        self::assertSame(1, DB::table('leave_credit_policy_revisions')->count());
+        self::assertSame(1, DB::table('employee_leave_credit_authority_revisions')->count());
+        self::assertSame(1, DB::table('leave_credit_reconciliation_runs')->count());
+        self::assertSame(1, DB::table('leave_credit_adjustments')->where('id', $adjustmentId)->count());
+
+        $migration->down();
+        self::assertTrue(Schema::hasTable('leave_credit_year_snapshots'));
+        self::assertFalse(Schema::hasTable('employee_leave_credit_authority_revisions'));
+        self::assertFalse(Schema::hasColumn('leave_credit_adjustments', 'authority_revision_id'));
+        self::assertSame(1, DB::table('leave_credit_year_snapshots')->where('id', $snapshotId)->count());
+        self::assertSame(1, DB::table('leave_credit_adjustments')->where('id', $adjustmentId)->count());
+
+        $migration->up();
+        self::assertSame(1, DB::table('employee_leave_credit_authority_revisions')->count());
+        self::assertSame(1, DB::table('leave_credit_policy_revisions')->count());
+    }
+
+    public function test_assignment_history_backfill_is_idempotent_and_rollback_scoped(): void
+    {
+        $this->employee(302);
+        $policyId = DB::table('leave_credit_policies')->insertGetId([
+            'name' => 'Assignment history fixture',
+            'description' => null,
+            'accrual_method' => 'monthly',
+            'vl_credit_amount' => '1.000',
+            'sl_credit_amount' => '1.000',
+            'effectivity_basis' => 'calendar_year',
+            'effectivity_month' => null,
+            'annual_proration_method' => null,
+            'vl_carryover_enabled' => false,
+            'vl_carryover_limit' => null,
+            'sl_carryover_enabled' => false,
+            'sl_carryover_limit' => null,
+            'is_active' => true,
+            'created_by' => null,
+            'updated_by' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $assignmentId = DB::table('employee_leave_credit_policy_assignments')->insertGetId([
+            'employee_id' => 302,
+            'policy_id' => $policyId,
+            'effective_from_year' => 2026,
+            'assigned_by' => null,
+            'assigned_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $revisionMigration = require database_path('migrations/2026_10_09_000001_create_leave_credit_revision_reconciliation_tables.php');
+        $revisionMigration->up();
+        $migration = require database_path('migrations/2026_10_09_000002_backfill_leave_credit_policy_history.php');
+        $migration->up();
+        $migration->up();
+
+        self::assertSame(1, DB::table('employee_leave_credit_policy_history')->where('assignment_id', $assignmentId)->count());
+        self::assertSame('backfill', DB::table('employee_leave_credit_policy_history')->where('assignment_id', $assignmentId)->value('action'));
+
+        $migration->down();
+        self::assertSame(0, DB::table('employee_leave_credit_policy_history')->where('assignment_id', $assignmentId)->count());
+    }
+
     private function migration(string $file): object
     {
         return require database_path('migrations/'.$file);

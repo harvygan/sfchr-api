@@ -26,7 +26,7 @@
             <div>
                 <h5 class="mb-0 fw-semibold">Leave Credit Monthly</h5>
                 <div class="small text-muted">This is Monthly Leave Credit Usage / Posted Consumption. Zero means no Leave Credit was consumed or posted in the selected period.</div>
-                <small class="text-muted">Monthly leave credits • Vacation Leave / Sick Leave / Service Incentive Leave</small>
+                <small class="text-muted">Monthly credit source usage / posted consumption • Leave type is not inferred from these source columns.</small>
             </div>
 
             <div class="d-flex align-items-center gap-2">
@@ -107,9 +107,9 @@
                                 <tr>
                                     <th width="90">No.</th>
                                     <th>Name</th>
-                                    <th width="220" class="text-end">Vacation Leave</th>
-                                    <th width="220" class="text-end">Sick Leave</th>
-                                    <th width="220" class="text-end">Service Incentive Leave</th>
+                                    <th width="220" class="text-end">Vacation / VL<br>Source Usage</th>
+                                    <th width="220" class="text-end">Sick / SL<br>Source Usage</th>
+                                    <th width="220" class="text-end">Service Incentive / SIL<br>Source Usage</th>
                                 </tr>
                             </thead>
                             <tbody></tbody>

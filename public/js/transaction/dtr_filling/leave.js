@@ -515,8 +515,11 @@ function viewLeave(id) {
             $('#view_requested_paid').text(requestedPaid.toFixed(3));
             $('#view_requested_unpaid').text(requested.unpaid.toFixed(3));
             $('#view_requested_other').text(requested.other.toFixed(3));
-            $('#view_apply_paid').text(requestedPaid.toFixed(3));
-            $('#view_apply_unpaid').text(requested.unpaid.toFixed(3));
+            const display = row.funding_display || {};
+            const final = display.final || null;
+            const projected = row.current_projection || final || null;
+            $('#view_apply_paid').text(Number(projected?.paid_total ?? requestedPaid).toFixed(3));
+            $('#view_apply_unpaid').text(Number(projected?.unpaid ?? requested.unpaid).toFixed(3));
             $('#view_available_total').text(Number(row.available_total || 0).toFixed(3));
             $('#view_reserved_total').text(Number(row.reserved_total || 0).toFixed(3));
             $('#view_spentname').text(row.spentname || '');
@@ -525,9 +528,8 @@ function viewLeave(id) {
             $('#view_superior_remark').text(row.superior_remark || '');
             $('#view_status').html(renderStatusBadge(row.status || ''));
 
-            const display = row.funding_display || {};
-            const final = display.final || null;
             $('#funding_version').val(row.funding_version || row.requested_funding?.requested_version || 0);
+            $('#approval_fingerprint').val(row.approval_fingerprint || '');
             $('#hr_remark').val(row.hr_remark || '');
             $('#view_final_paid').text(Number(final?.paid_total || 0).toFixed(3));
             $('#view_final_unpaid').text(Number(final?.unpaid || 0).toFixed(3));
@@ -573,6 +575,7 @@ function approveLeave() {
             _token: CSRF,
             id: id,
             funding_version: $('#funding_version').val(),
+            approval_fingerprint: $('#approval_fingerprint').val(),
             hr_remark: $('#hr_remark').val()
         },
         successCallback: function (res) {

@@ -51,6 +51,25 @@ class LeaveCreditBalanceService
             ? CarbonImmutable::instance($asOfDate)
             : CarbonImmutable::parse($asOfDate);
 
+        // Once the revision/reconciliation schema is present, an employee's
+        // current authority revision is the balance boundary. Keep the
+        // legacy path below for employees/fixtures that predate the control
+        // tables so existing compatibility tests remain useful.
+        if (LeaveCreditReconciliationService::hasSchema()
+            && app(LeaveCreditReconciliationService::class)->current((int) $employee->id, $creditYear) !== null) {
+            if ($lock) {
+                EmployeeModel::query()->whereKey($employee->getKey())->lockForUpdate()->firstOrFail();
+            }
+
+            return $this->completeAuthorityBalance(
+                $employee,
+                $creditYear,
+                $asOf,
+                $excludeLeaveRequestId,
+                $includeReservations,
+            );
+        }
+
         if ($lock) {
             EmployeeModel::query()->whereKey($employee->getKey())->lockForUpdate()->firstOrFail();
         }
@@ -345,6 +364,39 @@ class LeaveCreditBalanceService
         $employees = collect($employees)->values();
         if ($employees->isEmpty()) {
             return [];
+        }
+
+        if (LeaveCreditReconciliationService::hasSchema()) {
+            $authoritative = [];
+            $authorityIds = [];
+            foreach ($employees as $employee) {
+                if (app(LeaveCreditReconciliationService::class)->current((int) $employee->id, $creditYear) === null) {
+                    continue;
+                }
+                $authorityIds[(int) $employee->id] = true;
+                $authoritative[(int) $employee->id] = $this->completeAuthorityBalance(
+                    $employee,
+                    $creditYear,
+                    $asOf,
+                    null,
+                    $includeReservations,
+                );
+            }
+            if ($authorityIds !== []) {
+                foreach ($employees as $employee) {
+                    if (isset($authorityIds[(int) $employee->id])) {
+                        continue;
+                    }
+                    $authoritative[(int) $employee->id] = $this->calculate(
+                        $employee,
+                        $creditYear,
+                        $asOf,
+                        null,
+                        $includeReservations,
+                    );
+                }
+                return $authoritative;
+            }
         }
 
         $employeeIds = $employees
@@ -846,6 +898,12 @@ class LeaveCreditBalanceService
             'projected_year_entitlement' => $this->fromUnits($openingVl + $openingSl + $projectedYearVl + $projectedYearSl),
             'projected_year_total_all_buckets' => $this->fromUnits($projectedYearVl + $projectedYearSl + $projectedYearSil),
             'projected_year_entitlement_all_buckets' => $this->fromUnits($openingVl + $openingSl + $openingSil + $projectedYearVl + $projectedYearSl + $projectedYearSil),
+            'earned_total' => $this->fromUnits($earnedVl + $earnedSl + $earnedSil),
+            'consumed_total' => $this->fromUnits($consumedVl + $consumedSl + $consumedSil),
+            'reserved_total' => $this->fromUnits($reservedVl + $reservedSl + $reservedSil),
+            'remaining_total' => $this->fromUnits($remainingVl + $remainingSl + $remainingSil),
+            'available_total' => $this->fromUnits($availableVl + $availableSl + $availableSil),
+            'available_to_file' => $this->fromUnits($availableVl + $availableSl + $availableSil),
             'daily_salary' => $dailySalary,
             'remaining_leave_value' => round(
                 (($remainingValueEligibleVl ? $this->fromUnits($displayRemainingVl) : 0.0)
@@ -1742,6 +1800,36 @@ class LeaveCreditBalanceService
                 ->lockForUpdate()
                 ->get();
         }
+    }
+
+    /** @return array<string, mixed> */
+    private function completeAuthorityBalance(
+        EmployeeModel $employee,
+        int $creditYear,
+        CarbonImmutable $asOf,
+        ?int $excludeLeaveRequestId = null,
+        bool $includeReservations = true,
+    ): array {
+        $balance = app(LeaveCreditReconciliationService::class)->balance(
+            $employee,
+            $creditYear,
+            $asOf,
+            $excludeLeaveRequestId,
+            $includeReservations,
+        );
+        $dailySalary = $this->dailySalary((int) $employee->id);
+        $remainingLeaveValue = round(
+            ((($balance['remaining_value_eligible_vl'] ?? true) ? (float) ($balance['display_remaining_vl'] ?? 0) : 0)
+                + (($balance['remaining_value_eligible_sl'] ?? true) ? (float) ($balance['display_remaining_sl'] ?? 0) : 0)
+                + (($balance['remaining_value_eligible_sil'] ?? false) ? (float) ($balance['display_remaining_sil'] ?? 0) : 0))
+                * $dailySalary,
+            2,
+        );
+
+        return array_replace($balance, [
+            'daily_salary' => $dailySalary,
+            'remaining_leave_value' => $remainingLeaveValue,
+        ]);
     }
 
     private function hasSilTransactionSchema(): bool

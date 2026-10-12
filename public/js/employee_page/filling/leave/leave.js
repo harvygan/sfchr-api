@@ -289,22 +289,26 @@ $(function () {
     }
 
     function updateBalanceView(data) {
+        const sl = parseFloat(data?.available_sl || 0);
+        const vl = parseFloat(data?.available_vl || 0);
+        const sil = parseFloat(data?.available_sil || 0);
+        const total = sl + vl + sil;
+
         currentLeaveBalance = {
             configured: Boolean(data?.configured),
             integrity_error: Boolean(data?.integrity_error),
             domain_version: data?.domain_version ?? null,
             is_sil_aware: Boolean(data?.is_sil_aware),
-            available_vl: parseFloat(data?.available_vl || 0),
-            available_sl: parseFloat(data?.available_sl || 0),
-            available_sil: parseFloat(data?.available_sil || 0)
+            available_vl: vl,
+            available_sl: sl,
+            available_sil: sil
         };
 
         $('#remaining_total').text(parseFloat(data?.remaining_total || 0).toFixed(3));
-        $('#available_total').text(parseFloat(data?.available_total || 0).toFixed(3));
+        $('#available_total').text(parseFloat(data?.available_total ?? (currentLeaveBalance.is_sil_aware ? total : sl + vl)).toFixed(3));
         $('#remaining_leave_value').text(`PHP ${parseFloat(data?.remaining_leave_value || 0).toFixed(2)}`);
         $('#balance_as_of').text(data?.balance_as_of || DEFAULTS.balanceMonth || '');
 
-        $('.leave-sil-column').toggleClass('d-none', !currentLeaveBalance.is_sil_aware);
         const warning = String(data?.warning || '').trim();
         $('#leaveCreditWarning').toggleClass('d-none', warning === '').text(warning);
         applyLeaveTypeAvailability();
@@ -314,6 +318,12 @@ $(function () {
         // SIL visibility is a server-authoritative domain/setup rule. Credit
         // balances never disable a leave type; an empty SIL bucket is handled
         // by the pooled funding allocator and its unpaid remainder.
+        const vlUnavailable = currentLeaveBalance.available_vl < 0;
+        const slUnavailable = currentLeaveBalance.available_sl < 0;
+        const silUnavailable = currentLeaveBalance.available_sil < 0;
+        $('#leave_vacation').prop('disabled', vlUnavailable);
+        $('#leave_sick').prop('disabled', slUnavailable);
+        $('#leave_forced').prop('disabled', currentLeaveBalance.is_sil_aware ? silUnavailable : vlUnavailable);
         $('#leaveServiceIncentiveChoice')
             .toggleClass('leave-hidden', !currentLeaveBalance.is_sil_aware)
             .find('input[name="leave_type"]')
@@ -802,7 +812,7 @@ $(function () {
             .done(function (res) {
                 const data = res?.data || {};
                 const requested = data.funding_display?.requested || {};
-                const final = data.funding_display?.final;
+                const primary = data.primary_funding || requested;
                 const effect = data.dtr_effect || {};
 
                 $('#leaveDetailType').text(data.leave_type || 'Leave request');
@@ -813,10 +823,9 @@ $(function () {
                     : formatLeaveAmount(data.number_of_working_days));
                 $('#leaveDetailStatus').html(renderStatus(data.status || 'Unknown'));
                 $('#leaveDetailDtrEffect').text(effect.status || 'Pending HR Approval');
-                $('#leaveDetailRequestedFunding').html(renderFundingAmounts(requested));
-                $('#leaveDetailFinalFunding').html(final
-                    ? renderFundingAmounts(final)
-                    : '<div class="leave-detail-pending"><i class="fas fa-clock" aria-hidden="true"></i><span>Pending HR approval</span></div>');
+                $('#leaveDetailPrimaryFundingLabel').text(data.primary_funding_label || 'Current Projected Funding');
+                $('#leaveDetailPrimaryFunding').html(renderFundingAmounts(primary));
+                $('#leaveDetailHistoricalFunding').html(renderFundingAmounts(requested));
                 $('#leaveDetailSchedule').html(renderEmployeeReviewRows(data.schedule_review || {}));
 
                 leaveDetailsModalInstance?.show();

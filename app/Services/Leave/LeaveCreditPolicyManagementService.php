@@ -6,6 +6,7 @@ namespace App\Services\Leave;
 
 use App\Models\LeaveCreditPolicy;
 use App\Models\LeaveCreditPolicySetting;
+use App\Services\Leave\LeaveCreditReconciliationService;
 use App\Support\Leave\LeaveMonetizationClassification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -33,9 +34,12 @@ final class LeaveCreditPolicyManagementService
     /** @param array<string, mixed> $input */
     public function update(LeaveCreditPolicy $policy, array $input, int $actorUserId): LeaveCreditPolicy
     {
+        $revisionScope = $input['revision_scope'] ?? null;
+        $revisionYear = (int) ($input['credit_year'] ?? now()->year);
+        $revisionReason = trim((string) ($input['revision_reason'] ?? ''));
         $data = $this->withoutUnsupportedMonetizationFields($this->normalize($input));
 
-        return DB::transaction(function () use ($policy, $data, $actorUserId): LeaveCreditPolicy {
+        return DB::transaction(function () use ($policy, $data, $actorUserId, $revisionScope, $revisionYear, $revisionReason): LeaveCreditPolicy {
             $locked = LeaveCreditPolicy::query()
                 ->whereKey($policy->getKey())
                 ->lockForUpdate()
@@ -68,7 +72,38 @@ final class LeaveCreditPolicyManagementService
 
             $isCurrentDefault = $setting !== null
                 && (int) $setting->default_policy_id === (int) $locked->getKey();
-            if (($isCurrentDefault || $hasAssignment) && $this->hasImmutableEntitlementChange($locked, $data)) {
+            $materialChange = $this->hasImmutableEntitlementChange($locked, $data);
+            $revisionSchema = LeaveCreditReconciliationService::hasSchema();
+            if ($materialChange && $revisionSchema) {
+                if (! in_array($revisionScope, ['current_year', 'next_year'], true)) {
+                    throw ValidationException::withMessages([
+                        'revision_scope' => ['Choose whether this material policy change applies to the current year or the next credit year.'],
+                    ]);
+                }
+                if ($revisionReason === '') {
+                    throw ValidationException::withMessages([
+                        'revision_reason' => ['A reason is required for a material policy revision.'],
+                    ]);
+                }
+                if ($revisionScope === 'next_year' && $revisionYear <= (int) now()->year) {
+                    throw ValidationException::withMessages([
+                        'credit_year' => ['Next-year policy revisions must target a future credit year.'],
+                    ]);
+                }
+
+                // Freeze the old live policy as the current-year baseline
+                // before changing the mutable policy row. This prevents a
+                // next-year edit from changing current-year resolution.
+                app(LeaveCreditReconciliationService::class)->ensurePolicyRevision(
+                    $locked,
+                    (int) now()->year,
+                    $actorUserId,
+                    'baseline',
+                    null,
+                    'Current-year baseline before policy revision.',
+                );
+            }
+            if (($isCurrentDefault || $hasAssignment) && $materialChange && ! $revisionSchema) {
                 throw ValidationException::withMessages([
                     'accrual_method' => ['Clear or change the current policy references before changing entitlement authority.'],
                 ]);
@@ -78,8 +113,21 @@ final class LeaveCreditPolicyManagementService
             $locked->updated_by = $actorUserId;
             $locked->save();
 
+            if ($materialChange && $revisionSchema) {
+                $targetYear = $revisionScope === 'current_year' ? (int) now()->year : $revisionYear;
+                app(LeaveCreditReconciliationService::class)->applyPolicyRevision(
+                    $locked->fresh(),
+                    $targetYear,
+                    $actorUserId,
+                    (string) $revisionScope,
+                    $revisionReason,
+                    null,
+                    true,
+                );
+            }
+
             return $locked->fresh();
-        });
+        }, 3);
     }
 
     public function setCompanyDefault(LeaveCreditPolicy $policy, int $actorUserId): LeaveCreditPolicySetting

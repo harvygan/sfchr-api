@@ -194,6 +194,7 @@
             @csrf
             <input type="hidden" id="leave_action_id">
             <input type="hidden" id="funding_version" value="0">
+            <input type="hidden" id="approval_fingerprint" value="">
 
             <div class="modal-header">
                 <div class="lf-modal-title">
@@ -252,7 +253,7 @@
                             </div>
 
                             <div>
-                                <div class="lf-section-title">Application &amp; Automatic Funding</div>
+                                <div class="lf-section-title">Current Projected Final Funding</div>
                                 <div class="lf-credit-strip lf-credit-strip-3">
                                     <div><span>Total Leave Days</span><strong id="view_apply_total"></strong></div>
                                     <div><span>Paid</span><strong id="view_apply_paid"></strong></div>
@@ -271,7 +272,7 @@
                             </div>
 
                             <div>
-                                <div class="lf-section-title">Employee Requested Funding</div>
+                                <div class="lf-section-title">Employee Requested Funding (Funding at Filing)</div>
                                 <div class="lf-credit-strip">
                                     <div><span>Paid</span><strong id="view_requested_paid"></strong></div>
                                     <div><span>Unpaid</span><strong id="view_requested_unpaid"></strong></div>
@@ -290,8 +291,8 @@
                             <div>
                                 <div class="lf-section-title">Current Credit Context</div>
                                 <div class="lf-balance-list">
-                                    <div class="lf-balance-row"><span>Available pooled credit</span><strong id="view_available_total"></strong></div>
-                                    <div class="lf-balance-row"><span>Reserved pooled credit</span><strong id="view_reserved_total"></strong></div>
+                                    <div class="lf-balance-row"><span>Available for this request</span><strong id="view_available_total"></strong></div>
+                                    <div class="lf-balance-row"><span>Other active reservations</span><strong id="view_reserved_total"></strong></div>
                                 </div>
                             </div>
 

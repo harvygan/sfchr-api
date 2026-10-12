@@ -97,6 +97,11 @@
         window.removeEventListener('resize', onResize);
         window.clearTimeout(resizeTimer);
         if (frame !== null) window.cancelAnimationFrame(frame);
+        const scrollBody = container.querySelector('.dt-scroll-body');
+        if (scrollBody) {
+          scrollBody.style.maxHeight = '';
+          scrollBody.style.height = '';
+        }
         bindings.delete(container);
       },
     };

@@ -101,6 +101,12 @@
                 <th width="70">No.</th>
                 <th width="260">Employee</th>
                 <th width="190">Status / Source</th>
+                <th width="120" class="text-end">Entitlement</th>
+                <th width="120" class="text-end">Consumed</th>
+                <th width="120" class="text-end">Funded / Paid</th>
+                <th width="120" class="text-end">Unfunded / Unpaid</th>
+                <th width="120" class="text-end">Reserved</th>
+                <th width="120" class="text-end">Available</th>
                 <th width="150" class="text-end">Opening<br>VL / SL / SIL</th>
                 <th width="150" class="text-end">Accrued<br>VL / SL / SIL</th>
                 <th width="150" class="text-end">Adjustments<br>VL / SL / SIL</th>

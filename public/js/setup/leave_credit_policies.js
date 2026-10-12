@@ -11,6 +11,21 @@
   let editingPolicy = null;
   let operationalPolicy = null;
   let operationalPreview = null;
+
+  const materialRevisionFields = [
+    'accrual_method', 'vl_credit_amount', 'sl_credit_amount', 'sil_credit_amount',
+    'effectivity_basis', 'effectivity_month', 'annual_proration_method',
+    'vl_carryover_mode', 'vl_carryover_limit', 'sl_carryover_mode', 'sl_carryover_limit',
+    'sil_carryover_mode', 'sil_carryover_limit',
+  ];
+  const operationalSettingsFields = [
+    'remaining_value_eligible_vl', 'remaining_value_eligible_sl', 'remaining_value_eligible_sil',
+    'dtr_leave_credit_conversion_enabled', 'dtr_leave_credit_conversion_eligible_vl',
+    'dtr_leave_credit_conversion_eligible_sl', 'dtr_leave_credit_conversion_eligible_sil',
+    'monetization_enabled', 'monetization_cutoff_month', 'monetization_payroll_cutoff',
+    'monetization_eligible_vl', 'monetization_eligible_sl', 'monetization_eligible_sil',
+    'monetization_classification',
+  ];
   let policyTable = null;
   let defaultPolicyId = config.defaultPolicyId === null || config.defaultPolicyId === undefined
     ? null
@@ -183,6 +198,29 @@
     return Number.isFinite(amount) ? amount.toFixed(3) : '0.000';
   }
 
+  function sameValue(left, right) {
+    return String(left ?? '') === String(right ?? '');
+  }
+
+  function checkedValue(field) {
+    return field?.checked ? '1' : '0';
+  }
+
+  function hasMaterialRevisionChange(policy, body) {
+    if (!policy) return false;
+    return materialRevisionFields.some(field => !sameValue(policy?.[field], body?.[field]));
+  }
+
+  function hasOperationalSettingsChange(policy, body, policyForm) {
+    if (!policy) return false;
+    return operationalSettingsFields.some(field => {
+      const checkbox = policyForm?.querySelector(`input[type="checkbox"][name="${field}"]`);
+      const next = checkbox ? checkedValue(checkbox) : body?.[field];
+      const previous = typeof policy?.[field] === 'boolean' ? (policy[field] ? '1' : '0') : policy?.[field];
+      return !sameValue(previous, next);
+    });
+  }
+
   function carryoverLabel(policy, bucket) {
     const mode = policy[`${bucket}_carryover_mode`];
     if (mode === 'unlimited') return 'Unlimited';
@@ -305,8 +343,10 @@
       lengthChange: true,
       autoWidth: false,
       responsive: false,
-      scrollX: false,
-      dom: 't',
+      scrollX: true,
+      scrollY: window.LeaveCreditDataTableViewport?.initialHeight,
+      scrollCollapse: true,
+      layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
       pageLength: 10,
       lengthMenu: [10, 25, 50, 100],
       order: [[0, 'asc']],
@@ -321,6 +361,7 @@
         { targets: 5, orderable: false, searchable: false, className: 'text-end' },
       ],
     });
+    window.LeaveCreditDataTableViewport?.bind(dataTable);
     window.LeaveCreditDataTableFooter?.bind(dataTable);
     return dataTable;
   }
@@ -443,6 +484,16 @@
 
   function syncForm() {
     if (!form) return;
+    const revisionOptions = document.getElementById('leaveCreditPolicyRevisionOptions');
+    const revisionScope = form.elements.revision_scope;
+    const revisionYear = form.elements.credit_year;
+    const revisionReason = form.elements.revision_reason;
+    const editing = Boolean(editingPolicy);
+    revisionOptions?.classList.toggle('d-none', !editing);
+    [revisionScope, revisionYear, revisionReason].forEach(field => { if (field) field.disabled = !editing; });
+    if (editing && revisionScope?.value === 'next_year' && revisionYear && !revisionYear.value) {
+      revisionYear.value = String(new Date().getFullYear() + 1);
+    }
     const accrual = form.elements.accrual_method.value;
     const effectivity = form.elements.effectivity_basis.value;
     const annual = accrual === 'annual_upfront';
@@ -534,6 +585,9 @@
     form.querySelector('input[type="checkbox"][name="dtr_leave_credit_conversion_eligible_sl"]').checked = Boolean(policy?.dtr_leave_credit_conversion_eligible_sl);
     form.querySelector('input[type="checkbox"][name="dtr_leave_credit_conversion_eligible_sil"]').checked = Boolean(policy?.dtr_leave_credit_conversion_eligible_sil);
     form.elements.is_active.value = policy ? (policy.is_active ? '1' : '0') : '1';
+    if (form.elements.revision_scope) form.elements.revision_scope.value = 'current_year';
+    if (form.elements.credit_year) form.elements.credit_year.value = String(new Date().getFullYear());
+    if (form.elements.revision_reason) form.elements.revision_reason.value = '';
     document.getElementById('leaveCreditPolicyErrors')?.classList.add('d-none');
     syncForm();
     refreshPolicySelect2();
@@ -578,7 +632,8 @@
       const locked = document.getElementById('leaveCreditOperationalSettingsLocked');
       const applyButton = document.getElementById('applyLeaveCreditOperationalSettingsButton');
       if (summary) {
-        summary.textContent = `Eligible snapshots: ${operationalPreview?.eligible_snapshots || 0}. Will update: ${operationalPreview?.will_update || 0}. Locked monetization: ${operationalPreview?.locked_monetization || 0}. Skipped: ${operationalPreview?.skipped || 0}.`;
+        summary.textContent = operationalPreview?.no_op_reason
+          || `Eligible snapshots: ${operationalPreview?.eligible_snapshots || 0}. Will update: ${operationalPreview?.will_update || 0}. Locked monetization: ${operationalPreview?.locked_monetization || 0}. Skipped: ${operationalPreview?.skipped || 0}.`;
       }
       const lockedDetails = (operationalPreview?.details || [])
         .filter(detail => detail.monetization_locked || detail.skip_reason)
@@ -639,9 +694,34 @@
     });
     delete body.id;
     const wasEditing = Boolean(editingPolicy);
+    const materialChange = hasMaterialRevisionChange(editingPolicy, body);
+    const operationalChange = hasOperationalSettingsChange(editingPolicy, body, form);
     const url = wasEditing ? policyUrl(config.routes?.update, editingPolicy.id) : config.routes?.store;
     const method = wasEditing ? 'PUT' : 'POST';
     try {
+      if (materialChange && !String(body.revision_reason || '').trim()) {
+        const reasonField = form.elements.revision_reason;
+        reasonField?.focus();
+        const validationError = new Error('A reason is required for a material policy revision.');
+        validationError.status = 422;
+        validationError.payload = { message: validationError.message, errors: { revision_reason: [validationError.message] } };
+        throw validationError;
+      }
+      if (materialChange && config.routes?.revisionPreview) {
+        const scope = String(body.revision_scope || 'current_year');
+        const year = Number(body.credit_year || new Date().getFullYear());
+        const previewPayload = await request(policyUrl(config.routes.revisionPreview, editingPolicy.id), {
+          method: 'POST', body: JSON.stringify({ scope, credit_year: year })
+        });
+        const impact = previewPayload.data || {};
+        const confirmation = await showAlertOptions({
+          icon: 'warning',
+          title: scope === 'current_year' ? 'Apply current-year policy revision?' : 'Schedule next-year policy revision?',
+          text: `Affected initialized employees: ${impact.affected || 0}. Historical consumption: ${formatAmount((impact.consumed_units || 0) / 1000)} days. Pending reservations will be repriced; released payroll impacts require correction records.`,
+          showCancelButton: true, confirmButtonText: scope === 'current_year' ? 'Reconcile Current Year' : 'Schedule Revision', cancelButtonText: 'Cancel'
+        });
+        if (confirmation.isConfirmed !== true) return;
+      }
       const payload = await request(url, { method, body: JSON.stringify(body) });
       if (!payload.data || payload.data.id === undefined) {
         throw new Error('The server returned an incomplete policy.');
@@ -653,7 +733,7 @@
         wasEditing ? 'Updated' : 'Saved',
         payload.message || (wasEditing ? 'Policy updated successfully.' : 'Policy created successfully.')
       );
-      if (wasEditing) openOperationalSettings(findPolicy(payload.data.id));
+      if (wasEditing && operationalChange) openOperationalSettings(findPolicy(payload.data.id));
     } catch (error) {
       showErrors(error);
     }
@@ -704,6 +784,7 @@
 
   initializePolicySelect2();
   policyTable = initializePolicyDataTable();
+  window.LeaveCreditDataTableViewport?.bind(policyTable);
   updateDefaultSummary(findPolicy(defaultPolicyId));
   syncDefaultSelector();
   bindPolicySearch();
@@ -723,6 +804,11 @@
   document.getElementById('previewLeaveCreditOperationalSettingsButton')?.addEventListener('click', loadOperationalPreview);
   document.getElementById('applyLeaveCreditOperationalSettingsButton')?.addEventListener('click', applyOperationalSettings);
   form?.addEventListener('submit', savePolicy);
+  form?.elements.revision_scope?.addEventListener('change', event => {
+    const year = form.elements.credit_year;
+    if (event.target.value === 'next_year' && year) year.value = String(new Date().getFullYear() + 1);
+    syncForm();
+  });
   const $ = window.jQuery;
   if ($) {
     // Select2 emits its change events through jQuery, so bind the conditional

@@ -31,7 +31,7 @@ function initializeTable() {
         dom: 't',
         columnDefs: [
             {
-                targets: [3, 4, 5, 6, 7, 8, 9, 10],
+                targets: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
                 className: 'text-end lcs-num'
             },
             {
@@ -193,6 +193,12 @@ function render(rows) {
             escapeHtml(row.employee_name ?? ''),
             `<div class="fw-semibold">${escapeHtml(row.status ?? 'Not Initialized')}</div>
              <small class="text-muted">${escapeHtml(row.source_display ?? row.source_label ?? row.policy_name_snapshot ?? '—')}</small>`,
+            displayNum(row.entitlement),
+            displayNum(row.consumed),
+            displayNum(row.funded),
+            displayNum(row.unfunded),
+            displayNum(row.reserved),
+            displayNum(row.available),
             bucketCell(row.opening_vl, row.opening_sl, row.opening_sil, row.is_sil_aware),
             bucketCell(row.accrued_vl, row.accrued_sl, row.accrued_sil, row.is_sil_aware),
             bucketCell(row.adjustment_vl, row.adjustment_sl, row.adjustment_sil, row.is_sil_aware),

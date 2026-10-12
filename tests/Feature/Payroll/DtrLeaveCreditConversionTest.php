@@ -1079,6 +1079,47 @@ final class DtrLeaveCreditConversionTest extends TestCase
         self::assertSame(1.000, (float) DB::table('dtr_leave_credit_conversions')->sum('leave_units'));
     }
 
+    public function test_rowell_equivalent_pooled_preview_and_post_use_all_current_dtr_sources(): void
+    {
+        $this->prepareControllerSourceSchema();
+        $employee = $this->employee(960, 1960, 2, '9.000');
+        DB::table('leave_credit_year_snapshots')->where('employee_id', $employee->id)->update([
+            'opening_vl' => '8.000',
+            'opening_sl' => '9.000',
+            'opening_sil' => '9.000',
+            'dtr_leave_credit_conversion_enabled' => true,
+            'dtr_leave_credit_conversion_bucket' => null,
+            'dtr_leave_credit_conversion_eligible_vl' => true,
+            'dtr_leave_credit_conversion_eligible_sl' => true,
+            'dtr_leave_credit_conversion_eligible_sil' => true,
+        ]);
+        $this->rawIncident($employee, '2026-09-15', 16);
+
+        $allocations = app(DtrMinuteAllocationService::class);
+        $conversionCountBefore = DB::table('dtr_leave_credit_conversions')->count();
+        $allocationCountBefore = DB::table('dtr_minute_allocations')->count();
+        $preview = $allocations->previewLeave($employee, '2026-09-01', '2026-09-15', 16, null, 2026);
+
+        self::assertSame(26.0, (float) $preview['total_available_leave_credit']);
+        self::assertSame(16, (int) $preview['requested_minutes']);
+        self::assertSame(0.033, (float) $preview['leave_credit_to_use']);
+        self::assertSame(25.967, (float) $preview['remaining_after_posting']);
+        self::assertSame(0, (int) $preview['uncovered_minutes']);
+        self::assertTrue((bool) $preview['can_post']);
+        self::assertSame($conversionCountBefore, DB::table('dtr_leave_credit_conversions')->count());
+        self::assertSame($allocationCountBefore, DB::table('dtr_minute_allocations')->count());
+
+        $posted = $allocations->allocateLeave($employee, '2026-09-01', '2026-09-15', 16, null, 2026, 9, '1', 77, 'rowell-equivalent-16-minutes');
+        self::assertSame(16, (int) $posted['allocated_minutes']);
+        self::assertSame('0.033', (string) DB::table('dtr_leave_credit_conversions')->where('employee_id', $employee->id)->value('leave_units'));
+        $after = app(\App\Services\Leave\LeaveCreditBalanceService::class)
+            ->calculate($employee, 2026, '2026-09-15');
+        self::assertSame(25.967, round(
+            (float) $after['available_vl'] + (float) $after['available_sl'] + (float) $after['available_sil'],
+            3,
+        ));
+    }
+
     public function test_two_leave_batches_group_by_user_operation_and_drive_frame_status(): void
     {
         $this->prepareControllerSourceSchema();

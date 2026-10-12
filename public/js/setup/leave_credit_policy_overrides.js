@@ -187,14 +187,17 @@
       lengthChange: true,
       autoWidth: false,
       responsive: false,
-      scrollX: false,
-      dom: 't',
+      scrollX: true,
+      scrollY: window.LeaveCreditDataTableViewport?.initialHeight,
+      scrollCollapse: true,
+      layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
       pageLength: 10,
       lengthMenu: [10, 25, 50, 100],
       order: [[0, 'asc']],
       language: { emptyTable: 'No employee policy overrides configured yet.', info: 'Showing _START_ to _END_ of _TOTAL_ entries', infoEmpty: 'Showing 0 to 0 of 0 entries', lengthMenu: '_MENU_ entries per page' },
       columnDefs: [{ targets: 5, orderable: false, searchable: false, className: 'text-end' }],
     });
+    window.LeaveCreditDataTableViewport?.bind(dataTable);
     window.LeaveCreditDataTableFooter?.bind(dataTable);
     return dataTable;
   }
@@ -338,6 +341,7 @@
   initializeEmployeeFilters();
   registerEmployeeFilters();
   assignmentTable = initializeDataTable();
+  window.LeaveCreditDataTableViewport?.bind(assignmentTable);
   resetForm();
 
   const search = document.getElementById('leaveCreditPolicyOverrideSearch');

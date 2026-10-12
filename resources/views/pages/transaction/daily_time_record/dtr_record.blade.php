@@ -1228,35 +1228,6 @@
                 <div class="form-text mt-3">The preview uses server-verified balances. Posting checks the balance again before saving.</div>
               </div>
             </div>
-            <div class="late-leave-panel mb-3 d-none" id="lateLeaveCreditBalances">
-              <div class="late-leave-section-title mb-2">
-                <span class="dtr-section-icon" aria-hidden="true"><i class="fas fa-wallet"></i></span>
-                <div>
-                  <div class="fw-semibold">Employee leave-credit balances</div>
-                  <div class="small text-muted">Select a card to choose the leave type. Remaining is the current balance; Available is the amount that can be posted.</div>
-                </div>
-              </div>
-              <div class="late-leave-balance-grid">
-                <button type="button" class="late-leave-bucket-card" data-bucket="vl" aria-pressed="false">
-                  <span class="bucket-card-header"><span>Vacation Leave</span><span class="bucket-card-code">VL</span></span>
-                  <span class="bucket-card-metric"><span>Remaining</span><strong id="lateLeaveCreditVlRemaining">0.000</strong></span>
-                  <span class="bucket-card-metric"><span>Available</span><strong id="lateLeaveCreditVlAvailable">0.000</strong></span>
-                  <span class="bucket-card-metric bucket-card-after"><span>After posting</span><strong id="lateLeaveCreditVlAfter">0.000</strong></span>
-                </button>
-                <button type="button" class="late-leave-bucket-card" data-bucket="sl" aria-pressed="false">
-                  <span class="bucket-card-header"><span>Sick Leave</span><span class="bucket-card-code">SL</span></span>
-                  <span class="bucket-card-metric"><span>Remaining</span><strong id="lateLeaveCreditSlRemaining">0.000</strong></span>
-                  <span class="bucket-card-metric"><span>Available</span><strong id="lateLeaveCreditSlAvailable">0.000</strong></span>
-                  <span class="bucket-card-metric bucket-card-after"><span>After posting</span><strong id="lateLeaveCreditSlAfter">0.000</strong></span>
-                </button>
-                <button type="button" class="late-leave-bucket-card" id="lateLeaveCreditSilBalance" data-bucket="sil" aria-pressed="false">
-                  <span class="bucket-card-header"><span>Service Incentive Leave</span><span class="bucket-card-code">SIL</span></span>
-                  <span class="bucket-card-metric"><span>Remaining</span><strong id="lateLeaveCreditSilRemaining">0.000</strong></span>
-                  <span class="bucket-card-metric"><span>Available</span><strong id="lateLeaveCreditSilAvailable">0.000</strong></span>
-                  <span class="bucket-card-metric bucket-card-after"><span>After posting</span><strong id="lateLeaveCreditSilAfter">0.000</strong></span>
-                </button>
-              </div>
-            </div>
             <div class="late-leave-panel late-leave-source-panel mb-3">
               <div class="late-leave-section-title mb-2">
                 <span class="dtr-section-icon" aria-hidden="true"><i class="fas fa-list-alt"></i></span>

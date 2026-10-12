@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Report;
 
+use App\Models\EmployeeModel;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
@@ -78,7 +79,8 @@ class LeaveReportDataService
             ]);
         }
 
-        $employees = DB::table('employee as e')
+        $employees = EmployeeModel::query()
+            ->from('employee as e')
             ->leftJoin('combranch as b', 'b.id', '=', 'e.branch')
             ->leftJoin('comoffice as d', 'd.id', '=', 'e.dept')
             ->when($filters['branch_id'] ?? null, fn ($q, $v) => $q->where('e.branch', $v))
@@ -122,11 +124,12 @@ class LeaveReportDataService
 
         $normalized = collect();
         if (Schema::hasTable('dtr_leave_credit_conversions')) {
+            $hasPostingMode = Schema::hasColumn('dtr_leave_credit_conversions', 'posting_mode');
             $normalized = DB::table('dtr_leave_credit_conversions')
                 ->whereIn('employee_id', $ids)
                 ->whereBetween('source_date', [$from->toDateString(), $to->toDateString()])
                 ->where('status', 'active')
-                ->where('posting_mode', 'leave_credit')
+                ->when($hasPostingMode, fn ($q) => $q->where('posting_mode', 'leave_credit'))
                 ->get(['employee_id', 'source_date', 'bucket', 'leave_units'])
                 ->groupBy('employee_id');
         }
@@ -137,7 +140,7 @@ class LeaveReportDataService
             $canonicalLeave = collect($leave->get($employee->id, []))->map(function ($row) use ($hasBucket): array {
                 return [
                     'dateeffect' => $row->dateeffect,
-                    'buckets' => $this->canonicalConsumedBuckets($row, $hasBucket),
+                    'buckets' => $this->sourceUsageBuckets($row, $hasBucket),
                 ];
             });
             $paidLeave = $canonicalLeave
@@ -152,15 +155,9 @@ class LeaveReportDataService
                 ->all();
             $balance = $creditRows[(int) $employee->id] ?? [];
             $configured = (bool) ($balance['configured'] ?? false);
-            $earned = $configured
-                ? round((float) $balance['earned_vl'] + (float) $balance['earned_sl'] + (float) ($balance['earned_sil'] ?? 0), 3)
-                : null;
-            $remaining = $configured
-                ? round((float) $balance['remaining_vl'] + (float) $balance['remaining_sl'] + (float) ($balance['remaining_sil'] ?? 0), 3)
-                : null;
-            $available = $configured
-                ? round((float) $balance['available_vl'] + (float) $balance['available_sl'] + (float) ($balance['available_sil'] ?? 0), 3)
-                : null;
+            $earned = $configured ? ($balance['entitlement'] ?? $balance['earned_total'] ?? null) : null;
+            $remaining = $configured ? ($balance['remaining_total'] ?? null) : null;
+            $available = $configured ? ($balance['available'] ?? $balance['available_to_file'] ?? $balance['available_total'] ?? null) : null;
 
             return [
                 'employee_id' => (int) $employee->id,
@@ -172,7 +169,7 @@ class LeaveReportDataService
                 'paid_leave' => $this->normalizePaidLeave($paidLeave),
                 'paid_leave_sil' => collect($leave->get($employee->id, []))
                     ->filter(function ($row) use ($hasBucket): bool {
-                        $buckets = $this->canonicalConsumedBuckets($row, $hasBucket);
+                        $buckets = $this->sourceUsageBuckets($row, $hasBucket);
                         return $buckets['sil'] > 0;
                     })
                     ->map(fn ($row): string => Carbon::parse($row->dateeffect)->format('Y-m-d'))
@@ -186,6 +183,11 @@ class LeaveReportDataService
                 'source_label' => $balance['source_label'] ?? null,
                 'source_display' => $balance['source_display'] ?? $balance['source_label'] ?? null,
                 'policy_name_snapshot' => $balance['policy_name_snapshot'] ?? null,
+                'policy_id' => $balance['policy_id'] ?? null,
+                'policy_revision_id' => $balance['policy_revision_id'] ?? null,
+                'authority_state' => $balance['authority_state'] ?? null,
+                'authority_revision' => $balance['authority_revision'] ?? null,
+                'authority_revision_id' => $balance['authority_revision_id'] ?? null,
                 'credit_year' => $to->year,
                 'as_of_date' => $balance['as_of_date'] ?? $to->toDateString(),
                 'opening_vl' => $balance['opening_vl'] ?? null,
@@ -203,6 +205,12 @@ class LeaveReportDataService
                 'consumed_vl' => $balance['consumed_vl'] ?? null,
                 'consumed_sl' => $balance['consumed_sl'] ?? null,
                 'consumed_sil' => $balance['consumed_sil'] ?? null,
+                'entitlement' => $balance['entitlement'] ?? $balance['earned_total'] ?? null,
+                'consumed' => $balance['consumed'] ?? $balance['consumed_total'] ?? null,
+                'funded' => $balance['funded'] ?? $balance['funded_total'] ?? null,
+                'unfunded' => $balance['unfunded'] ?? $balance['unfunded_total'] ?? null,
+                'reserved' => $balance['reserved'] ?? $balance['reserved_total'] ?? null,
+                'available' => $balance['available'] ?? $balance['available_to_file'] ?? $balance['available_total'] ?? null,
                 'remaining_vl' => $balance['remaining_vl'] ?? null,
                 'remaining_sl' => $balance['remaining_sl'] ?? null,
                 'remaining_sil' => $balance['remaining_sil'] ?? null,
@@ -231,8 +239,16 @@ class LeaveReportDataService
         return $this->creditReportData ?? app(LeaveCreditReportDataService::class);
     }
 
-    /** @return array{sl: float, vl: float, sil: float} */
-    private function canonicalConsumedBuckets(object $row, bool $hasBucket): array
+    /**
+     * Resolve a factual leave-consumption row into source buckets.
+     *
+     * A null leave_credit_bucket is the legacy/pooled source shape. It does
+     * not mean SIL is absent, so all persisted source columns must be kept.
+     * An explicit bucket remains authoritative for bucket-specific rows.
+     *
+     * @return array{sl: float, vl: float, sil: float}
+     */
+    public function sourceUsageBuckets(object $row, bool $hasBucket = true): array
     {
         $sl = (float) ($row->sl ?? 0);
         $vl = (float) ($row->vl ?? 0);
@@ -242,11 +258,16 @@ class LeaveReportDataService
             return ['sl' => $sl, 'vl' => $vl, 'sil' => $sil];
         }
 
-        return match (strtolower((string) ($row->leave_credit_bucket ?? ''))) {
+        $bucket = strtolower(trim((string) ($row->leave_credit_bucket ?? '')));
+        if ($bucket === '') {
+            return ['sl' => $sl, 'vl' => $vl, 'sil' => $sil];
+        }
+
+        return match ($bucket) {
             'vl' => ['sl' => 0.0, 'vl' => $vl, 'sil' => 0.0],
             'sl' => ['sl' => $sl, 'vl' => 0.0, 'sil' => 0.0],
             'sil' => ['sl' => 0.0, 'vl' => 0.0, 'sil' => $sil],
-            default => ['sl' => $sl, 'vl' => $vl, 'sil' => 0.0],
+            default => ['sl' => $sl, 'vl' => $vl, 'sil' => $sil],
         };
     }
 }

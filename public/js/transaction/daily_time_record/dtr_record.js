@@ -46,6 +46,7 @@ let lateLeaveCreditState = {
     salaryRemainingMinutes: 0,
     breakdown: [],
     available: { vl: 0, sl: 0, sil: 0 },
+    availableTotal: 0,
     remaining: { vl: 0, sl: 0, sil: 0 }
 };
 
@@ -1794,6 +1795,7 @@ function fillLatePostModal(data) {
             sl: Number(leaveCredit.available_sl ?? 0),
             sil: Number(leaveCredit.available_sil ?? 0)
         },
+        availableTotal: Number(leaveCredit.available_total ?? leaveCredit.dtr_available_total ?? 0),
         remaining: {
             vl: Number(leaveCredit.remaining_vl ?? 0),
             sl: Number(leaveCredit.remaining_sl ?? 0),
@@ -1803,17 +1805,6 @@ function fillLatePostModal(data) {
     if (lateLeaveCreditState.eligibleBuckets.length === 0 && lateLeaveCreditState.bucket) {
         lateLeaveCreditState.eligibleBuckets = [lateLeaveCreditState.bucket];
     }
-    $('#lateLeaveCreditVlRemaining').text(Number(leaveCredit.remaining_vl ?? 0).toFixed(3));
-    $('#lateLeaveCreditVlAvailable').text(Number(leaveCredit.available_vl ?? 0).toFixed(3));
-    $('#lateLeaveCreditSlRemaining').text(Number(leaveCredit.remaining_sl ?? 0).toFixed(3));
-    $('#lateLeaveCreditSlAvailable').text(Number(leaveCredit.available_sl ?? 0).toFixed(3));
-    $('#lateLeaveCreditSilRemaining').text(Number(leaveCredit.remaining_sil ?? 0).toFixed(3));
-    $('#lateLeaveCreditSilAvailable').text(Number(leaveCredit.available_sil ?? 0).toFixed(3));
-    $('#lateLeaveCreditVlAfter').text(Number(leaveCredit.available_vl ?? 0).toFixed(3));
-    $('#lateLeaveCreditSlAfter').text(Number(leaveCredit.available_sl ?? 0).toFixed(3));
-    $('#lateLeaveCreditSilAfter').text(Number(leaveCredit.available_sil ?? 0).toFixed(3));
-    $('#lateLeaveCreditSilBalance').toggleClass('d-none', !silAware);
-    $('#lateLeaveCreditBalances').toggleClass('d-none', !leaveCredit.configured || !leaveCredit.dtr_leave_credit_conversion_enabled);
     $('#lateLeaveBucket option').each(function () {
         const optionBucket = String($(this).val()).toLowerCase();
         $(this).prop('disabled', (!silAware && optionBucket === 'sil')
@@ -1878,7 +1869,6 @@ function syncLateLeaveBucketCards() {
 function toggleLateLeavePostingMode() {
     const leaveCredit = Boolean(lateLeaveCreditState.enabled && lateLeaveCreditState.eligibleBuckets.length > 0);
     $('#lateLeaveBucketWrap').toggleClass('d-none', !leaveCredit);
-    $('#lateLeaveCreditBalances').addClass('d-none');
     $('#lateLeaveMinutesWrap, #lateLeaveModeHelp').toggleClass('d-none', !leaveCredit);
     $('#lateLeaveMinutesToPost').prop('disabled', !leaveCredit);
     syncLateLeaveBucketCards();

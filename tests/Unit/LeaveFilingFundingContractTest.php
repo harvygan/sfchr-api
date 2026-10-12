@@ -8,6 +8,7 @@ use App\Services\Leave\LeaveCreditBalanceService;
 use App\Services\Leave\LeaveFundingProposalService;
 use App\Services\Leave\LeaveWorkdayCalculator;
 use App\Services\DTR\EmployeeScheduleResolver;
+use App\Models\LeaveFile;
 use PHPUnit\Framework\TestCase;
 
 final class LeaveFilingFundingContractTest extends TestCase
@@ -51,6 +52,29 @@ final class LeaveFilingFundingContractTest extends TestCase
         self::assertSame(0.0, $funding['paid_total']);
         self::assertSame(2.0, $funding['unpaid']);
         self::assertSame(2.0, $funding['total']);
+    }
+
+    public function test_current_projection_uses_newly_increased_available_credit_before_approval(): void
+    {
+        $service = $this->service();
+
+        $before = $service->validateRequestedFunding(
+            'Vacation Leave',
+            2.0,
+            [],
+            $this->balance(vl: 1.0, sl: 0.0, sil: 0.0),
+        );
+        $after = $service->validateRequestedFunding(
+            'Vacation Leave',
+            2.0,
+            [],
+            $this->balance(vl: 2.0, sl: 0.0, sil: 0.0),
+        );
+
+        self::assertSame(1.0, $before['paid_total']);
+        self::assertSame(1.0, $before['unpaid']);
+        self::assertSame(2.0, $after['paid_total']);
+        self::assertSame(0.0, $after['unpaid']);
     }
 
     public function test_maternity_and_other_leave_types_use_the_pooled_fallback_order(): void
@@ -212,11 +236,13 @@ final class LeaveFilingFundingContractTest extends TestCase
         $root = dirname(__DIR__, 2);
         $hrView = file_get_contents($root.'/resources/views/pages/transaction/dtr_filling/leave.blade.php');
         $hrScript = file_get_contents($root.'/public/js/transaction/dtr_filling/leave.js');
+        $employeeView = file_get_contents($root.'/resources/views/pages/employee_page/filling/leave/index.blade.php');
         $employeeScript = file_get_contents($root.'/public/js/employee_page/filling/leave/leave.js');
         $employeeController = file_get_contents($root.'/app/Http/Controllers/Employee_Pages/EmployeeLeaveController.php');
 
         self::assertIsString($hrView);
         self::assertIsString($hrScript);
+        self::assertIsString($employeeView);
         self::assertIsString($employeeScript);
         self::assertIsString($employeeController);
         self::assertStringContainsString('hr-final-edit-fields', $hrView);
@@ -232,6 +258,12 @@ final class LeaveFilingFundingContractTest extends TestCase
         self::assertStringNotContainsString('DTR Applied', $hrScript);
         self::assertStringNotContainsString('DTR Applied', $employeeScript);
         self::assertStringContainsString('$dtrEffectStatus === \'Pending Legacy Recovery\'', $employeeController);
+        self::assertStringContainsString('primary_funding', $employeeController);
+        self::assertStringContainsString('primary_funding_label', $employeeController);
+        self::assertStringContainsString('leaveDetailPrimaryFunding', $employeeView);
+        self::assertStringContainsString('leaveDetailHistoricalFunding', $employeeView);
+        self::assertStringContainsString('data.primary_funding', $employeeScript);
+        self::assertStringContainsString('Final Approved Funding', $employeeController);
     }
 
     public function test_dedicated_approver_modal_uses_balanced_review_layout_without_hr_controls(): void
@@ -265,13 +297,90 @@ final class LeaveFilingFundingContractTest extends TestCase
         self::assertStringContainsString('Unpaid', $view);
         self::assertStringNotContainsString('Paid from Pooled Credit', $view);
         self::assertStringNotContainsString('Unpaid Remainder', $view);
-        self::assertStringContainsString('Available pooled credit', $view);
+        self::assertStringContainsString('Current Projected Funding', $view);
+        self::assertStringContainsString('Available for this request', $view);
+        self::assertStringContainsString('Other active reservations', $view);
         self::assertStringNotContainsString('>SL<', $view);
         self::assertStringNotContainsString('>VL<', $view);
         self::assertStringNotContainsString('>SIL<', $view);
         self::assertStringNotContainsString('id="requested_vl"', $view);
         self::assertStringNotContainsString('id="requested_sl"', $view);
         self::assertStringNotContainsString('id="requested_sil"', $view);
+    }
+
+    public function test_operational_approval_views_use_current_projection_and_label_filing_values_as_historical(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $hrView = file_get_contents($root.'/resources/views/pages/transaction/dtr_filling/leave.blade.php');
+        $hrScript = file_get_contents($root.'/public/js/transaction/dtr_filling/leave.js');
+        $departmentView = file_get_contents($root.'/resources/views/pages/employee_page/approval/leave/index.blade.php');
+        $departmentScript = file_get_contents($root.'/public/js/employee_page/approval/leave/leave.js');
+
+        self::assertIsString($hrView);
+        self::assertIsString($hrScript);
+        self::assertIsString($departmentView);
+        self::assertIsString($departmentScript);
+
+        foreach ([$hrView, $departmentView] as $view) {
+            self::assertStringContainsString('Available for this request', $view);
+            self::assertStringContainsString('Other active reservations', $view);
+            self::assertStringNotContainsString('Available VL', $view);
+            self::assertStringNotContainsString('Available SL', $view);
+            self::assertStringNotContainsString('Available SIL', $view);
+        }
+
+        self::assertStringContainsString('current_projection', $hrScript);
+        self::assertStringContainsString('current_projection', $departmentScript);
+        self::assertStringContainsString('Funding at Filing', $hrView);
+        self::assertStringContainsString('Funding at Filing', $departmentView);
+    }
+
+    public function test_final_approval_locks_current_employee_authority_and_policy_before_repricing(): void
+    {
+        $controller = file_get_contents(dirname(__DIR__, 2).'/app/Http/Controllers/Pages/Transactions/DtrFilling/LeaveController.php');
+
+        self::assertIsString($controller);
+        self::assertStringContainsString('->lockForUpdate()', $controller);
+        self::assertStringContainsString('current(', $controller);
+        self::assertStringContainsString("'leave_credit_policy_revisions'", $controller);
+        self::assertStringContainsString("'Final leave approval revalidation.'", $controller);
+    }
+
+    public function test_approval_fingerprint_changes_when_current_authority_or_balance_changes(): void
+    {
+        $leave = $this->createMock(LeaveFile::class);
+        $attributes = [
+            'id' => 11,
+            'emid' => 7,
+            'filingdate' => '2026-10-09',
+            'noworkday' => '2.000',
+        ];
+        $leave->method('getAttribute')->willReturnCallback(
+            static fn (string $key): mixed => $attributes[$key] ?? null,
+        );
+        $service = $this->service();
+
+        $before = $this->balance(vl: 2.0, sl: 0.0, sil: 0.0) + [
+            'authority_revision_id' => 10,
+            'policy_revision_id' => 3,
+            'available_vl_units' => 2000,
+            'available_sl_units' => 0,
+            'available_sil_units' => 0,
+            'available_to_file_units' => 2000,
+            'reserved_total_units' => 0,
+        ];
+        $after = $before;
+        $after['authority_revision_id'] = 11;
+        $after['policy_revision_id'] = 4;
+        $after['display_available_vl'] = 1.0;
+        $after['available_vl_units'] = 1000;
+        $after['available_to_file_units'] = 1000;
+
+        $oldFingerprint = $service->approvalFingerprint($leave, $before, 1);
+        $newFingerprint = $service->approvalFingerprint($leave, $after, 1);
+
+        self::assertSame(64, strlen($oldFingerprint));
+        self::assertNotSame($oldFingerprint, $newFingerprint);
     }
 
     public function test_leave_filing_does_not_disable_sil_for_credit_balance_and_guards_stale_proposals(): void

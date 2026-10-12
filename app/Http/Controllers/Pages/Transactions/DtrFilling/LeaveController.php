@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Pages\Transactions\DtrFilling;
 
 use App\Http\Controllers\Controller;
+use App\Models\EmployeeModel;
 use App\Models\Leaveconsume;
 use App\Models\LeaveFile;
 use App\Models\Leavehrapp;
@@ -13,6 +14,7 @@ use App\Services\Leave\LeaveCreditBalanceService;
 use App\Services\Leave\LeaveDtrEffectService;
 use App\Services\Leave\LeaveDurationService;
 use App\Services\Leave\LeaveFundingProposalService;
+use App\Services\Leave\LeaveCreditReconciliationService;
 use App\Services\Leave\LeaveScheduleReviewService;
 use App\Services\LeavePrintService;
 use App\Services\System\ActivityLogger;
@@ -134,6 +136,15 @@ class LeaveController extends Controller
         $fundingDisplay = $this->leaveFundingProposalService->displaySummary($leave, $fundingSummary);
         $scheduleReview = $this->leaveScheduleReviewService->review($leave);
         $finalFunding = $fundingDisplay['final'];
+        $isPending = (int) ($leave->apprec ?? 0) === 1 && (int) ($leave->hrrev ?? 0) === 0;
+        $currentProjection = $isPending
+            ? $this->leaveFundingProposalService->validateRequestedFunding(
+                $this->leaveTypeName($leave),
+                (float) $leave->noworkday,
+                [],
+                $balance,
+            )
+            : null;
         $availableTotal = (float) ($balance['display_available_vl'] ?? 0)
             + (float) ($balance['display_available_sl'] ?? 0)
             + (float) ($balance['display_available_sil'] ?? 0);
@@ -165,6 +176,14 @@ class LeaveController extends Controller
                 'requested_funding'    => $fundingSummary,
                 'funding_display'      => $fundingDisplay,
                 'funding_version'      => $fundingSummary['requested_version'],
+                'current_projection'   => $currentProjection,
+                'approval_fingerprint' => $isPending
+                    ? $this->leaveFundingProposalService->approvalFingerprint(
+                        $leave,
+                        $balance,
+                        (int) $fundingSummary['requested_version'],
+                    )
+                    : null,
                 'available_vl'         => (float) ($balance['display_available_vl'] ?? 0),
                 'available_sl'         => (float) ($balance['display_available_sl'] ?? 0),
                 'available_sil'        => (float) ($balance['display_available_sil'] ?? 0),
@@ -173,6 +192,8 @@ class LeaveController extends Controller
                 'reserved_sl'          => (float) ($balance['reserved_sl'] ?? 0),
                 'reserved_sil'         => (float) ($balance['reserved_sil'] ?? 0),
                 'reserved_total'       => round($reservedTotal, 3),
+                'available_for_request_total' => round($availableTotal, 3),
+                'other_reserved_total' => round($reservedTotal, 3),
                 'spentname'            => $leave->spentname ?? '',
                 'status'               => $this->resolveFinalStatus($leave),
                 'recommended_by'       => $leave->headApprover?->full_name ?? '',
@@ -261,6 +282,7 @@ class LeaveController extends Controller
             'approved_unpaid'      => ['nullable', 'numeric', 'min:0'],
             'approved_other'       => ['nullable', 'numeric', 'min:0'],
             'funding_version'      => ['nullable', 'integer', 'min:0'],
+            'approval_fingerprint' => ['nullable', 'string', 'size:64'],
             'funding_reason'       => ['nullable', 'string', 'max:2000'],
             'approved_others_text' => ['nullable', 'string', 'max:255'],
             'hr_remark'            => ['nullable', 'string', 'max:1000'],
@@ -277,20 +299,39 @@ class LeaveController extends Controller
 
         try {
             DB::transaction(function () use ($leave, $validated, $approvedWithPay, $approvedWithoutPay, $approvedOthers) {
-                $employee = $leave->employee;
+                $employee = EmployeeModel::query()
+                    ->whereKey((int) $leave->emid)
+                    ->lockForUpdate()
+                    ->first();
                 abort_if(! $employee, 422, 'The leave request employee record is unavailable.');
 
             $lockedLeave = LeaveFile::query()->whereKey($leave->id)->lockForUpdate()->firstOrFail();
+            $lockedLeave->setRelation('employee', $employee);
             abort_if((int) ($lockedLeave->apprec ?? 0) !== 1, 422, 'Only recommended leave applications can be finally approved.');
             abort_if((int) ($lockedLeave->hrrev ?? 0) !== 0, 422, 'Only pending final leave applications can be approved.');
 
+            $fundingSummary = $this->leaveFundingProposalService->summary((int) $lockedLeave->id);
             if (array_key_exists('funding_version', $validated)
                 && $this->leaveFundingProposalService->hasSchema()) {
-                $actualVersion = $this->leaveFundingProposalService->summary((int) $lockedLeave->id)['requested_version'];
+                $actualVersion = $fundingSummary['requested_version'];
                 abort_if((int) $validated['funding_version'] !== $actualVersion, 409, 'The leave funding changed while this review was open. Reload before approving.');
             }
 
             $filingDate = Carbon::parse($lockedLeave->filingdate);
+            if (LeaveCreditReconciliationService::hasSchema()) {
+                $authority = app(LeaveCreditReconciliationService::class)->current(
+                    (int) $employee->id,
+                    $filingDate->year,
+                    true,
+                );
+                if ($authority?->policy_revision_id !== null
+                    && Schema::hasTable('leave_credit_policy_revisions')) {
+                    DB::table('leave_credit_policy_revisions')
+                        ->where('id', (int) $authority->policy_revision_id)
+                        ->lockForUpdate()
+                        ->first();
+                }
+            }
             $balance = $this->leaveCreditBalanceService->calculate(
                 $employee,
                 $filingDate->year,
@@ -300,7 +341,18 @@ class LeaveController extends Controller
                 true
             );
 
-            $fundingSummary = $this->leaveFundingProposalService->summary((int) $lockedLeave->id);
+            if (($validated['approval_fingerprint'] ?? null) !== null
+                && ! hash_equals(
+                    $this->leaveFundingProposalService->approvalFingerprint(
+                        $lockedLeave,
+                        $balance,
+                        (int) $fundingSummary['requested_version'],
+                    ),
+                    (string) $validated['approval_fingerprint'],
+                )) {
+                abort(409, 'The current leave authority or reservation state changed while this review was open. Reload before approving.');
+            }
+
             $hasNormalizedFunding = $this->leaveFundingProposalService->hasSchema()
                 && $fundingSummary['requested'] !== [];
             $finalFunding = null;
@@ -379,6 +431,15 @@ class LeaveController extends Controller
                 // visible "Leave" values consumed by DTR Print.
                 $this->leaveDtrEffectService->apply($lockedLeave);
                 $this->refreshLeaveDtrPrint($lockedLeave);
+                if (LeaveCreditReconciliationService::hasSchema()) {
+                    app(LeaveCreditReconciliationService::class)->reconcileCurrent(
+                        $employee,
+                        $filingDate->year,
+                        LeaveCreditReconciliationService::TRIGGER_APPROVAL,
+                        auth()->id() ? (int) auth()->id() : 0,
+                        'Final leave approval revalidation.',
+                    );
+                }
             });
         } catch (ValidationException|HttpExceptionInterface $exception) {
             throw $exception;
@@ -550,6 +611,15 @@ class LeaveController extends Controller
                     ->whereIn('status', ['active', 'superseded'])
                     ->update(['status' => 'voided', 'reversed_at' => now(), 'updated_at' => now()]);
             }
+            if (LeaveCreditReconciliationService::hasSchema()) {
+                app(LeaveCreditReconciliationService::class)->reconcileCurrent(
+                    (int) $lockedLeave->emid,
+                    Carbon::parse($lockedLeave->filingdate)->year,
+                    LeaveCreditReconciliationService::TRIGGER_CANCELLATION,
+                    auth()->id() ? (int) auth()->id() : 0,
+                    'Leave approval reversal/disapproval.',
+                );
+            }
         });
 
         if (is_array($removedEffect) && ($removedEffect['dtrid'] ?? '') !== '') {
@@ -595,6 +665,16 @@ class LeaveController extends Controller
             throw ValidationException::withMessages([
                 'id' => 'Credit-consuming leave spanning two calendar years must be filed as separate requests for each year.',
             ]);
+        }
+
+        // A credit-consuming leave remains fileable when the pooled balance
+        // is zero; the entire request is explicitly unpaid rather than being
+        // rejected as an invalid filing.
+        if ((float) ($leave->vlnoday ?? 0) === 0.0
+            && (float) ($leave->slnoday ?? 0) === 0.0
+            && (float) ($leave->silnoday ?? 0) === 0.0
+            && (float) ($leave->noworkday ?? 0) > 0.0) {
+            return;
         }
 
         try {

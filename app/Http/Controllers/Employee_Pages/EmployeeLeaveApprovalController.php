@@ -139,6 +139,14 @@ class EmployeeLeaveApprovalController extends Controller
         $fundingDisplay = $this->leaveFundingProposalService->displaySummary($leave, $fundingSummary);
         $scheduleReview = $this->leaveScheduleReviewService->review($leave);
         $finalFunding = $fundingDisplay['final'];
+        $currentProjection = $this->isPending($leave)
+            ? $this->leaveFundingProposalService->validateRequestedFunding(
+                $this->leaveTypeName($leave),
+                (float) $leave->noworkday,
+                [],
+                $balance,
+            )
+            : null;
         $availableTotal = (float) ($balance['display_available_vl'] ?? 0)
             + (float) ($balance['display_available_sl'] ?? 0)
             + (float) ($balance['display_available_sil'] ?? 0);
@@ -165,6 +173,7 @@ class EmployeeLeaveApprovalController extends Controller
                 ...$this->durationPayload($leave),
                 'requested_funding'     => $fundingSummary,
                 'funding_display'       => $fundingDisplay,
+                'current_projection'    => $currentProjection,
                 'final_funding'         => $finalFunding,
                 'workday_breakdown'     => $scheduleReview['rows'],
                 'schedule_review'       => $scheduleReview,
@@ -333,6 +342,18 @@ class EmployeeLeaveApprovalController extends Controller
     private function isPending(LeaveFile $leave): bool
     {
         return (int) ($leave->apprec ?? 0) === 0;
+    }
+
+    private function leaveTypeName(LeaveFile $leave): string
+    {
+        return match ((int) $leave->modleave) {
+            1 => 'Vacation Leave',
+            2 => 'Sick Leave',
+            3 => 'Maternity/Paternity',
+            4 => 'Forced Leave',
+            6 => 'Service Incentive Leave',
+            default => 'Others',
+        };
     }
 
     private function resolveStatus(LeaveFile $leave): string

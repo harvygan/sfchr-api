@@ -585,12 +585,12 @@
                     </div>
                     <div class="leave-detail-funding-grid">
                         <div class="leave-detail-funding-card">
-                            <h6>Requested</h6>
-                            <div id="leaveDetailRequestedFunding"></div>
+                            <h6 id="leaveDetailPrimaryFundingLabel">Current Projected Funding</h6>
+                            <div id="leaveDetailPrimaryFunding"></div>
                         </div>
                         <div class="leave-detail-funding-card">
-                            <h6>Final Approved</h6>
-                            <div id="leaveDetailFinalFunding"></div>
+                            <h6>Funding at Filing (Historical Requested)</h6>
+                            <div id="leaveDetailHistoricalFunding"></div>
                         </div>
                     </div>
                 </section>

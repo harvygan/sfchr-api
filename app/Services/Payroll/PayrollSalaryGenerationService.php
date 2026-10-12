@@ -278,6 +278,11 @@ class PayrollSalaryGenerationService
             $this->applyCoverageScope($legacyDraftQuery, $coverageType, $dateFrom, $dateTo);
             $this->excludeOtherBenefitRows($legacyDraftQuery);
             $legacyDraftRows = $legacyDraftQuery->lockForUpdate()->get();
+            $legacyDraftPayrollIds = $legacyDraftRows
+                ->pluck('id')
+                ->map(fn ($id): int => (int) $id)
+                ->filter(fn (int $id): bool => $id > 0)
+                ->values();
             $this->reverseLegacyProtectedDraftEffects($legacyDraftRows);
 
             $this->reversePerEmployeeDeductionPayments($employeeIds, $month, $year, $cutoff, $coverageType, $dateFrom, $dateTo);
@@ -320,6 +325,8 @@ class PayrollSalaryGenerationService
             foreach ($employeesToGenerate as $employee) {
                 $this->generateEmployee($employee, $month, $year, $cutoff, $onHold, $dateFrom, $dateTo, $coverageType);
             }
+
+            $this->releaseGuard->supersedeDraftLeaveCreditImpacts($legacyDraftPayrollIds);
 
             $generatedCount = $employeesToGenerate->count();
         });

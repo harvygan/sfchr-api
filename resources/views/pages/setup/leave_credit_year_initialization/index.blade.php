@@ -130,7 +130,6 @@
           </div>
         </div>
       </div>
-      @include('pages.setup.leave_credit._module_tabs', ['section' => 'initialization'])
       <div class="leave-credit-table-shell initialization-table-shell">
         <div class="leave-credit-table-responsive">
           <div class="leave-credit-table-scroll">
@@ -164,6 +163,7 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1" aria-hidden="true"></i>Close</button>
           <button type="button" class="btn btn-outline-danger d-none" id="resetLeaveCreditYearInitialization"><i class="fas fa-rotate-left me-1" aria-hidden="true"></i>Reset Initialization</button>
+          <button type="button" class="btn btn-outline-success d-none" id="reinitializeLeaveCreditYearInitialization"><i class="fas fa-rotate-right me-1" aria-hidden="true"></i>Reinitialize</button>
           <button type="button" class="btn btn-success" id="confirmLeaveCreditYearInitialization"><i class="fas fa-check me-1" aria-hidden="true"></i>Initialize</button>
         </div>
       </div>
@@ -182,10 +182,12 @@ window.leaveCreditYearInitializationConfig = {
     preview: @json(route('setup.leave-credit-year-initialization.preview', ['employee' => '__EMPLOYEE__'])),
     previewInput: @json(route('setup.leave-credit-year-initialization.preview-input', ['employee' => '__EMPLOYEE__'])),
     initialize: @json(route('setup.leave-credit-year-initialization.initialize', ['employee' => '__EMPLOYEE__'])),
-    reset: @json(route('setup.leave-credit-year-initialization.reset', ['employee' => '__EMPLOYEE__']))
+    reset: @json(route('setup.leave-credit-year-initialization.reset', ['employee' => '__EMPLOYEE__'])),
+    reinitialize: @json(route('setup.leave-credit-year-initialization.reinitialize', ['employee' => '__EMPLOYEE__']))
   }
 };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_viewport.js') }}"></script>
 <script src="{{ asset('js/setup/leave_credit_year_initialization.js') }}"></script>
 @endsection

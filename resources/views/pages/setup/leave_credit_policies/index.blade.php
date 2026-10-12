@@ -5,6 +5,7 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/setup/leave_credit_administration.css') }}?v={{ filemtime(public_path('css/setup/leave_credit_administration.css')) }}">
 <style>
+  .dt-scroll-body { overflow-x: auto !important; overflow-y: auto !important; }
   #leaveCreditPolicies .policy-management-panel {
     margin: 0 0 1rem;
     padding: .85rem 1rem;
@@ -111,6 +112,7 @@
   }
   #leaveCreditPolicies .policy-table th,
   #leaveCreditPolicies .policy-table td { vertical-align: middle; }
+  #leaveCreditPolicies .policy-table { min-width: 1040px; }
   #leaveCreditPolicies .policy-table .policy-name { min-width: 160px; }
   #leaveCreditPolicies .policy-table .policy-accrual { min-width: 175px; }
   #leaveCreditPolicies .policy-table .policy-effectivity { min-width: 145px; }
@@ -377,8 +379,6 @@
         @endif
       </div>
 
-      @include('pages.setup.leave_credit._module_tabs', ['section' => 'policies'])
-
       <div class="leave-credit-table-shell policy-table-responsive">
         <div class="leave-credit-table-responsive">
           <div class="leave-credit-table-scroll">
@@ -415,7 +415,12 @@
       </div>
       <div class="modal-body">
         <input type="hidden" name="id" id="leaveCreditPolicyId">
-        <div class="alert alert-info small" id="leaveCreditPolicyEditWarning">Saving does not silently change initialized snapshots. After saving, you may explicitly apply eligible operational settings to a selected credit year.</div>
+        <div class="alert alert-info small" id="leaveCreditPolicyEditWarning">Material changes create an immutable policy revision. Choose whether to reconcile the current year or schedule a future credit year; initialized history remains preserved.</div>
+        <div class="row g-3 mb-3 d-none" id="leaveCreditPolicyRevisionOptions">
+          <div class="col-md-4"><label class="form-label fw-semibold" for="leaveCreditPolicyRevisionScope">Revision scope</label><select class="form-select" name="revision_scope" id="leaveCreditPolicyRevisionScope"><option value="current_year">Current year + reconcile</option><option value="next_year">Next credit year</option></select></div>
+          <div class="col-md-3"><label class="form-label fw-semibold" for="leaveCreditPolicyRevisionYear">Credit year</label><input class="form-control" type="number" name="credit_year" id="leaveCreditPolicyRevisionYear" min="2000" max="2100" value="{{ now()->year }}"></div>
+          <div class="col-md-5"><label class="form-label fw-semibold" for="leaveCreditPolicyRevisionReason">Reason <span class="text-danger">*</span></label><input class="form-control" name="revision_reason" id="leaveCreditPolicyRevisionReason" maxlength="1000" placeholder="Required for grant/rate changes" aria-describedby="leaveCreditPolicyRevisionReasonHelp"><div class="form-text" id="leaveCreditPolicyRevisionReasonHelp">Required when changing a grant, rate, accrual, effectivity, or carryover authority.</div></div>
+        </div>
         <section class="policy-form-section">
           <div class="policy-form-section-heading"><span class="policy-section-icon" aria-hidden="true"><i class="fas fa-sliders-h"></i></span><span>Policy setup</span></div>
         <div class="row g-3">
@@ -519,6 +524,7 @@ window.leaveCreditPolicyConfig = {
   routes: {
     store: @json(route('setup.leave-credit-policies.store')),
     update: @json(route('setup.leave-credit-policies.update', ['policy' => '__POLICY__'])),
+    revisionPreview: @json(route('setup.leave-credit-policies.revision-preview', ['policy' => '__POLICY__'])),
     operationalPreview: @json(route('setup.leave-credit-policies.operational-settings.preview', ['policy' => '__POLICY__'])),
     operationalApply: @json(route('setup.leave-credit-policies.operational-settings.apply', ['policy' => '__POLICY__'])),
     setDefault: @json(route('setup.leave-credit-policies.set-default', ['policy' => '__POLICY__'])),
@@ -527,5 +533,6 @@ window.leaveCreditPolicyConfig = {
 };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
+<script src="{{ asset('js/setup/leave_credit_datatable_viewport.js') }}"></script>
 <script src="{{ asset('js/setup/leave_credit_policies.js') }}"></script>
 @endsection

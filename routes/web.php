@@ -3269,6 +3269,7 @@ Route::prefix('setup')
         Route::post('/', [LeaveCreditPolicyController::class, 'store'])->name('store')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
         Route::post('/default/clear', [LeaveCreditPolicyController::class, 'clearDefault'])->name('clear-default')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
         Route::put('/{policy}', [LeaveCreditPolicyController::class, 'update'])->whereNumber('policy')->name('update')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
+        Route::post('/{policy}/revision-preview', [LeaveCreditPolicyController::class, 'previewRevision'])->whereNumber('policy')->name('revision-preview')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
         Route::post('/{policy}/operational-settings/preview', [LeaveCreditPolicyController::class, 'previewOperationalSettings'])->whereNumber('policy')->name('operational-settings.preview')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
         Route::post('/{policy}/operational-settings/apply', [LeaveCreditPolicyController::class, 'applyOperationalSettings'])->whereNumber('policy')->name('operational-settings.apply')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
         Route::post('/{policy}/default', [LeaveCreditPolicyController::class, 'setDefault'])->whereNumber('policy')->name('set-default')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
@@ -3287,6 +3288,7 @@ Route::prefix('setup')
                 Route::post('/{employee}/preview', [LeaveCreditYearInitializationController::class, 'preview'])->whereNumber('employee')->name('preview-input')->middleware(['auth', 'backoffice.context', 'permission:initialize leave credits']);
         Route::post('/{employee}', [LeaveCreditYearInitializationController::class, 'initialize'])->whereNumber('employee')->name('initialize')->middleware(['auth', 'backoffice.context', 'permission:initialize leave credits']);
         Route::post('/{employee}/reset', [LeaveCreditYearInitializationController::class, 'reset'])->whereNumber('employee')->name('reset')->middleware(['auth', 'backoffice.context', 'permission:initialize leave credits']);
+        Route::post('/{employee}/reinitialize', [LeaveCreditYearInitializationController::class, 'reinitialize'])->whereNumber('employee')->name('reinitialize')->middleware(['auth', 'backoffice.context', 'permission:initialize leave credits']);
     });
 
     Route::prefix('leave-credit-adjustments')->name('leave-credit-adjustments.')->group(function () {

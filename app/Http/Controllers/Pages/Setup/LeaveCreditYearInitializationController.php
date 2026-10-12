@@ -126,17 +126,58 @@ final class LeaveCreditYearInitializationController extends Controller
                 'category' => $exception->category,
                 'data' => $exception->httpStatus === 409 ? $this->initialization->preview((int) $employee->id) : null,
             ], $exception->httpStatus);
+        } catch (\DomainException $exception) {
+            return response()->json([
+                'message' => $exception->getMessage(),
+                'category' => 'reset_not_applied',
+                'data' => $this->initialization->preview((int) $employee->id),
+            ], 409);
         } catch (Throwable $exception) {
             report($exception);
 
             return response()->json([
-                'message' => 'Unable to reset the leave-credit year. Please review the current status and try again.',
+                'message' => 'Reset failed before the authority was completed. Refresh the preview and retry; no reset authority was committed.',
+                'category' => 'reset_failed',
             ], 500);
         }
 
         return response()->json([
             'message' => 'Leave-credit year reset successfully. Review the current policy preview before initializing again.',
             'data' => $result,
+        ]);
+    }
+
+    public function reinitialize(Request $request, EmployeeModel $employee): JsonResponse
+    {
+        $data = $request->validate([
+            'fingerprint' => ['required', 'string', 'max:4096'],
+            'reason' => ['required', 'string', 'max:1000'],
+        ]);
+
+        try {
+            $result = $this->initialization->reinitialize(
+                (int) $employee->id,
+                $data['fingerprint'],
+                $data['reason'],
+                (int) $request->user()->getAuthIdentifier(),
+            );
+        } catch (LeaveCreditYearInitializationException $exception) {
+            return response()->json([
+                'message' => $exception->getMessage(),
+                'category' => $exception->category,
+                'data' => $exception->httpStatus === 409 ? $this->initialization->preview((int) $employee->id) : null,
+            ], $exception->httpStatus);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'message' => 'Unable to reinitialize the leave-credit year. Please review the current status and try again.',
+            ], 500);
+        }
+
+        return response()->json([
+            'message' => 'Leave-credit year reinitialized successfully and historical usage reconciled.',
+            'data' => $this->initialization->preview((int) $employee->id),
         ]);
     }
 }

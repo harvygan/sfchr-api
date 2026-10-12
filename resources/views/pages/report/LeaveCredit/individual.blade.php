@@ -48,6 +48,16 @@
     gap:6px;
   }
 
+  .lci-canonical-summary{
+    border:1px solid rgba(13,110,253,.18);
+    background:#f8fbff;
+  }
+
+  .lci-canonical-summary .summary-value{
+    font-variant-numeric:tabular-nums;
+    white-space:nowrap;
+  }
+
   @media (max-width: 992px){
     .lci-emp-wrap{
       max-width:100%;
@@ -159,6 +169,28 @@
       <div class="tab-content" id="lciTabContent">
 
         <div class="tab-pane fade show active" id="pane-summary" role="tabpanel" aria-labelledby="tab-summary">
+          <section id="lciCanonicalSummary" class="lci-canonical-summary rounded-3 p-3 mb-3 d-none" aria-live="polite">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+              <div>
+                <h6 class="mb-0 fw-semibold">Current Authority Summary</h6>
+                <small class="text-muted">Authoritative pooled position as of the selected year.</small>
+              </div>
+              <span id="lciSummaryEmployee" class="fw-semibold"></span>
+            </div>
+            <div class="row g-2 small">
+              <div class="col-6 col-md-3"><span class="text-muted d-block">Authority State</span><span id="lciAuthorityState" class="summary-value fw-semibold"></span></div>
+              <div class="col-6 col-md-3"><span class="text-muted d-block">Policy</span><span id="lciPolicy" class="summary-value fw-semibold"></span></div>
+              <div class="col-6 col-md-3"><span class="text-muted d-block">Policy Revision</span><span id="lciPolicyRevision" class="summary-value fw-semibold"></span></div>
+              <div class="col-6 col-md-3"><span class="text-muted d-block">Authority Revision</span><span id="lciAuthorityRevision" class="summary-value fw-semibold"></span></div>
+              <div class="col-6 col-md-3"><span class="text-muted d-block">Entitlement</span><span id="lciEntitlement" class="summary-value fw-semibold"></span></div>
+              <div class="col-6 col-md-3"><span class="text-muted d-block">Consumed</span><span id="lciConsumed" class="summary-value fw-semibold"></span></div>
+              <div class="col-6 col-md-3"><span class="text-muted d-block">Funded / Paid</span><span id="lciFunded" class="summary-value fw-semibold"></span></div>
+              <div class="col-6 col-md-3"><span class="text-muted d-block">Unfunded / Unpaid</span><span id="lciUnfunded" class="summary-value fw-semibold"></span></div>
+              <div class="col-6 col-md-3"><span class="text-muted d-block">Reserved</span><span id="lciReserved" class="summary-value fw-semibold"></span></div>
+              <div class="col-6 col-md-3"><span class="text-muted d-block">Available</span><span id="lciAvailable" class="summary-value fw-semibold"></span></div>
+              <div class="col-6 col-md-3"><span class="text-muted d-block">As Of</span><span id="lciAsOf" class="summary-value fw-semibold"></span></div>
+            </div>
+          </section>
           <div class="table-shell lci-summary-table-shell">
             <div class="table-responsive">
               <div class="table-scroll">

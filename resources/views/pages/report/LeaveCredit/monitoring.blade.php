@@ -99,6 +99,8 @@
         </div>
       </div>
 
+      <div id="lcmLoadError" class="alert alert-danger d-none mt-3 mb-3" role="alert"></div>
+
       <ul class="nav nav-tabs lcm-tabs mb-3" id="lcTabs" role="tablist">
         <li class="nav-item" role="presentation">
           <button class="nav-link active" id="tab-summary" data-bs-toggle="tab" data-bs-target="#pane-summary" type="button" role="tab">

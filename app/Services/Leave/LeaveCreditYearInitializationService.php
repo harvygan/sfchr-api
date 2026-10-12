@@ -47,7 +47,14 @@ final class LeaveCreditYearInitializationService
             throw new LeaveCreditYearInitializationException('employee_missing', 'Select an existing employee.');
         }
 
-        return $this->publicPreview($this->buildPreview($model, (int) now()->year, null, null, $currentBalance, $manualOpening));
+        $year = (int) now()->year;
+        $preview = $this->publicPreview($this->buildPreview($model, $year, null, null, $currentBalance, $manualOpening));
+
+        if (LeaveCreditReconciliationService::hasSchema()) {
+            $preview = $this->applyAuthorityPreview($model, $year, $preview);
+        }
+
+        return $preview;
     }
 
     /** @return array<string, mixed> */
@@ -61,27 +68,37 @@ final class LeaveCreditYearInitializationService
         $targetYear = (int) now()->year;
 
         return DB::transaction(function () use ($employeeId, $expectedHash, $targetYear, $actorUserId, $manualOpening): array {
-            // Lock policy first, matching P3/P4 policy mutation order.
             $hint = $this->resolutionHint($employeeId, $targetYear);
-            $lockedPolicy = $hint['policy_id'] === null
-                ? null
-                : LeaveCreditPolicy::query()->whereKey($hint['policy_id'])->lockForUpdate()->first();
-
-            $assignment = null;
-            if ($hint['assignment_id'] !== null) {
-                $assignment = EmployeeLeaveCreditPolicyAssignment::query()
-                    ->whereKey($hint['assignment_id'])->lockForUpdate()->first();
-            }
-            $setting = LeaveCreditPolicySetting::query()->whereKey(1)->lockForUpdate()->first();
             $employee = EmployeeModel::query()->whereKey($employeeId)->lockForUpdate()->first();
             if ($employee === null) {
                 throw new LeaveCreditYearInitializationException('employee_missing', 'Select an existing employee.');
             }
-            if ($assignment === null) {
-                $assignment = EmployeeLeaveCreditPolicyAssignment::query()
-                    ->where('employee_id', $employeeId)->lockForUpdate()->first();
-            }
 
+            // Employee is the canonical first lock for every authority
+            // mutation. Assignment/default/policy rows follow it.
+            $assignment = EmployeeLeaveCreditPolicyAssignment::query()
+                ->where('employee_id', $employeeId)->lockForUpdate()->first();
+            $setting = LeaveCreditPolicySetting::query()->whereKey(1)->lockForUpdate()->first();
+            $policyIds = collect([$assignment?->policy_id, $setting?->default_policy_id])
+                ->filter()->map(fn ($id): int => (int) $id)->unique()->sort()->values();
+            $lockedPolicies = LeaveCreditPolicy::query()
+                ->whereIn('id', $policyIds->all())->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            if ($assignment !== null) {
+                $assignment->setRelation('policy', $lockedPolicies->get((int) $assignment->policy_id));
+            }
+            if ($setting !== null) {
+                $setting->setRelation('defaultPolicy', $lockedPolicies->get((int) $setting->default_policy_id));
+            }
+            $lockedPolicy = $hint['policy_id'] === null ? null : $lockedPolicies->get((int) $hint['policy_id']);
+            if (LeaveCreditReconciliationService::hasSchema()) {
+                $authority = app(LeaveCreditReconciliationService::class)->current($employeeId, $targetYear, true);
+                if ($authority !== null) {
+                    if ($authority->state === LeaveCreditReconciliationService::STATE_RESET) {
+                        throw new LeaveCreditYearInitializationException('requires_reinitialize', 'This employee/year is in Reset state. Reinitialize it before creating another initial authority.', 409);
+                    }
+                    throw new LeaveCreditYearInitializationException('already_initialized', 'Leave credits are already initialized for this employee and year.', 409);
+                }
+            }
             $actualPolicyId = $this->resolvedPolicyId($assignment, $setting, $targetYear);
             if ($actualPolicyId !== $hint['policy_id'] || ($actualPolicyId !== null && $lockedPolicy === null)) {
                 throw $this->stale();
@@ -211,6 +228,17 @@ final class LeaveCreditYearInitializationService
 
             $snapshotId = (int) DB::table('leave_credit_year_snapshots')->insertGetId($snapshotAttributes);
 
+            if (LeaveCreditReconciliationService::hasSchema()) {
+                app(LeaveCreditReconciliationService::class)->createInitialAuthority(
+                    $employee,
+                    $targetYear,
+                    $snapshotId,
+                    (int) $preview['policy']['id'],
+                    $actorUserId,
+                    'Initial authority baseline.',
+                );
+            }
+
             $this->logger->write(
                 'leave_credit_year_initialization',
                 'initialize',
@@ -225,7 +253,7 @@ final class LeaveCreditYearInitializationService
                 $actorUserId,
             );
 
-            return $this->publicPreview($this->buildPreview($employee, $targetYear));
+            return $this->preview($employee);
         }, 3);
     }
 
@@ -252,6 +280,19 @@ final class LeaveCreditYearInitializationService
 
         $expectedHash = $this->decryptFingerprint($fingerprint);
         $targetYear = (int) now()->year;
+
+        if (LeaveCreditReconciliationService::hasSchema()
+            && app(LeaveCreditReconciliationService::class)->current($employeeId, $targetYear) !== null) {
+            app(LeaveCreditReconciliationService::class)->reset(
+                $employeeId,
+                $targetYear,
+                $reason,
+                $actorUserId,
+                $expectedHash,
+            );
+
+            return $this->preview($employeeId);
+        }
 
         return DB::transaction(function () use ($employeeId, $expectedHash, $targetYear, $reason, $actorUserId): array {
             $employee = EmployeeModel::query()->whereKey($employeeId)->lockForUpdate()->first();
@@ -324,6 +365,29 @@ final class LeaveCreditYearInitializationService
 
             return $this->publicPreview($this->buildPreview($employee, $targetYear));
         }, 3);
+    }
+
+    /** @return array<string, mixed> */
+    public function reinitialize(int $employeeId, string $fingerprint, string $reason, int $actorUserId): array
+    {
+        if ($fingerprint === '') {
+            throw new LeaveCreditYearInitializationException('fingerprint_missing', 'Review the current Reset state before confirming reinitialization.');
+        }
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw new LeaveCreditYearInitializationException('reason_required', 'A reason is required to reinitialize leave credits.');
+        }
+        if (! LeaveCreditReconciliationService::hasSchema()) {
+            throw new LeaveCreditYearInitializationException('revision_schema_missing', 'The leave-credit authority schema is not available.');
+        }
+
+        return app(LeaveCreditReconciliationService::class)->reinitialize(
+            $employeeId,
+            (int) now()->year,
+            $actorUserId,
+            $reason,
+            $this->decryptFingerprint($fingerprint),
+        );
     }
 
     /** @return array<string, mixed> */
@@ -1444,6 +1508,171 @@ final class LeaveCreditYearInitializationService
     private function publicPreview(array $preview): array
     {
         unset($preview['material']);
+        return $preview;
+    }
+
+    /** @return array<string, mixed> */
+    private function applyAuthorityPreview(EmployeeModel $employee, int $year, array $preview): array
+    {
+        $authority = app(LeaveCreditReconciliationService::class)->current((int) $employee->id, $year);
+        if ($authority === null) {
+            return $preview;
+        }
+
+        $state = app(LeaveCreditReconciliationService::class)->previewReset($employee, $year);
+        $isReset = $authority->state === LeaveCreditReconciliationService::STATE_RESET;
+        $reinitialize = $isReset
+            ? app(LeaveCreditReconciliationService::class)->previewReinitialize($employee, $year)
+            : null;
+        $balance = app(LeaveCreditReconciliationService::class)->balance($employee, $year, CarbonImmutable::today());
+        $authorityPayload = is_string($authority->payload)
+            ? json_decode($authority->payload, true)
+            : $authority->payload;
+        $authorityPayload = is_array($authorityPayload) ? $authorityPayload : [];
+        $policyRevision = null;
+        $policyRevisionPayload = [];
+        if (Schema::hasTable('leave_credit_policy_revisions') && $authority->policy_revision_id !== null) {
+            $policyRevision = DB::table('leave_credit_policy_revisions')
+                ->where('id', (int) $authority->policy_revision_id)
+                ->first();
+            $policyRevisionPayload = is_string($policyRevision?->payload ?? null)
+                ? json_decode($policyRevision->payload, true)
+                : ($policyRevision?->payload ?? []);
+            $policyRevisionPayload = is_array($policyRevisionPayload) ? $policyRevisionPayload : [];
+        }
+        $currentPolicyName = (string) ($authorityPayload['policy_name_snapshot']
+            ?? $policyRevisionPayload['name']
+            ?? $preview['policy']['name']
+            ?? 'No Policy Configured');
+        $currentDomainVersion = (int) ($authorityPayload['domain_version'] ?? $preview['domain_version'] ?? LeaveCreditDomainVersion::LEGACY);
+        $currentSilAware = $currentDomainVersion === LeaveCreditDomainVersion::SIL_AWARE;
+        $currentAmount = fn (string $key, mixed $fallback = null): string => array_key_exists($key, $authorityPayload) && $authorityPayload[$key] !== null
+            ? $this->decimal($this->balances->toUnits($authorityPayload[$key]))
+            : (string) ($fallback ?? '0.000');
+        $currentNullableAmount = fn (string $key, mixed $fallback = null): ?string => ($authorityPayload[$key] ?? $fallback) === null
+            ? null
+            : $this->decimal($this->balances->toUnits($authorityPayload[$key] ?? $fallback));
+        $preview['status'] = $isReset ? 'reset' : 'initialized';
+        $preview['status_label'] = $isReset ? 'Reset' : 'Initialized';
+        $preview['blocker_code'] = null;
+        $preview['blocker'] = null;
+        $preview['authority_state'] = $authority->state;
+        $preview['authority_revision'] = (int) $authority->revision_no;
+        $preview['authority_revision_id'] = (int) $authority->id;
+        $preview['policy_revision_id'] = $authority->policy_revision_id === null ? null : (int) $authority->policy_revision_id;
+        $preview['policy_revision'] = $policyRevision?->revision_no === null ? null : (int) $policyRevision->revision_no;
+        $preview['policy_revision_hash'] = $policyRevision?->revision_hash;
+        $preview['resolution_source'] = $authorityPayload['source'] ?? $preview['resolution_source'];
+        $preview['resolution_source_label'] = ($preview['resolution_source'] ?? null) === 'legacy' ? 'Legacy Monthly' : 'Current Authority';
+        $preview['domain_version'] = $currentDomainVersion;
+        $preview['domain_label'] = $currentSilAware ? 'SIL-aware' : 'Legacy';
+        $preview['policy'] = [
+            'id' => $authority->policy_id === null ? null : (int) $authority->policy_id,
+            'name' => $currentPolicyName,
+            'accrual_method' => $authorityPayload['accrual_method'] ?? $preview['accrual_method'],
+        ];
+        $preview['accrual_method'] = $authorityPayload['accrual_method'] ?? $preview['accrual_method'];
+        $preview['vl_credit_amount'] = $currentAmount('vl_credit_amount', $preview['vl_credit_amount']);
+        $preview['sl_credit_amount'] = $currentAmount('sl_credit_amount', $preview['sl_credit_amount']);
+        $preview['sil_credit_amount'] = $currentSilAware ? $currentAmount('sil_credit_amount', $preview['sil_credit_amount']) : '0.000';
+        $preview['annual_proration_method'] = $authorityPayload['annual_proration_method'] ?? $preview['annual_proration_method'];
+        $preview['calculated_annual_grant_vl'] = $currentNullableAmount('calculated_annual_grant_vl', $preview['calculated_annual_grant_vl']);
+        $preview['calculated_annual_grant_sl'] = $currentNullableAmount('calculated_annual_grant_sl', $preview['calculated_annual_grant_sl']);
+        $preview['calculated_annual_grant_sil'] = $currentSilAware ? $currentNullableAmount('calculated_annual_grant_sil', $preview['calculated_annual_grant_sil']) : null;
+        $preview['effectivity_basis'] = $authorityPayload['effectivity_basis'] ?? $preview['effectivity_basis'];
+        $preview['effectivity_label'] = $this->effectivityLabel((string) $preview['effectivity_basis']);
+        $preview['resolved_effectivity_month'] = (int) ($authorityPayload['resolved_effectivity_month'] ?? $preview['resolved_effectivity_month']);
+        $preview['resolved_effectivity_month_label'] = CarbonImmutable::create(2000, $preview['resolved_effectivity_month'], 1)->format('F');
+        foreach (['carryover_vl', 'carryover_sl', 'carryover_sil', 'opening_vl', 'opening_sl', 'opening_sil', 'manual_opening_vl', 'manual_opening_sl', 'manual_opening_sil'] as $key) {
+            $payloadKey = $key === 'manual_opening_vl' ? 'manual_opening_adjustment_vl' : ($key === 'manual_opening_sl' ? 'manual_opening_adjustment_sl' : ($key === 'manual_opening_sil' ? 'manual_opening_adjustment_sil' : $key));
+            if (array_key_exists($payloadKey, $authorityPayload)) {
+                $preview[$key] = $this->decimal($this->balances->toUnits($authorityPayload[$payloadKey]));
+            }
+        }
+        $preview['manual_opening_reason'] = $authorityPayload['manual_opening_reason'] ?? $preview['manual_opening_reason'];
+        foreach ([
+            'monetization_enabled', 'monetization_eligible_vl', 'monetization_eligible_sl', 'monetization_eligible_sil',
+            'remaining_value_eligible_vl', 'remaining_value_eligible_sl', 'remaining_value_eligible_sil',
+            'dtr_leave_credit_conversion_enabled', 'dtr_leave_credit_conversion_eligible_vl',
+            'dtr_leave_credit_conversion_eligible_sl', 'dtr_leave_credit_conversion_eligible_sil',
+        ] as $key) {
+            if (array_key_exists($key, $authorityPayload)) {
+                $preview[$key] = (bool) $authorityPayload[$key];
+            }
+        }
+        foreach (['monetization_cutoff_month', 'monetization_cutoff_day', 'monetization_payroll_cutoff', 'monetization_classification'] as $key) {
+            if (array_key_exists($key, $authorityPayload)) {
+                $preview[$key] = $authorityPayload[$key] === null ? null : (int) $authorityPayload[$key];
+            }
+        }
+        $preview['current_entitlement_vl'] = (float) ($balance['earned_vl'] ?? 0);
+        $preview['current_entitlement_sl'] = (float) ($balance['earned_sl'] ?? 0);
+        $preview['current_entitlement_sil'] = (float) ($balance['earned_sil'] ?? 0);
+        $preview['current_entitlement_total'] = (float) ($balance['earned_total'] ?? 0);
+        $preview['current_authority_credits'] = [
+            'vl' => $preview['vl_credit_amount'],
+            'sl' => $preview['sl_credit_amount'],
+            'sil' => $preview['sil_credit_amount'],
+            'entitlement_vl' => $this->decimal((int) round(((float) ($balance['earned_vl'] ?? 0)) * 1000)),
+            'entitlement_sl' => $this->decimal((int) round(((float) ($balance['earned_sl'] ?? 0)) * 1000)),
+            'entitlement_sil' => $this->decimal((int) round(((float) ($balance['earned_sil'] ?? 0)) * 1000)),
+            'entitlement_total' => $this->decimal((int) round(((float) ($balance['earned_total'] ?? 0)) * 1000)),
+        ];
+        $preview['current_remaining_vl'] = (float) ($balance['remaining_vl'] ?? 0);
+        $preview['current_remaining_sl'] = (float) ($balance['remaining_sl'] ?? 0);
+        $preview['current_remaining_sil'] = (float) ($balance['remaining_sil'] ?? 0);
+        $preview['current_available_vl'] = (float) ($balance['available_vl'] ?? 0);
+        $preview['current_available_sl'] = (float) ($balance['available_sl'] ?? 0);
+        $preview['current_available_sil'] = (float) ($balance['available_sil'] ?? 0);
+        $preview['consumed_total'] = $state['consumed'];
+        $preview['funded_total'] = $state['funded'];
+        $preview['unpaid_total'] = $state['unpaid'];
+        $preview['reserved_total'] = $state['reserved'];
+        $preview['available_to_file'] = $state['available'];
+        $preview['reset_eligible'] = ! $isReset;
+        $preview['reset_blocker_code'] = $isReset ? 'already_reset' : null;
+        $preview['reset_blocker'] = $isReset ? 'This employee/year is already in Reset state.' : null;
+        $preview['reset_fingerprint'] = ! $isReset && is_string($state['fingerprint'] ?? null)
+            ? Crypt::encryptString($state['fingerprint'])
+            : null;
+        $preview['reset_preview'] = ! $isReset ? [
+            'title' => 'Projected Reset Result',
+            'entitlement' => '0.000',
+            'consumed' => $state['consumed'],
+            'funded' => '0.000',
+            'unfunded' => $state['consumed'],
+            'reserved' => '0.000',
+            'available' => '0.000',
+            'released_payroll_impact' => $state['released_payroll_impact'] ?? false,
+        ] : null;
+        $preview['reinitialize_eligible'] = $isReset;
+        $preview['reinitialize_fingerprint'] = $isReset && is_string($reinitialize['fingerprint'] ?? null)
+            ? Crypt::encryptString($reinitialize['fingerprint'])
+            : null;
+        if ($isReset && is_array($reinitialize)) {
+            $preview['reinitialize_preview'] = [
+                'title' => 'Reinitialize Impact Preview',
+                'authority_state' => $reinitialize['authority_state'] ?? null,
+                'authority_revision' => $reinitialize['authority_revision'] ?? null,
+                'authority_cycle_key' => $reinitialize['authority_cycle_key'] ?? null,
+                'policy_id' => $reinitialize['policy_id'] ?? null,
+                'policy_name' => $reinitialize['policy_name'] ?? null,
+                'policy_revision_id' => $reinitialize['policy_revision_id'] ?? null,
+                'policy_revision' => $reinitialize['policy_revision'] ?? null,
+                'policy_revision_hash' => $reinitialize['policy_revision_hash'] ?? null,
+                'entitlement' => $reinitialize['entitlement'] ?? '0.000',
+                'consumed' => $reinitialize['consumed'] ?? '0.000',
+                'funded' => $reinitialize['funded'] ?? '0.000',
+                'unfunded' => $reinitialize['unpaid'] ?? '0.000',
+                'reserved' => $reinitialize['reserved'] ?? '0.000',
+                'available' => $reinitialize['available'] ?? '0.000',
+                'dtr_impact' => $reinitialize['dtr_impact'] ?? '0.000',
+                'reservation_impact' => $reinitialize['reservation_impact'] ?? '0.000',
+                'payroll_impact' => $reinitialize['payroll_impact'] ?? [],
+                'released_payroll_impact' => $reinitialize['released_payroll_impact'] ?? false,
+            ];
+        }
+
         return $preview;
     }
 }

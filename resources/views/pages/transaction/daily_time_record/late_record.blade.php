@@ -273,13 +273,8 @@
               <div class="col-md-3"><div class="small text-muted">Scheduled workday minutes</div><div class="fw-semibold" id="lateLeaveScheduledMinutes">—</div></div>
               <div class="col-md-3"><div class="small text-muted">Leave Credit units</div><div class="fw-semibold" id="lateLeaveUnitsPreview">0.000</div></div>
               <div class="col-md-3"><div class="small text-muted">Pooled Remaining</div><div class="fw-semibold" id="lateLeaveSelectedRemaining">0.000</div></div>
-              <div class="col-md-3"><div class="small text-muted">Pooled Available Before</div><div class="fw-semibold" id="lateLeaveSelectedAvailable">0.000</div></div>
-              <div class="col-md-3"><div class="small text-muted">Pooled Available After</div><div class="fw-semibold" id="lateLeaveSelectedAvailableAfter">0.000</div></div>
-            </div>
-            <div class="row g-2 mb-3" id="lateLeaveCreditBalances">
-              <div class="col-md-4"><div class="small text-muted">VL Remaining / Available</div><div class="fw-semibold"><span id="lateLeaveCreditVlRemaining">0.000</span> / <span id="lateLeaveCreditVlAvailable">0.000</span></div></div>
-              <div class="col-md-4"><div class="small text-muted">SL Remaining / Available</div><div class="fw-semibold"><span id="lateLeaveCreditSlRemaining">0.000</span> / <span id="lateLeaveCreditSlAvailable">0.000</span></div></div>
-              <div class="col-md-4" id="lateLeaveCreditSilBalance"><div class="small text-muted">SIL Remaining / Available</div><div class="fw-semibold"><span id="lateLeaveCreditSilRemaining">0.000</span> / <span id="lateLeaveCreditSilAvailable">0.000</span></div></div>
+              <div class="col-md-3"><div class="small text-muted">Total Available Leave Credit</div><div class="fw-semibold" id="lateLeaveSelectedAvailable">0.000</div></div>
+              <div class="col-md-3"><div class="small text-muted">Remaining After Posting</div><div class="fw-semibold" id="lateLeaveSelectedAvailableAfter">0.000</div></div>
             </div>
             <div class="row g-2 align-items-end post-form-actions">
               <div class="col-md-2">

@@ -110,7 +110,7 @@ final class LeaveCreditPolicyOverrideController extends Controller
     public function clear(Request $request, EmployeeLeaveCreditPolicyAssignment $assignment): JsonResponse
     {
         $before = $assignment->only(['employee_id', 'policy_id', 'effective_from_year']);
-        $employeeId = $this->assignments->clear($assignment);
+        $employeeId = $this->assignments->clear($assignment, $this->actorId($request));
         $this->logger->write('leave_credit_policy_override', 'clear', sprintf(
             'Cleared leave-credit policy override employee_id=%d old_policy_id=%d old_effective_from_year=%d.',
             $employeeId, $before['policy_id'], $before['effective_from_year']

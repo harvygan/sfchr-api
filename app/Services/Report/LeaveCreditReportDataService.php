@@ -9,6 +9,7 @@ use App\Services\Leave\LeaveCreditBalanceService;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Report presentation adapter for the authoritative leave-credit service.
@@ -100,7 +101,7 @@ class LeaveCreditReportDataService
                 ? $snapshots->get((int) $balance['snapshot_id'])
                 : null;
             $source = (string) ($balance['snapshot_source'] ?? $snapshot?->source ?? '');
-            $policyName = $snapshot?->policy_name_snapshot;
+            $policyName = $balance['policy_name_snapshot'] ?? $snapshot?->policy_name_snapshot;
             $source = $source !== '' ? $source : null;
 
             $rows[$employeeId] = [
@@ -113,11 +114,18 @@ class LeaveCreditReportDataService
                 'as_of_date' => $asOf->toDateString(),
                 'status' => $balance['integrity_error'] ?? false
                     ? 'Integrity Error'
-                    : (($balance['configured'] ?? false) ? 'Initialized' : 'Not Initialized'),
+                    : (($balance['configured'] ?? false) ? ($balance['authority_state'] ?? 'Initialized') : 'Not Initialized'),
                 'configured' => (bool) ($balance['configured'] ?? false),
                 'integrity_error' => (bool) ($balance['integrity_error'] ?? false),
                 'integrity_warnings' => $balance['integrity_warnings'] ?? [],
                 'snapshot_source' => $source,
+                'authority_state' => $balance['authority_state'] ?? null,
+                'authority_revision' => $balance['authority_revision'] ?? null,
+                'authority_revision_id' => $balance['authority_revision_id'] ?? null,
+                'policy_id' => $balance['policy_id'] ?? null,
+                'policy_revision_id' => $balance['policy_revision_id'] ?? null,
+                'authority_cycle_key' => $balance['authority_cycle_key'] ?? null,
+                'released_payroll_impact' => $this->releasedPayrollImpact($employeeId, $creditYear),
                 'source_label' => $source === 'legacy'
                     ? 'Legacy Monthly'
                     : ($source === 'policy' ? 'Policy Snapshot' : null),
@@ -154,6 +162,23 @@ class LeaveCreditReportDataService
                 'consumed_vl' => $balance['consumed_vl'] ?? null,
                 'consumed_sl' => $balance['consumed_sl'] ?? null,
                 'consumed_sil' => $balance['consumed_sil'] ?? null,
+                'funded_vl' => $balance['funded_vl'] ?? null,
+                'funded_sl' => $balance['funded_sl'] ?? null,
+                'funded_sil' => $balance['funded_sil'] ?? null,
+                'unfunded_vl' => $balance['unfunded_vl'] ?? null,
+                'unfunded_sl' => $balance['unfunded_sl'] ?? null,
+                'unfunded_sil' => $balance['unfunded_sil'] ?? null,
+                'consumed_total' => $balance['consumed_total'] ?? null,
+                'funded_total' => $balance['funded_total'] ?? null,
+                'unfunded_total' => $balance['unfunded_total'] ?? null,
+                'entitlement' => $balance['earned_total'] ?? null,
+                'consumed' => $balance['consumed_total'] ?? null,
+                'funded' => $balance['funded_total'] ?? null,
+                'unfunded' => $balance['unfunded_total'] ?? null,
+                'reserved' => $balance['reserved_total'] ?? null,
+                'available' => $balance['available_to_file'] ?? $balance['available_total'] ?? null,
+                'remaining_total' => $balance['remaining_total'] ?? null,
+                'available_to_file' => $balance['available_to_file'] ?? $balance['available_total'] ?? null,
                 'remaining_vl' => $balance['remaining_vl'] ?? null,
                 'remaining_sl' => $balance['remaining_sl'] ?? null,
                 'remaining_sil' => $balance['remaining_sil'] ?? null,
@@ -217,5 +242,19 @@ class LeaveCreditReportDataService
         return $value !== null && trim((string) $value) !== ''
             ? (string) $value
             : 'Unassigned';
+    }
+
+    private function releasedPayrollImpact(int $employeeId, int $creditYear): bool
+    {
+        if (! Schema::hasTable('leave_credit_payroll_impacts')) {
+            return false;
+        }
+
+        return DB::table('leave_credit_payroll_impacts')
+            ->where('employee_id', $employeeId)
+            ->where('credit_year', $creditYear)
+            ->where('payroll_state', 'released')
+            ->where('status', 'correction_required')
+            ->exists();
     }
 }
