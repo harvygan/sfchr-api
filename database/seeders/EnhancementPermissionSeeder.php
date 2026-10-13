@@ -701,8 +701,8 @@ class EnhancementPermissionSeeder extends Seeder
             ['name' => 'cash advance print', 'fname' => 'Print Vale Request Form', 'sub_name' => 'Cash Advance', 'group' => 'cash-advance', 'sub_group' => 'Permission'],
             ['name' => 'cash advance print settings manage', 'fname' => 'Manage Vale Print Settings', 'sub_name' => 'Cash Advance', 'group' => 'cash-advance', 'sub_group' => 'Permission'],
             ['name' => 'report cash advance view', 'fname' => 'Vale Request Report', 'sub_name' => 'Vale Requests', 'group' => 'reports', 'sub_group' => 'Page'],
-            ['name' => 'company loans print', 'fname' => 'Print Company Loan Request Form', 'sub_name' => 'Company Loans', 'group' => 'company-loans', 'sub_group' => 'Permission'],
-            ['name' => 'company loans print settings manage', 'fname' => 'Manage Company Loan Print Settings', 'sub_name' => 'Company Loans', 'group' => 'company-loans', 'sub_group' => 'Permission'],
+            ['name' => 'company loans print', 'fname' => 'Print Company Loan Request Form', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'company loans print settings manage', 'fname' => 'Manage Company Loan Print Settings', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
             ['name' => 'report company loans view', 'fname' => 'Company Loan Request Report', 'sub_name' => 'Company Loans', 'group' => 'reports', 'sub_group' => 'Page'],
 
             ['name' => 'employee official business print', 'fname' => 'Print Field Work Form', 'sub_name' => 'Official Business', 'group' => 'official-business', 'sub_group' => 'Permission'],
