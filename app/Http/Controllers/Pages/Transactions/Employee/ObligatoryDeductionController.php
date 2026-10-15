@@ -719,7 +719,7 @@ class ObligatoryDeductionController extends Controller
                 actionKey: 'update',
                 activity: sprintf(
                     'Saved additional obligatory deductions: period=%s, employees=%d, saved_rows=%d.',
-                    $this->periodLabel($period),
+                    $this->periodLabel((string) $period),
                     $employeeCount,
                     $saved
                 )
