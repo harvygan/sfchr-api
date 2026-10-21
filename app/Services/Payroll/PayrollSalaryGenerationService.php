@@ -45,7 +45,8 @@ class PayrollSalaryGenerationService
         ?int $departmentId,
         int $onHold = 0,
         ?int $employeeId = null,
-        ?array $employeeIds = null
+        ?array $employeeIds = null,
+        ?string $accountGroup = null
     )
     {
         $employeeSelect = [
@@ -92,6 +93,7 @@ class PayrollSalaryGenerationService
             ->when($departmentId, fn ($q) => $q->where('e.dept', $departmentId))
             ->when($employeeId, fn ($q) => $q->where('e.id', $employeeId))
             ->when($employeeIds !== null, fn ($q) => $q->whereIn('e.id', $employeeIds))
+            ->when($accountGroup !== null && $accountGroup !== '', fn ($q) => $q->where('e.account_group', $accountGroup))
             ->orderBy('e.lname')
             ->orderBy('e.fname')
             ->orderBy('e.mname');
@@ -121,6 +123,7 @@ class PayrollSalaryGenerationService
         $branchId = $filters['branch_id'] ?? null;
         $departmentId = $filters['department_id'] ?? null;
         $employeeId = $filters['employee_id'] ?? null;
+        $accountGroup = $filters['account_group'] ?? null;
         $onHold = (int) ($filters['on_hold'] ?? 0);
         $coverageType = $this->normalizeCoverageType($filters['payroll_coverage_type'] ?? 'cutoff');
 
@@ -133,7 +136,7 @@ class PayrollSalaryGenerationService
             $coverageType
         );
 
-        $employees = $this->employeeQuery($branchId, $departmentId, $onHold, $employeeId)->get();
+        $employees = $this->employeeQuery($branchId, $departmentId, $onHold, $employeeId, null, $accountGroup)->get();
         $employeeIds = $employees->pluck('id')->map(fn ($id) => (int) $id)->unique()->values();
         $releasedIds = $employeeIds->isEmpty()
             ? collect()
@@ -183,6 +186,7 @@ class PayrollSalaryGenerationService
         $branchId = $filters['branch_id'] ?? null;
         $departmentId = $filters['department_id'] ?? null;
         $employeeId = $filters['employee_id'] ?? null;
+        $accountGroup = $filters['account_group'] ?? null;
         $employeeIdsFilter = isset($filters['employee_ids'])
             ? array_values(array_unique(array_map('intval', $filters['employee_ids'])))
             : null;
@@ -199,7 +203,7 @@ class PayrollSalaryGenerationService
             $coverageType
         );
 
-        $employees = $this->employeeQuery($branchId, $departmentId, $onHold, $employeeId, $employeeIdsFilter)->get();
+        $employees = $this->employeeQuery($branchId, $departmentId, $onHold, $employeeId, $employeeIdsFilter, $accountGroup)->get();
 
         if ($employees->isEmpty()) {
             return [
@@ -278,11 +282,6 @@ class PayrollSalaryGenerationService
             $this->applyCoverageScope($legacyDraftQuery, $coverageType, $dateFrom, $dateTo);
             $this->excludeOtherBenefitRows($legacyDraftQuery);
             $legacyDraftRows = $legacyDraftQuery->lockForUpdate()->get();
-            $legacyDraftPayrollIds = $legacyDraftRows
-                ->pluck('id')
-                ->map(fn ($id): int => (int) $id)
-                ->filter(fn (int $id): bool => $id > 0)
-                ->values();
             $this->reverseLegacyProtectedDraftEffects($legacyDraftRows);
 
             $this->reversePerEmployeeDeductionPayments($employeeIds, $month, $year, $cutoff, $coverageType, $dateFrom, $dateTo);
@@ -326,7 +325,7 @@ class PayrollSalaryGenerationService
                 $this->generateEmployee($employee, $month, $year, $cutoff, $onHold, $dateFrom, $dateTo, $coverageType);
             }
 
-            $this->releaseGuard->supersedeDraftLeaveCreditImpacts($legacyDraftPayrollIds);
+            $this->releaseGuard->supersedeDraftLeaveCreditImpacts($legacyDraftRows);
 
             $generatedCount = $employeesToGenerate->count();
         });
@@ -362,6 +361,7 @@ class PayrollSalaryGenerationService
         $cutoff = (int) $filters['cutoff'];
         $onHold = (int) ($filters['on_hold'] ?? 0);
         $coverageType = $this->normalizeCoverageType($filters['payroll_coverage_type'] ?? 'cutoff');
+        $accountGroup = $filters['account_group'] ?? null;
 
         [$dateFrom, $dateTo] = $this->resolveRange(
             $month,
@@ -376,7 +376,9 @@ class PayrollSalaryGenerationService
             $filters['branch_id'] ?? null,
             $filters['department_id'] ?? null,
             $onHold,
-            $filters['employee_id'] ?? null
+            $filters['employee_id'] ?? null,
+            null,
+            $accountGroup
         )
             ->pluck('id')
             ->filter()
@@ -484,6 +486,7 @@ class PayrollSalaryGenerationService
         $branchId = $filters['branch_id'] ?? null;
         $departmentId = $filters['department_id'] ?? null;
         $employeeId = $filters['employee_id'] ?? null;
+        $accountGroup = $filters['account_group'] ?? null;
         $coverageType = $this->normalizeCoverageType($filters['payroll_coverage_type'] ?? 'cutoff');
 
         [$dateFrom, $dateTo] = $this->resolveRange(
@@ -495,7 +498,7 @@ class PayrollSalaryGenerationService
             $coverageType
         );
 
-        $employees = $this->employeeQuery($branchId, $departmentId, $onHold, $employeeId)->get();
+        $employees = $this->employeeQuery($branchId, $departmentId, $onHold, $employeeId, null, $accountGroup)->get();
 
         if ($employees->isEmpty()) {
             return [
@@ -616,6 +619,7 @@ class PayrollSalaryGenerationService
         $cutoff = (int) $filters['cutoff'];
         $onHold = (int) ($filters['on_hold'] ?? 0);
         $coverageType = $this->normalizeCoverageType($filters['payroll_coverage_type'] ?? 'cutoff');
+        $accountGroup = $filters['account_group'] ?? null;
 
         [$dateFrom, $dateTo] = $this->resolveRange(
             $month,
@@ -630,7 +634,9 @@ class PayrollSalaryGenerationService
             $filters['branch_id'] ?? null,
             $filters['department_id'] ?? null,
             $onHold,
-            $employeeId
+            $employeeId,
+            null,
+            $accountGroup
         )->first();
 
         if (!$employee) {

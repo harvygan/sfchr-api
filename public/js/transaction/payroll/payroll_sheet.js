@@ -30,6 +30,7 @@ $(document).ready(function () {
     }).get();
     initPayrollSheetSelect2();
     restorePayrollSheetFilterState();
+    syncPayrollSheetAccountFilterVisibility();
     bindPayrollSheetEvents();
     bindResizeEvents();
     applyPayrollSheetPermissions();
@@ -60,6 +61,7 @@ function initPayrollSheetSelect2() {
     if ($.fn.select2) {
         $('#psBranch').select2({ ...select2Config, placeholder: 'All Branch', allowClear: true });
         $('#psDept').select2({ ...select2Config, placeholder: 'All Department', allowClear: true });
+        $('#psAccountGroup').select2({ ...select2Config, placeholder: 'Select All', allowClear: false });
         $('#psMonth').select2({ ...select2Config, minimumResultsForSearch: Infinity });
         $('#psYear').select2({ ...select2Config, minimumResultsForSearch: Infinity });
         $('#psCutoff').select2({ ...select2Config, minimumResultsForSearch: Infinity });
@@ -68,7 +70,7 @@ function initPayrollSheetSelect2() {
 }
 
 function bindPayrollSheetEvents() {
-    $('#psBranch, #psDept, #psMonth, #psYear, #psCutoff, #psCoverageType, #psCoverageFrom, #psCoverageTo, #psOnHold').on('change', function () {
+    $('#psBranch, #psDept, #psAccountGroup, #psMonth, #psYear, #psCutoff, #psCoverageType, #psCoverageFrom, #psCoverageTo, #psOnHold').on('change', function () {
         if (!PERMISSIONS.view) {
             return;
         }
@@ -76,6 +78,11 @@ function bindPayrollSheetEvents() {
         if (['psMonth', 'psYear', 'psCutoff', 'psCoverageType'].includes(this.id)) {
             syncPayrollSheetPeriodOptions();
             syncPayrollSheetCoverageDates();
+        }
+
+        if (this.id === 'psBranch') {
+            $('#psAccountGroup').val('').trigger('change.select2');
+            syncPayrollSheetAccountFilterVisibility();
         }
 
         savePayrollSheetFilterState();
@@ -158,6 +165,8 @@ function bindPayrollSheetEvents() {
                 payroll_coverage_type: $('#psCoverageType').val() || 'cutoff',
                 base_date_from: $('#psCoverageFrom').val() || '',
                 base_date_to: $('#psCoverageTo').val() || '',
+                branch: $('#psBranch').val() || '',
+                account_group: $('#psAccountGroup').val() || '',
                 on_hold: checkbox.is(':checked') ? 1 : 0
             },
             successCallback: function () {
@@ -196,13 +205,14 @@ function applyPayrollSheetPermissions() {
     $('#payrollSheetDownloadGroup').toggle(!!PERMISSIONS.download);
     $('#btnPrintPayrollSheet').toggle(!!PERMISSIONS.view);
     $('#payrollSheetSearch').prop('disabled', !PERMISSIONS.view);
-    $('#psBranch, #psDept, #psMonth, #psYear, #psCutoff, #psCoverageType, #psCoverageFrom, #psCoverageTo, #psOnHold').prop('disabled', !PERMISSIONS.view);
+    $('#psBranch, #psDept, #psAccountGroup, #psMonth, #psYear, #psCutoff, #psCoverageType, #psCoverageFrom, #psCoverageTo, #psOnHold').prop('disabled', !PERMISSIONS.view);
 }
 
 function getPayrollSheetFilters() {
     return {
         branch: $('#psBranch').val(),
         department: $('#psDept').val(),
+        account_group: $('#psAccountGroup').val() || '',
         month: $('#psMonth').val(),
         year: $('#psYear').val(),
         cutoff: $('#psCutoff').val(),
@@ -211,6 +221,16 @@ function getPayrollSheetFilters() {
         base_date_to: $('#psCoverageTo').val() || '',
         on_hold: $('#psOnHold').is(':checked') ? 1 : 0
     };
+}
+
+function syncPayrollSheetAccountFilterVisibility() {
+    const branchSelected = Boolean($('#psBranch').val());
+    const enabled = branchSelected && String($('#psBranch option:selected').data('account-filter-enabled') || '0') === '1';
+    $('#psAccountFilter').toggleClass('d-none', !enabled);
+
+    if (!enabled && $('#psAccountGroup').val()) {
+        $('#psAccountGroup').val('').trigger('change.select2');
+    }
 }
 
 function restorePayrollSheetFilterState() {
@@ -229,6 +249,7 @@ function restorePayrollSheetFilterState() {
     const selectValues = {
         '#psBranch': saved.branch,
         '#psDept': saved.department,
+        '#psAccountGroup': saved.account_group,
         '#psMonth': saved.month,
         '#psYear': saved.year,
         '#psCoverageType': saved.coverageType
@@ -283,6 +304,7 @@ function savePayrollSheetFilterState() {
         window.localStorage.setItem(PAYROLL_SHEET_FILTER_STATE_KEY, JSON.stringify({
             branch: String($('#psBranch').val() || ''),
             department: String($('#psDept').val() || ''),
+            account_group: String($('#psAccountGroup').val() || ''),
             month: String($('#psMonth').val() || ''),
             year: String($('#psYear').val() || ''),
             cutoff: String($('#psCutoff').val() || ''),

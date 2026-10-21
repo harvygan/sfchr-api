@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Pages\Setup;
 
 use App\Http\Controllers\Controller;
 use App\Models\ChildrenModel;
+use App\Models\AccountGroup;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\Employee201Document;
@@ -53,7 +54,9 @@ class EmployeeController extends Controller
             activity: 'Viewed employee setup page for employee profile and account management.'
         );
 
-        return view('pages.setup.employee.index');
+        return view('pages.setup.employee.index', [
+            'accountGroups' => AccountGroup::query()->orderByDesc('is_active')->orderBy('code')->get(['id', 'code', 'name', 'is_active']),
+        ]);
     }
 
     public function loadEmployeeRemark(): JsonResponse
@@ -200,6 +203,7 @@ class EmployeeController extends Controller
                 'superid',
                 'emrem',
                 'emremark',
+                'account_group',
                 'bankacc',
                 'taxexemp',
                 'sssno',
@@ -515,6 +519,7 @@ class EmployeeController extends Controller
                 'empos' => ['nullable'],
                 'superid' => ['nullable'],
                 'emremark' => ['nullable'],
+                'account_group' => ['nullable', 'string', 'max:20', Rule::exists('account_groups', 'code')],
                 'taxexemp' => ['nullable'],
                 'entrydate' => ['nullable'],
                 'dateperma' => ['nullable'],
@@ -557,6 +562,29 @@ class EmployeeController extends Controller
                 'prev_designation_to.*' => ['nullable'],
             ]);
 
+            $submittedAccountGroup = trim((string) ($validated['account_group'] ?? ''));
+            $accountGroup = $submittedAccountGroup !== ''
+                ? AccountGroup::query()->whereRaw('UPPER(code) = ?', [strtoupper($submittedAccountGroup)])->first()
+                : null;
+
+            if ($submittedAccountGroup !== '' && ! $accountGroup) {
+                throw ValidationException::withMessages([
+                    'account_group' => ['The selected Account is invalid.'],
+                ]);
+            }
+
+            if ($submittedAccountGroup !== '' && $accountGroup && ! $accountGroup->is_active) {
+                $existingAccountGroup = $id
+                    ? EmployeeModel::query()->whereKey((int) $id)->value('account_group')
+                    : null;
+
+                if (strtoupper((string) $existingAccountGroup) !== strtoupper($accountGroup->code)) {
+                    throw ValidationException::withMessages([
+                        'account_group' => ['The selected Account is inactive and cannot be assigned to a new employee or changed to this Account.'],
+                    ]);
+                }
+            }
+
             $employeePayload = [
                 'lname' => $validated['lname'],
                 'fname' => $validated['fname'],
@@ -572,6 +600,9 @@ class EmployeeController extends Controller
                 'superid' => $validated['superid'] ?: 0,
                 'emrem' => $request->has('active') ? 1 : 0,
                 'emremark' => $validated['emremark'] ?: null,
+                'account_group' => $accountGroup
+                    ? $accountGroup->code
+                    : null,
                 'entrydate' => $validated['entrydate'] ?: null,
                 'dateperma' => $validated['dateperma'] ?: null,
                 'dateeffect' => $validated['dateeffect'] ?: null,
@@ -1097,6 +1128,7 @@ class EmployeeController extends Controller
             'dateeffect',
             'employee_type',
             'work_category',
+            'account_group',
             'sssno',
             'tin',
             'philno',

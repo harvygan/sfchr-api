@@ -2419,7 +2419,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
 
     public function test_protected_payroll_drafts_are_provisional_and_release_finalizes_all_domains_atomically_once(): void
     {
-        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
+        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel', 'salary_basis' => 'Fixed']);
         DB::table('salarygrade')->update(['sgamount' => 8000, 'sghalf' => 4000, 'dayamt' => 200]);
         $protected = $this->seedProtectedDeductionScenario(200, 500, 'PROVISIONAL-THREE-DOMAINS');
         $loan = $this->seedActiveGovernmentLoan('PROVISIONAL-LOAN', 700, [[2026, 8, 2, 700]]);
@@ -2500,21 +2500,6 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertSame(1, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'deduction')->count());
         self::assertGreaterThan(0, DB::table('payrelease')->where('emid', $this->filer->id)->where('payrel', 1)->where('lmnth', 8)->where('lyr', 2026)->where('payprd', 2)->where('onhold', 0)->count());
         try {
-            app(\App\Services\Payroll\PayrollProtectedDeductionFinalizationService::class)
-                ->unreleaseEmployeeScope((int) $this->filer->id, $releaseFilters);
-            self::fail('Protected released payroll must not be toggled back to draft.');
-        } catch (\LogicException $exception) {
-            self::assertStringContainsString('cannot be unreleased', $exception->getMessage());
-        }
-
-        $unreleaseRequest = Request::create('/transaction/payroll-sheet/unrelease-all', 'POST', $releaseFilters);
-        $unreleaseRequest->setUserResolver(fn () => $this->backOfficeAccount);
-        $unreleased = $controller->unreleaseAll($unreleaseRequest);
-        $unreleasePayload = $unreleased->getData(true);
-        self::assertFalse((bool) $unreleasePayload['status'], json_encode($unreleasePayload));
-        self::assertSame(0, DB::table('payrelease')->where('emid', $this->filer->id)->where('lmnth', 8)->where('lyr', 2026)->where('payprd', 2)->where('payrel', 0)->count());
-
-        try {
             $service->generate($correctRange);
             self::fail('Generation after protected payroll release should have been rejected.');
         } catch (\App\Exceptions\ReleasedPayrollLockedException) {
@@ -2522,6 +2507,18 @@ final class DepartmentApproverIntegrationTest extends TestCase
             self::assertSame(1, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $protected['charge_id'])->where('status', 'posted')->count());
             self::assertSame(1, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'deduction')->count());
         }
+
+        $unreleaseRequest = Request::create('/transaction/payroll-sheet/unrelease-all', 'POST', $releaseFilters);
+        $unreleaseRequest->setUserResolver(fn () => $this->backOfficeAccount);
+        $unreleased = $controller->unreleaseAll($unreleaseRequest);
+        $unreleasePayload = $unreleased->getData(true);
+        self::assertTrue((bool) $unreleasePayload['status'], json_encode($unreleasePayload));
+        self::assertSame('unreleased', $unreleasePayload['employees'][0]['status']);
+        self::assertGreaterThan(0, DB::table('payrelease')->where('emid', $this->filer->id)->where('lmnth', 8)->where('lyr', 2026)->where('payprd', 2)->where('payrel', 0)->count());
+        self::assertSame(1, \App\Models\EmployeeRetentionTransaction::query()->where('transaction_type', 'reversal')->count());
+        self::assertSame(1, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $protected['charge_id'])->where('status', 'reversed')->count());
+        self::assertSame(1, DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'reversal')->count());
+        self::assertSame(500.0, (float) DB::table('employee_account_charges')->where('id', $protected['charge_id'])->value('remaining_balance'));
     }
 
     public function test_general_charge_uses_full_payroll_generation_and_release_lifecycle(): void
@@ -3168,7 +3165,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
 
     public function test_release_all_finalizes_generated_protected_scope_and_retries_idempotently(): void
     {
-        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
+        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel', 'salary_basis' => 'Fixed']);
         DB::table('salarygrade')->update(['sgamount' => 8000, 'sghalf' => 4000, 'dayamt' => 200]);
         $protected = $this->seedProtectedDeductionScenario(200, 500, 'RELEASE-ALL-PROVISIONAL');
         $loan = $this->seedActiveGovernmentLoan('RELEASE-ALL-LOAN', 700, [[2026, 8, 2, 700]]);
@@ -3214,7 +3211,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $employeeB = $this->employee('Release B', 1);
         $employeeC = $this->employee('Release C', 1);
         foreach ([$employeeA, $employeeB, $employeeC] as $employee) {
-            $employee->update(['employee_type' => 'key_personnel']);
+            $employee->update(['employee_type' => 'key_personnel', 'salary_basis' => 'Fixed']);
             DB::table('emsalary')->insert([
                 'emid' => $employee->id, 'salid' => $salary->salid, 'emstat' => 0, 'salary' => 20000,
             ]);
@@ -3265,7 +3262,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
 
     public function test_protected_source_ineligibility_after_generation_rolls_back_release(): void
     {
-        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
+        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel', 'salary_basis' => 'Fixed']);
         DB::table('salarygrade')->update(['sgamount' => 8000, 'sghalf' => 4000, 'dayamt' => 200]);
         $protected = $this->seedProtectedDeductionScenario(200, 500, 'SOURCE-CHANGED-BEFORE-RELEASE');
         $loan = $this->seedActiveGovernmentLoan('SOURCE-CHANGED-BEFORE-RELEASE-LOAN', 700, [[2026, 8, 2, 700]]);
@@ -3595,7 +3592,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
 
     public function test_general_charge_finalization_failure_rolls_back_all_protected_domains_then_retries_once(): void
     {
-        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
+        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel', 'salary_basis' => 'Fixed']);
         DB::table('salarygrade')->update(['sgamount' => 8000, 'sghalf' => 4000, 'dayamt' => 200]);
         $this->createGeneralChargeAuthorizationSchema();
         $protected = $this->seedProtectedDeductionScenario(200, 500, 'GC-ATOMIC-ROLLBACK');
@@ -5392,7 +5389,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
 
     private function createSchema(): void
     {
-        Schema::create('employee', fn (Blueprint $t) => [$t->integer('id')->autoIncrement(), $t->string('ecode')->nullable(), $t->string('fname')->nullable(), $t->string('mname')->nullable(), $t->string('lname')->nullable(), $t->string('accname')->nullable(), $t->string('designation')->nullable(), $t->string('bankacc')->nullable(), $t->string('employee_type')->nullable(), $t->integer('dept')->nullable(), $t->integer('branch')->nullable(), $t->integer('emrem')->default(1), $t->integer('dtrid')->nullable(), $t->integer('empos')->nullable(), $t->integer('superid')->nullable(), $t->string('work_category', 30)->default('office')]);
+        Schema::create('employee', fn (Blueprint $t) => [$t->integer('id')->autoIncrement(), $t->string('ecode')->nullable(), $t->string('fname')->nullable(), $t->string('mname')->nullable(), $t->string('lname')->nullable(), $t->string('accname')->nullable(), $t->string('designation')->nullable(), $t->string('bankacc')->nullable(), $t->string('employee_type')->nullable(), $t->integer('dept')->nullable(), $t->integer('branch')->nullable(), $t->integer('emrem')->default(1), $t->integer('dtrid')->nullable(), $t->integer('empos')->nullable(), $t->integer('superid')->nullable(), $t->string('work_category', 30)->default('office'), $t->string('salary_basis', 30)->default('Attendance-Based')]);
         Schema::create('emposition', fn (Blueprint $t) => [$t->increments('id'), $t->string('title')->nullable()]);
         Schema::create('combranch', fn (Blueprint $t) => [$t->increments('id'), $t->string('code')->nullable(), $t->string('name')->nullable(), $t->string('address')->nullable(), $t->string('telno')->nullable(), $t->integer('headid')->nullable()]);
         Schema::create('comoffice', fn (Blueprint $t) => [$t->increments('id'), $t->string('code')->nullable(), $t->string('name')->nullable(), $t->integer('headid')->nullable(), $t->unsignedInteger('department_head_employee_id')->nullable(), $t->unsignedInteger('substitute_head_employee_id')->nullable()]);
@@ -5604,7 +5601,18 @@ final class DepartmentApproverIntegrationTest extends TestCase
             $t->string('department_approver_source')->nullable();
         });
         Schema::create('ovtimereq_segments', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('ovtimereq_id'), $t->dateTime('ot_start_at'), $t->dateTime('ot_end_at'), $t->unsignedInteger('sort_order')->default(1), $t->timestamps()]);
-        Schema::create('benefit', fn (Blueprint $t) => [$t->increments('id'), $t->string('code')->nullable(), $t->string('name')->nullable(), $t->integer('typebeni')->nullable(), $t->decimal('ratebeni', 12, 2)->nullable(), $t->integer('ssscon')->default(0)]);
+        Schema::create('benefit', fn (Blueprint $t) => [
+            $t->increments('id'),
+            $t->string('code', 50)->nullable(),
+            $t->string('name', 100)->nullable()->default(''),
+            $t->tinyInteger('contri')->nullable()->default(0),
+            $t->tinyInteger('tax')->nullable()->default(0),
+            $t->tinyInteger('typebeni')->nullable(),
+            $t->decimal('ratebeni', 11, 0)->nullable()->default(0),
+            $t->tinyInteger('ssscon')->nullable()->default(0),
+            $t->string('computation_type', 30)->default('fixed'),
+            $t->string('per_day_half_day_mode', 20)->default('half'),
+        ]);
         Schema::create('ovtime', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('dtremid')->nullable(), $t->date('dfdate')->nullable(), $t->date('dtdate')->nullable(), $t->text('lpurpos')->nullable(), $t->string('inam')->nullable(), $t->string('outam')->nullable(), $t->string('inpm')->nullable(), $t->string('outpm')->nullable(), $t->decimal('ratehr', 12, 2)->nullable(), $t->unsignedInteger('benifid')->nullable(), $t->unsignedInteger('otreq')->nullable()]);
         Schema::create('ovtimerec', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('dtremid')->nullable(), $t->unsignedInteger('ovtimeid')->nullable(), $t->date('ddate')->nullable(), $t->string('ftime')->nullable(), $t->decimal('ratehr', 12, 2)->nullable(), $t->unsignedInteger('benifid')->nullable(), $t->decimal('nohrs', 10, 3)->nullable(), $t->string('inam')->nullable(), $t->string('outam')->nullable(), $t->string('inpm')->nullable(), $t->string('outpm')->nullable(), $t->unsignedInteger('otreq')->nullable()]);
         Schema::create('service_charge_filings', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_id'), $t->date('filing_date'), $t->decimal('service_charge_amount', 12, 2), $t->string('status')->default('pending'), $t->unsignedInteger('department_approver_employee_id')->nullable(), $t->string('department_approver_source')->nullable(), $t->unsignedInteger('approved_by')->nullable(), $t->boolean('applied_to_payroll')->default(false), $t->timestamps()]);

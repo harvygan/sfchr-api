@@ -533,7 +533,7 @@
         </div>
       </div>
 
-      @canany(['view branch', 'view department', 'view position', 'view approver setup'])
+      @canany(['view branch', 'view department', 'view position', 'view approver setup', 'view account'])
       <div class="rb-group rb-group--hero">
         <div class="rb-group-title">Organization</div>
         <div class="rb-group-items">
@@ -545,6 +545,11 @@
           @can('view department')
           <a class="rb-tile" href="{{ url('setup/department') }}">
             <i class="fi-rr-building" data-rb-icon="/images/setup-icon/department.png"></i><span>Department</span>
+          </a>
+          @endCan
+          @can('view account')
+          <a class="rb-tile" href="{{ route('setup.account.index') }}">
+            <i class="fi-rr-layer-group" data-rb-icon="/images/setup-icon/department.png"></i><span>Account</span>
           </a>
           @endCan
           @can('view position')

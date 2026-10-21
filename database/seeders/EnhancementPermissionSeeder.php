@@ -161,6 +161,10 @@ class EnhancementPermissionSeeder extends Seeder
         }
 
         $adminNames = [
+            'view account',
+            'create account',
+            'update account',
+            'manage account status',
             'report payroll compliance view',
             'report payroll compliance export',
             'report payroll ub replenishment settings manage',
@@ -611,6 +615,10 @@ class EnhancementPermissionSeeder extends Seeder
     private function permissions(): array
     {
         return [
+            ['name' => 'view account', 'fname' => 'View Account', 'sub_name' => 'Account', 'group' => 'setup', 'sub_group' => 'Page'],
+            ['name' => 'create account', 'fname' => 'Create Account', 'sub_name' => 'Account', 'group' => 'setup', 'sub_group' => 'Permission'],
+            ['name' => 'update account', 'fname' => 'Update Account', 'sub_name' => 'Account', 'group' => 'setup', 'sub_group' => 'Permission'],
+            ['name' => 'manage account status', 'fname' => 'Manage Account Status', 'sub_name' => 'Account', 'group' => 'setup', 'sub_group' => 'Permission'],
             ['name' => 'view leave credit policies', 'fname' => 'View Leave Credit Policies', 'sub_name' => 'Leave Credit Policy', 'group' => 'leave', 'sub_group' => 'Permission'],
             ['name' => 'manage leave credit policies', 'fname' => 'Manage Leave Credit Policies', 'sub_name' => 'Leave Credit Policy', 'group' => 'leave', 'sub_group' => 'Permission'],
             ['name' => 'assign leave credit policy', 'fname' => 'Assign Leave Credit Policy', 'sub_name' => 'Leave Credit Policy', 'group' => 'leave', 'sub_group' => 'Permission'],

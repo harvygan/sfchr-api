@@ -69,6 +69,8 @@ use App\Models\LeaveCreditYearSnapshot;
 
 class EmployeeModel extends Model
 {
+    public const ACCOUNT_GROUPS = ['CYN', 'LPG', 'OXYGEN', 'BILLING'];
+
     public const SALARY_BASIS_FIXED = 'Fixed';
     public const SALARY_BASIS_ATTENDANCE_BASED = 'Attendance-Based';
 
@@ -98,6 +100,7 @@ class EmployeeModel extends Model
         'accpass',
         'emrem',
         'emremark',
+        'account_group',
         'empos',
         'obligatory_deduction_exempt',
         'sss_exempt',
