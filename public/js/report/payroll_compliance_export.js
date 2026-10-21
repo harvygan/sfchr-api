@@ -105,6 +105,7 @@ $(document).ready(function () {
     cacheComplianceFilterOptions();
     initComplianceSelect2();
     restoreComplianceFilterState();
+    syncComplianceAccountFilterVisibility();
     syncCompliancePeriodOptions();
     initComplianceTable();
     syncComplianceCoverageDates();
@@ -129,7 +130,7 @@ function initComplianceSelect2() {
         dropdownAutoWidth: false
     };
 
-    $('#pcMonth, #pcYear, #pcPeriod, #pcCoverageType, #pcCoverageRun, #pcBranch, #pcDepartment').select2(config);
+    $('#pcMonth, #pcYear, #pcPeriod, #pcCoverageType, #pcCoverageRun, #pcBranch, #pcDepartment, #pcAccountGroup').select2(config);
 }
 
 function cacheComplianceFilterOptions() {
@@ -484,6 +485,7 @@ function bindComplianceEvents() {
 
     $('#pcBranch').on('change', function () {
         syncComplianceDepartments();
+        syncComplianceAccountFilterVisibility(true);
         saveComplianceFilterState();
 
         if (!PERMISSIONS.view) {
@@ -497,6 +499,13 @@ function bindComplianceEvents() {
         saveComplianceFilterState();
         if (PERMISSIONS.view) {
             loadCompliancePreview();
+        }
+    });
+
+    $('#pcAccountGroup').on('change', function () {
+        saveComplianceFilterState();
+        if (PERMISSIONS.view) {
+            loadComplianceCoverageRuns();
         }
     });
 
@@ -544,7 +553,7 @@ function replaceComplianceOptions(selector, placeholder, options, selected) {
 function applyCompliancePermissions() {
     if (!PERMISSIONS.view) {
         $('#payrollComplianceSearch').prop('disabled', true);
-        $('#pcMonth, #pcYear, #pcPeriod, #pcCoverageType, #pcCoverageRun, #pcCoverageFrom, #pcCoverageTo, #pcBranch, #pcDepartment')
+        $('#pcMonth, #pcYear, #pcPeriod, #pcCoverageType, #pcCoverageRun, #pcCoverageFrom, #pcCoverageTo, #pcBranch, #pcDepartment, #pcAccountGroup')
             .prop('disabled', true);
     }
 
@@ -665,8 +674,19 @@ function getComplianceFilters() {
         base_date_from: $('#pcCoverageFrom').val(),
         base_date_to: $('#pcCoverageTo').val(),
         branch_id: $('#pcBranch').val(),
-        department_id: $('#pcDepartment').val()
+        department_id: $('#pcDepartment').val(),
+        account_group: $('#pcAccountGroup').val() || ''
     };
+}
+
+function syncComplianceAccountFilterVisibility(resetSelection = false) {
+    const branchSelected = Boolean($('#pcBranch').val());
+    const enabled = branchSelected && String($('#pcBranch option:selected').data('account-filter-enabled') || '0') === '1';
+    $('#pcAccountFilter').toggleClass('d-none', !enabled);
+
+    if ((resetSelection || !enabled) && $('#pcAccountGroup').val()) {
+        $('#pcAccountGroup').val('').trigger('change.select2');
+    }
 }
 
 function restoreComplianceFilterState() {
@@ -690,7 +710,8 @@ function restoreComplianceFilterState() {
         '#pcPeriod': saved.period,
         '#pcCoverageType': saved.coverageType,
         '#pcBranch': saved.branch,
-        '#pcDepartment': saved.department
+        '#pcDepartment': saved.department,
+        '#pcAccountGroup': saved.account_group
     };
 
     Object.entries(selectValues).forEach(function ([selector, value]) {
@@ -728,7 +749,8 @@ function saveComplianceFilterState() {
         coverageFrom: String($('#pcCoverageFrom').val() || ''),
         coverageTo: String($('#pcCoverageTo').val() || ''),
         branch: String($('#pcBranch').val() || ''),
-        department: String($('#pcDepartment').val() || '')
+        department: String($('#pcDepartment').val() || ''),
+        account_group: String($('#pcAccountGroup').val() || '')
     };
 
     complianceRestoredFilterState = state;
@@ -878,7 +900,9 @@ function loadComplianceCoverageRuns() {
             month: $('#pcMonth').val(),
             year: $('#pcYear').val(),
             period_id: $('#pcPeriod').val(),
-            payroll_coverage_type: $('#pcCoverageType').val() || 'cutoff'
+            payroll_coverage_type: $('#pcCoverageType').val() || 'cutoff',
+            branch_id: $('#pcBranch').val() || '',
+            account_group: $('#pcAccountGroup').val() || ''
         },
         headers: { Accept: 'application/json' },
         success: function (response) {

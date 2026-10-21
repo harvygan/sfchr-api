@@ -31,11 +31,13 @@ class ComBranch extends Model
         'headid',
         'emplat',
         'emplng',
+        'account_filter_enabled',
     ];
 
     protected $casts = [
         'id' => 'integer',
         'headid' => 'integer',
+        'account_filter_enabled' => 'boolean',
     ];
 
     public function head()

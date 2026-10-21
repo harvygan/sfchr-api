@@ -1,0 +1,85 @@
+@extends('layouts.app')
+
+@section('title', 'Account')
+
+@push('styles')
+<link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
+@endpush
+
+@section('content')
+<div id="account" class="page-section setup-core-pagination-page">
+  <div class="card border-0 shadow-sm">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <h5 class="mb-0 fw-semibold">Accounts</h5>
+        <small class="text-muted">Manage employee Account classifications used by payroll filters.</small>
+      </div>
+      <div class="d-flex align-items-center">
+        <input type="text" id="accountSearch" class="form-control form-control-sm me-2 table-search" placeholder="Search accounts..." style="width:250px;">
+        @can('create account')
+        <button class="btn btn-primary btn-sm px-3" type="button" onclick="openAccountModal()"><i class="fas fa-plus me-1"></i> New Account</button>
+        @endcan
+      </div>
+    </div>
+    <div class="card-body p-3">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 w-100" id="accountTable">
+          <thead class="table-light text-uppercase small">
+            <tr><th width="70">#</th><th width="180">Code</th><th>Account</th><th width="130">Status</th><th width="170" class="text-end">Actions</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="dt-bottom-host" data-table-host="accountTable" data-page-window="adjacent"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="accountModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-md modal-dialog-centered">
+    <form id="accountForm" class="modal-content border-0 shadow-lg rounded-3">
+      <input type="hidden" name="id">
+      <div class="modal-header border-0 pb-0">
+        <div>
+          <h5 class="modal-title fw-semibold"><i class="fas fa-layer-group me-2 text-primary"></i><span id="accountModalTitle">Add Account</span></h5>
+          <small class="text-muted">Define the Account classification label.</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body pt-4">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label">Account Code</label>
+            <input type="text" class="form-control" name="code" maxlength="20" required>
+            <div id="accountCodeHelp" class="form-text"></div>
+          </div>
+          <div class="col-md-6"><label class="form-label">Account Name</label><input type="text" class="form-control" name="name" maxlength="100"></div>
+        </div>
+      </div>
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        @canany(['create account', 'update account'])
+        <button type="submit" class="btn btn-primary px-4" id="accountModalSubmit"><i class="fas fa-save me-1"></i> Save Account</button>
+        @endcanany
+      </div>
+    </form>
+  </div>
+</div>
+@endsection
+
+@section('scripts')
+<script>
+window.accountRoutes = {
+  load: @json(route('setup.account.load')),
+  create: @json(route('setup.account.create')),
+  update: @json(route('setup.account.update')),
+  status: @json(route('setup.account.status'))
+};
+window.accountPermissions = {
+  update: @can('update account') true @else false @endcan,
+  manageStatus: @can('manage account status') true @else false @endcan
+};
+</script>
+<script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/setup/account.js') }}?v={{ filemtime(public_path('js/setup/account.js')) }}"></script>
+@endsection

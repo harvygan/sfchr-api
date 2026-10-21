@@ -67,7 +67,7 @@
             <select id="payBranch" class="form-select">
               <option value="">All Branch</option>
               @foreach(($branches ?? []) as $branch)
-                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+                <option value="{{ $branch->id }}" data-account-filter-enabled="{{ $branch->account_filter_enabled ? 1 : 0 }}">{{ $branch->name }}</option>
               @endforeach
             </select>
           </div>
@@ -78,6 +78,16 @@
               <option value="">All Department</option>
               @foreach(($departments ?? []) as $department)
                 <option value="{{ $department->id }}">{{ $department->name }}</option>
+              @endforeach
+            </select>
+          </div>
+
+          <div class="col-xl-2 col-lg-4 col-md-6 payroll-filter-col d-none" id="payAccountFilter">
+            <label class="form-label fw-semibold mb-1">Account</label>
+            <select id="payAccountGroup" class="form-select">
+              <option value="">Select All</option>
+              @foreach(($accountGroups ?? []) as $accountGroup)
+                <option value="{{ $accountGroup->code }}">{{ $accountGroup->code }}</option>
               @endforeach
             </select>
           </div>
@@ -207,7 +217,7 @@
             <select id="genPayBranch" class="form-select">
               <option value="">All Branch</option>
               @foreach(($branches ?? []) as $branch)
-                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+                <option value="{{ $branch->id }}" data-account-filter-enabled="{{ $branch->account_filter_enabled ? 1 : 0 }}">{{ $branch->name }}</option>
               @endforeach
             </select>
           </div>
@@ -218,6 +228,16 @@
               <option value="">All Department</option>
               @foreach(($departments ?? []) as $department)
                 <option value="{{ $department->id }}">{{ $department->name }}</option>
+              @endforeach
+            </select>
+          </div>
+
+          <div class="col-md-6 d-none" id="genPayAccountFilter">
+            <label class="form-label fw-semibold mb-1">Account</label>
+            <select id="genPayAccountGroup" class="form-select">
+              <option value="">Select All</option>
+              @foreach(($accountGroups ?? []) as $accountGroup)
+                <option value="{{ $accountGroup->code }}">{{ $accountGroup->code }}</option>
               @endforeach
             </select>
           </div>

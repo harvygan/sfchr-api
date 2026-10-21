@@ -23,7 +23,7 @@ class PayrollReleaseGuardTest extends TestCase
     public function test_released_payroll_cannot_be_regenerated(): void
     {
         $this->expectException(ReleasedPayrollLockedException::class);
-        $this->expectExceptionMessage('Cannot regenerate this payroll');
+        $this->expectExceptionMessage('Cannot regenerate payroll for this cutoff');
 
         (new PayrollReleaseGuard())->assertDraft([
             (object) ['emid' => 10, 'payrel' => 1],
@@ -33,7 +33,7 @@ class PayrollReleaseGuardTest extends TestCase
     public function test_released_payroll_cannot_be_deleted_and_counts_unique_employees(): void
     {
         $this->expectException(ReleasedPayrollLockedException::class);
-        $this->expectExceptionMessage('2 employees have already released payroll rows');
+        $this->expectExceptionMessage('payroll has already been released for 2 selected employees');
 
         (new PayrollReleaseGuard())->assertDraft([
             (object) ['emid' => 10, 'payrel' => 1],

@@ -36,6 +36,10 @@ class RoutePermissionsSeeder extends Seeder
             // Setup (generic)
             'view setup',
             'edit setup',
+            'view account',
+            'create account',
+            'update account',
+            'manage account status',
 
             // Roles / Permissions
             'view roles',

@@ -1411,12 +1411,32 @@ final class LeaveCreditReconciliationService
                     ->orWhere(function ($legacy): void { $legacy->whereNull('payroll_coverage_from')->whereNull('payroll_coverage_to'); });
             });
         }
-        $rows = $query->get([$payrollIdentityColumn, 'payrel']);
+        $identityColumns = [$payrollIdentityColumn, 'payrel'];
+        foreach (['lmnth', 'lyr', 'payprd', 'payroll_coverage_type', 'payroll_coverage_from', 'payroll_coverage_to'] as $column) {
+            if (Schema::hasColumn('payrelease', $column)) {
+                $identityColumns[] = $column;
+            }
+        }
+
+        $rows = $query->get(array_values(array_unique($identityColumns)));
         foreach ($rows as $row) {
             $payrollId = (int) ($row->{$payrollIdentityColumn} ?? 0);
             $released = (int) ($row->payrel ?? 0) === 1;
             $state[$released ? 'released' : 'draft'] = true;
             $state['ids'][] = $payrollId;
+            $metadata = [
+                'effective_date' => $event['effective_date'],
+                'month' => (int) ($row->lmnth ?? 0),
+                'year' => (int) ($row->lyr ?? 0),
+                'cutoff' => (int) ($row->payprd ?? 0),
+                'coverage_type' => strtolower(trim((string) ($row->payroll_coverage_type ?? 'cutoff'))),
+            ];
+            if (Schema::hasColumn('payrelease', 'payroll_coverage_from')) {
+                $metadata['coverage_from'] = $row->payroll_coverage_from ?? null;
+            }
+            if (Schema::hasColumn('payrelease', 'payroll_coverage_to')) {
+                $metadata['coverage_to'] = $row->payroll_coverage_to ?? null;
+            }
             DB::table('leave_credit_payroll_impacts')->insertOrIgnore([
                 'reconciliation_run_id' => $runId, 'employee_id' => $employee->id, 'credit_year' => $authority->credit_year,
                 'source_type' => $event['source_type'], 'source_id' => (string) $event['source_id'], 'payroll_id' => $payrollId,
@@ -1424,7 +1444,7 @@ final class LeaveCreditReconciliationService
                 'difference_units' => $this->decimal($event['new_funded_units'] - $event['old_funded_units']),
                 'direction' => $event['new_funded_units'] < $event['old_funded_units'] ? 'overpaid_recovery' : 'underpaid_credit',
                 'status' => $released ? 'correction_required' : 'draft_stale', 'reason' => $reason,
-                'metadata' => json_encode(['effective_date' => $event['effective_date']], JSON_THROW_ON_ERROR), 'actor_user_id' => $actorUserId > 0 ? $actorUserId : null,
+                'metadata' => json_encode($metadata, JSON_THROW_ON_ERROR), 'actor_user_id' => $actorUserId > 0 ? $actorUserId : null,
                 'created_at' => now(), 'updated_at' => now(),
             ]);
         }

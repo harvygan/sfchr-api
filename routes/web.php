@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Pages\Setup\BranchController;
+use App\Http\Controllers\Pages\Setup\AccountController;
 use App\Http\Controllers\Pages\Setup\PositionController;
 use App\Http\Controllers\Pages\DashboardController;
 use App\Http\Controllers\Auth\LoginController;
@@ -3258,6 +3259,23 @@ Route::prefix('employee')
 Route::prefix('setup')
 ->name('setup.')
 ->group(function () {
+
+    // Account classifications
+    Route::get('account', [AccountController::class, 'index'])
+        ->name('account.index')
+        ->middleware('permission:view account');
+    Route::get('load-account', [AccountController::class, 'load'])
+        ->name('account.load')
+        ->middleware('permission:view account');
+    Route::post('create-account', [AccountController::class, 'store'])
+        ->name('account.create')
+        ->middleware('permission:create account');
+    Route::put('update-account', [AccountController::class, 'update'])
+        ->name('account.update')
+        ->middleware('permission:update account');
+    Route::post('account-status', [AccountController::class, 'toggleStatus'])
+        ->name('account.status')
+        ->middleware('permission:manage account status');
 
     Route::prefix('retention-percentage-policies')->name('retention-percentage-policies.')->group(function () {
         Route::post('/fallback', [RetentionPercentagePolicyController::class, 'saveFallback'])->name('fallback')->middleware(['auth', 'backoffice.context', 'permission:transaction retention percentage policies manage']);
