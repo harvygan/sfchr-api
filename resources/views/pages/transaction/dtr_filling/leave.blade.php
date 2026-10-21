@@ -9,7 +9,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/transaction/dtr_filling/leavefilling.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/transaction/dtr_filling/leavefilling.css') }}?v={{ filemtime(public_path('assets/css/transaction/dtr_filling/leavefilling.css')) }}">
 <link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
 <link rel="stylesheet" href="{{ asset('css/transaction/schedule_tables.css') }}?v={{ filemtime(public_path('css/transaction/schedule_tables.css')) }}">
 @endpush
@@ -41,6 +41,27 @@
         </div>
 
         <div class="card-body p-3">
+            <div class="page-filters leave-filters mb-3">
+                <div class="row g-3 align-items-end">
+                    <div class="col-lg-3 col-md-6">
+                        <label class="form-label fw-semibold mb-1" for="leaveFrom">Filing Date From</label>
+                        <input type="date" id="leaveFrom" class="form-control" value="{{ $monthStart }}">
+                    </div>
+
+                    <div class="col-lg-3 col-md-6">
+                        <label class="form-label fw-semibold mb-1" for="leaveTo">Filing Date To</label>
+                        <input type="date" id="leaveTo" class="form-control" value="{{ $today }}">
+                    </div>
+
+                    <div class="col-lg-6">
+                        <label class="form-label fw-semibold mb-1 d-none d-lg-block">&nbsp;</label>
+                        <div class="text-muted small leave-filter-note">
+                            Tip: Changing the date range automatically reloads the active tab.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <ul class="nav nav-tabs leave-tab-nav" id="leaveTabs" role="tablist">
                 <li class="nav-item" role="presentation">
                     <button
@@ -81,27 +102,6 @@
                     </button>
                 </li>
             </ul>
-
-            <div class="page-filters leave-filters mb-3">
-                <div class="row g-3 align-items-end">
-                    <div class="col-lg-3 col-md-6">
-                        <label class="form-label fw-semibold mb-1" for="leaveFrom">Filing Date From</label>
-                        <input type="date" id="leaveFrom" class="form-control" value="{{ $monthStart }}">
-                    </div>
-
-                    <div class="col-lg-3 col-md-6">
-                        <label class="form-label fw-semibold mb-1" for="leaveTo">Filing Date To</label>
-                        <input type="date" id="leaveTo" class="form-control" value="{{ $today }}">
-                    </div>
-
-                    <div class="col-lg-6">
-                        <label class="form-label fw-semibold mb-1 d-none d-lg-block">&nbsp;</label>
-                        <div class="text-muted small leave-filter-note">
-                            Tip: Changing the date range automatically reloads the active tab.
-                        </div>
-                    </div>
-                </div>
-            </div>
 
             <div class="tab-content pt-2">
 

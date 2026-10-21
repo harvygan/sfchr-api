@@ -20,19 +20,10 @@
   flex-wrap:wrap;
 }
 
-#otrequest .otreq-tabs .nav-link{
-  border:0;
-  border-bottom:2px solid transparent;
-  color:#64748b;
-  font-weight:600;
-  padding:.8rem 1rem;
-  white-space:nowrap;
-}
-
-#otrequest .otreq-tabs .nav-link.active{
-  color:#0f172a;
-  border-bottom-color:#0d6efd;
-  background:transparent;
+#otrequest .otreq-tabs{
+  flex:0 0 auto;
+  margin-bottom:14px;
+  border-bottom:1px solid var(--theme-border, #dee2e6) !important;
 }
 
 #otrequest .tab-content{
