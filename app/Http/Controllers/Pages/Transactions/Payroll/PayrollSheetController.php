@@ -11,6 +11,7 @@ use App\Services\Payroll\PayrollProtectedDeductionFinalizationService;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
@@ -231,6 +232,12 @@ class PayrollSheetController extends Controller
             $this->releaseGuard->assertNoStaleLeaveCreditImpacts($employeeId, $filters);
             $result = $this->protectedDeductionFinalizer->releaseEmployeeScope($employeeId, $filters);
         } catch (\Throwable $exception) {
+            Log::error('Payroll employee release failed.', [
+                'employee_id' => $employeeId,
+                'filters' => $filters,
+                'exception' => $exception,
+            ]);
+
             return response()->json(['status' => false, 'message' => $this->payrollActionFailureMessage($exception)], 409);
         }
 
@@ -317,6 +324,12 @@ class PayrollSheetController extends Controller
                     $releasedRowCount += $result['row_count'];
                 }
             } catch (\Throwable $exception) {
+                Log::error('Payroll release-all employee failed.', [
+                    'employee_id' => $employeeId,
+                    'filters' => $filters,
+                    'exception' => $exception,
+                ]);
+
                 $failedEmployeeCount++;
                 $outcomes[] = ['employee_id' => $employeeId, 'status' => 'failed', 'message' => $this->payrollActionFailureMessage($exception)];
             }

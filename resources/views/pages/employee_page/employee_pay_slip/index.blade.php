@@ -57,7 +57,7 @@
 
     .employee-payslip-filter-row{
         display:grid;
-        grid-template-columns:repeat(2,minmax(0,260px)) minmax(0,320px) minmax(170px,1fr);
+        grid-template-columns:.9fr .9fr 1fr 1.5fr 1fr;
         gap:.85rem 1rem;
         align-items:end;
     }
@@ -81,63 +81,193 @@
     }
 
     .employee-payslip-summary-card{
-        border:1px solid rgba(15,23,42,.08);
-        border-radius:16px;
-        background:linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
-        box-shadow:0 10px 26px rgba(15,23,42,.06);
+        position:relative;
+        isolation:isolate;
+        min-height:122px;
+        overflow:hidden;
+        border:0;
+        border-radius:18px;
+        color:#fff;
+        background-color:transparent !important;
+        background-image:linear-gradient(135deg, #3730a3 0%, #9333ea 100%) !important;
+        box-shadow:0 12px 24px rgba(55,48,163,.2);
+        transition:transform .2s ease, box-shadow .2s ease;
         height:100%;
     }
 
+    .employee-payslip-summary-card::before,
+    .employee-payslip-summary-card::after{
+        position:absolute;
+        z-index:0;
+        content:'';
+        pointer-events:none;
+    }
+
+    .employee-payslip-summary-card::before{
+        right:-32px;
+        bottom:-66px;
+        width:190px;
+        height:190px;
+        border:28px solid rgba(255,255,255,.1);
+        border-radius:50%;
+    }
+
+    .employee-payslip-summary-card::after{
+        top:-62px;
+        right:24px;
+        width:112px;
+        height:112px;
+        border-radius:34px;
+        background:rgba(255,255,255,.08);
+        transform:rotate(30deg);
+    }
+
+    .employee-payslip-summary-card:hover{
+        transform:translateY(-2px);
+        box-shadow:0 16px 30px rgba(15,23,42,.2);
+    }
+
     .employee-payslip-summary-card .card-body{
+        position:relative;
+        z-index:1;
         display:flex;
         justify-content:space-between;
         align-items:flex-start;
-        gap:14px;
-        padding:16px 18px;
+        min-height:122px;
+        padding:18px;
     }
 
     .employee-payslip-summary-label{
         display:block;
-        color:#64748b;
-        font-size:.76rem;
+        max-width:78%;
+        margin-bottom:8px;
+        color:rgba(255,255,255,.78);
+        font-size:.72rem;
         font-weight:700;
-        letter-spacing:.04em;
+        letter-spacing:.06em;
         text-transform:uppercase;
-        margin-bottom:6px;
     }
 
     .employee-payslip-summary-value{
         margin:0;
-        font-size:1.35rem;
+        color:#fff;
+        font-size:1.45rem;
         font-weight:800;
-        color:#0f172a;
     }
 
     .employee-payslip-summary-icon{
-        width:42px;
-        height:42px;
-        border-radius:12px;
+        position:absolute;
+        right:16px;
+        bottom:14px;
         display:grid;
         place-items:center;
-        font-size:1rem;
-        flex:0 0 auto;
-        background:rgba(37,99,235,.12);
-        color:#2563eb;
+        width:66px;
+        height:66px;
+        color:rgba(255,255,255,.45);
+        background:rgba(255,255,255,.14);
+        border:1px solid rgba(255,255,255,.16);
+        border-radius:22px;
+        font-size:2rem;
+        transform:rotate(-10deg);
     }
 
-    .employee-payslip-summary-card.is-gross .employee-payslip-summary-icon{
-        color:#7c3aed;
-        background:rgba(124,58,237,.12);
+    .employee-payslip-summary-card.is-gross{
+        background-color:transparent !important;
+        background-image:linear-gradient(135deg, #0f766e 0%, #0ea5e9 100%) !important;
+        box-shadow:0 12px 24px rgba(14,116,144,.2);
     }
 
-    .employee-payslip-summary-card.is-deductions .employee-payslip-summary-icon{
-        color:#c2410c;
-        background:rgba(249,115,22,.12);
+    .employee-payslip-summary-card.is-deductions{
+        background-color:transparent !important;
+        background-image:linear-gradient(135deg, #c2410c 0%, #f97316 100%) !important;
+        box-shadow:0 12px 24px rgba(194,65,12,.2);
     }
 
-    .employee-payslip-summary-card.is-net .employee-payslip-summary-icon{
-        color:#15803d;
-        background:rgba(34,197,94,.12);
+    .employee-payslip-summary-card.is-net{
+        background-color:transparent !important;
+        background-image:linear-gradient(135deg, #047857 0%, #22c55e 100%) !important;
+        box-shadow:0 12px 24px rgba(21,128,61,.2);
+    }
+
+    #employeePayslipPage .employee-payslip-summary-card,
+    #employeePayslipPage .employee-payslip-summary-card.is-gross,
+    #employeePayslipPage .employee-payslip-summary-card.is-deductions,
+    #employeePayslipPage .employee-payslip-summary-card.is-net{
+        background-clip:border-box;
+    }
+
+    /* The global theme stylesheet applies an opaque surface to every card body.
+       Keep these summary cards' gradients and white text visible above it. */
+    #employeePayslipPage .employee-payslip-summary-card{
+        color:#fff !important;
+        background:linear-gradient(135deg, #3730a3 0%, #9333ea 100%) !important;
+    }
+
+    #employeePayslipPage .employee-payslip-summary-card.is-gross{
+        background:linear-gradient(135deg, #047857 0%, #14b8a6 100%) !important;
+        box-shadow:0 12px 24px rgba(4,120,87,.2);
+    }
+
+    #employeePayslipPage .employee-payslip-summary-card.is-deductions{
+        background:linear-gradient(135deg, #c2410c 0%, #f97316 100%) !important;
+        box-shadow:0 12px 24px rgba(194,65,12,.2);
+    }
+
+    #employeePayslipPage .employee-payslip-summary-card.is-net{
+        background:linear-gradient(135deg, #047857 0%, #22c55e 100%) !important;
+        box-shadow:0 12px 24px rgba(21,128,61,.2);
+    }
+
+    #employeePayslipPage .employee-payslip-summary-card > .card-body{
+        background:transparent !important;
+        color:inherit !important;
+    }
+
+    #employeePayslipPage .employee-payslip-summary-card .employee-payslip-summary-label,
+    #employeePayslipPage .employee-payslip-summary-card .employee-payslip-summary-value,
+    #employeePayslipPage .employee-payslip-summary-card .employee-payslip-summary-icon,
+    #employeePayslipPage .employee-payslip-summary-card .employee-payslip-summary-icon i{
+        color:#fff !important;
+    }
+
+    #employeePayslipPage .employee-payslip-summary-card .employee-payslip-summary-label{
+        color:rgba(255,255,255,.82) !important;
+    }
+
+    #employeePayslipPage .employee-payslip-summary-card .employee-payslip-summary-icon{
+        color:rgba(255,255,255,.58) !important;
+    }
+
+    #employeePayslipPage .employee-payslip-filter-card .select2-container{
+        width:100% !important;
+    }
+
+    #employeePayslipPage .employee-payslip-filter-card .select2-container--default .select2-selection--single{
+        height:38px;
+        border:1px solid #dee2e6;
+        border-radius:8px;
+        background:#fff;
+    }
+
+    #employeePayslipPage .employee-payslip-filter-card .select2-container--default .select2-selection--single .select2-selection__rendered{
+        overflow:hidden;
+        padding-right:30px;
+        padding-left:12px;
+        color:#334155;
+        line-height:36px;
+        text-overflow:ellipsis;
+        white-space:nowrap;
+    }
+
+    #employeePayslipPage .employee-payslip-filter-card .select2-container--default .select2-selection--single .select2-selection__arrow{
+        height:36px;
+        right:7px;
+    }
+
+    #employeePayslipPage .employee-payslip-filter-card .select2-container--default.select2-container--focus .select2-selection--single,
+    #employeePayslipPage .employee-payslip-filter-card .select2-container--default.select2-container--open .select2-selection--single{
+        border-color:#86b7fe;
+        box-shadow:0 0 0 .2rem rgba(13,110,253,.15);
     }
 
     .employee-payslip-detail-card{
@@ -153,24 +283,19 @@
         padding:14px 18px;
     }
 
-    .employee-payslip-kv{
-        border:1px solid rgba(15,23,42,.06);
-        border-radius:12px;
-        background:#f8fafc;
-        padding:12px 14px;
-        height:100%;
+    #employeePayslipPage .employee-payslip-detail-row > [class*="col-"]{
+        display:flex;
     }
 
-    .employee-payslip-kv small{
-        display:block;
-        color:#64748b;
-        margin-bottom:4px;
-        font-weight:600;
+    #employeePayslipPage .employee-payslip-detail-row .employee-payslip-detail-card{
+        width:100%;
+        height:auto !important;
+        flex:1 1 auto;
     }
 
-    .employee-payslip-kv strong{
-        color:#0f172a;
-        font-size:.96rem;
+    #employeePayslipPage .employee-payslip-detail-row .employee-payslip-detail-card > .card-body{
+        flex:1 1 auto;
+        overflow:visible;
     }
 
     .employee-payslip-table{
@@ -186,6 +311,195 @@
 
     .employee-payslip-table tbody tr:last-child td{
         border-bottom:0;
+    }
+
+    .employee-payslip-breakdown-header{
+        display:flex;
+        justify-content:space-between;
+        align-items:flex-start;
+        gap:1rem;
+        flex-wrap:wrap;
+        margin-bottom:1rem;
+    }
+
+    .employee-payslip-period-badge{
+        display:inline-flex;
+        align-items:center;
+        gap:.45rem;
+        padding:.45rem .7rem;
+        border:1px solid #dbeafe;
+        border-radius:999px;
+        color:#1d4ed8;
+        background:#eff6ff;
+        font-size:.8rem;
+        font-weight:700;
+    }
+
+    .employee-payslip-calculation{
+        display:grid;
+        gap:.15rem;
+    }
+
+    .employee-payslip-calculation-row{
+        display:flex;
+        justify-content:space-between;
+        align-items:center;
+        gap:1rem;
+        padding:.72rem .85rem;
+        border-radius:10px;
+        color:#475569;
+        background:#f8fafc;
+    }
+
+    .employee-payslip-calculation-row strong{
+        color:#0f172a;
+        white-space:nowrap;
+    }
+
+    .employee-payslip-calculation-row.is-subtotal{
+        color:#0f172a;
+        background:#eff6ff;
+        font-weight:700;
+    }
+
+    .employee-payslip-calculation-row.is-net{
+        margin-top:.45rem;
+        color:#047857;
+        background:#ecfdf5;
+        font-weight:800;
+    }
+
+    .employee-payslip-period-details{
+        display:grid;
+        grid-template-columns:1fr 1fr;
+        gap:.75rem;
+    }
+
+    .employee-payslip-employer-contributions{
+        display:flex;
+        align-items:center;
+        gap:.9rem;
+        margin-top:1rem;
+        padding:1rem 1.1rem;
+        border:1px solid #bbf7d0;
+        border-radius:14px;
+        background:linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%);
+    }
+
+    .employee-payslip-employer-contributions-icon{
+        display:grid;
+        flex:0 0 42px;
+        place-items:center;
+        width:42px;
+        height:42px;
+        border-radius:12px;
+        color:#047857;
+        background:#d1fae5;
+        font-size:1.2rem;
+    }
+
+    .employee-payslip-employer-contributions-copy{
+        flex:1 1 auto;
+        min-width:0;
+    }
+
+    .employee-payslip-employer-contributions-copy small{
+        display:block;
+        color:#047857;
+        font-size:.7rem;
+        font-weight:800;
+        letter-spacing:.06em;
+        text-transform:uppercase;
+    }
+
+    .employee-payslip-employer-contributions-copy strong{
+        display:block;
+        margin-top:.12rem;
+        color:#065f46;
+        font-size:1.15rem;
+        line-height:1.3;
+    }
+
+    .employee-payslip-employer-contributions-copy > span{
+        display:block;
+        margin-top:.2rem;
+        color:#64748b;
+        font-size:.78rem;
+        line-height:1.4;
+    }
+
+    .employee-payslip-period-detail{
+        min-width:0;
+        padding:.75rem;
+        border:1px solid #e2e8f0;
+        border-radius:10px;
+        background:#fff;
+    }
+
+    .employee-payslip-period-detail small{
+        display:block;
+        margin-bottom:.3rem;
+        color:#64748b;
+        font-size:.72rem;
+        font-weight:700;
+        letter-spacing:.04em;
+        text-transform:uppercase;
+    }
+
+    .employee-payslip-period-detail strong{
+        display:block;
+        overflow-wrap:anywhere;
+        color:#0f172a;
+        font-size:.9rem;
+    }
+
+    .employee-payslip-table-wrap{
+        overflow-x:auto;
+    }
+
+    .employee-payslip-table{
+        min-width:460px;
+    }
+
+    .employee-payslip-deduction-table{
+        min-width:620px;
+    }
+
+    .employee-payslip-table thead th{
+        color:#475569;
+        background:#f1f5f9;
+        font-size:.76rem;
+        letter-spacing:.04em;
+        text-transform:uppercase;
+        white-space:nowrap;
+    }
+
+    .employee-payslip-table tfoot th,
+    .employee-payslip-table tfoot td{
+        border-top:2px solid #dbe3ee;
+        color:#0f172a;
+        background:#f8fafc;
+        font-weight:800;
+        white-space:nowrap;
+    }
+
+    .employee-payslip-item-category{
+        display:inline-block;
+        padding:.28rem .5rem;
+        border-radius:999px;
+        color:#475569;
+        background:#f1f5f9;
+        font-size:.75rem;
+        font-weight:600;
+        white-space:nowrap;
+    }
+
+    .employee-payslip-table-note{
+        padding:.7rem 1rem;
+        border-top:1px solid #e2e8f0;
+        color:#64748b;
+        background:#fff;
+        font-size:.8rem;
     }
 
     @media (max-width: 991.98px){
@@ -204,6 +518,10 @@
         }
 
         .employee-payslip-filter-row{
+            grid-template-columns:1fr;
+        }
+
+        .employee-payslip-period-details{
             grid-template-columns:1fr;
         }
     }
@@ -227,7 +545,7 @@
                 <div class="employee-payslip-filter-row">
                     <div>
                         <label for="month" class="form-label fw-semibold mb-1">Month</label>
-                        <select id="month" class="form-select">
+                        <select id="month" class="form-select" data-current-month="{{ $defaultMonth }}">
                             @php
                                 $months = [
                                     '01' => 'January',
@@ -263,9 +581,18 @@
                     </div>
 
                     <div>
-                        <label for="period" class="form-label fw-semibold mb-1">Payroll Period</label>
-                        <select id="period" class="form-select" disabled>
-                            <option value="">Select month and year first</option>
+                        <label for="coverage-type" class="form-label fw-semibold mb-1">Coverage Type</label>
+                        <select id="coverage-type" class="form-select">
+                            <option value="cutoff">Regular Cut-Off</option>
+                            <option value="weekly">Weekly</option>
+                            <option value="custom">Custom</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="payroll-period" class="form-label fw-semibold mb-1">Payroll Period</label>
+                        <select id="payroll-period" class="form-select" disabled>
+                            <option value="">Select month, year, and coverage type first</option>
                         </select>
                     </div>
 
@@ -325,81 +652,73 @@
                     </div>
                 </div>
 
-                <div class="row g-3 mb-4">
-                    <div class="col-lg-8">
-                        <div class="card employee-payslip-detail-card">
+                <div class="row g-3 mb-4 employee-payslip-detail-row">
+                    <div class="col-lg-7">
+                        <div class="card employee-payslip-detail-card h-100">
                             <div class="card-header bg-white">
-                                <h5 class="mb-0 fw-semibold">Employee Information</h5>
+                                <h5 class="mb-0 fw-semibold">Pay calculation</h5>
                             </div>
                             <div class="card-body">
-                                <div class="row g-3">
-                                    <div class="col-md-6">
-                                        <div class="employee-payslip-kv">
-                                            <small>Employee Name</small>
-                                            <strong id="employee-name">-</strong>
-                                        </div>
+                                <div class="employee-payslip-breakdown-header">
+                                    <p class="text-muted mb-0">Gross pay = basic salary + additional earnings. Net pay = gross pay - employee deductions.</p>
+                                    <span class="employee-payslip-period-badge"><i class="bi bi-calendar3"></i><span id="payslip-period-badge">Selected payroll period</span></span>
+                                </div>
+                                <div class="employee-payslip-calculation">
+                                    <div class="employee-payslip-calculation-row">
+                                        <span>Basic salary</span>
+                                        <strong id="basic-salary-side">0.00</strong>
                                     </div>
-                                    <div class="col-md-6">
-                                        <div class="employee-payslip-kv">
-                                            <small>Employee Code</small>
-                                            <strong id="employee-code">-</strong>
-                                        </div>
+                                    <div class="employee-payslip-calculation-row">
+                                        <span>Additional earnings</span>
+                                        <strong id="other-earnings-side">0.00</strong>
                                     </div>
-                                    <div class="col-md-6">
-                                        <div class="employee-payslip-kv">
-                                            <small>Position</small>
-                                            <strong id="employee-position">-</strong>
-                                        </div>
+                                    <div class="employee-payslip-calculation-row is-subtotal">
+                                        <span>Gross pay</span>
+                                        <strong id="gross-pay-side">0.00</strong>
                                     </div>
-                                    <div class="col-md-6">
-                                        <div class="employee-payslip-kv">
-                                            <small>Period</small>
-                                            <strong id="period-title">-</strong>
-                                        </div>
+                                    <div class="employee-payslip-calculation-row">
+                                        <span>Employee deductions</span>
+                                        <strong id="total-deductions-side">0.00</strong>
                                     </div>
-                                    <div class="col-md-6">
-                                        <div class="employee-payslip-kv">
-                                            <small>Branch</small>
-                                            <strong id="employee-branch">-</strong>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <div class="employee-payslip-kv">
-                                            <small>Department</small>
-                                            <strong id="employee-department">-</strong>
-                                        </div>
+                                    <div class="employee-payslip-calculation-row is-net">
+                                        <span>Net pay</span>
+                                        <strong id="net-pay-side">0.00</strong>
                                     </div>
                                 </div>
                             </div>
                         </div>
                     </div>
-
-                    <div class="col-lg-4">
+                    <div class="col-lg-5">
                         <div class="card employee-payslip-detail-card h-100">
                             <div class="card-header bg-white">
-                                <h5 class="mb-0 fw-semibold">Payroll Snapshot</h5>
+                                <h5 class="mb-0 fw-semibold">Payroll period details</h5>
                             </div>
                             <div class="card-body">
-                                <div class="d-flex justify-content-between align-items-center mb-3">
-                                    <span class="text-muted">Basic Salary</span>
-                                    <strong id="basic-salary-side">0.00</strong>
+                                <div class="employee-payslip-period-details">
+                                    <div class="employee-payslip-period-detail">
+                                        <small>Pay period</small>
+                                        <strong id="payslip-period-title">—</strong>
+                                    </div>
+                                    <div class="employee-payslip-period-detail">
+                                        <small>Payroll run reference</small>
+                                        <strong id="payslip-run-label">—</strong>
+                                    </div>
+                                    <div class="employee-payslip-period-detail">
+                                        <small>Coverage type</small>
+                                        <strong id="payslip-coverage-type">—</strong>
+                                    </div>
+                                    <div class="employee-payslip-period-detail">
+                                        <small>Coverage dates</small>
+                                        <strong id="payslip-coverage-dates">—</strong>
+                                    </div>
                                 </div>
-
-                                <div class="d-flex justify-content-between align-items-center mb-3">
-                                    <span class="text-muted">Gross Pay</span>
-                                    <strong id="gross-pay-side">0.00</strong>
-                                </div>
-
-                                <div class="d-flex justify-content-between align-items-center mb-3">
-                                    <span class="text-muted">Total Deductions</span>
-                                    <strong id="total-deductions-side">0.00</strong>
-                                </div>
-
-                                <hr>
-
-                                <div class="d-flex justify-content-between align-items-center">
-                                    <span class="fw-bold">Net Pay</span>
-                                    <strong id="net-pay-side" class="text-success">0.00</strong>
+                                <div class="employee-payslip-employer-contributions">
+                                    <div class="employee-payslip-employer-contributions-icon"><i class="bi bi-bank"></i></div>
+                                    <div class="employee-payslip-employer-contributions-copy">
+                                        <small>Employer contributions</small>
+                                        <strong>PHP <span id="employer-contributions-summary">0.00</span></strong>
+                                        <span>Paid by your employer; this amount is not deducted from your net pay.</span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -410,18 +729,28 @@
                     <div class="col-lg-6">
                         <div class="card employee-payslip-detail-card">
                             <div class="card-header bg-white">
-                                <h5 class="mb-0 fw-semibold">Earnings</h5>
+                                <div class="d-flex justify-content-between align-items-center gap-2">
+                                    <h5 class="mb-0 fw-semibold">Earnings</h5>
+                                    <span class="badge text-bg-light" id="earnings-count">0 items</span>
+                                </div>
                             </div>
                             <div class="card-body p-0">
-                                <div class="table-responsive">
+                                <div class="employee-payslip-table-wrap">
                                     <table class="table table-striped employee-payslip-table mb-0">
                                         <thead>
                                             <tr>
-                                                <th>Description</th>
+                                                <th>Pay item</th>
+                                                <th>Category</th>
                                                 <th class="text-end">Amount</th>
                                             </tr>
                                         </thead>
                                         <tbody id="earnings-body"></tbody>
+                                        <tfoot>
+                                            <tr>
+                                                <th colspan="2">Total earnings / gross pay</th>
+                                                <th class="text-end" id="earnings-total">0.00</th>
+                                            </tr>
+                                        </tfoot>
                                     </table>
                                 </div>
                             </div>
@@ -431,18 +760,30 @@
                     <div class="col-lg-6">
                         <div class="card employee-payslip-detail-card">
                             <div class="card-header bg-white">
-                                <h5 class="mb-0 fw-semibold">Deductions</h5>
+                                <div class="d-flex justify-content-between align-items-center gap-2">
+                                    <h5 class="mb-0 fw-semibold">Deductions</h5>
+                                    <span class="badge text-bg-light" id="deductions-count">0 items</span>
+                                </div>
                             </div>
                             <div class="card-body p-0">
-                                <div class="table-responsive">
-                                    <table class="table table-striped employee-payslip-table mb-0">
+                                <div class="employee-payslip-table-wrap">
+                                    <table class="table table-striped employee-payslip-table employee-payslip-deduction-table mb-0">
                                         <thead>
                                             <tr>
-                                                <th>Description</th>
-                                                <th class="text-end">Amount</th>
+                                                <th>Pay item</th>
+                                                <th>Category</th>
+                                                <th class="text-end">Employee share</th>
+                                                <th class="text-end">Employer share</th>
                                             </tr>
                                         </thead>
                                         <tbody id="deductions-body"></tbody>
+                                        <tfoot>
+                                            <tr>
+                                                <th colspan="2">Totals</th>
+                                                <th class="text-end" id="deductions-total">0.00</th>
+                                                <th class="text-end" id="employer-contributions-total">0.00</th>
+                                            </tr>
+                                        </tfoot>
                                     </table>
                                 </div>
                             </div>
@@ -459,8 +800,9 @@
 <script>
     window.employeePayslipRoutes = {
         periods: "{{ route('employee_page.employee_pay_slip.periods') }}",
+        runs: "{{ route('employee_page.employee_pay_slip.runs') }}",
         show: "{{ route('employee_page.employee_pay_slip.show') }}"
     };
 </script>
-<script src="{{ asset('js/employee_page/employee_pay_slip/employee_pay_slip.js') }}"></script>
+<script src="{{ asset('js/employee_page/employee_pay_slip/employee_pay_slip.js') }}?v={{ filemtime(public_path('js/employee_page/employee_pay_slip/employee_pay_slip.js')) }}"></script>
 @endpush

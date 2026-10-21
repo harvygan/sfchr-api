@@ -266,7 +266,8 @@ Route::prefix('employee_page')
             ->group(function () {
                 Route::get('/', 'index')->name('index');
                 Route::get('/periods', 'periods')->name('periods');
-                        Route::get('/show', 'show')->name('show');
+                Route::get('/runs', 'runs')->name('runs');
+                Route::get('/show', 'show')->name('show');
             });
 
         Route::prefix('filling')

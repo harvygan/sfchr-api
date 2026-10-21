@@ -32,26 +32,40 @@ class PayrollReleaseGuard
             return;
         }
 
+        $payrollIdentityColumn = null;
+        if (Schema::hasTable('payrelease')) {
+            $payrollIdentityColumn = Schema::hasColumn('payrelease', 'id')
+                ? 'id'
+                : (Schema::hasColumn('payrelease', 'payid') ? 'payid' : null);
+        }
+
         $query = DB::table('leave_credit_payroll_impacts as impact')
             ->where('impact.employee_id', $employeeId)
             ->where('impact.status', 'draft_stale');
 
         if (Schema::hasTable('payrelease') && ! empty($filters)) {
-            $query->where(function ($scope) use ($filters): void {
+            $query->where(function ($scope) use ($filters, $payrollIdentityColumn): void {
                 $scope->whereNull('impact.payroll_id')
-                    ->orWhereExists(function ($payroll) use ($filters): void {
+                    ->orWhereExists(function ($payroll) use ($filters, $payrollIdentityColumn): void {
                         $payroll->selectRaw('1')
                             ->from('payrelease as pr')
-                            ->whereColumn('pr.id', 'impact.payroll_id')
+                            ->whereColumn('pr.emid', 'impact.employee_id')
                             ->where('pr.lmnth', $filters['month'] ?? -1)
                             ->where('pr.lyr', $filters['year'] ?? -1)
                             ->where('pr.payprd', $filters['cutoff'] ?? -1);
+
+                        // Newer schemas store the payroll row's surrogate id;
+                        // legacy schemas use payid. Reconciliation writes the
+                        // same canonical identity, so match it when available.
+                        if ($payrollIdentityColumn !== null) {
+                            $payroll->whereColumn('pr.'.$payrollIdentityColumn, 'impact.payroll_id');
+                        }
                     });
             });
         }
 
         if ($query->exists()) {
-            throw new \RuntimeException('Payroll release is blocked: leave-credit reconciliation changed this draft payroll. Regenerate or review the payroll correction impact first.');
+            throw new \LogicException('Payroll release is blocked: leave-credit reconciliation changed this draft payroll. Regenerate or review the payroll correction impact first.');
         }
     }
 
