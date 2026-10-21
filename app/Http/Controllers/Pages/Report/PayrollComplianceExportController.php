@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Pages\Report;
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
+use App\Models\EmployeeModel;
 use App\Models\PayrollComplianceSetting;
 use App\Services\Report\PayrollComplianceWorkbookService;
 use App\Services\Report\LeaveCreditReportDataService;
@@ -558,8 +559,13 @@ class PayrollComplianceExportController extends Controller
                 ->pluck('paid_days', 'emid');
         }
 
+        // Payroll preview rows are query-builder stdClass objects. The leave
+        // credit service's authoritative path requires EmployeeModel instances
+        // (including the model id and relationships), so reload those records
+        // before calculating their balances.
+        $balanceEmployees = EmployeeModel::query()->whereKey($employeeIds)->get();
         $balances = ($this->creditReportData ?? app(LeaveCreditReportDataService::class))
-            ->rows($employees, $year, $coverageEnd, false);
+            ->rows($balanceEmployees, $year, $coverageEnd, false);
 
         $result = [];
         foreach ($employees as $employee) {
