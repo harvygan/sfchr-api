@@ -4,7 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/transaction/dtr_filling/overtimerequest.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/transaction/dtr_filling/overtimerequest.css') }}?v={{ filemtime(public_path('assets/css/transaction/dtr_filling/overtimerequest.css')) }}">
 <link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
 <link rel="stylesheet" href="{{ asset('css/transaction/schedule_tables.css') }}?v={{ filemtime(public_path('css/transaction/schedule_tables.css')) }}">
 @endpush
@@ -32,6 +32,28 @@
         </div>
 
         <div class="card-body p-3">
+            @php $today = date('Y-m-d'); @endphp
+            <div class="otreq-filters">
+                <div class="otreq-row">
+                    <div class="filter-item">
+                        <label class="form-label mb-1" for="otrFrom">Filing Date (From)</label>
+                        <input type="date" id="otrFrom" class="form-control" value="{{ $today }}">
+                    </div>
+
+                    <div class="filter-item">
+                        <label class="form-label mb-1" for="otrTo">Filing Date (To)</label>
+                        <input type="date" id="otrTo" class="form-control" value="{{ $today }}">
+                    </div>
+
+                    <div class="filter-item">
+                        <label class="form-label mb-1 d-none d-lg-block">&nbsp;</label>
+                        <div class="small text-muted otreq-filter-note">
+                            Auto-loads on date change.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <ul class="nav nav-tabs otreq-tabs" id="otReqTabs" role="tablist">
                 <li class="nav-item" role="presentation">
                     <button
@@ -59,28 +81,6 @@
                     </button>
                 </li>
             </ul>
-
-            @php $today = date('Y-m-d'); @endphp
-            <div class="otreq-filters">
-                <div class="otreq-row">
-                    <div class="filter-item">
-                        <label class="form-label mb-1" for="otrFrom">Filing Date (From)</label>
-                        <input type="date" id="otrFrom" class="form-control" value="{{ $today }}">
-                    </div>
-
-                    <div class="filter-item">
-                        <label class="form-label mb-1" for="otrTo">Filing Date (To)</label>
-                        <input type="date" id="otrTo" class="form-control" value="{{ $today }}">
-                    </div>
-
-                    <div class="filter-item">
-                        <label class="form-label mb-1 d-none d-lg-block">&nbsp;</label>
-                        <div class="small text-muted otreq-filter-note">
-                            Auto-loads on date change.
-                        </div>
-                    </div>
-                </div>
-            </div>
 
             <div class="tab-content pt-2">
                 <div class="tab-pane fade show active" id="pane-otr-req" role="tabpanel">
