@@ -763,7 +763,7 @@ function confirmUnreleaseAllPayroll() {
 
     Swal.fire({
         title: 'Unrelease payroll?',
-        text: `This will move ${employeeLabel} containing ${rowLabel} from Released back to Draft under the selected payroll filters.`,
+        text: `This will move ${employeeLabel} containing ${rowLabel} from Released back to Draft. Finalized payroll deductions will be reversed in their audit ledgers and returned to their schedules.`,
         icon: 'warning',
         showCancelButton: true,
         confirmButtonText: 'Yes, unrelease all',
@@ -787,6 +787,19 @@ function unreleaseAllPayroll() {
             _token: CSRF
         },
         successCallback: function (response) {
+            if (response?.status === false) {
+                const failures = (response.employees || [])
+                    .filter(function (employee) { return employee.status === 'failed'; })
+                    .map(function (employee) { return `Employee ${employee.employee_id}: ${employee.message}`; });
+                const details = [response.message || 'Some payroll could not be unreleased.', ...failures].join('\n');
+                const partialSuccess = (response.employees || []).some(function (employee) {
+                    return employee.status === 'unreleased';
+                });
+                Swal.fire('Unrelease incomplete', details, partialSuccess ? 'warning' : 'error');
+                loadPayrollSheet();
+                return;
+            }
+
             Swal.fire('Unreleased', response.message || 'Released payroll moved back to draft.', 'success');
             loadPayrollSheet();
         },

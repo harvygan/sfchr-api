@@ -77,6 +77,57 @@
         });
     }
 
+    function initSalaryVisibility(root) {
+        const toggle = root.querySelector('#empdashSalaryToggle');
+        const salary = root.querySelector('#empdashSalaryAmount');
+        const grade = root.querySelector('#empdashSalaryGrade');
+
+        if (!toggle || !salary || !grade) return;
+
+        const icon = toggle.querySelector('i');
+        const animationTimers = new WeakMap();
+        let visible = false;
+
+        function setValue(element, value, animate) {
+            const timer = animationTimers.get(element);
+            if (timer) clearTimeout(timer);
+
+            element.classList.remove('is-changing');
+            element.textContent = value;
+
+            if (!animate) return;
+
+            // Restart the short reveal animation for each toggle.
+            void element.offsetWidth;
+            element.classList.add('is-changing');
+            animationTimers.set(element, setTimeout(function () {
+                element.classList.remove('is-changing');
+                animationTimers.delete(element);
+            }, 260));
+        }
+
+        function render(animate) {
+            setValue(salary, visible ? salary.dataset.visibleValue : salary.dataset.hiddenValue, animate);
+            setValue(grade, visible ? grade.dataset.visibleValue : grade.dataset.hiddenValue, animate);
+            toggle.setAttribute('aria-pressed', String(visible));
+            toggle.setAttribute('aria-label', visible ? 'Hide salary details' : 'Show salary details');
+            toggle.title = visible ? 'Hide salary details' : 'Show salary details';
+
+            if (icon) {
+                icon.classList.toggle('bi-eye', visible);
+                icon.classList.toggle('bi-eye-slash', !visible);
+            }
+        }
+
+        toggle.addEventListener('click', function () {
+            visible = !visible;
+            render(true);
+        });
+
+        // Always start with salary details concealed on each dashboard load.
+        render(false);
+    }
+
     function initFilterSelects() {
         const $selects = $('.js-empdash-select2');
 
@@ -103,6 +154,7 @@
         initCounters(root);
         initChartBars(root);
         initInteractiveCards(root);
+        initSalaryVisibility(root);
         initFilterSelects();
     }
 

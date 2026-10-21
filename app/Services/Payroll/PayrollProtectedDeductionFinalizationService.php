@@ -84,7 +84,7 @@ final class PayrollProtectedDeductionFinalizationService
         }, 3);
     }
 
-    /** Safely refuse unrelease when any protected source has been finalized. */
+    /** Reverse finalized deduction postings with audit records before reopening the payroll rows. */
     public function unreleaseEmployeeScope(int $employeeId, array $filters): int
     {
         return DB::transaction(function () use ($employeeId, $filters): int {
@@ -94,13 +94,66 @@ final class PayrollProtectedDeductionFinalizationService
                 return 0;
             }
 
+            $payrollRunKeys = [];
+            $protectedRunKeys = [];
             foreach ($rows as $row) {
-                if ($this->snapshotActions($row) !== null || $this->hasLegacyProtectedReference($row)) {
-                    throw new LogicException('Payroll with finalized Retention, Cash Advance, Company Loan, General Charge, or Government Loan deductions cannot be unreleased without a formal audited reversal.');
+                $actions = $this->snapshotActions($row);
+                if ($actions !== null && $actions !== []) {
+                    foreach ($actions as $action) {
+                        $action = $this->validateAction($action);
+                        if ((int) ($action['employee_id'] ?? 0) !== $employeeId) {
+                            throw new LogicException('A payroll deduction snapshot belongs to a different employee; unrelease was stopped.');
+                        }
+
+                        $runKey = trim((string) ($action['payroll_run_key'] ?? $row->payroll_run_key ?? ''));
+                        $rowRunKey = trim((string) ($row->payroll_run_key ?? ''));
+                        if ($runKey === '' || ($rowRunKey !== '' && $rowRunKey !== $runKey)) {
+                            throw new LogicException('A finalized payroll deduction is missing a matching run key; unrelease was stopped for review.');
+                        }
+                        $payrollRunKeys[$runKey] = true;
+
+                        $expectedProtectedRunKey = PayrollProtectedDeductionOrchestrator::protectedRunKey($runKey, $employeeId);
+                        $protectedRunKey = trim((string) ($action['protected_run_key'] ?? $expectedProtectedRunKey));
+                        if ($protectedRunKey !== $expectedProtectedRunKey) {
+                            throw new LogicException('A payroll deduction snapshot has a mismatched protected run key; unrelease was stopped for review.');
+                        }
+                        $protectedRunKeys[$protectedRunKey] = true;
+                    }
+
+                    continue;
+                }
+
+                if ($this->hasLegacyProtectedReference($row)) {
+                    $this->verifyLegacyPosting($row);
+                    $runKey = trim((string) ($row->payroll_run_key ?? ''));
+                    if ($runKey === '') {
+                        throw new LogicException('A legacy payroll deduction has no run key for an audited reversal; unrelease was stopped for review.');
+                    }
+                    $payrollRunKeys[$runKey] = true;
+                    $protectedRunKeys[PayrollProtectedDeductionOrchestrator::protectedRunKey($runKey, $employeeId)] = true;
                 }
             }
 
-            return $this->scopeQuery($employeeId, $filters)->where('payrel', 1)->update(['payrel' => 0]);
+            foreach (array_keys($payrollRunKeys) as $runKey) {
+                $this->cashAdvances->reverseForPayrollRun($runKey, $employeeId);
+                $this->retention->reverseForPayrollRun($runKey, $employeeId);
+                $this->governmentLoans->reverseForPayrollRun(
+                    $runKey,
+                    $employeeId,
+                    'Reversed Government Loan payroll posting during payroll unrelease.'
+                );
+            }
+
+            foreach (array_keys($protectedRunKeys) as $protectedRunKey) {
+                $this->arrears->reverseForPayrollRun($protectedRunKey);
+            }
+
+            $updated = $this->scopeQuery($employeeId, $filters)->where('payrel', 1)->update(['payrel' => 0]);
+            if ($updated !== $rows->count()) {
+                throw new LogicException('The payroll scope changed while it was being unreleased; no partial reversal was committed.');
+            }
+
+            return $updated;
         }, 3);
     }
 
@@ -398,7 +451,7 @@ final class PayrollProtectedDeductionFinalizationService
                 || (int) $charge->source_id !== (int) $request->id
                 || (int) $charge->employee_id !== (int) $request->employee_id
                 || ! (bool) $charge->authorized_for_deduction
-                || ! in_array($charge->status, [EmployeeAccountCharge::STATUS_ACTIVE, EmployeeAccountCharge::STATUS_ONGOING], true)
+                || ! in_array($charge->status, [EmployeeAccountCharge::STATUS_APPROVED, EmployeeAccountCharge::STATUS_ACTIVE, EmployeeAccountCharge::STATUS_ONGOING], true)
                 || ! in_array($schedule->status, [EmployeeAccountChargeSchedule::STATUS_PENDING, EmployeeAccountChargeSchedule::STATUS_PARTIAL, EmployeeAccountChargeSchedule::STATUS_REVERSED], true)
                 || ($action['kind'] === 'current'
                     && ((int) $schedule->payroll_month !== (int) $action['month']

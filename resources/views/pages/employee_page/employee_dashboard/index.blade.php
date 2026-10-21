@@ -37,13 +37,31 @@
                 </div>
 
                 <aside class="empdash-salary-card empdash-hover-card">
-                    <span class="empdash-salary-card__label">Current Salary</span>
-                    <strong class="empdash-salary">
-                        {{ $salaryAssigned ? 'PHP ' . number_format($salaryAmount, 2) : 'Not assigned' }}
-                    </strong>
-                    <span class="empdash-salary-card__meta">
-                        {{ $salaryGradeCode ? 'Salary Grade ' . $salaryGradeCode : 'No active salary grade linked yet' }}
-                    </span>
+                    <div class="empdash-salary-card__heading">
+                        <span class="empdash-salary-card__label">Current Salary</span>
+                        <button
+                            class="empdash-salary-toggle"
+                            type="button"
+                            id="empdashSalaryToggle"
+                            aria-label="Show salary details"
+                            aria-pressed="false"
+                            title="Show salary details"
+                        >
+                            <i class="bi bi-eye-slash" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <strong
+                        class="empdash-salary"
+                        id="empdashSalaryAmount"
+                        data-visible-value="{{ $salaryAssigned ? 'PHP ' . number_format($salaryAmount, 2) : 'Not assigned' }}"
+                        data-hidden-value="{{ $salaryAssigned ? 'PHP ••••••' : 'Not assigned' }}"
+                    >{{ $salaryAssigned ? 'PHP ••••••' : 'Not assigned' }}</strong>
+                    <span
+                        class="empdash-salary-card__meta"
+                        id="empdashSalaryGrade"
+                        data-visible-value="{{ $salaryGradeCode ? 'Salary Grade ' . $salaryGradeCode : 'No active salary grade linked yet' }}"
+                        data-hidden-value="{{ $salaryGradeCode ? 'Salary Grade •••' : 'No active salary grade linked yet' }}"
+                    >{{ $salaryGradeCode ? 'Salary Grade •••' : 'No active salary grade linked yet' }}</span>
 
                     <div class="empdash-salary-card__status">
                         <span class="empdash-status-pill {{ $salaryAssigned ? 'is-active' : 'is-pending' }}">
@@ -399,7 +417,7 @@
 @endsection
 
 @push('scripts')
-<script src="{{ asset('js/employee_page/employee_dashboard/employee_dashboard.js') }}"></script>
+<script src="{{ asset('js/employee_page/employee_dashboard/employee_dashboard.js') }}?v={{ filemtime(public_path('js/employee_page/employee_dashboard/employee_dashboard.js')) }}"></script>
 @if($popupMemo)
 <script>
 document.addEventListener('DOMContentLoaded', function () {

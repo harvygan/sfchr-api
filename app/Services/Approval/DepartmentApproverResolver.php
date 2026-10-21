@@ -57,7 +57,17 @@ final class DepartmentApproverResolver
         $skipped = [];
         foreach ($assignments as $assignment) {
             $approver = $assignment->approver;
-            $reason = $this->ineligibilityReason($approver, $filingEmployee, $filingType, $routingDate, $excludedEmployeeIds);
+            // A configured backup may also be the filer. In that case, keep
+            // the primary self-filing safeguard, then allow the explicitly
+            // configured backup assignment to receive the request.
+            $reason = $this->ineligibilityReason(
+                $approver,
+                $filingEmployee,
+                $filingType,
+                $routingDate,
+                $excludedEmployeeIds,
+                (int) $assignment->priority > 1
+            );
             if ($reason !== null) {
                 $skipped[] = ['assignment_id' => (int) $assignment->id, 'employee_id' => (int) ($approver?->id ?? $assignment->approver_employee_id), 'priority' => (int) $assignment->priority, 'reason' => $reason];
                 continue;
@@ -151,10 +161,10 @@ final class DepartmentApproverResolver
             ->whereHas('hrApprovalRecord', fn ($query) => $query->where('rem', 1))->exists();
     }
 
-    private function ineligibilityReason(?EmployeeModel $approver, EmployeeModel $filer, string $type, CarbonInterface $date, array $excluded): ?string
+    private function ineligibilityReason(?EmployeeModel $approver, EmployeeModel $filer, string $type, CarbonInterface $date, array $excluded, bool $allowSelfFiling): ?string
     {
         if (! $approver) return 'EMPLOYEE_MISSING';
-        if ((int) $approver->id === (int) $filer->id) return 'SELF_FILING';
+        if ((int) $approver->id === (int) $filer->id && ! $allowSelfFiling) return 'SELF_FILING';
         if (in_array((int) $approver->id, array_map('intval', $excluded), true)) return 'EXCLUDED_CURRENT_OWNER';
         if ((int) $approver->emrem !== 1 || $approver->inactive_date !== null) return 'EMPLOYEE_INACTIVE';
         if (! $this->hasUsableEmployeeApprover($approver, $type)) return 'ACCOUNT_OR_PERMISSION_UNAVAILABLE';

@@ -35,53 +35,6 @@ class EmployeeDashboardController extends Controller
         ]);
 
         $now = now();
-        $evalDates = $employee->evalTimes()
-            ->orderByDesc('ddate')
-            ->get(['ddate'])
-            ->map(fn (EvalTime $row) => Carbon::parse($row->ddate)->startOfDay())
-            ->values();
-
-        $availableWeeks = $evalDates
-            ->map(fn (Carbon $date) => $date->copy()->startOfWeek()->toDateString())
-            ->unique()
-            ->values()
-            ->map(function (string $weekStart) {
-                $start = Carbon::parse($weekStart)->startOfDay();
-                $end = $start->copy()->endOfWeek();
-
-                return [
-                    'value' => $start->toDateString(),
-                    'label' => $start->format('M d') . ' - ' . $end->format('M d, Y'),
-                ];
-            });
-
-        if ($availableWeeks->isEmpty()) {
-            $currentWeekStart = $now->copy()->startOfWeek()->toDateString();
-            $availableWeeks = collect([[
-                'value' => $currentWeekStart,
-                'label' => Carbon::parse($currentWeekStart)->format('M d') . ' - ' . Carbon::parse($currentWeekStart)->endOfWeek()->format('M d, Y'),
-            ]]);
-        }
-
-        $selectedWeeklyPeriod = (string) ($validated['weekly_period'] ?? '');
-        $availableWeekValues = $availableWeeks->pluck('value');
-
-        if (! $availableWeekValues->contains($selectedWeeklyPeriod)) {
-            $selectedWeeklyPeriod = $availableWeekValues->contains($now->copy()->startOfWeek()->toDateString())
-                ? $now->copy()->startOfWeek()->toDateString()
-                : (string) $availableWeekValues->first();
-        }
-
-        $selectedWeekStart = Carbon::parse($selectedWeeklyPeriod)->startOfDay();
-        $selectedWeekEnd = $selectedWeekStart->copy()->endOfWeek();
-
-        $availableMonths = collect(range(1, 12))->map(function (int $monthNumber) use ($now) {
-            return [
-                'value' => $monthNumber,
-                'label' => Carbon::create($now->year, $monthNumber, 1)->format('F'),
-            ];
-        });
-
         $selectedMonthlyMonth = (int) ($validated['monthly_month'] ?? $now->month);
 
         if ($selectedMonthlyMonth < 1 || $selectedMonthlyMonth > 12) {
@@ -89,6 +42,49 @@ class EmployeeDashboardController extends Controller
         }
 
         $selectedMonthDate = Carbon::create($now->year, $selectedMonthlyMonth, 1)->startOfMonth();
+        $evalDates = $employee->evalTimes()
+            ->orderByDesc('ddate')
+            ->get(['ddate'])
+            ->map(fn (EvalTime $row) => Carbon::parse($row->ddate)->startOfDay())
+            ->values();
+
+        $currentWeekStart = $now->copy()->startOfWeek(Carbon::MONDAY)->toDateString();
+        $monthStart = $selectedMonthDate->copy()->startOfMonth();
+        $firstWeekStart = $monthStart->copy()->startOfWeek(Carbon::MONDAY);
+
+        if ($firstWeekStart->lt($monthStart)) {
+            $firstWeekStart->addWeek();
+        }
+
+        $lastWeekStart = $selectedMonthDate->copy()->endOfMonth()->startOfWeek(Carbon::MONDAY);
+        $availableWeeks = collect();
+
+        for ($weekStart = $firstWeekStart->copy(); $weekStart->lte($lastWeekStart); $weekStart->addWeek()) {
+            $weekEnd = $weekStart->copy()->endOfWeek(Carbon::SUNDAY);
+            $availableWeeks->push([
+                'value' => $weekStart->toDateString(),
+                'label' => $weekStart->format('M d') . ' - ' . $weekEnd->format('M d, Y'),
+            ]);
+        }
+
+        $selectedWeeklyPeriod = (string) ($validated['weekly_period'] ?? '');
+        $availableWeekValues = $availableWeeks->pluck('value');
+
+        if (! $availableWeekValues->contains($selectedWeeklyPeriod)) {
+            $selectedWeeklyPeriod = $availableWeekValues->contains($currentWeekStart)
+                ? $currentWeekStart
+                : (string) $availableWeekValues->first();
+        }
+
+        $selectedWeekStart = Carbon::parse($selectedWeeklyPeriod)->startOfDay();
+        $selectedWeekEnd = $selectedWeekStart->copy()->endOfWeek(Carbon::SUNDAY);
+
+        $availableMonths = collect(range(1, 12))->map(function (int $monthNumber) use ($now) {
+            return [
+                'value' => $monthNumber,
+                'label' => Carbon::create($now->year, $monthNumber, 1)->format('F'),
+            ];
+        });
 
         $availableYears = $evalDates
             ->map(fn (Carbon $date) => $date->year)

@@ -406,7 +406,7 @@ class PayrollSheetController extends Controller
             $this->logActivity(
                 actionKey: 'update',
                 activity: sprintf(
-                    'Unreleased payroll without protected finalization: %s, employees=%d, rows=%d, failed=%d.',
+                    'Unreleased payroll with audited deduction reversals: %s, employees=%d, rows=%d, failed=%d.',
                     $this->formatFilterAudit($filters),
                     $unreleasedEmployeeCount,
                     $unreleasedRowCount,
