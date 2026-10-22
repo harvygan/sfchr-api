@@ -375,9 +375,11 @@ class PayrollComplianceExportController extends Controller
                 'as_of_date' => $coverageEnd,
                 'deficit' => false,
             ];
-            $expectedDays = (int) $filters['period_id'] === 3
-                ? round((float) ($employee->base_days ?? 22), 2)
-                : round(((float) ($employee->base_days ?? 22)) / 2, 2);
+            $expectedDays = ($filters['payroll_coverage_type'] ?? 'cutoff') === 'cutoff'
+                ? ((int) $filters['period_id'] === 3
+                    ? round((float) ($employee->base_days ?? 22), 2)
+                    : round(((float) ($employee->base_days ?? 22)) / 2, 2))
+                : null;
 
             $basicDeductions = round(
                 $amount['late_deduction'] + $amount['undertime_deduction'] + $amount['absence_deduction'],
@@ -443,7 +445,9 @@ class PayrollComplianceExportController extends Controller
                 'tagging' => ($employee->salary_basis ?: 'Attendance-Based') === 'Fixed' ? 'M' : 'D',
                 'expected_days' => $expectedDays,
                 'days_present' => $att['days_present'],
-                'days_absent' => round(max(0, $expectedDays - (float) $att['days_present']), 2),
+                'days_absent' => $expectedDays === null
+                    ? null
+                    : round(max(0, $expectedDays - (float) $att['days_present']), 2),
                 // Keep attendance minutes separate from posted payroll deductions.
                 // The deduction amounts below come from released payrelease rows.
                 'late_minutes' => $att['late_minutes'],
@@ -459,17 +463,19 @@ class PayrollComplianceExportController extends Controller
                 'leave_balance_source' => $leave['source_display'] ?? $leave['source_label'],
                 'leave_balance_as_of' => $leave['as_of_date'],
                 'leave_balance_deficit' => $leave['deficit'],
-                'days_worked_adjustment' => 0,
-                'days_worked_adjustment_amount' => 0,
-                'rest_day_overtime_hours' => 0,
-                'regular_holiday_days' => 0,
-                'regular_holiday_overtime_hours' => 0,
-                'special_holiday_days' => 0,
-                'special_holiday_overtime_hours' => 0,
-                'regular_holiday_rest_day_days' => 0,
-                'special_holiday_rest_day_days' => 0,
-                'night_shift_hours' => 0,
-                'night_shift_overtime_hours' => 0,
+                // These breakdowns are not persisted in released payroll rows yet.
+                // Keep them null so the preview and workbook show a dash instead of a false zero.
+                'days_worked_adjustment' => null,
+                'days_worked_adjustment_amount' => null,
+                'rest_day_overtime_hours' => null,
+                'regular_holiday_days' => null,
+                'regular_holiday_overtime_hours' => null,
+                'special_holiday_days' => null,
+                'special_holiday_overtime_hours' => null,
+                'regular_holiday_rest_day_days' => null,
+                'special_holiday_rest_day_days' => null,
+                'night_shift_hours' => null,
+                'night_shift_overtime_hours' => null,
                 'travel_allowance' => 0,
                 'special_vale' => 0,
             ], $amount, [
@@ -580,10 +586,18 @@ class PayrollComplianceExportController extends Controller
         $employeeIds = $employees->pluck('employee_id')->filter()->unique()->values();
         $paidDays = collect();
         if (Schema::hasTable('leaveconsume')) {
+            $leaveDaySums = [
+                'COALESCE(SUM(sl), 0)',
+                'COALESCE(SUM(vl), 0)',
+            ];
+            if (Schema::hasColumn('leaveconsume', 'sil')) {
+                $leaveDaySums[] = 'COALESCE(SUM(sil), 0)';
+            }
+
             $paidDays = DB::table('leaveconsume')
                 ->whereIn('emid', $employeeIds)
                 ->whereBetween('dateeffect', [$coverageStart, $coverageEnd])
-                ->selectRaw('emid, COALESCE(SUM(sl), 0) + COALESCE(SUM(vl), 0) as paid_days')
+                ->selectRaw('emid, ' . implode(' + ', $leaveDaySums) . ' as paid_days')
                 ->groupBy('emid')
                 ->pluck('paid_days', 'emid');
         }

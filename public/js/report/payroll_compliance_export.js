@@ -36,6 +36,19 @@ const DETAILED_COLUMN_GROUPS = [
 ];
 
 const DETAILED_GROUP_STARTS = new Set([0, 6, 22, 46, 58]);
+const UNRECORDED_UNIT_COLUMNS = new Set([
+    'expected_days',
+    'days_worked_adjustment',
+    'rest_day_overtime_hours',
+    'regular_holiday_days',
+    'regular_holiday_overtime_hours',
+    'special_holiday_days',
+    'special_holiday_overtime_hours',
+    'regular_holiday_rest_day_days',
+    'special_holiday_rest_day_days',
+    'night_shift_hours',
+    'night_shift_overtime_hours'
+]);
 
 const DETAILED_COLUMNS = [
     { key: 'employee_id', label: 'ID No.', type: 'text' },
@@ -1037,21 +1050,25 @@ function complianceCoverageIsValid(showError) {
 function renderComplianceRows(rows) {
     complianceTable.clear();
 
-        rows.forEach(function (row) {
-            complianceTable.row.add(DETAILED_COLUMNS.map(function (column) {
-                const value = row[column.key];
+    rows.forEach(function (row) {
+        complianceTable.row.add(DETAILED_COLUMNS.map(function (column) {
+            const value = row[column.key];
 
             if (column.type === 'money') {
                 return formatComplianceMoney(value);
             }
 
-                if (column.type === 'number') {
-                    if (column.key === 'remaining_leaves') {
-                        return formatComplianceLeaveBalance(value, row);
-                    }
-
-                    return formatComplianceNumber(value);
+            if (column.type === 'number') {
+                if (column.key === 'remaining_leaves') {
+                    return formatComplianceLeaveBalance(value, row);
                 }
+
+                if (value === null && UNRECORDED_UNIT_COLUMNS.has(column.key)) {
+                    return '-';
+                }
+
+                return formatComplianceNumber(value);
+            }
 
             return escapeComplianceHtml(value || '');
         }));

@@ -549,7 +549,7 @@
           @endCan
           @can('view account')
           <a class="rb-tile" href="{{ route('setup.account.index') }}">
-            <i class="fi-rr-layer-group" data-rb-icon="/images/setup-icon/department.png"></i><span>Account</span>
+            <i class="fi-rr-layer-group" data-rb-icon="/images/setup-icon/account.png"></i><span>Account</span>
           </a>
           @endCan
           @can('view position')
