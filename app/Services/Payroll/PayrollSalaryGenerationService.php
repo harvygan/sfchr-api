@@ -3744,9 +3744,7 @@ class PayrollSalaryGenerationService
 
         $query = DB::table('emlatededuc as eld')
             ->join('deduction as d', 'd.id', '=', DB::raw("eld.{$payIdColumn}"))
-            ->where("eld.{$employeeIdColumn}", $employeeId)
-            ->where("eld.basedatefr", $basedatefr)
-            ->where("eld.basedateto", $basedateto);
+            ->where("eld.{$employeeIdColumn}", $employeeId);
 
         $targetMonth = str_pad((string) $month, 2, '0', STR_PAD_LEFT);
         $schedulePeriod = $this->schedulePeriodForPayroll($coverageType, $cutoff);
@@ -3767,7 +3765,9 @@ class PayrollSalaryGenerationService
                 $month,
                 $year,
                 $cutoff,
-                $schedulePeriod
+                $schedulePeriod,
+                $basedatefr,
+                $basedateto
             ) {
                 $periodQuery
                     ->where(function ($postQuery) use ($postMonthColumn, $postYearColumn, $postPeriodColumn, $targetMonth, $month, $year, $schedulePeriod) {
@@ -3786,7 +3786,9 @@ class PayrollSalaryGenerationService
                         $targetMonth,
                         $month,
                         $year,
-                        $cutoff
+                        $cutoff,
+                        $basedatefr,
+                        $basedateto
                     ) {
                         $legacyQuery
                             ->where(function ($missingPostMonth) use ($postMonthColumn) {
@@ -3807,7 +3809,9 @@ class PayrollSalaryGenerationService
                             })
                             ->whereIn("eld.{$monthColumn}", [$targetMonth, $month])
                             ->whereIn("eld.{$yearColumn}", [(string) $year, $year])
-                            ->where("eld.{$periodColumn}", $cutoff);
+                            ->where("eld.{$periodColumn}", $cutoff)
+                            ->where("eld.basedatefr", $basedatefr)
+                            ->where("eld.basedateto", $basedateto);
                     });
             });
         } else {
@@ -3815,7 +3819,9 @@ class PayrollSalaryGenerationService
             $query
                 ->whereIn("eld.{$monthColumn}", [$targetMonth, $month])
                 ->whereIn("eld.{$yearColumn}", [(string) $year, $year])
-                ->where("eld.{$periodColumn}", $cutoff);
+                ->where("eld.{$periodColumn}", $cutoff)
+                ->where("eld.basedatefr", $basedatefr)
+                ->where("eld.basedateto", $basedateto);
         }
 
         if ($dtrIdColumn) {
