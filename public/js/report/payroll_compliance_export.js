@@ -666,11 +666,14 @@ function previewComplianceLogo(file) {
 }
 
 function getComplianceFilters() {
+    const selectedRun = complianceCoverageRuns.find(item => complianceCoverageRunKey(item) === String($('#pcCoverageRun').val() || ''));
+
     return {
         month: $('#pcMonth').val(),
         year: $('#pcYear').val(),
         period_id: $('#pcPeriod').val(),
         payroll_coverage_type: $('#pcCoverageType').val(),
+        coverage_run_legacy: selectedRun && !selectedRun.from && !selectedRun.to ? 1 : 0,
         base_date_from: $('#pcCoverageFrom').val(),
         base_date_to: $('#pcCoverageTo').val(),
         branch_id: $('#pcBranch').val(),
@@ -789,7 +792,9 @@ function syncCompliancePeriodOptions() {
 
     $period.select2({
         width: '100%',
-        dropdownAutoWidth: true,
+        // Keep the menu the same width as its filter control. Auto width can
+        // expand this dropdown across the page when the options are rebuilt.
+        dropdownAutoWidth: false,
         minimumResultsForSearch: Infinity
     });
 }
@@ -939,10 +944,11 @@ function selectBestComplianceCoverageRun() {
         && String(item.to || '') === currentTo);
     const sameType = complianceCoverageRuns.find(item => item.type === currentType);
     const selected = exact || sameType || complianceCoverageRuns[0];
+    const fallbackDates = computeComplianceCoverageDates();
 
     $('#pcCoverageType').val(selected.type).trigger('change.select2');
-    $('#pcCoverageFrom').val(selected.from || '');
-    $('#pcCoverageTo').val(selected.to || '');
+    $('#pcCoverageFrom').val(selected.from || fallbackDates.fromDate);
+    $('#pcCoverageTo').val(selected.to || fallbackDates.toDate);
     toggleComplianceCoverageRange();
     populateComplianceCoverageRuns(selected);
 }
@@ -970,10 +976,11 @@ function populateComplianceCoverageRuns(preferredRun = null) {
         ? complianceCoverageRunKey(preferredRun)
         : `${type}|${$('#pcCoverageFrom').val() || ''}|${$('#pcCoverageTo').val() || ''}`;
     const selected = available.find(item => complianceCoverageRunKey(item) === currentKey) || available[0];
+    const fallbackDates = computeComplianceCoverageDates();
 
     $select.val(complianceCoverageRunKey(selected)).trigger('change.select2');
-    $('#pcCoverageFrom').val(selected.from || '');
-    $('#pcCoverageTo').val(selected.to || '');
+    $('#pcCoverageFrom').val(selected.from || fallbackDates.fromDate);
+    $('#pcCoverageTo').val(selected.to || fallbackDates.toDate);
 }
 
 function syncSelectedComplianceCoverageRun() {
