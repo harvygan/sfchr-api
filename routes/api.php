@@ -20,26 +20,26 @@ Route::prefix('')->middleware(EnsureMobileJson::class)->controller(MobileApiCont
 
 /* Every private endpoint requires a persisted bearer token. */
 Route::prefix('')->middleware([EnsureMobileJson::class, 'mobile.auth'])->controller(MobileApiController::class)->group(function () {
-    Route::post('logout', 'logout');
+    Route::post('logout', 'logout')->middleware('activity.page.view');
     Route::post('employee/profile', 'profile');
     Route::post('location/my', 'location');
     Route::post('location/register', 'registerLocation');
-    Route::post('register-device', 'registerDevice');
+    Route::post('register-device', 'registerDevice')->middleware('activity.page.view');
     Route::post('check-device', 'checkDevice');
-    Route::post('unregister-device', 'unregisterDevice');
-    Route::post('device-biometrics', 'deviceBiometrics');
-    Route::post('device-fcm-token', 'fcm');
-    Route::post('device-fcm-token/remove', 'removeFcmToken');
+    Route::post('unregister-device', 'unregisterDevice')->middleware('activity.page.view');
+    Route::post('device-biometrics', 'deviceBiometrics')->middleware('activity.page.view');
+    Route::post('device-fcm-token', 'fcm')->middleware('activity.page.view');
+    Route::post('device-fcm-token/remove', 'removeFcmToken')->middleware('activity.page.view');
     Route::post('attendance/today', 'attendanceToday');
     Route::post('attendance/latest', 'attendanceLatest');
-    Route::post('attendance/record', 'attendanceRecord');
+    Route::post('attendance/record', 'attendanceRecord')->middleware('activity.page.view');
     Route::post('attendance/history-my', fn (\Illuminate\Http\Request $r, MobileApiController $c) => $c->history($r, true));
     Route::post('attendance/month-status', 'monthStatus');
     Route::post('events/my', 'events');
     Route::post('events/details', 'eventDetails');
-    Route::post('events/record', 'eventRecord');
+    Route::post('events/record', 'eventRecord')->middleware('activity.page.view');
     Route::get('notifications/my', 'notifications');
-    Route::post('notifications/read', 'notificationRead');
+    Route::post('notifications/read', 'notificationRead')->middleware('activity.page.view');
 });
 
 /* These endpoints intentionally expose organization-wide status only to a

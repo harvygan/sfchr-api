@@ -70,7 +70,7 @@
                     </div>
 
                     <div class="activitylogs-filter-note mt-2">
-                        Default range loads the last 30 days and keeps module/action filter choices limited to cached values that already exist in the logs.
+                        Page visits and submitted actions are recorded automatically. Module and action filters include all values found in the logs.
                     </div>
                 </div>
 

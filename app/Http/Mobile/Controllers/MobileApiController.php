@@ -10,6 +10,7 @@ use App\Models\UserManagement\UserModel;
 use App\Services\Authorization\AccountContextService;
 use App\Services\MobileAttendanceIngestionService;
 use App\Services\MobileAttendanceValidationException;
+use App\Services\System\ActivityLogger;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,6 +26,7 @@ final class MobileApiController
         private readonly MobileApiService $mobile,
         private readonly MobileAttendanceIngestionService $attendance,
         private readonly AccountContextService $accountContext,
+        private readonly ActivityLogger $activityLogger,
     ) {}
 
     private function ok(array $data = [], int $status = 200): JsonResponse { return response()->json(['ok' => true, ...$data], $status); }
@@ -94,6 +96,18 @@ final class MobileApiController
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        try {
+            $this->activityLogger->write(
+                'mobile_auth',
+                'login',
+                'Mobile user logged in.',
+                $employee?->id === null ? null : (int) $employee->id,
+                (int) $user->id
+            );
+        } catch (Throwable $exception) {
+            report($exception);
+        }
 
         return $this->ok([
             'token' => $plainToken,

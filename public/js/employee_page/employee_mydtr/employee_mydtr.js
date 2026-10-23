@@ -10,6 +10,7 @@
     const downloadButton = document.getElementById('download-dtr-btn');
     const viewButton = document.getElementById('view-dtr-btn');
     const summaryLateInline = document.getElementById('summary-late-inline');
+    const summaryUndertimeInline = document.getElementById('summary-undertime-inline');
     const summaryOvertimeInline = document.getElementById('summary-overtime-inline');
     const employeeNameForm = document.getElementById('employee-name-form');
     const employeeMetaForm = document.getElementById('employee-meta-form');
@@ -22,6 +23,18 @@
     }
 
     initSelect2();
+    syncCoverageDates();
+
+    ['month', 'year', 'type'].forEach(function (fieldName) {
+        form.elements[fieldName].addEventListener('change', function () {
+            syncCoverageDates();
+            invalidatePreview();
+        });
+    });
+
+    ['base_from', 'base_to'].forEach(function (fieldName) {
+        form.elements[fieldName].addEventListener('change', invalidatePreview);
+    });
 
     form.addEventListener('submit', function (event) {
         event.preventDefault();
@@ -56,6 +69,45 @@
         $('#type').select2(options);
     }
 
+    function syncCoverageDates() {
+        const month = Number(form.elements.month.value);
+        const year = Number(form.elements.year.value);
+        const type = String(form.elements.type.value || '3');
+        let from;
+        let to;
+
+        if (type === '1') {
+            from = new Date(year, month - 2, 26);
+            to = new Date(from);
+            to.setDate(to.getDate() + 15);
+        } else if (type === '2') {
+            from = new Date(year, month - 1, 11);
+            to = new Date(from);
+            to.setDate(to.getDate() + 15);
+        } else {
+            from = new Date(year, month - 1, 1);
+            to = new Date(year, month, 0);
+        }
+
+        form.elements.base_from.value = toIsoDate(from);
+        form.elements.base_to.value = toIsoDate(to);
+    }
+
+    function toIsoDate(date) {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+
+        return `${year}-${month}-${day}`;
+    }
+
+    function invalidatePreview() {
+        latestPayload = null;
+        printButton.disabled = true;
+        downloadButton.disabled = true;
+        preview.classList.add('d-none');
+    }
+
     async function loadPreview() {
         hideError();
         setLoadingState(true);
@@ -64,6 +116,7 @@
             const params = new URLSearchParams(new FormData(form));
             const response = await fetch(`${window.employeeMyDtrConfig.previewUrl}?${params.toString()}`, {
                 method: 'GET',
+                cache: 'no-store',
                 headers: {
                     'Accept': 'application/json',
                     'X-Requested-With': 'XMLHttpRequest'
@@ -112,10 +165,12 @@
         if (employeeMetaForm) employeeMetaForm.textContent = employeeMeta;
         if (periodLabelForm) periodLabelForm.textContent = periodLabel;
 
-        const lateText = formatMinutes(payload.summary.total_late_minutes);
-        const overtimeText = formatMinutes(payload.summary.total_overtime_minutes);
+        const lateText = payload.summary.total_late_display || '0';
+        const undertimeText = payload.summary.total_undertime_display || '0';
+        const overtimeText = payload.summary.total_overtime_display || '0';
 
         if (summaryLateInline) summaryLateInline.textContent = lateText;
+        if (summaryUndertimeInline) summaryUndertimeInline.textContent = undertimeText;
         if (summaryOvertimeInline) summaryOvertimeInline.textContent = overtimeText;
 
         if (!payload.rows.length) {
@@ -126,14 +181,14 @@
         tableBody.innerHTML = payload.rows.map(function (row) {
             return `
                 <tr>
-                    <td>${escapeHtml(extractDayNumber(row.date))}</td>
-                    <td>${formatTimeCell(row.amin, row)}</td>
-                    <td>${formatTimeCell(row.amout, row)}</td>
-                    <td>${formatTimeCell(row.pmin, row)}</td>
-                    <td>${formatTimeCell(row.pmout, row)}</td>
-                    <td>${row.late_am ? formatMinutesLabel(row.late_am) : ''}</td>
-                    <td>${row.late_pm ? formatMinutesLabel(row.late_pm) : ''}</td>
-                    <td>${row.late_total ? formatMinutesLabel(row.late_total) : ''}</td>
+                    <td>${escapeHtml(row.day_number ?? '')}</td>
+                    <td class="${row.is_rest_day && row.amin_is_biometric ? 'dtr-exception' : ''}">${formatTimeCell(row.amin_display)}</td>
+                    <td class="${row.is_rest_day && row.amout_is_biometric ? 'dtr-exception' : ''}">${formatTimeCell(row.amout_display)}</td>
+                    <td class="${row.is_rest_day && row.pmin_is_biometric ? 'dtr-exception' : ''}">${formatTimeCell(row.pmin_display)}</td>
+                    <td class="${row.is_rest_day && row.pmout_is_biometric ? 'dtr-exception' : ''}">${formatTimeCell(row.pmout_display)}</td>
+                    <td>${escapeHtml(row.late_am_display || '')}</td>
+                    <td>${escapeHtml(row.late_pm_display || '')}</td>
+                    <td>${escapeHtml(row.undertime_total_display || '')}</td>
                 </tr>
             `;
         }).join('');
@@ -163,14 +218,14 @@
         const rowsHtml = payload.rows.map(function (row) {
             return `
                 <tr>
-                    <td>${escapeHtml(extractDayNumber(row.date))}</td>
-                    <td>${formatTimeCell(row.amin, row)}</td>
-                    <td>${formatTimeCell(row.amout, row)}</td>
-                    <td>${formatTimeCell(row.pmin, row)}</td>
-                    <td>${formatTimeCell(row.pmout, row)}</td>
-                    <td>${row.late_am ? formatMinutesLabel(row.late_am) : ''}</td>
-                    <td>${row.late_pm ? formatMinutesLabel(row.late_pm) : ''}</td>
-                    <td>${row.late_total ? formatMinutesLabel(row.late_total) : ''}</td>
+                    <td>${escapeHtml(row.day_number ?? '')}</td>
+                    <td>${formatTimeCell(row.amin_display)}</td>
+                    <td>${formatTimeCell(row.amout_display)}</td>
+                    <td>${formatTimeCell(row.pmin_display)}</td>
+                    <td>${formatTimeCell(row.pmout_display)}</td>
+                    <td>${escapeHtml(row.late_am_display || '')}</td>
+                    <td>${escapeHtml(row.late_pm_display || '')}</td>
+                    <td>${escapeHtml(row.undertime_total_display || '')}</td>
                 </tr>
             `;
         }).join('');
@@ -203,18 +258,19 @@
                     .mt-2 { margin-top: 4px; }
 
                     .line-row {
-                        display: flex;
-                        align-items: center;
+                        display: block;
                         margin-top: 4px;
                     }
 
                     .line-label {
+                        display: inline-block;
                         width: 120px;
                         font-size: 10px;
                     }
 
                     .line-fill {
-                        flex: 1;
+                        display: inline-block;
+                        width: 78%;
                         border-bottom: 1px solid #000;
                         min-height: 14px;
                         padding: 1px 4px;
@@ -225,7 +281,6 @@
                         width: 100%;
                         border-collapse: collapse;
                         margin-top: 6px;
-                        table-layout: fixed;
                     }
 
                     th, td {
@@ -238,40 +293,19 @@
                         font-weight: 400;
                     }
 
-                    th {
-                        font-weight: 600;
-                        background: #fff;
-                    }
+                    th { font-weight: 600; background: #fff; }
 
-                    col.col-day { width: 8%; }
-                    col.col-time { width: 11%; }
-                    col.col-late { width: 11%; }
-                    col.col-undertime { width: 14%; }
-
-                    .summary-row {
-                        display: flex;
-                        justify-content: space-between;
-                        gap: 10px;
-                        margin-top: 6px;
-                    }
-
+                    .summary-row { width: 100%; margin-top: 8px; }
                     .summary-box {
-                        flex: 1;
+                        display: inline-block;
+                        width: 31.3%;
                         border: 1px solid #000;
                         padding: 5px 8px;
+                        vertical-align: top;
+                        box-sizing: border-box;
                     }
-
-                    .summary-box .label {
-                        font-size: 8px;
-                        color: #555;
-                        line-height: 1.1;
-                    }
-
-                    .summary-box .value {
-                        font-size: 10px;
-                        font-weight: 700;
-                        margin-top: 2px;
-                    }
+                    .summary-label { font-size: 8px; color: #555; }
+                    .summary-value { font-size: 10px; font-weight: 700; margin-top: 2px; }
 
                     .certification {
                         margin-top: 14px;
@@ -280,23 +314,9 @@
                         font-size: 8.5px;
                     }
 
-                    .signature-row {
-                        display: flex;
-                        justify-content: space-between;
-                        margin-top: 30px;
-                        gap: 24px;
-                    }
-
-                    .signature-box {
-                        flex: 1;
-                        text-align: center;
-                        font-size: 9px;
-                    }
-
-                    .signature-line {
-                        border-top: 1px solid #000;
-                        padding-top: 4px;
-                    }
+                    .signature-row { width: 100%; margin-top: 30px; }
+                    .signature-box { display: inline-block; width: 47.5%; text-align: center; font-size: 9px; }
+                    .signature-line { border-top: 1px solid #000; padding-top: 4px; }
                 </style>
             </head>
             <body>
@@ -325,23 +345,13 @@
                     </div>
 
                     <table>
-                        <colgroup>
-                            <col class="col-day">
-                            <col class="col-time">
-                            <col class="col-time">
-                            <col class="col-time">
-                            <col class="col-time">
-                            <col class="col-late">
-                            <col class="col-late">
-                            <col class="col-undertime">
-                        </colgroup>
                         <thead>
                             <tr>
-                                <th rowspan="2">Day</th>
+                                <th rowspan="2" style="width:8%;">Day</th>
                                 <th colspan="2">AM</th>
                                 <th colspan="2">PM</th>
                                 <th colspan="2">LATE/UNDERTIME</th>
-                                <th rowspan="2">UNDERTIME HRS./MIN</th>
+                                <th rowspan="2" style="width:14%;">UNDERTIME HRS./MIN</th>
                             </tr>
                             <tr>
                                 <th>IN</th>
@@ -359,25 +369,29 @@
 
                     <div class="summary-row">
                         <div class="summary-box">
-                            <div class="label">Total Late / Undertime</div>
-                            <div class="value">${formatMinutes(payload.summary.total_late_minutes)}</div>
+                            <div class="summary-label">Total Late</div>
+                            <div class="summary-value">${escapeHtml(payload.summary.total_late_display || '0')}</div>
                         </div>
                         <div class="summary-box">
-                            <div class="label">Total Overtime</div>
-                            <div class="value">${formatMinutes(payload.summary.total_overtime_minutes)}</div>
+                            <div class="summary-label">Total Undertime</div>
+                            <div class="summary-value">${escapeHtml(payload.summary.total_undertime_display || '0')}</div>
+                        </div>
+                        <div class="summary-box">
+                            <div class="summary-label">Total Overtime</div>
+                            <div class="summary-value">${escapeHtml(payload.summary.total_overtime_display || '0')}</div>
                         </div>
                     </div>
 
                     <div class="certification">
-                        I CERTIFY on my honor that the above is true and correct of the hours of work performed,
-                        record of which was made duly at the time of arrival and departure from office.
+                        I CERTIFY on my honor that the above is true and correct report of the hours of work performed,
+                        record of which was made daily at the time of arrival and departure from office.
                     </div>
 
                     <div class="signature-row">
                         <div class="signature-box">
                             <div class="signature-line">Employee Signature</div>
                         </div>
-                        <div class="signature-box">
+                        <div class="signature-box" style="margin-left:4%;">
                             <div class="signature-line">Immediate Supervisor</div>
                         </div>
                     </div>
@@ -394,71 +408,8 @@
         }, 300);
     }
 
-    function extractDayNumber(value) {
-        if (!value) {
-            return '';
-        }
-
-        const date = new Date(value + 'T00:00:00');
-        return String(date.getDate());
-    }
-
-    function formatTimeCell(value, row) {
-        if (value) {
-            return escapeHtml(value);
-        }
-
-        if (isHolidayLike(row)) {
-            return 'Holiday';
-        }
-
-        return '';
-    }
-
-    function isHolidayLike(row) {
-        return !row.amin && !row.amout && !row.pmin && !row.pmout && row.late_total > 0;
-    }
-
-    function formatMinutes(minutes) {
-        const total = Number(minutes || 0);
-
-        if (total <= 0) {
-            return '0 min';
-        }
-
-        const hours = Math.floor(total / 60);
-        const mins = total % 60;
-
-        if (hours > 0 && mins > 0) {
-            return `${hours} hr ${mins} min`;
-        }
-
-        if (hours > 0) {
-            return `${hours} hr`;
-        }
-
-        return `${mins} min`;
-    }
-
-    function formatMinutesLabel(minutes) {
-        const total = Number(minutes || 0);
-
-        if (total <= 0) {
-            return '';
-        }
-
-        const hours = Math.floor(total / 60);
-        const mins = total % 60;
-
-        if (hours > 0 && mins > 0) {
-            return `${hours} Hr ${mins} Min`;
-        }
-
-        if (hours > 0) {
-            return `${hours} Hr`;
-        }
-
-        return `${mins} Min`;
+    function formatTimeCell(value) {
+        return escapeHtml(value || '');
     }
 
     function showError(message) {

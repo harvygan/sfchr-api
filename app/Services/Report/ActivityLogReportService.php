@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
 
 class ActivityLogReportService
 {
-    private const FILTER_KEY_CACHE = 'report_activity_logs_filter_keys';
+    private const FILTER_KEY_CACHE = 'report_activity_logs_filter_keys_v2';
     private const FILTER_KEY_CACHE_TTL_MINUTES = 15;
 
     private const MODULE_OPTIONS = [
@@ -109,18 +109,12 @@ class ActivityLogReportService
 
     public function moduleOptions(): array
     {
-        return $this->filterOptionsByAvailableKeys(
-            self::MODULE_OPTIONS,
-            $this->availableFilterKeys()['modules']
-        );
+        return $this->buildFilterOptions(self::MODULE_OPTIONS, $this->availableFilterKeys()['modules']);
     }
 
     public function actionOptions(): array
     {
-        return $this->filterOptionsByAvailableKeys(
-            self::ACTION_OPTIONS,
-            $this->availableFilterKeys()['actions']
-        );
+        return $this->buildFilterOptions(self::ACTION_OPTIONS, $this->availableFilterKeys()['actions']);
     }
 
     public function datatable(Request $request): array
@@ -198,11 +192,11 @@ class ActivityLogReportService
             $query->where('ul.logged_at', '<=', Carbon::parse($dateTo)->endOfDay());
         }
 
-        if ($module !== '' && array_key_exists($module, self::MODULE_OPTIONS)) {
+        if ($module !== '' && array_key_exists($module, $this->moduleOptions())) {
             $query->where('ul.module_key', $module);
         }
 
-        if ($action !== '' && array_key_exists($action, self::ACTION_OPTIONS)) {
+        if ($action !== '' && array_key_exists($action, $this->actionOptions())) {
             $query->where('ul.action_key', $action);
         }
     }
@@ -312,7 +306,8 @@ class ActivityLogReportService
                         ->distinct()
                         ->pluck('ul.module_key')
                         ->map(fn ($value) => trim((string) $value))
-                        ->filter(fn (string $key) => isset(self::MODULE_OPTIONS[$key]))
+                        ->filter()
+                        ->unique()
                         ->values()
                         ->all(),
                     'actions' => LogHistory::query()
@@ -322,7 +317,8 @@ class ActivityLogReportService
                         ->distinct()
                         ->pluck('ul.action_key')
                         ->map(fn ($value) => trim((string) $value))
-                        ->filter(fn (string $key) => isset(self::ACTION_OPTIONS[$key]))
+                        ->filter()
+                        ->unique()
                         ->values()
                         ->all(),
                 ];
@@ -330,19 +326,18 @@ class ActivityLogReportService
         );
     }
 
-    private function filterOptionsByAvailableKeys(array $masterOptions, array $availableKeys): array
+    private function buildFilterOptions(array $knownLabels, array $availableKeys): array
     {
-        if ($availableKeys === []) {
-            return [];
+        $options = [];
+
+        foreach ($availableKeys as $key) {
+            $options[$key] = $knownLabels[$key]
+                ?? Str::headline(str_replace('_', ' ', $key));
         }
 
-        $availableLookup = array_fill_keys($availableKeys, true);
+        asort($options, SORT_NATURAL | SORT_FLAG_CASE);
 
-        return array_filter(
-            $masterOptions,
-            static fn (string $key): bool => isset($availableLookup[$key]),
-            ARRAY_FILTER_USE_KEY
-        );
+        return $options;
     }
 
     private function formatLoggedAt(mixed $loggedAt): string

@@ -19,6 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'employee.context' => \App\Http\Middleware\EnsureEmployeeContext::class,
             'backoffice.context' => \App\Http\Middleware\EnsureBackOfficeContext::class,
             'backoffice.notifications.read' => \App\Http\Middleware\MarkBackOfficeNotificationRead::class,
+            'activity.page.view' => \App\Http\Middleware\LogPageActivity::class,
             'employee.account.access' => \App\Http\Middleware\EnsureEmployeeAccountIsActive::class,
             'mobile.auth' => \App\Http\Mobile\Middleware\AuthenticateMobileToken::class,
         ]);

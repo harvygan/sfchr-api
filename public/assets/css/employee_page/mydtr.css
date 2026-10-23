@@ -52,7 +52,7 @@ body:has(#employee_mydtr_page) #employee_mydtr_page > .employee-mydtr-shell > .c
 
 #employee_mydtr_page .dtr-filter-grid{
   display:grid;
-  grid-template-columns:repeat(3,minmax(0,260px)) minmax(320px,1fr);
+  grid-template-columns:repeat(5,minmax(135px,1fr)) minmax(300px,1.7fr);
   align-items:end;
   gap:.85rem 1rem;
   margin:0;
@@ -216,6 +216,34 @@ body:has(#employee_mydtr_page) #employee_mydtr_page > .employee-mydtr-shell > .c
   font-size:.72rem;
 }
 
+#employee_mydtr_page .dtr-summary-inline{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+}
+
+#employee_mydtr_page .dtr-summary-chip{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  min-width:150px;
+  padding:6px 10px;
+  border:1px solid rgba(15,23,42,.1);
+  border-radius:8px;
+  background:#f8fafc;
+}
+
+#employee_mydtr_page .dtr-summary-chip-label{
+  color:#64748b;
+  font-size:.72rem;
+}
+
+#employee_mydtr_page .dtr-summary-chip strong{
+  color:#0f172a;
+  font-size:.76rem;
+}
+
 #employee_mydtr_page .dtr-certification{
   font-size:.7rem;
   line-height:1.35;
@@ -235,6 +263,11 @@ body:has(#employee_mydtr_page) #employee_mydtr_page > .employee-mydtr-shell > .c
   margin:0 !important;
   width:100%;
   min-width:760px;
+}
+
+#employee-mydtr-table .dtr-exception{
+  color:#ed1c24;
+  font-weight:600;
 }
 
 #employee-mydtr-table th,
@@ -276,7 +309,7 @@ body:has(#employee_mydtr_page) #employee_mydtr_page > .employee-mydtr-shell > .c
   }
 
   #employee_mydtr_page .dtr-filter-grid{
-    grid-template-columns:repeat(2,minmax(0,260px));
+    grid-template-columns:repeat(2,minmax(0,1fr));
   }
 
   #employee_mydtr_page .dtr-action-row .btn{
