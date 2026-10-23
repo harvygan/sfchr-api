@@ -713,8 +713,8 @@ class EnhancementPermissionSeeder extends Seeder
             ['name' => 'company loans print settings manage', 'fname' => 'Manage Company Loan Print Settings', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
             ['name' => 'report company loans view', 'fname' => 'Company Loan Request Report', 'sub_name' => 'Company Loans', 'group' => 'reports', 'sub_group' => 'Page'],
 
-            ['name' => 'employee official business print', 'fname' => 'Print Field Work Form', 'sub_name' => 'Official Business', 'group' => 'official-business', 'sub_group' => 'Permission'],
-            ['name' => 'employee official business print settings manage', 'fname' => 'Manage Field Work Print Settings', 'sub_name' => 'Official Business', 'group' => 'official-business', 'sub_group' => 'Permission'],
+            ['name' => 'employee official business print', 'fname' => 'Print Field Work Form', 'sub_name' => 'Official Business', 'group' => 'reports', 'sub_group' => 'Permission'],
+            ['name' => 'employee official business print settings manage', 'fname' => 'Manage Field Work Print Settings', 'sub_name' => 'Official Business', 'group' => 'reports', 'sub_group' => 'Permission'],
             ['name' => 'employee leave print', 'fname' => 'Print Leave Request Form', 'sub_name' => 'Leave', 'group' => 'leave', 'sub_group' => 'Permission'],
             ['name' => 'admin leave print', 'fname' => 'Print Employee Leave Request Form', 'sub_name' => 'Leave', 'group' => 'leave', 'sub_group' => 'Permission'],
             ['name' => 'employee leave print settings manage', 'fname' => 'Manage Leave Print Settings', 'sub_name' => 'Leave', 'group' => 'leave', 'sub_group' => 'Permission'],

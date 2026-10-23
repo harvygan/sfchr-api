@@ -214,6 +214,14 @@ class OBTime extends Model
         return $this->hasMany(Obtimetravel::class, 'obtime', 'id');
     }
 
+    public function officialBusinessItineraries()
+    {
+        return $this->hasMany(OfficialBusinessItinerary::class, 'official_business_id', 'id')
+            ->orderBy('travel_date')
+            ->orderBy('sequence')
+            ->orderBy('id');
+    }
+
     public function scopeTravelOrder($query)
     {
         return $query->where('typerec', 3);

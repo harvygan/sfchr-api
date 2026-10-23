@@ -1319,9 +1319,13 @@ Route::prefix('DTRPost')
 
                 Route::get('/list', [DtrFillingOfficialBusiness::class, 'list'])->name('list');
 
+                Route::get('/{id}/view', [DtrFillingOfficialBusiness::class, 'view'])
+                    ->whereNumber('id')
+                    ->name('view');
+
                 Route::get('/{id}/field-work-print', [DtrFillingOfficialBusiness::class, 'print'])
                     ->whereNumber('id')
-                    ->middleware('permission:employee official business print')
+                    ->middleware('permission:employee official business print|download official business')
                     ->name('field_work_print');
 
                 Route::get('/field-work-print-settings', [DtrFillingOfficialBusiness::class, 'printSettings'])

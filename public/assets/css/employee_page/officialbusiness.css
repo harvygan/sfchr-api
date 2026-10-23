@@ -203,6 +203,75 @@
   margin-top:0;
 }
 
+.ob-daily-list{
+  display:grid;
+  gap:12px;
+}
+
+.ob-day-plan{
+  border:1px solid var(--ob-border);
+  border-radius:14px;
+  background:#fff;
+  padding:12px;
+}
+
+.ob-day-plan-head{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  margin-bottom:10px;
+}
+
+.ob-day-plan-head strong{
+  flex:1 1 auto;
+  color:#344054;
+}
+
+.ob-day-index{
+  flex:0 0 auto;
+  border-radius:999px;
+  padding:4px 9px;
+  background:var(--ob-primary-soft);
+  color:var(--ob-primary);
+  font-size:.78rem;
+  font-weight:700;
+}
+
+.ob-day-schedule .ob-time-box{
+  padding:10px;
+}
+
+.ob-day-schedule .form-label,
+.ob-route-input .form-label{
+  font-size:.82rem;
+}
+
+.ob-route-list{
+  display:grid;
+  gap:8px;
+}
+
+.ob-itinerary-row{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px;
+  gap:8px;
+  align-items:end;
+}
+
+.ob-itinerary-row .form-control{
+  min-width:0;
+}
+
+.ob-remove-route{
+  width:40px;
+  height:42px;
+  border-radius:10px;
+}
+
+.ob-add-route{
+  white-space:nowrap;
+}
+
 .ob-note{
   color:#dc3545;
   font-style:italic;
@@ -291,6 +360,14 @@
 
   .ob-hour-grid{
     grid-template-columns:1fr !important;
+  }
+
+  .ob-itinerary-row{
+    grid-template-columns:1fr 1fr 40px;
+  }
+
+  .ob-day-plan-head{
+    flex-wrap:wrap;
   }
 
   #obModal .modal-dialog{

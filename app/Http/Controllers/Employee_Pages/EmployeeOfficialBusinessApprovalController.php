@@ -10,6 +10,7 @@ use App\Models\OBTime;
 use App\Services\DTR\DtrEvaluationService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
+use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -136,6 +137,8 @@ class EmployeeOfficialBusinessApprovalController extends Controller
             ->with([
                 'employee',
                 'notedEmployee',
+                'dailyRecords',
+                'officialBusinessItineraries',
             ])
             ->where('id', $id)
             ->where('noteid', $approver->id)
@@ -167,6 +170,8 @@ class EmployeeOfficialBusinessApprovalController extends Controller
                 'am_out'        => $this->normalizeTime($row->toutam),
                 'pm_in'         => $this->normalizeTime($row->tinpm),
                 'pm_out'        => $this->normalizeTime($row->toutpm),
+                'daily_schedules' => $this->dailySchedulePayload($row),
+                'itineraries' => $this->itineraryPayload($row),
                 'noted_by'      => $row->notedEmployee?->full_name ?? '',
                 'is_payrollable' => (bool) $row->is_payrollable,
                 'allowance_type' => $row->allowance_type ?? 'none',
@@ -394,6 +399,63 @@ class EmployeeOfficialBusinessApprovalController extends Controller
         }
 
         return substr((string) $value, 0, 8);
+    }
+
+    private function dailySchedulePayload(OBTime $row): array
+    {
+        $from = $row->dfdate ?: $row->filingdate;
+        $to = $row->dtdate ?: $from;
+        if (!$from) {
+            return [];
+        }
+
+        $records = $row->dailyRecords->keyBy(
+            fn ($record): string => Carbon::parse($record->ddate)->toDateString()
+        );
+        $payload = [];
+
+        foreach (CarbonPeriod::create($from, $to) as $date) {
+            $dateKey = $date->toDateString();
+            $record = $records->get($dateKey);
+            $payload[] = [
+                'date' => $dateKey,
+                'am_in' => $this->normalizeTime($record ? $record->tinam : $row->tinam),
+                'am_out' => $this->normalizeTime($record ? $record->toutam : $row->toutam),
+                'pm_in' => $this->normalizeTime($record ? $record->tinpm : $row->tinpm),
+                'pm_out' => $this->normalizeTime($record ? $record->toutpm : $row->toutpm),
+            ];
+        }
+
+        return $payload;
+    }
+
+    private function itineraryPayload(OBTime $row): array
+    {
+        $routes = $row->officialBusinessItineraries->map(fn ($route): array => [
+            'date' => Carbon::parse($route->travel_date)->toDateString(),
+            'origin' => (string) $route->origin,
+            'destination' => (string) $route->destination,
+        ])->all();
+
+        if ($routes || (!$row->destination_from && !$row->placevisit)) {
+            return $routes;
+        }
+
+        $from = $row->dfdate ?: $row->filingdate;
+        $to = $row->dtdate ?: $from;
+        if (!$from) {
+            return [];
+        }
+
+        foreach (CarbonPeriod::create($from, $to) as $date) {
+            $routes[] = [
+                'date' => $date->toDateString(),
+                'origin' => (string) ($row->destination_from ?: 'Office'),
+                'destination' => (string) ($row->placevisit ?? ''),
+            ];
+        }
+
+        return $routes;
     }
 
     private function computedAllowancePayload(array $validated, OBTime $row): array

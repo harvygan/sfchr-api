@@ -163,27 +163,10 @@
                   <span class="ob-note">Entered time will reflect to your DTR</span>
                 </div>
                 <div class="small text-muted mb-3">
-                  For a single-day filing, complete either the AM pair or the PM pair for half-day OB. Multi-day filings require all four time entries.
+                  Set hours separately for each day. Complete at least one full AM or PM time pair for every date.
                 </div>
 
-                <div class="ob-hour-grid">
-                  <div class="ob-time-box">
-                    <label class="form-label">AM IN</label>
-                    <input type="time" class="form-control" name="am_in" id="am_in" value="08:00">
-                  </div>
-                  <div class="ob-time-box">
-                    <label class="form-label">AM OUT</label>
-                    <input type="time" class="form-control" name="am_out" id="am_out" value="12:00">
-                  </div>
-                  <div class="ob-time-box">
-                    <label class="form-label">PM IN</label>
-                    <input type="time" class="form-control" name="pm_in" id="pm_in" value="13:00">
-                  </div>
-                  <div class="ob-time-box">
-                    <label class="form-label">PM OUT</label>
-                    <input type="time" class="form-control" name="pm_out" id="pm_out" value="17:00">
-                  </div>
-                </div>
+                <div id="obDailySchedule" class="ob-daily-list" aria-live="polite"></div>
               </div>
             </div>
           </div>
@@ -196,7 +179,7 @@
                 </div>
                 <div>
                   <h6>Official Business Details</h6>
-                  <small>Purpose, destination and date range</small>
+                  <small>Purpose, daily routes and date range</small>
                 </div>
               </div>
 
@@ -205,16 +188,6 @@
                   <div class="col-12">
                     <label class="form-label">Purpose</label>
                     <textarea class="form-control" rows="3" name="purpose" id="purpose" placeholder="Enter purpose" required></textarea>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="form-label">Destination From</label>
-                    <input type="text" class="form-control" name="destination_from" id="destination_from" placeholder="Starting point" required>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="form-label">Destination To</label>
-                    <input type="text" class="form-control" name="destination" id="destination" placeholder="Destination" required>
                   </div>
 
                   <div class="col-12">
@@ -229,6 +202,16 @@
                         <input type="date" class="form-control" name="travel_to" id="travel_to" value="{{ now()->format('Y-m-d') }}" required>
                       </div>
                     </div>
+                  </div>
+
+                  <div class="col-12">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                      <div>
+                        <label class="form-label mb-1">Daily destinations</label>
+                        <div class="small text-muted">Add one or more route legs for each day.</div>
+                      </div>
+                    </div>
+                    <div id="obDailyItineraries" class="ob-daily-list" aria-live="polite"></div>
                   </div>
                 </div>
               </div>

@@ -179,31 +179,10 @@
 
                             <div class="oba-card-body">
                                 <div class="oba-time-format-note">
-                                    <span>24-hour format</span>
-                                    <em>Entered time will reflect to official DTR records.</em>
+                                    <span>Daily schedule</span>
+                                    <em>Each day’s times will reflect to official DTR records.</em>
                                 </div>
-
-                                <div class="oba-info-grid oba-info-grid-2">
-                                    <div class="oba-info-item">
-                                        <span class="oba-info-label">AM In</span>
-                                        <div class="oba-info-value" id="view_am_in"></div>
-                                    </div>
-
-                                    <div class="oba-info-item">
-                                        <span class="oba-info-label">AM Out</span>
-                                        <div class="oba-info-value" id="view_am_out"></div>
-                                    </div>
-
-                                    <div class="oba-info-item">
-                                        <span class="oba-info-label">PM In</span>
-                                        <div class="oba-info-value" id="view_pm_in"></div>
-                                    </div>
-
-                                    <div class="oba-info-item">
-                                        <span class="oba-info-label">PM Out</span>
-                                        <div class="oba-info-value" id="view_pm_out"></div>
-                                    </div>
-                                </div>
+                                <div id="view_daily_schedule"></div>
                             </div>
                         </div>
                     </div>
@@ -233,16 +212,9 @@
                                     </div>
                                 </div>
 
-                                <div class="oba-info-grid oba-info-grid-2 mt-3">
-                                    <div class="oba-info-item">
-                                        <span class="oba-info-label">Destination From</span>
-                                        <div class="oba-info-value" id="view_destination_from"></div>
-                                    </div>
-
-                                    <div class="oba-info-item">
-                                        <span class="oba-info-label">Destination To</span>
-                                        <div class="oba-info-value" id="view_destination"></div>
-                                    </div>
+                                <div class="mt-3">
+                                    <span class="oba-info-label">Daily routes</span>
+                                    <div id="view_daily_itineraries" class="mt-2"></div>
                                 </div>
 
                                 <div class="mt-3">

@@ -94,7 +94,7 @@ class DtrFillingOfficialBusiness extends Controller
                 'am_out'        => $this->formatTime($row->toutam),
                 'pm_in'         => $this->formatTime($row->tinpm),
                 'pm_out'        => $this->formatTime($row->toutpm),
-                'superior'      => $superiorName,
+                'department_approver' => $superiorName,
             ];
         });
 
@@ -106,7 +106,11 @@ class DtrFillingOfficialBusiness extends Controller
 
     public function print(int $id): View
     {
-        abort_unless(auth()->user()?->can('employee official business print'), 403);
+        $user = auth()->user();
+        abort_unless(
+            $user?->can('employee official business print') || $user?->can('download official business'),
+            403
+        );
 
         $row = OBTime::query()
             ->officialBusiness()
@@ -128,6 +132,41 @@ class DtrFillingOfficialBusiness extends Controller
             'pages.employee_page.filling.official_business.field_work_print',
             $this->printService->buildPrintablePayload($row)
         );
+    }
+
+    public function view(int $id): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('report official business'), 403);
+
+        $row = OBTime::query()
+            ->officialBusiness()
+            ->with([
+                'employee.department',
+                'employee.position',
+                'employee.branchDetail',
+                'notedEmployee',
+            ])
+            ->findOrFail($id);
+
+        $this->writeActivityLog(
+            activity: 'Viewed official business details from report: id=' . $row->id . '.',
+            employeeId: $row->employee?->id
+        );
+
+        $payload = $this->printService->buildPrintablePayload($row);
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'id' => (int) $row->id,
+                'date_filed' => $this->formatDate($row->filingdate),
+                'effectivity' => $this->buildEffectivity($row->dfdate, $row->dtdate),
+                'purpose' => (string) ($row->lpurpos ?? ''),
+                'employee' => $payload['employee'],
+                'department_approver' => $row->notedEmployee?->full_name ?? '',
+                'rows' => $payload['rows'],
+            ],
+        ]);
     }
 
     public function printSettings(): JsonResponse

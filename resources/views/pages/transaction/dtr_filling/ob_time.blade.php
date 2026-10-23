@@ -99,6 +99,7 @@
                 </div>
                 <div class="dt-bottom-host" data-table-host="obTable" data-page-window="adjacent"></div>
             </div>
+
         </div>
     </div>
 </div>
@@ -170,37 +171,17 @@
                                 </div>
                                 <div>
                                     <h6>Hour Schedule</h6>
-                                    <small>24-hour time entries for reflected DTR</small>
+                                    <small>Set 24-hour times separately for each day</small>
                                 </div>
                             </div>
 
                             <div class="ob-card-body">
                                 <div class="ob-inline-note">
                                     <span class="ob-pill">24-hour format</span>
-                                    <span class="ob-note">For a single-day filing, complete either the AM pair or the PM pair for half-day OB. Multi-day filings require all four time entries.</span>
+                                    <span class="ob-note">Complete at least one AM or PM pair for every date.</span>
                                 </div>
-
-                                <div class="ob-hour-grid">
-                                    <div class="ob-time-box">
-                                        <label class="form-label" for="ob_am_in">AM IN</label>
-                                        <input type="time" class="form-control" name="am_in" id="ob_am_in">
-                                    </div>
-
-                                    <div class="ob-time-box">
-                                        <label class="form-label" for="ob_am_out">AM OUT</label>
-                                        <input type="time" class="form-control" name="am_out" id="ob_am_out">
-                                    </div>
-
-                                    <div class="ob-time-box">
-                                        <label class="form-label" for="ob_pm_in">PM IN</label>
-                                        <input type="time" class="form-control" name="pm_in" id="ob_pm_in">
-                                    </div>
-
-                                    <div class="ob-time-box">
-                                        <label class="form-label" for="ob_pm_out">PM OUT</label>
-                                        <input type="time" class="form-control" name="pm_out" id="ob_pm_out">
-                                    </div>
-                                </div>
+                                <div class="small text-muted mb-3">Each day can have its own hours. Clear the PM pair on days when only AM hours apply.</div>
+                                <div id="obDailySchedule" class="ob-daily-list" aria-live="polite"></div>
                             </div>
                         </div>
                     </div>
@@ -225,16 +206,6 @@
                                     </div>
 
                                     <div class="col-md-6">
-                                        <label class="form-label" for="ob_destination_from">Destination From</label>
-                                        <input type="text" class="form-control" name="destination_from" id="ob_destination_from" required>
-                                    </div>
-
-                                    <div class="col-md-6">
-                                        <label class="form-label" for="ob_destination">Destination To</label>
-                                        <input type="text" class="form-control" name="destination" id="ob_destination" required>
-                                    </div>
-
-                                    <div class="col-md-6">
                                         <label class="form-label" for="ob_date_from">Date From</label>
                                         <input type="date" class="form-control" name="travel_from" id="ob_date_from" required>
                                     </div>
@@ -243,6 +214,46 @@
                                         <label class="form-label" for="ob_date_to">Date To</label>
                                         <input type="date" class="form-control" name="travel_to" id="ob_date_to" required>
                                     </div>
+
+                                    <div class="col-12">
+                                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                            <div>
+                                                <label class="form-label mb-1">Daily destinations</label>
+                                                <div class="small text-muted">Add one or more route legs for each day.</div>
+                                            </div>
+                                        </div>
+                                        <div id="obDailyItineraries" class="ob-daily-list" aria-live="polite"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="ob-card d-none" id="obAllowanceSummary" aria-live="polite">
+                            <div class="ob-card-head">
+                                <div class="ob-card-head-icon">
+                                    <i class="bi bi-cash-coin"></i>
+                                </div>
+                                <div>
+                                    <h6>Per Diem Allowance</h6>
+                                    <small>Approved by the Department Approver</small>
+                                </div>
+                            </div>
+                            <div class="ob-card-body">
+                                <div class="ob-allowance-summary">
+                                    <div class="ob-allowance-total">
+                                        <span class="ob-allowance-label">Approved amount</span>
+                                        <strong id="obAllowanceApprovedAmount">—</strong>
+                                    </div>
+                                    <div class="ob-allowance-facts">
+                                        <div><span class="ob-allowance-label">Type</span><strong id="obAllowanceType">—</strong></div>
+                                        <div><span class="ob-allowance-label">Rate</span><strong id="obAllowanceRate">—</strong></div>
+                                        <div><span class="ob-allowance-label">Days</span><strong id="obAllowanceDays">—</strong></div>
+                                        <div><span class="ob-allowance-label">Approved by</span><strong id="obAllowanceApprover">—</strong></div>
+                                    </div>
+                                </div>
+                                <div class="ob-allowance-remarks d-none" id="obAllowanceRemarksWrap">
+                                    <span class="ob-allowance-label">Approver remarks</span>
+                                    <div id="obAllowanceRemarks"></div>
                                 </div>
                             </div>
                         </div>
@@ -256,8 +267,16 @@
                     Cancel
                 </button>
 
+                <button type="button" class="btn btn-outline-danger modal-btn d-none" id="btnDisapproveOb">
+                    <i class="bi bi-x-circle"></i> Disapprove
+                </button>
+
+                <button type="button" class="btn btn-success modal-btn d-none" id="btnApproveOb">
+                    <i class="bi bi-check-circle"></i> Approve
+                </button>
+
                 <button type="submit" class="btn btn-primary modal-btn">
-                    <i class="bi bi-save"></i> Save Official Business
+                    <i class="bi bi-save"></i> <span id="obSaveButtonLabel">Save Official Business</span>
                 </button>
             </div>
         </form>
@@ -337,6 +356,8 @@ window.pageConfig = {
         fieldWorkPrint: @json(route('transaction.dtr_filling.ob_time.field_work_print', ['id' => '__ID__'])),
         printSettings: @json(route('transaction.dtr_filling.ob_time.field_work_print_settings')),
         savePrintSettings: @json(route('transaction.dtr_filling.ob_time.field_work_print_settings.save')),
+        approveOb: @json(route('employee_page.approval.official_business.note', ['id' => '__ID__'])),
+        disapproveOb: @json(route('employee_page.approval.official_business.disapprove', ['id' => '__ID__'])),
         employees: @json(route('report.employee.list'))
     },
     csrfToken: @json(csrf_token()),
@@ -347,6 +368,7 @@ window.pageConfig = {
         edit: @json(auth()->user()?->can('store transaction official business') ?? false),
         delete: @json(auth()->user()?->can('deleteBatch transaction official business') ?? false),
         print: @json(auth()->user()?->can('transaction official business') ?? false),
+        approveOb: @json(auth()->user()?->can('employee approval official business') ?? false),
         managePrintSettings: @json(auth()->user()?->can('employee official business print settings manage') ?? false)
     }
 };

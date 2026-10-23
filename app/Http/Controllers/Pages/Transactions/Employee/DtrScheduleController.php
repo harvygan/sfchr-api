@@ -262,6 +262,10 @@ class DtrScheduleController extends Controller
                 }
             }
 
+            foreach (array_unique($employeeIds) as $employeeId) {
+                $this->reevaluateStoredDtrRange((int) $employeeId, $effectiveDate, $endDate);
+            }
+
             DB::commit();
 
             $uniqueEmployeeIds = array_values(array_unique($employeeIds));
@@ -660,6 +664,33 @@ class DtrScheduleController extends Controller
             );
         } catch (\Throwable $e) {
             // keep logging non-blocking by existing project pattern
+        }
+    }
+
+    private function reevaluateStoredDtrRange(int $employeeId, string $fromDate, ?string $toDate = null): void
+    {
+        if (! Schema::hasTable('dtrrec') || ! Schema::hasTable('evaltime')) {
+            return;
+        }
+
+        $dtrid = DB::table('employee')->where('id', $employeeId)->value('dtrid');
+        if ($dtrid === null || $dtrid === '') {
+            return;
+        }
+
+        $query = DB::table('dtrrec')
+            ->where('emid', (string) $dtrid)
+            ->whereDate('dtrdate', '>=', $fromDate);
+
+        if ($toDate !== null && $toDate !== '') {
+            $query->whereDate('dtrdate', '<=', $toDate);
+        }
+
+        $dates = $query->distinct()->orderBy('dtrdate')->pluck('dtrdate');
+        $evaluator = app(\App\Services\DTR\DtrEvaluationService::class);
+
+        foreach ($dates as $date) {
+            $evaluator->reevaluateStoredDay((string) $dtrid, substr((string) $date, 0, 10));
         }
     }
 

@@ -59,6 +59,8 @@ class OfficialBusinessPrintService
             'employee.position',
             'employee.branchDetail',
             'notedEmployee',
+            'dailyRecords',
+            'officialBusinessItineraries',
         ]);
 
         $employee = $officialBusiness->employee;
@@ -121,15 +123,36 @@ class OfficialBusinessPrintService
         $to = $officialBusiness->dtdate ?: $from;
 
         if ($from) {
+            $dailyRecords = $officialBusiness->dailyRecords->keyBy(
+                fn ($record): string => Carbon::parse($record->ddate)->toDateString()
+            );
+            $itineraries = $officialBusiness->officialBusinessItineraries->groupBy(
+                fn ($route): string => Carbon::parse($route->travel_date)->toDateString()
+            );
+
             foreach (CarbonPeriod::create($from, $to) as $date) {
-                $rows[] = [
-                    'date' => $date->format('m/d/Y'),
-                    'destination_from' => (string) ($officialBusiness->destination_from ?: 'Office'),
-                    'destination_to' => (string) ($officialBusiness->placevisit ?? ''),
-                    'time_out' => $this->formatTime($officialBusiness->tinam),
-                    'time_in' => $this->formatTime($officialBusiness->toutpm ?: $officialBusiness->toutam),
-                    'remarks' => (string) ($officialBusiness->lpurpos ?? ''),
-                ];
+                $dateKey = $date->toDateString();
+                $dailyRecord = $dailyRecords->get($dateKey);
+                $routes = $itineraries->get($dateKey);
+                $routes = $routes && $routes->isNotEmpty()
+                    ? $routes
+                    : collect([(object) [
+                        'origin' => $officialBusiness->destination_from ?: 'Office',
+                        'destination' => $officialBusiness->placevisit ?? '',
+                    ]]);
+
+                foreach ($routes as $route) {
+                    $rows[] = [
+                        'date' => $date->format('m/d/Y'),
+                        'destination_from' => (string) ($route->origin ?: 'Office'),
+                        'destination_to' => (string) ($route->destination ?? ''),
+                        'am_in' => $this->formatTime($dailyRecord ? $dailyRecord->tinam : $officialBusiness->tinam),
+                        'am_out' => $this->formatTime($dailyRecord ? $dailyRecord->toutam : $officialBusiness->toutam),
+                        'pm_in' => $this->formatTime($dailyRecord ? $dailyRecord->tinpm : $officialBusiness->tinpm),
+                        'pm_out' => $this->formatTime($dailyRecord ? $dailyRecord->toutpm : $officialBusiness->toutpm),
+                        'remarks' => (string) ($officialBusiness->lpurpos ?? ''),
+                    ];
+                }
             }
         }
 
@@ -138,8 +161,10 @@ class OfficialBusinessPrintService
                 'date' => '',
                 'destination_from' => '',
                 'destination_to' => '',
-                'time_out' => '',
-                'time_in' => '',
+                'am_in' => '',
+                'am_out' => '',
+                'pm_in' => '',
+                'pm_out' => '',
                 'remarks' => '',
             ];
         }

@@ -16,6 +16,8 @@ $(function () {
     const $employeeModalTable = $('#employeeModalTable');
     const $obTableBody = $('#obTable tbody');
     const $employeeTableBody = $('#employeeModalTable tbody');
+    let scheduleCache = {};
+    let itineraryCache = {};
 
     const obModalEl = document.getElementById('obModal');
     const employeeModalEl = document.getElementById('employeeModal');
@@ -77,48 +79,206 @@ $(function () {
         return false;
     }
 
-    function validateHourSchedule() {
-        const amIn = String($('#am_in').val() || '');
-        const amOut = String($('#am_out').val() || '');
-        const pmIn = String($('#pm_in').val() || '');
-        const pmOut = String($('#pm_out').val() || '');
-        const singleDay = String($('#travel_from').val() || '') === String($('#travel_to').val() || '');
-        const amHasIn = amIn !== '';
-        const amHasOut = amOut !== '';
-        const pmHasIn = pmIn !== '';
-        const pmHasOut = pmOut !== '';
-        const amComplete = amHasIn && amHasOut;
-        const pmComplete = pmHasIn && pmHasOut;
-
-        if (amHasIn !== amHasOut || pmHasIn !== pmHasOut) {
-            Swal.fire('Invalid hour schedule', 'AM IN and AM OUT must be entered together, and PM IN and PM OUT must be entered together.', 'warning');
-            return false;
+    function dateRange(from, to) {
+        if (!from || !to || from > to) {
+            return [];
         }
 
-        if (singleDay && !amComplete && !pmComplete) {
-            Swal.fire('Half-day OB required', 'For a single-day filing, complete either the AM pair or the PM pair.', 'warning');
-            return false;
+        const dates = [];
+        const cursor = new Date(`${from}T00:00:00Z`);
+        const end = new Date(`${to}T00:00:00Z`);
+
+        while (cursor <= end) {
+            dates.push(cursor.toISOString().slice(0, 10));
+            cursor.setUTCDate(cursor.getUTCDate() + 1);
         }
 
-        if (!singleDay && (!amComplete || !pmComplete)) {
-            Swal.fire('Invalid hour schedule', 'Multi-day filings require AM IN, AM OUT, PM IN, and PM OUT.', 'warning');
-            return false;
-        }
+        return dates;
+    }
 
-        const pairs = [
-            [amIn, amOut, 'AM'],
-            [pmIn, pmOut, 'PM']
-        ];
+    function dateLabel(date) {
+        const parsed = new Date(`${date}T12:00:00`);
+        return Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleDateString(undefined, {
+            weekday: 'long', month: 'short', day: 'numeric', year: 'numeric'
+        });
+    }
 
-        for (const [timeIn, timeOut, label] of pairs) {
-            if (!timeIn || !timeOut) {
-                continue;
+    function currentScheduleValues() {
+        const values = {};
+        $('#obDailySchedule .ob-day-schedule').each(function () {
+            const date = String($(this).data('date') || '');
+            values[date] = {};
+            $(this).find('[data-schedule-field]').each(function () {
+                values[date][String($(this).data('schedule-field'))] = $(this).val() || '';
+            });
+        });
+        return values;
+    }
+
+    function currentItineraryValues() {
+        const values = {};
+        $('#obDailyItineraries .ob-itinerary-row').each(function () {
+            const $row = $(this);
+            const date = String($row.data('date') || '');
+            values[date] = values[date] || [];
+            values[date].push({
+                origin: $row.find('[data-itinerary-field="origin"]').val() || '',
+                destination: $row.find('[data-itinerary-field="destination"]').val() || ''
+            });
+        });
+        return values;
+    }
+
+    function normalizeScheduleValues(rows) {
+        const values = {};
+        (Array.isArray(rows) ? rows : []).forEach(function (row) {
+            if (row?.date) {
+                values[String(row.date).slice(0, 10)] = {
+                    am_in: String(row.am_in || '').slice(0, 5),
+                    am_out: String(row.am_out || '').slice(0, 5),
+                    pm_in: String(row.pm_in || '').slice(0, 5),
+                    pm_out: String(row.pm_out || '').slice(0, 5)
+                };
             }
+        });
+        return values;
+    }
 
-            if (timeOut <= timeIn) {
-                Swal.fire('Invalid hour schedule', `${label} OUT must be later than ${label} IN.`, 'warning');
+    function normalizeItineraryValues(rows) {
+        const values = {};
+        if (rows && !Array.isArray(rows) && typeof rows === 'object') {
+            Object.keys(rows).forEach(function (date) {
+                values[date] = Array.isArray(rows[date]) ? rows[date].map(function (row) {
+                    return { origin: row.origin || '', destination: row.destination || '' };
+                }) : [];
+            });
+            return values;
+        }
+
+        (Array.isArray(rows) ? rows : []).forEach(function (row) {
+            const date = String(row?.date || '').slice(0, 10);
+            if (!date) return;
+            values[date] = values[date] || [];
+            values[date].push({ origin: row.origin || '', destination: row.destination || '' });
+        });
+        return values;
+    }
+
+    function renderDailySchedule(scheduleRows = null) {
+        const dates = dateRange($('#travel_from').val(), $('#travel_to').val());
+        const currentValues = scheduleRows === null ? currentScheduleValues() : normalizeScheduleValues(scheduleRows);
+        const values = { ...scheduleCache, ...currentValues };
+        scheduleCache = { ...values };
+        const defaults = {
+            am_in: DEFAULTS.amIn || '08:00',
+            am_out: DEFAULTS.amOut || '12:00',
+            pm_in: DEFAULTS.pmIn || '13:00',
+            pm_out: DEFAULTS.pmOut || '17:00'
+        };
+
+        $('#obDailySchedule').html(dates.map(function (date, index) {
+            const day = { ...defaults, ...(values[date] || {}) };
+            const fields = [
+                ['am_in', 'AM IN'], ['am_out', 'AM OUT'],
+                ['pm_in', 'PM IN'], ['pm_out', 'PM OUT']
+            ];
+
+            return `<section class="ob-day-plan ob-day-schedule" data-date="${escapeHtml(date)}">
+                <div class="ob-day-plan-head"><span class="ob-day-index">Day ${index + 1}</span><strong>${escapeHtml(dateLabel(date))}</strong></div>
+                <input type="hidden" name="daily_schedules[${index}][date]" value="${escapeHtml(date)}">
+                <div class="ob-hour-grid">${fields.map(function ([field, label]) {
+                    return `<div class="ob-time-box"><label class="form-label">${label}</label><input type="time" class="form-control" name="daily_schedules[${index}][${field}]" data-schedule-field="${field}" value="${escapeHtml(day[field] || '')}"></div>`;
+                }).join('')}</div>
+            </section>`;
+        }).join('') || '<div class="small text-muted">Choose a valid date range to enter the daily hours.</div>');
+    }
+
+    function renderDailyItineraries(itineraryValues = null) {
+        const dates = dateRange($('#travel_from').val(), $('#travel_to').val());
+        const currentValues = itineraryValues === null ? currentItineraryValues() : normalizeItineraryValues(itineraryValues);
+        const values = { ...itineraryCache, ...currentValues };
+        itineraryCache = { ...values };
+        let itineraryIndex = 0;
+
+        $('#obDailyItineraries').html(dates.map(function (date, dayIndex) {
+            const rows = values[date]?.length ? values[date] : [{ origin: '', destination: '' }];
+            const routeMarkup = rows.map(function (route) {
+                const index = itineraryIndex++;
+                return `<div class="ob-itinerary-row" data-date="${escapeHtml(date)}">
+                    <input type="hidden" name="itineraries[${index}][date]" value="${escapeHtml(date)}">
+                    <div class="ob-route-input"><label class="form-label">From</label><input type="text" class="form-control" name="itineraries[${index}][origin]" data-itinerary-field="origin" value="${escapeHtml(route.origin || '')}" placeholder="Starting point" maxlength="500"></div>
+                    <div class="ob-route-input"><label class="form-label">To</label><input type="text" class="form-control" name="itineraries[${index}][destination]" data-itinerary-field="destination" value="${escapeHtml(route.destination || '')}" placeholder="Destination" maxlength="500"></div>
+                    <button type="button" class="btn btn-outline-danger ob-remove-route" aria-label="Remove route" title="Remove route"><i class="bi bi-trash"></i></button>
+                </div>`;
+            }).join('');
+
+            return `<section class="ob-day-plan ob-day-itinerary" data-date="${escapeHtml(date)}">
+                <div class="ob-day-plan-head"><span class="ob-day-index">Day ${dayIndex + 1}</span><strong>${escapeHtml(dateLabel(date))}</strong><button type="button" class="btn btn-sm btn-outline-primary ob-add-route" data-date="${escapeHtml(date)}"><i class="bi bi-plus-lg"></i> Add route</button></div>
+                <div class="ob-route-list">${routeMarkup}</div>
+            </section>`;
+        }).join('') || '<div class="small text-muted">Choose a valid date range to add destinations.</div>');
+    }
+
+    function validateHourSchedule() {
+        const dates = dateRange($('#travel_from').val(), $('#travel_to').val());
+        if (!dates.length || $('#obDailySchedule .ob-day-schedule').length !== dates.length) {
+            Swal.fire('Invalid date range', 'Choose a valid date range before entering the daily plan.', 'warning');
+            return false;
+        }
+
+        let invalidSchedule = '';
+        $('#obDailySchedule .ob-day-schedule').each(function () {
+            const $day = $(this);
+            const date = String($day.data('date') || '');
+            const amIn = String($day.find('[data-schedule-field="am_in"]').val() || '');
+            const amOut = String($day.find('[data-schedule-field="am_out"]').val() || '');
+            const pmIn = String($day.find('[data-schedule-field="pm_in"]').val() || '');
+            const pmOut = String($day.find('[data-schedule-field="pm_out"]').val() || '');
+            const amComplete = !!amIn && !!amOut;
+            const pmComplete = !!pmIn && !!pmOut;
+
+            if (!!amIn !== !!amOut || !!pmIn !== !!pmOut) {
+                invalidSchedule = `${dateLabel(date)}: enter both times for each AM or PM pair.`;
                 return false;
             }
+            if (!amComplete && !pmComplete) {
+                invalidSchedule = `${dateLabel(date)}: complete at least one AM or PM time pair.`;
+                return false;
+            }
+            if ((amComplete && amOut <= amIn) || (pmComplete && pmOut <= pmIn)) {
+                invalidSchedule = `${dateLabel(date)}: each OUT time must be later than its IN time.`;
+                return false;
+            }
+        });
+
+        if (invalidSchedule) {
+            Swal.fire('Invalid hour schedule', invalidSchedule, 'warning');
+            return false;
+        }
+
+        const routesByDate = {};
+        let invalidRoute = '';
+        $('#obDailyItineraries .ob-itinerary-row').each(function () {
+            const $route = $(this);
+            const date = String($route.data('date') || '');
+            const origin = String($route.find('[data-itinerary-field="origin"]').val() || '').trim();
+            const destination = String($route.find('[data-itinerary-field="destination"]').val() || '').trim();
+            routesByDate[date] = (routesByDate[date] || 0) + 1;
+            if (!origin || !destination) {
+                invalidRoute = `${dateLabel(date)}: enter both the starting point and destination for each route, or remove the empty route row.`;
+                return false;
+            }
+        });
+
+        if (invalidRoute) {
+            Swal.fire('Incomplete destination', invalidRoute, 'warning');
+            return false;
+        }
+
+        const missingDate = dates.find(date => !routesByDate[date]);
+        if (missingDate) {
+            Swal.fire('Destination required', `${dateLabel(missingDate)} needs at least one route.`, 'warning');
+            return false;
         }
 
         return true;
@@ -396,16 +556,14 @@ $(function () {
         $('#filing_date').val(DEFAULTS.today || '');
         $('#travel_from').val(DEFAULTS.today || '');
         $('#travel_to').val(DEFAULTS.today || '');
-        $('#am_in').val(DEFAULTS.amIn || '08:00');
-        $('#am_out').val(DEFAULTS.amOut || '12:00');
-        $('#pm_in').val(DEFAULTS.pmIn || '13:00');
-        $('#pm_out').val(DEFAULTS.pmOut || '17:00');
         $('#noted_by_id').val(DEFAULTS.supervisorId || '');
         $('#noted_by').val(DEFAULTS.supervisorName || '');
         $('#employee_name').val(DEFAULTS.employeeName || '');
         $('#purpose').val('');
-        $('#destination_from').val('');
-        $('#destination').val('');
+        scheduleCache = {};
+        itineraryCache = {};
+        renderDailySchedule([]);
+        renderDailyItineraries([]);
         pickerTarget = null;
 
         resetEmployeePickerFilters();
@@ -438,14 +596,12 @@ $(function () {
                 $('#ob_id').val(row.id ?? '');
                 $('#filing_date').val(row.filing_date ?? '');
                 $('#purpose').val(row.purpose ?? '');
-                $('#destination_from').val(row.destination_from ?? '');
-                $('#destination').val(row.destination ?? '');
                 $('#travel_from').val(row.travel_from ?? '');
                 $('#travel_to').val(row.travel_to ?? '');
-                $('#am_in').val(String(row.am_in ?? '').slice(0, 5));
-                $('#am_out').val(String(row.am_out ?? '').slice(0, 5));
-                $('#pm_in').val(String(row.pm_in ?? '').slice(0, 5));
-                $('#pm_out').val(String(row.pm_out ?? '').slice(0, 5));
+                scheduleCache = {};
+                itineraryCache = {};
+                renderDailySchedule(row.daily_schedules || []);
+                renderDailyItineraries(row.itineraries || []);
                 $('#noted_by_id').val(row.noted_by_id ?? '');
                 $('#noted_by').val(row.noted_by ?? '');
                 $('#employee_name').val(row.employee_name ?? DEFAULTS.employeeName ?? '');
@@ -583,6 +739,27 @@ $(function () {
 
         $('#dateFrom, #dateTo').on('change', function () {
             loadOfficialBusiness();
+        });
+
+        $('#travel_from, #travel_to').on('change', function () {
+            renderDailySchedule();
+            renderDailyItineraries();
+        });
+
+        $('#obDailyItineraries').on('click', '.ob-add-route', function () {
+            const date = String($(this).data('date') || '');
+            const routes = currentItineraryValues();
+            routes[date] = routes[date] || [];
+            routes[date].push({ origin: '', destination: '' });
+            renderDailyItineraries(routes);
+        });
+
+        $('#obDailyItineraries').on('click', '.ob-remove-route', function () {
+            const $row = $(this).closest('.ob-itinerary-row');
+            const date = String($row.data('date') || '');
+            const rows = currentItineraryValues();
+            rows[date] = (rows[date] || []).filter((route, index) => index !== $row.index());
+            renderDailyItineraries(rows);
         });
 
         $('#btnAddOB').on('click', function () {
