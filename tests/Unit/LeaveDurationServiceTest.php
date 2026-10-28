@@ -26,10 +26,26 @@ final class LeaveDurationServiceTest extends TestCase
         self::assertSame(0.5, $this->service->units('second_half'));
     }
 
-    public function test_half_day_requires_supported_type_and_one_date(): void
+    public function test_half_day_is_supported_for_forced_leave_and_others(): void
+    {
+        foreach (['Forced Leave', 'Others'] as $leaveType) {
+            self::assertSame(
+                LeaveDurationService::FIRST_HALF,
+                $this->service->validate($leaveType, LeaveDurationService::FIRST_HALF, '2026-09-24', '2026-09-24'),
+            );
+        }
+    }
+
+    public function test_half_day_still_rejects_unsupported_leave_types(): void
     {
         $this->expectException(ValidationException::class);
-        $this->service->validate('Forced Leave', 'first_half', '2026-09-24', '2026-09-24');
+        $this->service->validate('Maternity/Paternity', LeaveDurationService::FIRST_HALF, '2026-09-24', '2026-09-24');
+    }
+
+    public function test_half_day_still_requires_one_leave_date(): void
+    {
+        $this->expectException(ValidationException::class);
+        $this->service->validate('Forced Leave', LeaveDurationService::FIRST_HALF, '2026-09-24', '2026-09-25');
     }
 
     public function test_first_and_second_segments_follow_schedule_slots(): void

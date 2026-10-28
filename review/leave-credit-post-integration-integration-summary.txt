@@ -1,0 +1,22 @@
+LEAVE CREDIT POST-INTEGRATION SUMMARY
+
+Fast-forward:
+- old HEAD: 944d2115baaebe36492cda73fb49d5595411da19
+- new HEAD: 410f49ae8f74177a021ccd75b9af1a69926d5f75
+- origin/main: 410f49ae8f74177a021ccd75b9af1a69926d5f75
+- ahead/behind: 0/0
+
+Restore:
+- stash name: pre-origin-integration-leave-credit-20261012
+- stash hash: 6b239884d4643b9c1367017120abe32d0334a91e
+- applied by exact hash: yes
+- conflicts: none
+- unresolved paths: none
+- older stash changed: no
+
+Incoming overlap:
+- commit 1a42b57: routes/web.php; Company Loan routes coexist with Leave Credit routes.
+- commit 410f49a: routes/web.php and PayrollSalaryGenerationService.php; Company Loan protected-deduction behavior coexists with Leave Credit payroll behavior.
+- frozen Leave Credit migrations touched by incoming commits: no.
+
+No commit. No push. No migration edits. No production test-data mutation.

@@ -452,7 +452,13 @@ $(function () {
         const duration = $('#duration_type').val() || 'whole_day';
         const half = duration !== 'whole_day';
         const type = $('input[name="leave_type"]:checked').val() || '';
-        const supported = ['Vacation Leave', 'Sick Leave', 'Service Incentive Leave'].includes(type);
+        const supported = [
+            'Vacation Leave',
+            'Sick Leave',
+            'Forced Leave',
+            'Service Incentive Leave',
+            'Others'
+        ].includes(type);
 
         $('#inclusive_to').prop('disabled', half).toggleClass('bg-light', half);
         if (half && $('#inclusive_from').val()) {

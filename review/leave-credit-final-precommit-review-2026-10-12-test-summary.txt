@@ -1,0 +1,28 @@
+LEAVE CREDIT FINAL PRE-COMMIT TEST SUMMARY
+Review date: 2026-10-12
+
+PASS
+- Disposable MariaDB end-to-end acceptance: 8 tests / 190 assertions.
+- PHP lint: PASS.
+- JavaScript syntax: PASS.
+- Blade view cache: PASS.
+- Route listing: PASS.
+- Static safety scans: PASS.
+- Vite production build: PASS.
+- Frozen migration SHA verification: PASS.
+- Read-only live structural audit: no duplicate current authorities, open reconciliation runs, orphan items, duplicate DTR conversions, duplicate funding groups, pending leaves, reservations, or payroll impacts for Rowell, Mendoza, Albert.
+
+KNOWN BASELINE FAILURE
+- Focused regression command completed: 162 tests / 1153 assertions / 1 failure / 0 errors.
+- Failure: `Tests\\Feature\\Payroll\\DtrLeaveCreditConversionTest::test_calculate_many_reads_normalized_conversions_in_one_batch_shape`.
+- Assertion: query count `22` did not satisfy `<=21`.
+- Classification: pre-existing query-count baseline failure; no new Leave Credit correctness failure.
+
+BROWSER
+- Independent in-app browser surface was unavailable. No browser success is claimed from Blade, JavaScript, or route checks.
+
+RELEASE BLOCKER
+- Local HEAD `944d2115baaebe36492cda73fb49d5595411da19` is behind `origin/main` `410f49ae8f74177a021ccd75b9af1a69926d5f75` by two commits.
+- Do not commit or push this unintegrated worktree. Integrate origin and rerun the required suites before release.
+
+FINAL REVIEW FAILED — CORRECTION REQUIRED
