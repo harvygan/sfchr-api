@@ -5,7 +5,6 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/setup/leave_credit_administration.css') }}?v={{ filemtime(public_path('css/setup/leave_credit_administration.css')) }}">
 <style>
-  .dt-scroll-body { overflow-x: auto !important; overflow-y: auto !important; }
   #leaveCreditPolicies .policy-management-panel {
     margin: 0 0 1rem;
     padding: .85rem 1rem;
@@ -379,6 +378,8 @@
         @endif
       </div>
 
+      @include('pages.setup.leave_credit._module_tabs', ['section' => 'policies'])
+
       <div class="leave-credit-table-shell policy-table-responsive">
         <div class="leave-credit-table-responsive">
           <div class="leave-credit-table-scroll">
@@ -533,6 +534,5 @@ window.leaveCreditPolicyConfig = {
 };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
-<script src="{{ asset('js/setup/leave_credit_datatable_viewport.js') }}"></script>
 <script src="{{ asset('js/setup/leave_credit_policies.js') }}"></script>
 @endsection

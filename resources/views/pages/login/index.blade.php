@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ config('app.name', 'HR Management') }} - Login</title>
+  <title>A&amp;D PEOPLE HUB - Login</title>
   <link rel="icon" href="{{ asset('images/favicon.png') }}" type="image/x-icon">
 
   <link rel="stylesheet" href="{{ asset('assets/css/bootstrap.min.css') }}">
@@ -39,7 +39,7 @@
             <span class="brand-mark"><i class="fa-solid fa-layer-group"></i></span>
           </div>
           <div>
-            <div class="auth-title">HR Management</div>
+            <div class="auth-title">A&amp;D PEOPLE HUB</div>
             <div class="auth-sub">Human Resource Management System</div>
           </div>
         </div>
@@ -78,8 +78,8 @@
       <!-- Right: Illustration / Promo -->
       <div class="auth-right">
         <div class="promo">
-          <h5>HR Management Made Simple</h5>
-          <p>Manage employees, attendance, payroll, and reports with ease.</p>
+          <h5>People operations, made easier.</h5>
+          <p>Manage employee records, attendance, payroll, and HR requests in one connected workspace.</p>
         </div>
 
         <!-- Simple inline illustration (no image needed) -->

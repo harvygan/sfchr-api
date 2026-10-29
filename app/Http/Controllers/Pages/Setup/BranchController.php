@@ -78,6 +78,7 @@ class BranchController extends Controller
                 'headid' => 'nullable|string',
                 'emplat' => 'nullable|numeric|between:-90,90',
                 'emplng' => 'nullable|numeric|between:-180,180',
+                'account_filter_enabled' => 'nullable|boolean',
             ]);
 
             if (ComBranch::where('code', $validated['code'])->exists()) {
@@ -89,6 +90,7 @@ class BranchController extends Controller
             }
 
             $branch = ComBranch::create($validated);
+            $branch->update(['account_filter_enabled' => $request->boolean('account_filter_enabled')]);
             $branch->load('head');
 
             $this->logActivity(
@@ -133,6 +135,7 @@ class BranchController extends Controller
                 'headid' => 'nullable|integer|exists:muser,id',
                 'emplat' => 'nullable|numeric|between:-90,90',
                 'emplng' => 'nullable|numeric|between:-180,180',
+                'account_filter_enabled' => 'nullable|boolean',
             ]);
 
             if (
@@ -149,7 +152,9 @@ class BranchController extends Controller
             $branch = ComBranch::with('head')->findOrFail($validated['id']);
             $old = $branch->getOriginal();
 
-            $branch->update($validated);
+            $branch->update(array_merge($validated, [
+                'account_filter_enabled' => $request->boolean('account_filter_enabled'),
+            ]));
             $branch->load('head');
 
             $this->logActivity(
@@ -258,7 +263,7 @@ class BranchController extends Controller
     {
         $branch->loadMissing('head');
 
-        $fields = ['code', 'name', 'address', 'telno'];
+        $fields = ['code', 'name', 'address', 'telno', 'account_filter_enabled'];
         $changes = [];
 
         foreach ($fields as $field) {

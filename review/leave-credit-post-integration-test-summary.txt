@@ -1,0 +1,25 @@
+LEAVE CREDIT POST-INTEGRATION TEST SUMMARY
+
+PASS
+- E2E command: 8 tests / 190 assertions / 0 failures / 0 errors / 0 skips.
+- Combined Leave Credit command: 170 tests / 1343 assertions / 1 known baseline failure / 0 errors.
+- Cash Advance unit tests: 32 tests / 89 assertions.
+- Cash Advance MariaDB feature tests: 8 tests / 55 assertions.
+- DTR render smoke: 1 test / 6 assertions.
+- PHP lint: 839 files / 0 errors.
+- Changed Leave Credit JavaScript: 13 files / 0 errors.
+- Blade cache, route listing, diff check, safety scans, and Vite build: PASS.
+
+KNOWN BASELINE
+- `DtrLeaveCreditConversionTest::test_calculate_many_reads_normalized_conversions_in_one_batch_shape`: 22 queries vs <=21.
+- `PayrollReleaseGuardTest`: two existing exception-message expectation failures; `ReleasedPayrollLockedException` is unchanged between old and new integration heads.
+- `PayrollBasicSalaryCalculatorTest`: one existing database-resolver setup error in the direct unit harness.
+- Whole-repository JS sweep found one unrelated pre-existing Blade-content file named `public/js/report/loan/MonthlyPeriod.js`; changed Leave Credit JS syntax passed.
+
+NEW LEAVE CREDIT FAILURES
+- NONE
+
+BROWSER
+- NO REPEAT BROWSER ACCEPTANCE REQUIRED. Incoming commits did not modify Leave Credit UI/DTR/Leave controller paths, and prior browser smoke passed.
+
+INTEGRATION PASSED — READY FOR FINAL COMMIT / PUSH

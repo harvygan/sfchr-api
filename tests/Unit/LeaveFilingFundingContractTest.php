@@ -406,6 +406,17 @@ final class LeaveFilingFundingContractTest extends TestCase
         self::assertStringNotContainsString('Unpaid remainder', $view);
     }
 
+    public function test_leave_filing_enables_half_day_for_forced_leave_and_others(): void
+    {
+        $script = file_get_contents(dirname(__DIR__, 2).'/public/js/employee_page/filling/leave/leave.js');
+
+        self::assertIsString($script);
+        self::assertMatchesRegularExpression(
+            "/const supported = \[\s*'Vacation Leave',\s*'Sick Leave',\s*'Forced Leave',\s*'Service Incentive Leave',\s*'Others'\s*\]\.includes\(type\);/s",
+            $script,
+        );
+    }
+
     private function service(): LeaveFundingProposalService
     {
         $balance = $this->createMock(LeaveCreditBalanceService::class);

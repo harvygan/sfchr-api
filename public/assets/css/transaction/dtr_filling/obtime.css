@@ -451,6 +451,67 @@
   padding:18px;
 }
 
+.ob-allowance-summary{
+  display:grid;
+  grid-template-columns:minmax(150px,.7fr) minmax(0,1.3fr);
+  gap:14px;
+}
+
+.ob-allowance-total{
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  gap:6px;
+  padding:16px;
+  border:1px solid #cfe1ff;
+  border-radius:12px;
+  background:#f1f7ff;
+}
+
+.ob-allowance-total strong{
+  color:#0d6efd;
+  font-size:1.35rem;
+}
+
+.ob-allowance-label{
+  display:block;
+  color:#6b7b91;
+  font-size:.72rem;
+  font-weight:700;
+  letter-spacing:.04em;
+  text-transform:uppercase;
+}
+
+.ob-allowance-facts{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+
+.ob-allowance-facts > div{
+  min-width:0;
+  padding:12px 14px;
+  border:1px solid var(--ob-border);
+  border-radius:10px;
+  background:#fff;
+}
+
+.ob-allowance-facts strong{
+  display:block;
+  margin-top:4px;
+  color:#344054;
+  overflow-wrap:anywhere;
+}
+
+.ob-allowance-remarks{
+  margin-top:12px;
+  padding:12px 14px;
+  border-radius:10px;
+  background:#f8fafc;
+  color:#475569;
+  white-space:pre-wrap;
+}
+
 #obModal .form-label{
   font-weight:600;
   color:#344054;
@@ -555,6 +616,89 @@
   width:100% !important;
 }
 
+#obModal .ob-daily-list{
+  display:grid;
+  gap:12px;
+}
+
+#obModal .ob-day-plan{
+  padding:12px;
+  border:1px solid var(--ob-border-strong);
+  border-radius:14px;
+  background:#fff;
+}
+
+#obModal .ob-day-plan-head{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  margin-bottom:10px;
+}
+
+#obModal .ob-day-plan-head strong{
+  flex:1 1 auto;
+  color:#344054;
+}
+
+#obModal .ob-day-index{
+  flex:0 0 auto;
+  padding:4px 9px;
+  border-radius:999px;
+  background:var(--ob-primary-soft);
+  color:var(--ob-primary);
+  font-size:.78rem;
+  font-weight:700;
+}
+
+#obModal .ob-hour-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+
+#obModal .ob-day-schedule .ob-time-box{
+  margin:0;
+  padding:10px;
+  border:1px solid var(--ob-border);
+  border-radius:12px;
+  background:#fbfcfe;
+}
+
+#obModal .ob-day-schedule .form-label,
+#obModal .ob-route-input .form-label{
+  font-size:.82rem;
+}
+
+#obModal .ob-route-list{
+  display:grid;
+  gap:8px;
+}
+
+#obModal .ob-itinerary-row{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px;
+  gap:8px;
+  align-items:end;
+}
+
+#obModal .ob-itinerary-row .form-control{
+  min-width:0;
+}
+
+#obModal .ob-remove-route{
+  width:40px;
+  height:42px;
+  border-radius:10px;
+}
+
+#obModal .ob-add-route{
+  white-space:nowrap;
+}
+
+#obModal .ob-day-plan-head{
+  flex-wrap:wrap;
+}
+
 #employeeModal .dataTables_scrollBody{
   overflow:visible !important;
 }
@@ -590,6 +734,14 @@
     grid-template-columns:1fr;
   }
 
+  #obModal .ob-hour-grid{
+    grid-template-columns:1fr;
+  }
+
+  #obModal .ob-itinerary-row{
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px;
+  }
+
   #obModal .modal-body{
     padding:16px;
   }
@@ -601,6 +753,11 @@
 }
 
 @media (max-width: 767.98px){
+  .ob-allowance-summary,
+  .ob-allowance-facts{
+    grid-template-columns:1fr;
+  }
+
   #obtime .dt-bottom{
     grid-template-columns:1fr;
     gap:.65rem;

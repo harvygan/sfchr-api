@@ -11,8 +11,11 @@ use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Services\Payroll\PayrollSalaryGenerationService;
 use App\Services\System\ActivityLogger;
+use App\Support\Payroll\AccountFilterScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class PayrollSalaryController extends Controller
 {
@@ -28,15 +31,16 @@ class PayrollSalaryController extends Controller
 
     public function index()
     {
-        $branches = ComBranch::query()->select('id', 'name')->orderBy('name')->get();
+        $branches = ComBranch::query()->select('id', 'name', 'account_filter_enabled')->orderBy('name')->get();
         $departments = DepartmentModel::query()->select('id', 'name')->orderBy('name')->get();
+        $accountGroups = AccountFilterScope::activeAccounts();
 
         $this->logActivity(
             actionKey: 'view',
             activity: 'Viewed payroll salary generation page for generating, downloading, printing, and deleting generated salary payroll.'
         );
 
-        return view('pages.transaction.payroll.salary', compact('branches', 'departments'));
+        return view('pages.transaction.payroll.salary', compact('branches', 'departments', 'accountGroups'));
     }
 
     public function load(Request $request): JsonResponse
@@ -53,6 +57,12 @@ class PayrollSalaryController extends Controller
                     'grand_total' => $dataset['grand_total_text'],
                 ],
             ]);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'status' => false,
+                'message' => $e->validator->errors()->first() ?: 'Please check the salary filters.',
+                'errors' => $e->errors(),
+            ], 422);
         } catch (\Throwable $e) {
             logger()->error('Payroll salary load failed', [
                 'message' => $e->getMessage(),
@@ -191,6 +201,12 @@ class PayrollSalaryController extends Controller
                 'status' => true,
                 'data' => $data,
             ]);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'status' => false,
+                'message' => $e->validator->errors()->first() ?: 'Please check the salary filters.',
+                'errors' => $e->errors(),
+            ], 422);
         } catch (\Throwable $e) {
             logger()->error('Payroll salary detail failed', [
                 'message' => $e->getMessage(),
@@ -283,6 +299,12 @@ class PayrollSalaryController extends Controller
                 'status' => false,
                 'message' => $e->getMessage(),
             ], 409);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'status' => false,
+                'message' => $e->validator->errors()->first() ?: 'Please check the salary filters.',
+                'errors' => $e->errors(),
+            ], 422);
         } catch (\Throwable $e) {
             logger()->error('Payroll salary delete failed', [
                 'message' => $e->getMessage(),
@@ -303,6 +325,7 @@ class PayrollSalaryController extends Controller
         $rules = [
             'branch' => ['nullable', 'integer'],
             'department' => ['nullable', 'integer'],
+            'account_group' => ['nullable', 'string', 'max:20', Rule::exists('account_groups', 'code')->where(fn ($query) => $query->where('is_active', true))],
             'employee_id' => ['nullable', 'integer'],
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'between:2000,2100'],
@@ -342,6 +365,12 @@ class PayrollSalaryController extends Controller
             'department_id' => !empty($validated['generate_department'])
                 ? (int) $validated['generate_department']
                 : (!empty($validated['department']) ? (int) $validated['department'] : null),
+            'account_group' => AccountFilterScope::normalize(
+                ! empty($validated['generate_branch'])
+                    ? (int) $validated['generate_branch']
+                    : (! empty($validated['branch']) ? (int) $validated['branch'] : null),
+                $validated['account_group'] ?? null
+            ),
             'employee_id' => !empty($validated['generate_employee_id'])
                 ? (int) $validated['generate_employee_id']
                 : (!empty($validated['employee_id']) ? (int) $validated['employee_id'] : null),
@@ -500,7 +529,7 @@ class PayrollSalaryController extends Controller
         );
 
         return sprintf(
-            'period=%s %d, cutoff=%s, coverage=%s, range=%s to %s, branch=%s, department=%s, employee=%s, on_hold=%s',
+            'period=%s %d, cutoff=%s, coverage=%s, range=%s to %s, branch=%s, department=%s, account=%s, employee=%s, on_hold=%s',
             date('F', strtotime(sprintf('%04d-%02d-01', (int) $filters['year'], (int) $filters['month']))),
             (int) $filters['year'],
             $this->cutoffLabel(
@@ -512,6 +541,7 @@ class PayrollSalaryController extends Controller
             $rangeTo,
             $this->formatBranchReference($filters['branch_id'] ?? null),
             $this->formatDepartmentReference($filters['department_id'] ?? null),
+            $filters['account_group'] ?? 'All Accounts',
             $this->formatEmployeeReference($filters['employee_id'] ?? null),
             ((int) ($filters['on_hold'] ?? 0) === 1) ? 'Yes' : 'No'
         );

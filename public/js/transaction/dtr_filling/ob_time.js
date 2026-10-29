@@ -10,6 +10,13 @@ let employeeModalInstance = null;
 let pickerTarget = null;
 let employeeRows = [];
 let obRows = [];
+let scheduleCache = {};
+let itineraryCache = {};
+let currentObCanApprove = false;
+let loadedObFormSnapshot = null;
+let currentApprovalAllowance = {};
+let isApprovingOb = false;
+let isDisapprovingOb = false;
 
 const TABLE_IDS = ['obTable'];
 const stickySyncFrames = {};
@@ -163,6 +170,33 @@ function bindEvents() {
         renderObRows(applyObFilters(obRows));
     });
 
+    $('#ob_date_from, #ob_date_to').on('change', function () {
+        renderDailySchedule();
+        renderDailyItineraries();
+    });
+
+    $('#obDailyItineraries').on('click', '.ob-add-route', function () {
+        const date = String($(this).data('date') || '');
+        itineraryCache = { ...itineraryCache, ...currentItineraryValues() };
+        itineraryCache[date] = itineraryCache[date] || [];
+        if (itineraryCache[date].length === 1
+            && !String(itineraryCache[date][0].origin || '').trim()
+            && !String(itineraryCache[date][0].destination || '').trim()) {
+            itineraryCache[date] = [];
+        }
+        itineraryCache[date].push({ origin: '', destination: '' });
+        renderDailyItineraries(itineraryCache);
+    });
+
+    $('#obDailyItineraries').on('click', '.ob-remove-route', function () {
+        const $row = $(this).closest('.ob-itinerary-row');
+        const date = String($row.data('date') || '');
+        const routeIndex = $row.index();
+        itineraryCache = { ...itineraryCache, ...currentItineraryValues() };
+        if (Array.isArray(itineraryCache[date])) itineraryCache[date].splice(routeIndex, 1);
+        renderDailyItineraries(itineraryCache);
+    });
+
 
     $('#btnOpenObModal').on('click', function () {
         if (!PERMISSIONS.create) {
@@ -182,7 +216,7 @@ function bindEvents() {
     });
 
     $('#btnClearEmployee').on('click', function () {
-        $('#employee_id').val('');
+        $('#employee_id').val('').trigger('change');
         $('#employee_name').val('');
     });
 
@@ -200,7 +234,7 @@ function bindEvents() {
         const name = $(this).data('name');
 
         if (pickerTarget === 'employee') {
-            $('#employee_id').val(id);
+            $('#employee_id').val(id).trigger('change');
             $('#employee_name').val(name);
         }
 
@@ -216,6 +250,9 @@ function bindEvents() {
         e.preventDefault();
         saveObTime();
     });
+
+    $('#btnApproveOb').on('click', approveObRecord);
+    $('#btnDisapproveOb').on('click', disapproveObRecord);
 
     $('#obTable tbody').on('click', '.btn-edit-ob', function () {
         if (!PERMISSIONS.edit) {
@@ -568,8 +605,8 @@ function renderObRows(list) {
 
                 if (PERMISSIONS.print) {
                     actionHtml += `
-                        <button type="button" class="btn btn-sm btn-outline-primary ob-action-btn btn-print-field-work" data-id="${escapeAttr(row.id)}" title="Print Official Business">
-                            <i class="bi bi-printer"></i>
+                        <button type="button" class="btn btn-sm btn-success ob-action-btn btn-print-field-work" data-id="${escapeAttr(row.id)}" title="Print Official Business" aria-label="Print Official Business">
+                            <i class="bi bi-printer" aria-hidden="true"></i>
                         </button>
                     `;
                 }
@@ -597,6 +634,143 @@ function renderObRows(list) {
     queueTableSync('obTable');
 }
 
+function dateRange(from, to) {
+    if (!from || !to || from > to) return [];
+
+    const dates = [];
+    const cursor = new Date(`${from}T00:00:00Z`);
+    const end = new Date(`${to}T00:00:00Z`);
+
+    while (cursor <= end) {
+        dates.push(cursor.toISOString().slice(0, 10));
+        cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+
+    return dates;
+}
+
+function dateLabel(date) {
+    const parsed = new Date(`${date}T12:00:00`);
+    return Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleDateString(undefined, {
+        weekday: 'long', month: 'short', day: 'numeric', year: 'numeric'
+    });
+}
+
+function currentScheduleValues() {
+    const values = {};
+    $('#obDailySchedule .ob-day-schedule').each(function () {
+        const date = String($(this).data('date') || '');
+        values[date] = {};
+        $(this).find('[data-schedule-field]').each(function () {
+            values[date][String($(this).data('schedule-field'))] = $(this).val() || '';
+        });
+    });
+    return values;
+}
+
+function currentItineraryValues() {
+    const values = {};
+    $('#obDailyItineraries .ob-itinerary-row').each(function () {
+        const $row = $(this);
+        const date = String($row.data('date') || '');
+        values[date] = values[date] || [];
+        values[date].push({
+            origin: $row.find('[data-itinerary-field="origin"]').val() || '',
+            destination: $row.find('[data-itinerary-field="destination"]').val() || ''
+        });
+    });
+    return values;
+}
+
+function normalizeScheduleValues(rows) {
+    const values = {};
+    (Array.isArray(rows) ? rows : []).forEach(function (row) {
+        if (row?.date) {
+            values[String(row.date).slice(0, 10)] = {
+                am_in: String(row.am_in || '').slice(0, 5),
+                am_out: String(row.am_out || '').slice(0, 5),
+                pm_in: String(row.pm_in || '').slice(0, 5),
+                pm_out: String(row.pm_out || '').slice(0, 5)
+            };
+        }
+    });
+    return values;
+}
+
+function normalizeItineraryValues(rows) {
+    const values = {};
+    if (rows && !Array.isArray(rows) && typeof rows === 'object') {
+        Object.keys(rows).forEach(function (date) {
+            values[date] = Array.isArray(rows[date]) ? rows[date].map(function (row) {
+                return { origin: row.origin || '', destination: row.destination || '' };
+            }) : [];
+        });
+        return values;
+    }
+
+    (Array.isArray(rows) ? rows : []).forEach(function (row) {
+        const date = String(row?.date || '').slice(0, 10);
+        if (!date) return;
+        values[date] = values[date] || [];
+        values[date].push({ origin: row.origin || '', destination: row.destination || '' });
+    });
+    return values;
+}
+
+function renderDailySchedule(scheduleRows = null) {
+    const dates = dateRange($('#ob_date_from').val(), $('#ob_date_to').val());
+    const currentValues = scheduleRows === null ? currentScheduleValues() : normalizeScheduleValues(scheduleRows);
+    const values = scheduleRows === null
+        ? { ...scheduleCache, ...currentValues }
+        : currentValues;
+    scheduleCache = { ...values };
+    const defaults = { am_in: '08:00', am_out: '12:00', pm_in: '13:00', pm_out: '17:00' };
+
+    $('#obDailySchedule').html(dates.map(function (date, index) {
+        const day = { ...defaults, ...(values[date] || {}) };
+        const fields = [
+            ['am_in', 'AM IN'], ['am_out', 'AM OUT'],
+            ['pm_in', 'PM IN'], ['pm_out', 'PM OUT']
+        ];
+
+        return `<section class="ob-day-plan ob-day-schedule" data-date="${escapeAttr(date)}">
+            <div class="ob-day-plan-head"><span class="ob-day-index">Day ${index + 1}</span><strong>${escapeHtml(dateLabel(date))}</strong></div>
+            <input type="hidden" name="daily_schedules[${index}][date]" value="${escapeAttr(date)}">
+            <div class="ob-hour-grid">${fields.map(function ([field, label]) {
+                return `<div class="ob-time-box"><label class="form-label">${label}</label><input type="time" class="form-control" name="daily_schedules[${index}][${field}]" data-schedule-field="${field}" value="${escapeAttr(day[field] || '')}"></div>`;
+            }).join('')}</div>
+        </section>`;
+    }).join('') || '<div class="small text-muted">Choose a valid date range to enter the daily hours.</div>');
+}
+
+function renderDailyItineraries(itineraryRows = null) {
+    const dates = dateRange($('#ob_date_from').val(), $('#ob_date_to').val());
+    const currentValues = itineraryRows === null ? currentItineraryValues() : normalizeItineraryValues(itineraryRows);
+    const values = itineraryRows === null
+        ? { ...itineraryCache, ...currentValues }
+        : currentValues;
+    itineraryCache = { ...values };
+    let itineraryIndex = 0;
+
+    $('#obDailyItineraries').html(dates.map(function (date, dayIndex) {
+        const routes = values[date]?.length ? values[date] : [{ origin: '', destination: '' }];
+        const routeMarkup = routes.map(function (route) {
+            const index = itineraryIndex++;
+            return `<div class="ob-itinerary-row" data-date="${escapeAttr(date)}">
+                <input type="hidden" name="itineraries[${index}][date]" value="${escapeAttr(date)}">
+                <div class="ob-route-input"><label class="form-label">From</label><input type="text" class="form-control" name="itineraries[${index}][origin]" data-itinerary-field="origin" value="${escapeAttr(route.origin || '')}" placeholder="Starting point" maxlength="500" required></div>
+                <div class="ob-route-input"><label class="form-label">To</label><input type="text" class="form-control" name="itineraries[${index}][destination]" data-itinerary-field="destination" value="${escapeAttr(route.destination || '')}" placeholder="Destination" maxlength="500" required></div>
+                <button type="button" class="btn btn-outline-danger ob-remove-route" aria-label="Remove route" title="Remove route"><i class="bi bi-trash"></i></button>
+            </div>`;
+        }).join('');
+
+        return `<section class="ob-day-plan ob-day-itinerary" data-date="${escapeAttr(date)}">
+            <div class="ob-day-plan-head"><span class="ob-day-index">Day ${dayIndex + 1}</span><strong>${escapeHtml(dateLabel(date))}</strong><button type="button" class="btn btn-sm btn-outline-primary ob-add-route" data-date="${escapeAttr(date)}"><i class="bi bi-plus-lg"></i> Add route</button></div>
+            <div class="ob-route-list">${routeMarkup}</div>
+        </section>`;
+    }).join('') || '<div class="small text-muted">Choose a valid date range to add destinations.</div>');
+}
+
 function editOb(id) {
     requestAjax({
         method: 'GET',
@@ -610,21 +784,37 @@ function editOb(id) {
                 return;
             }
 
+            scheduleCache = {};
+            itineraryCache = {};
             $('#ob_id').val(row.id || '');
             $('#employee_id').val(row.employee_id || '');
             $('#employee_name').val(row.employee_name || '');
             $('#ob_filing_date').val(row.filing_date || '');
             $('#ob_purpose').val(row.purpose || '');
-            $('#ob_destination_from').val(row.destination_from || '');
-            $('#ob_destination').val(row.destination || '');
-            $('#ob_date_from').val(row.travel_from || '');
-            $('#ob_date_to').val(row.travel_to || '');
-            $('#ob_am_in').val((row.am_in || '').slice(0, 5));
-            $('#ob_am_out').val((row.am_out || '').slice(0, 5));
-            $('#ob_pm_in').val((row.pm_in || '').slice(0, 5));
-            $('#ob_pm_out').val((row.pm_out || '').slice(0, 5));
+            $('#ob_date_from').val(row.travel_from || row.filing_date || getTodayDate());
+            $('#ob_date_to').val(row.travel_to || row.travel_from || row.filing_date || getTodayDate());
+            renderDailySchedule(row.daily_schedules || []);
+            renderDailyItineraries(row.itineraries || []);
             $('#noted_by_id').val(row.noted_by_id || '');
             $('#noted_by_name').val(row.noted_by || '');
+            renderAllowanceSummary(row);
+            currentObCanApprove = !!row.can_approve && !!PERMISSIONS.approveOb;
+            currentApprovalAllowance = {
+                is_payrollable: row.is_payrollable ? 1 : 0,
+                allowance_type: row.allowance_type || 'none',
+                allowance_rate: row.allowance_rate ?? 0,
+                allowance_days: row.allowance_days ?? '',
+                allowance_amount: row.allowance_amount ?? 0,
+                allowance_remarks: row.allowance_remarks || ''
+            };
+            $('#btnApproveOb, #btnDisapproveOb').toggleClass('d-none', !currentObCanApprove);
+            $('#obSaveButtonLabel').text('Save Changes');
+
+            // The approver preview is bound to change events. These values are
+            // populated programmatically, so refresh it after the employee and
+            // date range have all been restored for this record.
+            $('#employee_id').trigger('change');
+            loadedObFormSnapshot = editableObSnapshot();
 
             $('#obModalTitle').text('Edit Official Business');
             obModalInstance.show();
@@ -653,9 +843,14 @@ function saveObTime() {
                     showConfirmButton: false
                 });
 
-                obModalInstance.hide();
+                const editedId = $('#ob_id').val();
                 loadObTime();
-                resetObForm();
+                if (editedId) {
+                    editOb(editedId);
+                } else {
+                    obModalInstance.hide();
+                    resetObForm();
+                }
                 return;
             }
 
@@ -674,46 +869,166 @@ function saveObTime() {
     });
 }
 
-function validateHourSchedule() {
-    const amIn = String($('#ob_am_in').val() || '');
-    const amOut = String($('#ob_am_out').val() || '');
-    const pmIn = String($('#ob_pm_in').val() || '');
-    const pmOut = String($('#ob_pm_out').val() || '');
-    const singleDay = String($('#ob_date_from').val() || '') === String($('#ob_date_to').val() || '');
-    const amHasIn = amIn !== '';
-    const amHasOut = amOut !== '';
-    const pmHasIn = pmIn !== '';
-    const pmHasOut = pmOut !== '';
-    const amComplete = amHasIn && amHasOut;
-    const pmComplete = pmHasIn && pmHasOut;
+function editableObSnapshot() {
+    return $('#ob_id, #employee_id, #ob_filing_date, #ob_purpose, #ob_date_from, #ob_date_to, #obDailySchedule input, #obDailyItineraries input').serialize();
+}
 
-    if (amHasIn !== amHasOut || pmHasIn !== pmHasOut) {
-        Swal.fire('Invalid hour schedule', 'AM IN and AM OUT must be entered together, and PM IN and PM OUT must be entered together.', 'warning');
-        return false;
+function hasUnsavedObChanges() {
+    return loadedObFormSnapshot !== null && editableObSnapshot() !== loadedObFormSnapshot;
+}
+
+function approveObRecord() {
+    const id = $('#ob_id').val();
+    if (!PERMISSIONS.approveOb || !currentObCanApprove || !id || isApprovingOb) return;
+    if (hasUnsavedObChanges()) {
+        Swal.fire('Save your edits first', 'Save the updated official business details before approving this request.', 'info');
+        return;
     }
 
-    if (singleDay && !amComplete && !pmComplete) {
-        Swal.fire('Half-day OB required', 'For a single-day filing, complete either the AM pair or the PM pair.', 'warning');
-        return false;
-    }
+    Swal.fire({
+        icon: 'question',
+        title: 'Approve this official business request?',
+        showCancelButton: true,
+        confirmButtonText: 'Approve',
+        cancelButtonText: 'Cancel'
+    }).then(function (result) {
+        if (!result.isConfirmed) return;
 
-    if (!singleDay && (!amComplete || !pmComplete)) {
-        Swal.fire('Invalid hour schedule', 'Multi-day filings require AM IN, AM OUT, PM IN, and PM OUT.', 'warning');
-        return false;
-    }
-
-    const pairs = [
-        [amIn, amOut, 'AM'],
-        [pmIn, pmOut, 'PM']
-    ];
-
-    for (const [timeIn, timeOut, label] of pairs) {
-        if (!timeIn || !timeOut) {
-            continue;
+        isApprovingOb = true;
+        $('#btnApproveOb').prop('disabled', true);
+        const allowance = { ...currentApprovalAllowance };
+        if (Number(allowance.is_payrollable) && allowance.allowance_type === 'per_day') {
+            allowance.allowance_days = dateRange($('#ob_date_from').val(), $('#ob_date_to').val()).length;
+            allowance.allowance_amount = Number(allowance.allowance_rate || 0) * allowance.allowance_days;
         }
 
-        if (timeOut <= timeIn) {
-            Swal.fire('Invalid hour schedule', `${label} OUT must be later than ${label} IN.`, 'warning');
+        requestAjax({
+            method: 'POST',
+            url: routeWithId(ROUTES.approveOb, id),
+            data: { _token: CSRF, ...allowance },
+            successCallback: function (response) {
+                if (response?.success || response?.status) {
+                    obModalInstance.hide();
+                    Swal.fire({ icon: 'success', title: response.message || 'Official business approved successfully.', timer: 1400, showConfirmButton: false });
+                    loadObTime();
+                    resetObForm();
+                    return;
+                }
+                Swal.fire('Error', response?.message || 'Approval failed.', 'error');
+            },
+            errorCallback: function (xhr) {
+                Swal.fire('Error', xhr.responseJSON?.message || 'Approval failed.', 'error');
+            },
+            complete: function () {
+                isApprovingOb = false;
+                $('#btnApproveOb').prop('disabled', false);
+            }
+        });
+    });
+}
+
+function disapproveObRecord() {
+    const id = $('#ob_id').val();
+    if (!PERMISSIONS.approveOb || !currentObCanApprove || !id || isDisapprovingOb) return;
+    if (hasUnsavedObChanges()) {
+        Swal.fire('Save your edits first', 'Save the updated official business details before disapproving this request.', 'info');
+        return;
+    }
+
+    Swal.fire({
+        icon: 'warning',
+        title: 'Disapprove this official business request?',
+        input: 'textarea',
+        inputLabel: 'Reason (optional)',
+        inputPlaceholder: 'Enter the reason for disapproval',
+        showCancelButton: true,
+        confirmButtonText: 'Disapprove',
+        cancelButtonText: 'Cancel'
+    }).then(function (result) {
+        if (!result.isConfirmed) return;
+
+        isDisapprovingOb = true;
+        $('#btnDisapproveOb').prop('disabled', true);
+        requestAjax({
+            method: 'POST',
+            url: routeWithId(ROUTES.disapproveOb, id),
+            data: { _token: CSRF, reason: result.value || '' },
+            successCallback: function (response) {
+                if (response?.success || response?.status) {
+                    obModalInstance.hide();
+                    Swal.fire({ icon: 'success', title: response.message || 'Official business disapproved successfully.', timer: 1400, showConfirmButton: false });
+                    loadObTime();
+                    resetObForm();
+                    return;
+                }
+                Swal.fire('Error', response?.message || 'Disapproval failed.', 'error');
+            },
+            errorCallback: function (xhr) {
+                Swal.fire('Error', xhr.responseJSON?.message || 'Disapproval failed.', 'error');
+            },
+            complete: function () {
+                isDisapprovingOb = false;
+                $('#btnDisapproveOb').prop('disabled', false);
+            }
+        });
+    });
+}
+
+function validateHourSchedule() {
+    const dates = dateRange($('#ob_date_from').val(), $('#ob_date_to').val());
+    if (!dates.length) {
+        Swal.fire('Invalid date range', 'Choose a valid start and end date for the official business filing.', 'warning');
+        return false;
+    }
+
+    for (const date of dates) {
+        const $day = $(`#obDailySchedule .ob-day-schedule[data-date="${date}"]`);
+        const schedule = {};
+        $day.find('[data-schedule-field]').each(function () {
+            schedule[String($(this).data('schedule-field'))] = String($(this).val() || '');
+        });
+
+        const amHasIn = !!schedule.am_in;
+        const amHasOut = !!schedule.am_out;
+        const pmHasIn = !!schedule.pm_in;
+        const pmHasOut = !!schedule.pm_out;
+        const amComplete = amHasIn && amHasOut;
+        const pmComplete = pmHasIn && pmHasOut;
+
+        if (amHasIn !== amHasOut || pmHasIn !== pmHasOut) {
+            Swal.fire('Invalid hour schedule', `Enter both IN and OUT times for each AM or PM pair on ${dateLabel(date)}.`, 'warning');
+            return false;
+        }
+
+        if (!amComplete && !pmComplete) {
+            Swal.fire('Hour schedule required', `Complete at least one AM or PM time pair for ${dateLabel(date)}.`, 'warning');
+            return false;
+        }
+
+        for (const [timeIn, timeOut, label] of [
+            [schedule.am_in, schedule.am_out, 'AM'],
+            [schedule.pm_in, schedule.pm_out, 'PM']
+        ]) {
+            if (timeIn && timeOut && timeOut <= timeIn) {
+                Swal.fire('Invalid hour schedule', `${label} OUT must be later than ${label} IN on ${dateLabel(date)}.`, 'warning');
+                return false;
+            }
+        }
+
+        const routes = $(`#obDailyItineraries .ob-day-itinerary[data-date="${date}"] .ob-itinerary-row`);
+        if (!routes.length) {
+            Swal.fire('Destination required', `Add at least one route for ${dateLabel(date)}.`, 'warning');
+            return false;
+        }
+
+        let incompleteRoute = false;
+        routes.each(function () {
+            const origin = String($(this).find('[data-itinerary-field="origin"]').val() || '').trim();
+            const destination = String($(this).find('[data-itinerary-field="destination"]').val() || '').trim();
+            if (!origin || !destination) incompleteRoute = true;
+        });
+        if (incompleteRoute) {
+            Swal.fire('Incomplete destination', `Enter both a starting point and destination for every route on ${dateLabel(date)}.`, 'warning');
             return false;
         }
     }
@@ -890,21 +1205,74 @@ function renderStatus(status) {
 
 function resetObForm() {
     $('#obForm')[0].reset();
+    scheduleCache = {};
+    itineraryCache = {};
+    currentObCanApprove = false;
+    loadedObFormSnapshot = null;
+    currentApprovalAllowance = {};
+    clearAllowanceSummary();
+    isApprovingOb = false;
+    isDisapprovingOb = false;
+    $('#btnApproveOb, #btnDisapproveOb').addClass('d-none').prop('disabled', false);
+    $('#obSaveButtonLabel').text('Save Official Business');
     $('#ob_id').val('');
     $('#employee_id').val('');
     $('#employee_name').val('');
     $('#noted_by_id').val('');
     $('#noted_by_name').val('');
     $('#ob_filing_date').val($('#obFrom').val() || getTodayDate());
-    $('#ob_destination_from').val('');
-    $('#ob_destination').val('');
-    $('#ob_date_from').val($('#obFrom').val() || getTodayDate());
-    $('#ob_date_to').val($('#obTo').val() || getTodayDate());
-    $('#ob_am_in').val('08:00');
-    $('#ob_am_out').val('12:00');
-    $('#ob_pm_in').val('13:00');
-    $('#ob_pm_out').val('17:00');
+    $('#ob_date_from').val(getTodayDate());
+    $('#ob_date_to').val(getTodayDate());
+    renderDailySchedule([]);
+    renderDailyItineraries([]);
+    $('#employee_id').trigger('change');
     $('#obModalTitle').text('Official Business');
+}
+
+function renderAllowanceSummary(row) {
+    const $summary = $('#obAllowanceSummary');
+    const enabled = row?.is_payrollable === true || Number(row?.is_payrollable) === 1;
+
+    if (!enabled) {
+        clearAllowanceSummary();
+        return;
+    }
+
+    const type = String(row.allowance_type || 'none');
+    const amount = row.approved_allowance_amount ?? row.allowance_amount;
+    const rate = Number(row.allowance_rate || 0);
+    const days = row.allowance_days;
+    const typeLabels = {
+        fixed: 'Fixed amount',
+        per_day: 'Per day',
+        custom: 'Custom amount',
+        none: '—'
+    };
+
+    $('#obAllowanceApprovedAmount').text(formatAllowanceMoney(amount));
+    $('#obAllowanceType').text(typeLabels[type] || type.replaceAll('_', ' '));
+    $('#obAllowanceRate').text(rate > 0 ? `${formatAllowanceMoney(rate)}${type === 'per_day' ? ' / day' : ''}` : '—');
+    $('#obAllowanceDays').text(days !== null && days !== undefined && days !== '' ? String(days) : '—');
+    $('#obAllowanceApprover').text(row.allowance_approved_by || 'Department Approver');
+
+    const remarks = row.allowance_approval_remarks || row.allowance_remarks || '';
+    $('#obAllowanceRemarks').text(remarks);
+    $('#obAllowanceRemarksWrap').toggleClass('d-none', !remarks);
+    $summary.removeClass('d-none');
+}
+
+function clearAllowanceSummary() {
+    $('#obAllowanceSummary').addClass('d-none');
+    $('#obAllowanceApprovedAmount, #obAllowanceType, #obAllowanceRate, #obAllowanceDays, #obAllowanceApprover, #obAllowanceRemarks').text('');
+    $('#obAllowanceRemarksWrap').addClass('d-none');
+}
+
+function formatAllowanceMoney(value) {
+    if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) {
+        return '—';
+    }
+
+    return `₱${Number(value).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 function openObModal() {
@@ -934,7 +1302,17 @@ function routeWithId(template, id) {
 
 function requestAjax(options) {
     if (typeof ajaxRequest === 'function') {
-        return ajaxRequest(options);
+        return ajaxRequest({
+            ...options,
+            successCallback: function (response) {
+                options.successCallback?.(response);
+                options.complete?.();
+            },
+            errorCallback: function (xhr) {
+                options.errorCallback?.(xhr);
+                options.complete?.();
+            }
+        });
     }
 
     $.ajax({
@@ -953,6 +1331,9 @@ function requestAjax(options) {
             if (typeof options.errorCallback === 'function') {
                 options.errorCallback(xhr);
             }
+        },
+        complete: function () {
+            options.complete?.();
         }
     });
 }

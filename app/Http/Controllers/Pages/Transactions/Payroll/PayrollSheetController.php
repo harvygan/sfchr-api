@@ -6,13 +6,17 @@ use App\Exceptions\ReleasedPayrollLockedException;
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
+use App\Models\EmployeeModel;
 use App\Services\Payroll\PayrollReleaseGuard;
 use App\Services\Payroll\PayrollProtectedDeductionFinalizationService;
 use App\Services\System\ActivityLogger;
+use App\Support\Payroll\AccountFilterScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class PayrollSheetController extends Controller
 {
@@ -49,7 +53,7 @@ class PayrollSheetController extends Controller
     public function index()
     {
         $branches = ComBranch::query()
-            ->select('id', 'name')
+            ->select('id', 'name', 'account_filter_enabled')
             ->orderBy('name')
             ->get();
 
@@ -59,13 +63,14 @@ class PayrollSheetController extends Controller
             ->get();
 
         $periods = $this->regularCutoffOptions();
+        $accountGroups = AccountFilterScope::activeAccounts();
 
         $this->logActivity(
             actionKey: 'view',
             activity: 'Viewed payroll sheet page.'
         );
 
-        return view('pages.transaction.payroll.payroll_sheet', compact('branches', 'departments', 'periods'));
+        return view('pages.transaction.payroll.payroll_sheet', compact('branches', 'departments', 'periods', 'accountGroups'));
     }
 
     public function load(Request $request)
@@ -78,6 +83,12 @@ class PayrollSheetController extends Controller
                 'status' => true,
                 'data' => $payload,
             ]);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'status' => false,
+                'message' => $e->validator->errors()->first() ?: 'Please check the payroll sheet filters.',
+                'errors' => $e->errors(),
+            ], 422);
         } catch (\Throwable $e) {
             logger()->error('Payroll sheet load failed', [
                 'message' => $e->getMessage(),
@@ -102,11 +113,13 @@ class PayrollSheetController extends Controller
 
         $rules = [
             'employee_id' => ['required', 'integer'],
+            'branch' => ['nullable', 'integer'],
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'between:2000,2100'],
             'cutoff' => ['required', 'integer', Rule::in($allowedPeriods)],
             'payroll_coverage_type' => ['nullable', 'string', 'in:cutoff,weekly,custom'],
             'on_hold' => ['required', 'integer', 'in:0,1'],
+            'account_group' => ['nullable', 'string', 'max:20', Rule::exists('account_groups', 'code')->where(fn ($query) => $query->where('is_active', true))],
         ];
 
         if (in_array($coverageType, ['weekly', 'custom'], true)) {
@@ -129,6 +142,20 @@ class PayrollSheetController extends Controller
             'base_date_from' => $validated['base_date_from'] ?? null,
             'base_date_to' => $validated['base_date_to'] ?? null,
         ];
+        $accountGroup = AccountFilterScope::normalize(
+            ! empty($validated['branch']) ? (int) $validated['branch'] : null,
+            $validated['account_group'] ?? null
+        );
+
+        if ($accountGroup !== null && ! DB::table('employee')
+            ->where('id', $employeeId)
+            ->where('account_group', $accountGroup)
+            ->exists()) {
+            return response()->json([
+                'status' => false,
+                'message' => 'The selected employee does not match the selected Account filter.',
+            ], 422);
+        }
 
         try {
             $previousOnHold = DB::transaction(function () use ($employeeId, $month, $year, $cutoff, $onHold, $coverageFilters) {
@@ -205,6 +232,7 @@ class PayrollSheetController extends Controller
             ->where('e.emrem', 1)
             ->when($filters['branch_id'], fn ($q) => $q->where('e.branch', $filters['branch_id']))
             ->when($filters['department_id'], fn ($q) => $q->where('e.dept', $filters['department_id']))
+            ->when($filters['account_group'], fn ($q) => $q->where('e.account_group', $filters['account_group']))
             ->first([
                 'e.id',
                 'e.lname',
@@ -231,6 +259,12 @@ class PayrollSheetController extends Controller
             $this->releaseGuard->assertNoStaleLeaveCreditImpacts($employeeId, $filters);
             $result = $this->protectedDeductionFinalizer->releaseEmployeeScope($employeeId, $filters);
         } catch (\Throwable $exception) {
+            Log::error('Payroll employee release failed.', [
+                'employee_id' => $employeeId,
+                'filters' => $filters,
+                'exception' => $exception,
+            ]);
+
             return response()->json(['status' => false, 'message' => $this->payrollActionFailureMessage($exception)], 409);
         }
 
@@ -288,6 +322,7 @@ class PayrollSheetController extends Controller
             ->where('s.ohs', 0)
             ->when($filters['branch_id'], fn ($q) => $q->where('e.branch', $filters['branch_id']))
             ->when($filters['department_id'], fn ($q) => $q->where('e.dept', $filters['department_id']))
+            ->when($filters['account_group'], fn ($q) => $q->where('e.account_group', $filters['account_group']))
             ->pluck('e.id')
             ->map(fn ($id) => (int) $id)
             ->all();
@@ -317,6 +352,12 @@ class PayrollSheetController extends Controller
                     $releasedRowCount += $result['row_count'];
                 }
             } catch (\Throwable $exception) {
+                Log::error('Payroll release-all employee failed.', [
+                    'employee_id' => $employeeId,
+                    'filters' => $filters,
+                    'exception' => $exception,
+                ]);
+
                 $failedEmployeeCount++;
                 $outcomes[] = ['employee_id' => $employeeId, 'status' => 'failed', 'message' => $this->payrollActionFailureMessage($exception)];
             }
@@ -362,6 +403,7 @@ class PayrollSheetController extends Controller
             ->where('s.ohs', $filters['on_hold'])
             ->when($filters['branch_id'], fn ($q) => $q->where('e.branch', $filters['branch_id']))
             ->when($filters['department_id'], fn ($q) => $q->where('e.dept', $filters['department_id']))
+            ->when($filters['account_group'], fn ($q) => $q->where('e.account_group', $filters['account_group']))
             ->pluck('e.id')
             ->map(fn ($id) => (int) $id)
             ->all();
@@ -406,7 +448,7 @@ class PayrollSheetController extends Controller
             $this->logActivity(
                 actionKey: 'update',
                 activity: sprintf(
-                    'Unreleased payroll without protected finalization: %s, employees=%d, rows=%d, failed=%d.',
+                    'Unreleased payroll with audited deduction reversals: %s, employees=%d, rows=%d, failed=%d.',
                     $this->formatFilterAudit($filters),
                     $unreleasedEmployeeCount,
                     $unreleasedRowCount,
@@ -497,6 +539,7 @@ class PayrollSheetController extends Controller
             ->where('s.ohs', $filters['on_hold'])
             ->when($filters['branch_id'], fn ($q) => $q->where('e.branch', $filters['branch_id']))
             ->when($filters['department_id'], fn ($q) => $q->where('e.dept', $filters['department_id']))
+            ->when($filters['account_group'], fn ($q) => $q->where('e.account_group', $filters['account_group']))
             ->orderBy('e.lname')
             ->orderBy('e.fname')
             ->orderBy('e.mname')
@@ -524,6 +567,7 @@ class PayrollSheetController extends Controller
             ->where('e.emrem', 1)
             ->when($filters['branch_id'], fn ($q) => $q->where('e.branch', $filters['branch_id']))
             ->when($filters['department_id'], fn ($q) => $q->where('e.dept', $filters['department_id']))
+            ->when($filters['account_group'], fn ($q) => $q->where('e.account_group', $filters['account_group']))
             ->groupBy('pr.emid', 'pr.paytype', 'pr.payid')
             ->orderBy('pr.paytype')
             ->orderBy('pr.payid')
@@ -571,6 +615,7 @@ class PayrollSheetController extends Controller
             ->where('e.emrem', 1)
             ->when($filters['branch_id'], fn ($q) => $q->where('e.branch', $filters['branch_id']))
             ->when($filters['department_id'], fn ($q) => $q->where('e.dept', $filters['department_id']))
+            ->when($filters['account_group'], fn ($q) => $q->where('e.account_group', $filters['account_group']))
             ->groupBy('pr.emid');
 
         $this->applyCoverageScope($releaseStatusQuery, $filters, 'pr');
@@ -889,6 +934,7 @@ class PayrollSheetController extends Controller
         $rules = [
             'branch' => ['nullable', 'integer'],
             'department' => ['nullable', 'integer'],
+            'account_group' => ['nullable', 'string', 'max:20', Rule::exists('account_groups', 'code')->where(fn ($query) => $query->where('is_active', true))],
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'between:2000,2100'],
             'cutoff' => ['required', 'integer', Rule::in($allowedPeriods)],
@@ -909,6 +955,10 @@ class PayrollSheetController extends Controller
         return [
             'branch_id' => !empty($validated['branch']) ? (int) $validated['branch'] : null,
             'department_id' => !empty($validated['department']) ? (int) $validated['department'] : null,
+            'account_group' => AccountFilterScope::normalize(
+                ! empty($validated['branch']) ? (int) $validated['branch'] : null,
+                $validated['account_group'] ?? null
+            ),
             'month' => (int) $validated['month'],
             'year' => (int) $validated['year'],
             'cutoff' => (int) $validated['cutoff'],
@@ -1174,9 +1224,10 @@ class PayrollSheetController extends Controller
             : 'All Department';
 
         return sprintf(
-            'branch=%s, department=%s, month=%s, year=%d, cutoff=%s, on_hold=%s',
+            'branch=%s, department=%s, account=%s, month=%s, year=%d, cutoff=%s, on_hold=%s',
             $branchLabel,
             $departmentLabel,
+            $filters['account_group'] ?? 'All Accounts',
             date('F', strtotime(sprintf('%04d-%02d-01', $filters['year'], $filters['month']))),
             $filters['year'],
             $this->cutoffLabel(

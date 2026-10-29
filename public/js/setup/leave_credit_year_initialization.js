@@ -151,13 +151,11 @@
       data: rows, rowId: row => rowId(row.employee.id),
       columns: [0, 1, 2, 3, 4, 5].map(index => ({ data: null, render: (data, type, row) => rowColumn(row, index, type) })),
       deferRender: true, paging: true, searching: true, ordering: true, lengthChange: true, autoWidth: false, responsive: false,
-      scrollX: true, scrollY: window.LeaveCreditDataTableViewport?.initialHeight, scrollCollapse: true,
       layout: { topStart: null, topEnd: null, bottomStart: null, bottomEnd: null },
       pageLength: 10, lengthMenu: [10, 25, 50, 100], order: [[0, 'asc']],
       language: { emptyTable: 'No active employees are available for year initialization.', info: 'Showing _START_ to _END_ of _TOTAL_ entries', infoEmpty: 'Showing 0 to 0 of 0 entries', lengthMenu: '_MENU_ entries per page' },
       columnDefs: [{ targets: 5, orderable: false, searchable: false, className: 'text-end' }],
     });
-    window.LeaveCreditDataTableViewport?.bind(dataTable);
     window.LeaveCreditDataTableFooter?.bind(dataTable);
     return dataTable;
   }
@@ -430,7 +428,6 @@
   initializeEmployeeFilters();
   registerEmployeeFilters();
   initializationTable = initializeDataTable();
-  window.LeaveCreditDataTableViewport?.bind(initializationTable);
   const search = document.getElementById('leaveCreditYearInitializationSearch');
   search?.addEventListener('input', () => initializationTable?.search(search.value).draw());
   const $filters = window.jQuery;

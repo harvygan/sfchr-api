@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Pages\Setup\BranchController;
+use App\Http\Controllers\Pages\Setup\AccountController;
 use App\Http\Controllers\Pages\Setup\PositionController;
 use App\Http\Controllers\Pages\DashboardController;
 use App\Http\Controllers\Auth\LoginController;
@@ -172,7 +173,7 @@ Route::middleware('guest')->group(function () {
     Route::post('login', [LoginController::class, 'login'])->name('api-post-login');
 });
 
-Route::middleware(['auth', 'backoffice.notifications.read'])->group(function () {
+Route::middleware(['auth', 'backoffice.notifications.read', 'activity.page.view'])->group(function () {
     Route::post('approval/department-approver-preview', DepartmentApproverPreviewController::class)
         ->name('approval.department-approver-preview');
     Route::get('dashboard', [DashboardController::class, 'index'])
@@ -266,7 +267,8 @@ Route::prefix('employee_page')
             ->group(function () {
                 Route::get('/', 'index')->name('index');
                 Route::get('/periods', 'periods')->name('periods');
-                        Route::get('/show', 'show')->name('show');
+                Route::get('/runs', 'runs')->name('runs');
+                Route::get('/show', 'show')->name('show');
             });
 
         Route::prefix('filling')
@@ -888,7 +890,7 @@ Route::prefix('employee_page')
     });
     });
 
-Route::middleware('backoffice.context')->group(function () {
+Route::middleware(['backoffice.context', 'activity.page.view'])->group(function () {
 
 Route::prefix('report')
     ->name('report.')
@@ -1317,9 +1319,13 @@ Route::prefix('DTRPost')
 
                 Route::get('/list', [DtrFillingOfficialBusiness::class, 'list'])->name('list');
 
+                Route::get('/{id}/view', [DtrFillingOfficialBusiness::class, 'view'])
+                    ->whereNumber('id')
+                    ->name('view');
+
                 Route::get('/{id}/field-work-print', [DtrFillingOfficialBusiness::class, 'print'])
                     ->whereNumber('id')
-                    ->middleware('permission:employee official business print')
+                    ->middleware('permission:employee official business print|download official business')
                     ->name('field_work_print');
 
                 Route::get('/field-work-print-settings', [DtrFillingOfficialBusiness::class, 'printSettings'])
@@ -3261,6 +3267,23 @@ Route::prefix('employee')
 Route::prefix('setup')
 ->name('setup.')
 ->group(function () {
+
+    // Account classifications
+    Route::get('account', [AccountController::class, 'index'])
+        ->name('account.index')
+        ->middleware('permission:view account');
+    Route::get('load-account', [AccountController::class, 'load'])
+        ->name('account.load')
+        ->middleware('permission:view account');
+    Route::post('create-account', [AccountController::class, 'store'])
+        ->name('account.create')
+        ->middleware('permission:create account');
+    Route::put('update-account', [AccountController::class, 'update'])
+        ->name('account.update')
+        ->middleware('permission:update account');
+    Route::post('account-status', [AccountController::class, 'toggleStatus'])
+        ->name('account.status')
+        ->middleware('permission:manage account status');
 
     Route::prefix('retention-percentage-policies')->name('retention-percentage-policies.')->group(function () {
         Route::post('/fallback', [RetentionPercentagePolicyController::class, 'saveFallback'])->name('fallback')->middleware(['auth', 'backoffice.context', 'permission:transaction retention percentage policies manage']);

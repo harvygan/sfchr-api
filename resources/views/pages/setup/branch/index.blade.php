@@ -141,6 +141,14 @@
             <div id="branchGeolocationMessage" class="small mt-2" role="status" aria-live="polite"></div>
           </div>
 
+          <div class="col-12">
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" name="account_filter_enabled" value="1" id="branchAccountFilterEnabled">
+              <label class="form-check-label fw-semibold" for="branchAccountFilterEnabled">Enable Account Filter</label>
+            </div>
+            <small class="text-muted">When enabled, this branch allows Account filtering on payroll pages.</small>
+          </div>
+
         </div>
       </div>
 
@@ -149,11 +157,11 @@
           Cancel
         </button>
 
-        @can('create branch')
+        @canany(['create branch', 'update branch'])
         <button type="submit" class="btn btn-primary px-4" id="branchModalSubmit">
           <i class="fas fa-save me-1"></i> Save Branch
         </button>
-        @endCan
+        @endcanany
       </div>
 
     </form>

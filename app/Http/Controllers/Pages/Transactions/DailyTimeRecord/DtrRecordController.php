@@ -4364,6 +4364,8 @@ class DtrRecordController extends Controller
         $totalLate = 0;
         $totalLateAm = 0;
         $totalLatePm = 0;
+        $totalUndertimeAm = 0;
+        $totalUndertimePm = 0;
 
         foreach ($evalMap as $evalDate => $evalRow) {
             $normalizedEvalDate = date('Y-m-d', strtotime((string) $evalDate));
@@ -4393,8 +4395,12 @@ class DtrRecordController extends Controller
                 $evalLateOutPm = 0;
             }
 
-            $totalLateAm += $evalLateAm + $evalLateOutAm;
-            $totalLatePm += $evalLatePm + $evalLateOutPm;
+            // Keep arrival lateness separate from early departure. The
+            // nlateout fields are undertime and must not inflate late totals.
+            $totalLateAm += $evalLateAm;
+            $totalLatePm += $evalLatePm;
+            $totalUndertimeAm += $evalLateOutAm;
+            $totalUndertimePm += $evalLateOutPm;
         }
 
         $totalLate = $totalLateAm + $totalLatePm;
@@ -4414,31 +4420,38 @@ class DtrRecordController extends Controller
 
             $lateAm = 0;
             $latePm = 0;
+            $undertimeAm = 0;
+            $undertimePm = 0;
 
             if ($evalRow) {
-                $lateAm = (int) ($evalRow->nlateam ?? 0) + (int) ($evalRow->nlateoutam ?? 0);
-                $latePm = (int) ($evalRow->nlatepm ?? 0) + (int) ($evalRow->nlateoutpm ?? 0);
+                $lateAm = (int) ($evalRow->nlateam ?? 0);
+                $latePm = (int) ($evalRow->nlatepm ?? 0);
+                $undertimeAm = (int) ($evalRow->nlateoutam ?? 0);
+                $undertimePm = (int) ($evalRow->nlateoutpm ?? 0);
             }
 
-            $lateMinutes = (int) ($evalRow->nlateam ?? 0) + (int) ($evalRow->nlatepm ?? 0);
-            $undertimeMinutes = (int) ($evalRow->nlateoutam ?? 0) + (int) ($evalRow->nlateoutpm ?? 0);
+            $lateMinutes = $lateAm + $latePm;
+            $undertimeMinutes = $undertimeAm + $undertimePm;
 
             $ob = $approvedObMap[$date] ?? null;
 
             if (isset($approvedTravelPassDates[$date]) || ($ob && $ob['full'])) {
                 $lateAm = 0;
                 $latePm = 0;
+                $undertimeAm = 0;
+                $undertimePm = 0;
                 $lateMinutes = 0;
                 $undertimeMinutes = 0;
             } elseif ($ob && $ob['am']) {
                 $lateAm = 0;
+                $undertimeAm = 0;
                 $lateMinutes = 0;
-                $undertimeMinutes = (int) ($evalRow->nlateoutpm ?? 0);
-                $latePm = (int) ($evalRow->nlatepm ?? 0) + (int) ($evalRow->nlateoutpm ?? 0);
+                $undertimeMinutes = $undertimePm;
             } elseif ($ob && $ob['pm']) {
                 $latePm = 0;
-                $lateMinutes = (int) ($evalRow->nlateam ?? 0);
-                $undertimeMinutes = (int) ($evalRow->nlateoutam ?? 0);
+                $undertimePm = 0;
+                $lateMinutes = $lateAm;
+                $undertimeMinutes = $undertimeAm;
             }
 
             $otMinutes = 0;
@@ -4547,7 +4560,7 @@ class DtrRecordController extends Controller
                 'pm_out_is_biometric' => $pmOutIsBiometric,
                 'late_am' => $this->comdhm($lateAm),
                 'late_pm' => $this->comdhm($latePm),
-                'undertime' => $this->comdhm($lateAm + $latePm),
+                'undertime' => $this->comdhm($undertimeMinutes),
                 'summary_late' => $this->summaryDuration($lateMinutes),
                 'summary_undertime' => $this->summaryDuration($undertimeMinutes),
                 'summary_ot' => $summaryOt,
@@ -4563,6 +4576,7 @@ class DtrRecordController extends Controller
             'total_late' => $this->gdayhrmin($totalLate),
             'total_late_am' => $this->gdayhrmin($totalLateAm),
             'total_late_pm' => $this->gdayhrmin($totalLatePm),
+            'total_undertime' => $this->gdayhrmin($totalUndertimeAm + $totalUndertimePm),
             'total_ot' => $this->ghourmin($calculatedTotalOt),
             'range_from' => $from,
             'range_to' => $to,

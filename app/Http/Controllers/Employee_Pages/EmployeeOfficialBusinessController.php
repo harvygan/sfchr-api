@@ -82,7 +82,7 @@ class EmployeeOfficialBusinessController extends Controller
 
         $query = OBTime::query()
             ->officialBusiness()
-            ->with(['employee', 'notedEmployee', 'supervisor'])
+            ->with(['employee', 'notedEmployee', 'supervisor', 'dailyRecords'])
             ->where('dtremid', $employee->dtrid);
 
         if (!empty($validated['from'])) {
@@ -106,10 +106,10 @@ class EmployeeOfficialBusinessController extends Controller
                     'destination'   => $row->placevisit,
                     'travel_from'   => optional($row->dfdate)->format('Y-m-d'),
                     'travel_to'     => optional($row->dtdate)->format('Y-m-d'),
-                    'am_in'         => $this->normalizeTime($row->tinam),
-                    'am_out'        => $this->normalizeTime($row->toutam),
-                    'pm_in'         => $this->normalizeTime($row->tinpm),
-                    'pm_out'        => $this->normalizeTime($row->toutpm),
+                    'am_in'         => $this->listScheduleValue($row, 'tinam'),
+                    'am_out'        => $this->listScheduleValue($row, 'toutam'),
+                    'pm_in'         => $this->listScheduleValue($row, 'tinpm'),
+                    'pm_out'        => $this->listScheduleValue($row, 'toutpm'),
                     'noted_by_id'   => $row->noteid,
                     'noted_by'      => $row->notedEmployee?->full_name ?? '',
                     'is_payrollable' => (bool) $row->is_payrollable,
@@ -164,7 +164,7 @@ class EmployeeOfficialBusinessController extends Controller
 
         $row = OBTime::query()
             ->officialBusiness()
-            ->with(['employee', 'notedEmployee'])
+            ->with(['employee', 'notedEmployee', 'dailyRecords', 'officialBusinessItineraries'])
             ->where('id', $id)
             ->where('dtremid', $employee->dtrid)
             ->first();
@@ -191,6 +191,8 @@ class EmployeeOfficialBusinessController extends Controller
                 'am_out'        => $this->normalizeTime($row->toutam),
                 'pm_in'         => $this->normalizeTime($row->tinpm),
                 'pm_out'        => $this->normalizeTime($row->toutpm),
+                'daily_schedules' => $this->dailySchedulePayload($row),
+                'itineraries'   => $this->itineraryPayload($row),
                 'noted_by_id'   => $row->noteid,
                 'noted_by'      => $row->notedEmployee?->full_name ?? '',
                 'is_payrollable' => (bool) $row->is_payrollable,
@@ -214,19 +216,26 @@ class EmployeeOfficialBusinessController extends Controller
             'id'           => ['nullable', 'integer', 'exists:obtime,id'],
             'filing_date'  => ['required', 'date'],
             'purpose'      => ['required', 'string', 'max:1000'],
-            'destination_from' => ['required', 'string', 'max:1000'],
-            'destination'  => ['required', 'string', 'max:1000'],
             'travel_from'  => ['required', 'date'],
             'travel_to'    => ['required', 'date', 'after_or_equal:travel_from'],
-            'am_in'        => ['nullable', 'date_format:H:i'],
-            'am_out'       => ['nullable', 'date_format:H:i'],
-            'pm_in'        => ['nullable', 'date_format:H:i'],
-            'pm_out'       => ['nullable', 'date_format:H:i'],
+            'daily_schedules' => ['required', 'array', 'min:1'],
+            'daily_schedules.*.date' => ['required', 'date_format:Y-m-d'],
+            'daily_schedules.*.am_in' => ['nullable', 'date_format:H:i'],
+            'daily_schedules.*.am_out' => ['nullable', 'date_format:H:i'],
+            'daily_schedules.*.pm_in' => ['nullable', 'date_format:H:i'],
+            'daily_schedules.*.pm_out' => ['nullable', 'date_format:H:i'],
+            'itineraries' => ['required', 'array', 'min:1'],
+            'itineraries.*.date' => ['required', 'date_format:Y-m-d'],
+            'itineraries.*.origin' => ['required', 'string', 'max:500'],
+            'itineraries.*.destination' => ['required', 'string', 'max:500'],
             'noted_by_id'  => ['nullable', 'integer', 'exists:employee,id'],
             'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
         ]);
 
-        $this->validateHourSchedule($validated);
+        [$dailySchedules, $itinerariesByDate] = $this->validateDailyPlan($validated);
+        $firstTravelDate = Carbon::parse($validated['travel_from'])->toDateString();
+        $firstRoute = $itinerariesByDate[$firstTravelDate][0];
+        $firstSchedule = $dailySchedules[$firstTravelDate];
 
         // Per diem is assigned by the approver, never by the employee filing the request.
         $allowancePayload = $this->computedAllowancePayload(['is_payrollable' => false]);
@@ -257,7 +266,7 @@ class EmployeeOfficialBusinessController extends Controller
             $originalSummary = $this->officialBusinessAuditSummary($existingRecord, $employee);
         }
 
-        $ob = DB::transaction(function () use ($validated, $employee, $notedById, $approverSource, $allowancePayload): OBTime {
+        $ob = DB::transaction(function () use ($validated, $dailySchedules, $itinerariesByDate, $firstRoute, $firstSchedule, $employee, $notedById, $approverSource, $allowancePayload): OBTime {
             if (!empty($validated['id'])) {
                 $ob = OBTime::query()
                     ->officialBusiness()
@@ -288,12 +297,13 @@ class EmployeeOfficialBusinessController extends Controller
             $ob->dfdate = $validated['travel_from'];
             $ob->dtdate = $validated['travel_to'];
             $ob->lpurpos = trim($validated['purpose']);
-            $ob->destination_from = trim($validated['destination_from']);
-            $ob->placevisit = trim($validated['destination']);
-            $ob->tinam = $this->dbTime($validated['am_in'] ?? null);
-            $ob->toutam = $this->dbTime($validated['am_out'] ?? null);
-            $ob->tinpm = $this->dbTime($validated['pm_in'] ?? null);
-            $ob->toutpm = $this->dbTime($validated['pm_out'] ?? null);
+            // Keep the legacy parent fields populated for existing list/report consumers.
+            $ob->destination_from = $firstRoute['origin'];
+            $ob->placevisit = $firstRoute['destination'];
+            $ob->tinam = $this->dbTime($firstSchedule['am_in']);
+            $ob->toutam = $this->dbTime($firstSchedule['am_out']);
+            $ob->tinpm = $this->dbTime($firstSchedule['pm_in']);
+            $ob->toutpm = $this->dbTime($firstSchedule['pm_out']);
             $ob->noday = $this->computeNumberOfDays($validated['travel_from'], $validated['travel_to']);
             $ob->noteid = $notedById;
             $ob->department_approver_source = $approverSource;
@@ -310,21 +320,33 @@ class EmployeeOfficialBusinessController extends Controller
             $ob->save();
 
             $ob->dailyRecords()->delete();
+            $ob->officialBusinessItineraries()->delete();
 
             $period = CarbonPeriod::create($validated['travel_from'], $validated['travel_to']);
 
             foreach ($period as $date) {
+                $dateKey = $date->toDateString();
+                $schedule = $dailySchedules[$dateKey];
                 $ob->dailyRecords()->create([
                     'obtimeid' => $ob->id,
                     'emdtrid'  => $employee->dtrid,
                     'typerec'  => self::TYPE_OFFICIAL_BUSINESS,
                     'ddate'    => $date->format('Y-m-d'),
-                    'tinam'    => $this->dbTime($validated['am_in'] ?? null),
-                    'toutam'   => $this->dbTime($validated['am_out'] ?? null),
-                    'tinpm'    => $this->dbTime($validated['pm_in'] ?? null),
-                    'toutpm'   => $this->dbTime($validated['pm_out'] ?? null),
+                    'tinam'    => $this->dbTime($schedule['am_in']),
+                    'toutam'   => $this->dbTime($schedule['am_out']),
+                    'tinpm'    => $this->dbTime($schedule['pm_in']),
+                    'toutpm'   => $this->dbTime($schedule['pm_out']),
                     'obtype'   => 0,
                 ]);
+
+                foreach ($itinerariesByDate[$dateKey] as $sequence => $route) {
+                    $ob->officialBusinessItineraries()->create([
+                        'travel_date' => $dateKey,
+                        'origin' => $route['origin'],
+                        'destination' => $route['destination'],
+                        'sequence' => $sequence,
+                    ]);
+                }
             }
 
             return $ob;
@@ -403,6 +425,7 @@ class EmployeeOfficialBusinessController extends Controller
 
         DB::transaction(function () use ($row): void {
             $row->dailyRecords()->delete();
+            $row->officialBusinessItineraries()->delete();
             $row->delete();
         });
 
@@ -509,54 +532,174 @@ class EmployeeOfficialBusinessController extends Controller
         return (float) ($start->diffInDays($end) + 1);
     }
 
-    private function validateHourSchedule(array $validated): void
+    /**
+     * Validate that every date has a valid work schedule and at least one route.
+     *
+     * @return array{0: array<string, array<string, ?string>>, 1: array<string, array<int, array{origin: string, destination: string}>>}
+     */
+    private function validateDailyPlan(array $validated): array
     {
-        $amIn = $validated['am_in'] ?? null;
-        $amOut = $validated['am_out'] ?? null;
-        $pmIn = $validated['pm_in'] ?? null;
-        $pmOut = $validated['pm_out'] ?? null;
+        $expectedDates = collect(CarbonPeriod::create($validated['travel_from'], $validated['travel_to']))
+            ->map(fn (Carbon $date): string => $date->toDateString())
+            ->all();
+        $expectedDateLookup = array_fill_keys($expectedDates, true);
+        $schedules = [];
 
-        $amHasIn = filled($amIn);
-        $amHasOut = filled($amOut);
-        $pmHasIn = filled($pmIn);
-        $pmHasOut = filled($pmOut);
-        $amComplete = $amHasIn && $amHasOut;
-        $pmComplete = $pmHasIn && $pmHasOut;
-        $isSingleDay = Carbon::parse($validated['travel_from'])->toDateString()
-            === Carbon::parse($validated['travel_to'])->toDateString();
-
-        if ($amHasIn !== $amHasOut || $pmHasIn !== $pmHasOut) {
-            throw ValidationException::withMessages([
-                'am_in' => 'AM IN and AM OUT must be entered together, and PM IN and PM OUT must be entered together.',
-            ]);
-        }
-
-        if ($isSingleDay && !$amComplete && !$pmComplete) {
-            throw ValidationException::withMessages([
-                'am_in' => 'For a single-day official business filing, complete either the AM pair or the PM pair.',
-            ]);
-        }
-
-        if (!$isSingleDay && (!$amComplete || !$pmComplete)) {
-            throw ValidationException::withMessages([
-                'am_in' => 'A multi-day official business filing requires AM IN, AM OUT, PM IN, and PM OUT.',
-            ]);
-        }
-
-        foreach ([
-            ['in' => $amIn, 'out' => $amOut, 'field' => 'am_in', 'label' => 'AM'],
-            ['in' => $pmIn, 'out' => $pmOut, 'field' => 'pm_in', 'label' => 'PM'],
-        ] as $pair) {
-            if (!filled($pair['in']) || !filled($pair['out'])) {
-                continue;
+        foreach ($validated['daily_schedules'] as $index => $entry) {
+            $date = Carbon::parse($entry['date'])->toDateString();
+            if (!isset($expectedDateLookup[$date])) {
+                throw ValidationException::withMessages([
+                    "daily_schedules.$index.date" => 'The schedule date must fall within the official business date range.',
+                ]);
+            }
+            if (isset($schedules[$date])) {
+                throw ValidationException::withMessages([
+                    "daily_schedules.$index.date" => 'Only one daily schedule may be submitted for each date.',
+                ]);
             }
 
-            if ($this->timeToMinutes($pair['out']) <= $this->timeToMinutes($pair['in'])) {
+            $schedule = [
+                'am_in' => $entry['am_in'] ?? null,
+                'am_out' => $entry['am_out'] ?? null,
+                'pm_in' => $entry['pm_in'] ?? null,
+                'pm_out' => $entry['pm_out'] ?? null,
+            ];
+            $amHasIn = filled($schedule['am_in']);
+            $amHasOut = filled($schedule['am_out']);
+            $pmHasIn = filled($schedule['pm_in']);
+            $pmHasOut = filled($schedule['pm_out']);
+            $amComplete = $amHasIn && $amHasOut;
+            $pmComplete = $pmHasIn && $pmHasOut;
+
+            if ($amHasIn !== $amHasOut || $pmHasIn !== $pmHasOut) {
                 throw ValidationException::withMessages([
-                    $pair['field'] => $pair['label'] . ' OUT must be later than ' . $pair['label'] . ' IN.',
+                    "daily_schedules.$index.am_in" => 'Enter both IN and OUT times for each AM or PM time pair.',
+                ]);
+            }
+            if (!$amComplete && !$pmComplete) {
+                throw ValidationException::withMessages([
+                    "daily_schedules.$index.am_in" => 'Complete at least one AM or PM time pair for every day.',
+                ]);
+            }
+
+            foreach ([
+                ['in' => $schedule['am_in'], 'out' => $schedule['am_out'], 'field' => 'am_in', 'label' => 'AM'],
+                ['in' => $schedule['pm_in'], 'out' => $schedule['pm_out'], 'field' => 'pm_in', 'label' => 'PM'],
+            ] as $pair) {
+                if (filled($pair['in']) && filled($pair['out'])
+                    && $this->timeToMinutes($pair['out']) <= $this->timeToMinutes($pair['in'])) {
+                    throw ValidationException::withMessages([
+                        "daily_schedules.$index.{$pair['field']}" => $pair['label'] . ' OUT must be later than ' . $pair['label'] . ' IN.',
+                    ]);
+                }
+            }
+
+            $schedules[$date] = $schedule;
+        }
+
+        foreach ($expectedDates as $date) {
+            if (!isset($schedules[$date])) {
+                throw ValidationException::withMessages([
+                    'daily_schedules' => 'A daily schedule is required for every date in the requested range.',
                 ]);
             }
         }
+
+        $itineraries = [];
+        foreach ($validated['itineraries'] as $index => $entry) {
+            $date = Carbon::parse($entry['date'])->toDateString();
+            if (!isset($expectedDateLookup[$date])) {
+                throw ValidationException::withMessages([
+                    "itineraries.$index.date" => 'The route date must fall within the official business date range.',
+                ]);
+            }
+
+            $itineraries[$date][] = [
+                'origin' => trim($entry['origin']),
+                'destination' => trim($entry['destination']),
+            ];
+        }
+
+        foreach ($expectedDates as $date) {
+            if (empty($itineraries[$date])) {
+                throw ValidationException::withMessages([
+                    'itineraries' => 'Add at least one route for every date in the requested range.',
+                ]);
+            }
+        }
+
+        return [$schedules, $itineraries];
+    }
+
+    private function dailySchedulePayload(OBTime $row): array
+    {
+        $from = $row->dfdate ?: $row->filingdate;
+        $to = $row->dtdate ?: $from;
+        if (!$from) {
+            return [];
+        }
+
+        $records = $row->dailyRecords->keyBy(
+            fn ($record): string => Carbon::parse($record->ddate)->toDateString()
+        );
+        $payload = [];
+
+        foreach (CarbonPeriod::create($from, $to) as $date) {
+            $dateKey = $date->toDateString();
+            $record = $records->get($dateKey);
+            $payload[] = [
+                'date' => $dateKey,
+                'am_in' => $this->normalizeTime($record ? $record->tinam : $row->tinam),
+                'am_out' => $this->normalizeTime($record ? $record->toutam : $row->toutam),
+                'pm_in' => $this->normalizeTime($record ? $record->tinpm : $row->tinpm),
+                'pm_out' => $this->normalizeTime($record ? $record->toutpm : $row->toutpm),
+            ];
+        }
+
+        return $payload;
+    }
+
+    private function itineraryPayload(OBTime $row): array
+    {
+        $routes = $row->officialBusinessItineraries->map(fn ($route): array => [
+            'date' => Carbon::parse($route->travel_date)->toDateString(),
+            'origin' => (string) $route->origin,
+            'destination' => (string) $route->destination,
+        ])->all();
+
+        if ($routes || !$row->destination_from && !$row->placevisit) {
+            return $routes;
+        }
+
+        $from = $row->dfdate ?: $row->filingdate;
+        $to = $row->dtdate ?: $from;
+        if (!$from) {
+            return [];
+        }
+
+        foreach (CarbonPeriod::create($from, $to) as $date) {
+            $routes[] = [
+                'date' => $date->toDateString(),
+                'origin' => (string) ($row->destination_from ?: 'Office'),
+                'destination' => (string) ($row->placevisit ?? ''),
+            ];
+        }
+
+        return $routes;
+    }
+
+    private function listScheduleValue(OBTime $row, string $field): ?string
+    {
+        if ($row->dailyRecords->isEmpty()) {
+            return $this->normalizeTime($row->{$field});
+        }
+
+        $values = $row->dailyRecords
+            ->map(fn ($record) => $this->normalizeTime($record->{$field}))
+            ->unique(fn ($value) => $value ?? '')
+            ->values();
+
+        return $values->count() > 1 ? 'Varies' : $values->first();
     }
 
     private function dbTime(?string $value): ?string

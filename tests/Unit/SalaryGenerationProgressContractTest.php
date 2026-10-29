@@ -22,7 +22,7 @@ class SalaryGenerationProgressContractTest extends TestCase
         }
 
         self::assertStringContainsString('role="status" aria-live="polite" hidden', $view);
-        self::assertStringContainsString("filemtime(public_path('js/transaction/payroll/salary.js'))", $view);
+        self::assertStringContainsString("md5_file(public_path('js/transaction/payroll/salary.js'))", $view);
     }
 
     public function test_generation_request_controls_progress_lifecycle_and_prevents_double_submission(): void
@@ -31,11 +31,11 @@ class SalaryGenerationProgressContractTest extends TestCase
 
         self::assertStringContainsString('function startSalaryGenerationProgress()', $script);
         self::assertStringContainsString('function updateSalaryGenerationProgress()', $script);
-        self::assertStringContainsString('function finishSalaryGenerationProgress(success, errorMessage = \'\')', $script);
+        self::assertStringContainsString('function finishSalaryGenerationProgress(success, errorMessage = \'\', successMessage = \'\')', $script);
         self::assertStringContainsString("\$modal.find('input, select, button').prop('disabled', true);", $script);
         self::assertStringContainsString('salaryGenerationTimer = window.setInterval(updateSalaryGenerationProgress, 1000);', $script);
-        self::assertStringContainsString('finishSalaryGenerationProgress(true);', $script);
-        self::assertStringContainsString('finishSalaryGenerationProgress(false, serverMessage);', $script);
+        self::assertStringContainsString("finishSalaryGenerationProgress(true, '', successMessage);", $script);
+        self::assertStringContainsString('finishSalaryGenerationProgress(false, partialMessage);', $script);
     }
 
     public function test_progress_animation_has_success_error_and_reduced_motion_states(): void

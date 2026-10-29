@@ -65,19 +65,25 @@
                     <col class="fwf-destination-col">
                     <col class="fwf-time-col">
                     <col class="fwf-time-col">
+                    <col class="fwf-time-col">
+                    <col class="fwf-time-col">
                     <col class="fwf-remarks-col">
                 </colgroup>
                 <thead>
                     <tr>
                         <th rowspan="2">Date</th>
                         <th colspan="2">Destination</th>
-                        <th rowspan="2">Time<br>Out</th>
-                        <th rowspan="2">Time<br>In</th>
+                        <th colspan="2">AM</th>
+                        <th colspan="2">PM</th>
                         <th rowspan="2">Remarks</th>
                     </tr>
                     <tr>
                         <th>From</th>
                         <th>To</th>
+                        <th>In</th>
+                        <th>Out</th>
+                        <th>In</th>
+                        <th>Out</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -86,8 +92,10 @@
                             <td>{{ $row['date'] }}</td>
                             <td>{{ $row['destination_from'] }}</td>
                             <td>{{ $row['destination_to'] }}</td>
-                            <td>{{ $row['time_out'] }}</td>
-                            <td>{{ $row['time_in'] }}</td>
+                            <td>{{ $row['am_in'] }}</td>
+                            <td>{{ $row['am_out'] }}</td>
+                            <td>{{ $row['pm_in'] }}</td>
+                            <td>{{ $row['pm_out'] }}</td>
                             <td>{{ $row['remarks'] }}</td>
                         </tr>
                     @endforeach

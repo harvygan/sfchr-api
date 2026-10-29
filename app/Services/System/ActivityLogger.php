@@ -9,7 +9,9 @@ use Illuminate\Support\Facades\Cache;
 
 class ActivityLogger
 {
-    private const FILTER_KEY_CACHE = 'report_activity_logs_filter_keys';
+    public const REQUEST_LOGGED_ATTRIBUTE = '_activity_log_written';
+
+    private const FILTER_KEY_CACHE = 'report_activity_logs_filter_keys_v2';
 
     public function write(
         string $moduleKey,
@@ -29,6 +31,10 @@ class ActivityLogger
             'actor_user_id' => $actorUserId ?? auth()->id(),
             'employee_id' => $employeeId,
         ]);
+
+        if (app()->bound('request')) {
+            app('request')->attributes->set(self::REQUEST_LOGGED_ATTRIBUTE, true);
+        }
 
         Cache::forget(self::FILTER_KEY_CACHE);
     }

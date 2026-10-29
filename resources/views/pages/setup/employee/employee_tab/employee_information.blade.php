@@ -210,6 +210,18 @@
           </div>
 
           <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold">Account</label>
+            <select class="form-select" name="account_group" id="account_group">
+              <option value="">Select Account</option>
+              @foreach(($accountGroups ?? []) as $accountGroup)
+                <option value="{{ $accountGroup->code }}" @disabled(! $accountGroup->is_active)>
+                  {{ $accountGroup->code }}{{ $accountGroup->is_active ? '' : ' (Inactive)' }}
+                </option>
+              @endforeach
+            </select>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
             <div class="form-check mt-2">
               <input class="form-check-input" type="checkbox" name="active" id="active" value="1" checked>
               <label class="form-check-label fw-semibold" for="active">Active</label>

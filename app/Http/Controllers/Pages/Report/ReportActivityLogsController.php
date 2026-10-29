@@ -53,7 +53,7 @@ class ReportActivityLogsController extends Controller
     private function writeLog(string $activity, string $actionKey = 'view'): void
     {
         try {
-            $this->activityLogger->write('system', $actionKey, $activity);
+            $this->activityLogger->write('activity_logs', $actionKey, $activity);
         } catch (\Throwable) {
             // Keep silent so the audit page never blocks the main request.
         }

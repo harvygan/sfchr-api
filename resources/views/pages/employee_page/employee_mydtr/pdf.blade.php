@@ -2,7 +2,7 @@
 <html>
 <head>
     <meta charset="utf-8">
-    <title>Daily Time Record</title>
+    <title>Evaluated Daily Time Record</title>
     <style>
         @page { size: A4 portrait; margin: 8mm; }
 
@@ -20,17 +20,8 @@
         .mt-1 { margin-top: 2px; }
         .mt-2 { margin-top: 4px; }
 
-        .line-row {
-            display: block;
-            margin-top: 4px;
-        }
-
-        .line-label {
-            display: inline-block;
-            width: 120px;
-            font-size: 10px;
-        }
-
+        .line-row { display: block; margin-top: 4px; }
+        .line-label { display: inline-block; width: 120px; font-size: 10px; }
         .line-fill {
             display: inline-block;
             width: 78%;
@@ -56,34 +47,19 @@
             font-weight: 400;
         }
 
-        th {
-            font-weight: 600;
-            background: #fff;
-        }
+        th { font-weight: 600; background: #fff; }
 
-        .summary-row {
-            width: 100%;
-            margin-top: 8px;
-        }
-
+        .summary-row { width: 100%; margin-top: 8px; }
         .summary-box {
             display: inline-block;
-            width: 47.8%;
+            width: 31.5%;
             border: 1px solid #000;
             padding: 5px 8px;
             vertical-align: top;
+            box-sizing: border-box;
         }
-
-        .summary-label {
-            font-size: 8px;
-            color: #555;
-        }
-
-        .summary-value {
-            font-size: 10px;
-            font-weight: 700;
-            margin-top: 2px;
-        }
+        .summary-label { font-size: 8px; color: #555; }
+        .summary-value { font-size: 10px; font-weight: 700; margin-top: 2px; }
 
         .certification {
             margin-top: 14px;
@@ -92,28 +68,20 @@
             font-size: 8.5px;
         }
 
-        .signature-row {
-            width: 100%;
-            margin-top: 30px;
-        }
-
+        .signature-row { width: 100%; margin-top: 30px; }
         .signature-box {
             display: inline-block;
             width: 47.5%;
             text-align: center;
             font-size: 9px;
         }
-
-        .signature-line {
-            border-top: 1px solid #000;
-            padding-top: 4px;
-        }
+        .signature-line { border-top: 1px solid #000; padding-top: 4px; }
     </style>
 </head>
 <body>
     <div class="sheet">
         <div class="center small">C.S. Form 48</div>
-        <div class="center bold mt-1" style="font-size:14px;">DAILY TIME RECORD</div>
+        <div class="center bold mt-1" style="font-size:14px;">EVALUATED DAILY TIME RECORD</div>
 
         <div class="line-row mt-2">
             <span class="line-label">Name:</span>
@@ -165,7 +133,7 @@
                         <td>{{ $row['pmout_display'] }}</td>
                         <td>{{ $row['late_am_display'] }}</td>
                         <td>{{ $row['late_pm_display'] }}</td>
-                        <td>{{ $row['late_total_display'] }}</td>
+                        <td>{{ $row['undertime_total_display'] }}</td>
                     </tr>
                 @endforeach
             </tbody>
@@ -173,8 +141,12 @@
 
         <div class="summary-row">
             <div class="summary-box">
-                <div class="summary-label">Total Late / Undertime</div>
+                <div class="summary-label">Total Late</div>
                 <div class="summary-value">{{ $payload['summary']['total_late_display'] }}</div>
+            </div>
+            <div class="summary-box">
+                <div class="summary-label">Total Undertime</div>
+                <div class="summary-value">{{ $payload['summary']['total_undertime_display'] }}</div>
             </div>
             <div class="summary-box">
                 <div class="summary-label">Total Overtime</div>
@@ -183,8 +155,8 @@
         </div>
 
         <div class="certification">
-            I CERTIFY on my honor that the above is true and correct of the hours of work performed,
-            record of which was made duly at the time of arrival and departure from office.
+            I CERTIFY on my honor that the above is true and correct report of the hours of work performed,
+            record of which was made daily at the time of arrival and departure from office.
         </div>
 
         <div class="signature-row">

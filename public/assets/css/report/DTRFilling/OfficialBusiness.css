@@ -211,6 +211,208 @@
     word-break:break-word;
   }
 
+  #obReportViewModal .modal-dialog{
+    max-width:1180px;
+  }
+
+  #obReportViewModal .ob-report-detail-label{
+    display:block;
+    margin-bottom:6px;
+    color:#718096;
+    font-size:11px;
+    font-weight:700;
+    letter-spacing:.04em;
+    text-transform:uppercase;
+  }
+
+  #obReportViewModal .ob-report-detail-value{
+    overflow-wrap:anywhere;
+    color:#172b4d;
+    font-weight:600;
+  }
+
+  #obReportViewModal .modal-content{
+    overflow:hidden;
+    border-radius:16px;
+  }
+
+  #obReportViewModal .modal-header,
+  #obReportViewModal .modal-footer{
+    background:#f8fafd;
+  }
+
+  #obReportViewModal .ob-report-overview{
+    display:grid;
+    grid-template-columns:minmax(0,1.6fr) minmax(230px,.8fr);
+    gap:14px;
+  }
+
+  #obReportViewModal .ob-report-person-card,
+  #obReportViewModal .ob-report-approver-card,
+  #obReportViewModal .ob-report-purpose-card,
+  #obReportViewModal .ob-report-effectivity-card{
+    min-width:0;
+    padding:16px 18px;
+    border:1px solid #e3eaf3;
+    border-radius:12px;
+    background:#f8fafd;
+  }
+
+  #obReportViewModal .ob-report-person-card{
+    display:flex;
+    align-items:center;
+    gap:14px;
+    background:linear-gradient(120deg,#f2f7ff,#fbfdff);
+  }
+
+  #obReportViewModal .ob-report-person-icon{
+    display:grid;
+    flex:0 0 46px;
+    width:46px;
+    height:46px;
+    place-items:center;
+    border-radius:12px;
+    background:#e5efff;
+    color:#1769e0;
+    font-size:20px;
+  }
+
+  #obReportViewModal .ob-report-person-copy{
+    min-width:0;
+  }
+
+  #obReportViewModal .ob-report-person-copy h6{
+    margin:0 0 7px;
+    color:#172b4d;
+    font-size:16px;
+    font-weight:700;
+  }
+
+  #obReportViewModal .ob-report-person-meta{
+    display:flex;
+    flex-wrap:wrap;
+    gap:5px 16px;
+    color:#63748b;
+    font-size:12px;
+  }
+
+  #obReportViewModal .ob-report-person-meta span{
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+  }
+
+  #obReportViewModal .ob-report-approver-card{
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+  }
+
+  #obReportViewModal .ob-report-purpose-grid{
+    display:grid;
+    grid-template-columns:minmax(0,1.7fr) minmax(230px,.8fr);
+    gap:14px;
+    margin-top:14px;
+  }
+
+  #obReportViewModal .ob-report-purpose-card p{
+    margin:0;
+    color:#243b5a;
+    line-height:1.55;
+    overflow-wrap:anywhere;
+    white-space:pre-wrap;
+  }
+
+  #obReportViewModal .ob-report-effectivity-card .ob-report-detail-value{
+    display:flex;
+    align-items:flex-start;
+    gap:9px;
+    line-height:1.5;
+  }
+
+  #obReportViewModal .ob-report-effectivity-card .bi{
+    margin-top:2px;
+    color:#1769e0;
+  }
+
+  #obReportViewModal .ob-report-itinerary-section{
+    margin-top:22px;
+  }
+
+  #obReportViewModal .ob-report-section-heading{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    margin-bottom:10px;
+  }
+
+  #obReportViewModal .ob-report-section-heading h6{
+    margin:0 0 3px;
+    color:#172b4d;
+    font-size:15px;
+    font-weight:700;
+  }
+
+  #obReportViewModal .ob-report-section-heading div > span{
+    color:#718096;
+    font-size:12px;
+  }
+
+  #obReportViewModal .ob-report-day-count{
+    flex:0 0 auto;
+    padding:5px 10px;
+    border-radius:999px;
+    background:#edf4ff;
+    color:#1769e0;
+    font-size:12px;
+    font-weight:700;
+  }
+
+  #obReportViewModal .ob-report-itinerary-wrap{
+    overflow:auto;
+    border:1px solid #e3eaf3;
+    border-radius:12px;
+  }
+
+  #obReportViewModal .ob-report-itinerary{
+    min-width:900px;
+    font-size:13px;
+  }
+
+  #obReportViewModal .ob-report-itinerary th{
+    padding:.7rem .75rem;
+    color:#52647d;
+    font-size:11px;
+    font-weight:700;
+    text-transform:uppercase;
+    white-space:nowrap;
+  }
+
+  #obReportViewModal .ob-report-itinerary td{
+    padding:.65rem .75rem;
+    color:#344861;
+    white-space:nowrap;
+  }
+
+  @media(max-width:768px){
+    #obReportViewModal .modal-body{
+      padding:1rem !important;
+    }
+
+    #obReportViewModal .ob-report-overview,
+    #obReportViewModal .ob-report-purpose-grid{
+      grid-template-columns:1fr;
+    }
+
+    #obReportViewModal .ob-report-person-card,
+    #obReportViewModal .ob-report-approver-card,
+    #obReportViewModal .ob-report-purpose-card,
+    #obReportViewModal .ob-report-effectivity-card{
+      padding:13px 14px;
+    }
+  }
+
   #obTable th.sticky-left,
   #obTable td.sticky-left{
     position:sticky;

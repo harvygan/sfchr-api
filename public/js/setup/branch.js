@@ -204,12 +204,14 @@ function openBranchModal(branch = null) {
     $('#branchForm input[name="telno"]').val(branch.telno);
     $('#branchLatitude').val(branch.emplat ?? '');
     $('#branchLongitude').val(branch.emplng ?? '');
+    $('#branchAccountFilterEnabled').prop('checked', Boolean(Number(branch.account_filter_enabled)));
   } else {
     $('#branchModalTitle').text('Add Branch');
     $('#branchModalSubmit').html('<i class="fas fa-save me-1"></i> Save Branch');
     $('#branchForm input[name="id"]').val('');
     $('#branchLatitude').val('');
     $('#branchLongitude').val('');
+    $('#branchAccountFilterEnabled').prop('checked', false);
   }
 
   showBranchGeolocationMessage('', false);

@@ -195,6 +195,7 @@
             No. of late AM: {{ $total_late_am }},
             No. of late PM {{ $total_late_pm }}
             Total late {{ $total_late }}
+            &nbsp; Total undertime: {{ $total_undertime }}
             &nbsp; Total no. of overtime: {{ $total_ot }}
         </div>
 

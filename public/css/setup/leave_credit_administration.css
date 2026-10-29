@@ -59,6 +59,10 @@
   white-space: nowrap;
 }
 
+.leave-credit-page .leave-credit-module-tabs-wrap {
+  flex: 0 0 auto;
+}
+
 .leave-credit-page .leave-credit-module-tabs {
   flex: 0 0 auto;
   margin-bottom: 0;

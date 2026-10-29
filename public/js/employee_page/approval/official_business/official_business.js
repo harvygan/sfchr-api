@@ -203,12 +203,8 @@ let isDisapproving = false;
         $('#view_travel_from').text('');
         $('#view_travel_to').text('');
         $('#view_noted_by').text('');
-        $('#view_am_in').text('');
-        $('#view_am_out').text('');
-        $('#view_pm_in').text('');
-        $('#view_pm_out').text('');
-        $('#view_destination_from').text('');
-        $('#view_destination').text('');
+        $('#view_daily_schedule').empty();
+        $('#view_daily_itineraries').empty();
         $('#view_purpose').text('');
         $('#approval_is_payrollable').val('0');
         $('#approval_allowance_type').val('none');
@@ -235,12 +231,15 @@ let isDisapproving = false;
         $('#view_travel_from').text(row.travel_from || '');
         $('#view_travel_to').text(row.travel_to || '');
         $('#view_noted_by').text(row.noted_by || '');
-        $('#view_am_in').text(time12(row.am_in || ''));
-        $('#view_am_out').text(time12(row.am_out || ''));
-        $('#view_pm_in').text(time12(row.pm_in || ''));
-        $('#view_pm_out').text(time12(row.pm_out || ''));
-        $('#view_destination_from').text(row.destination_from || '');
-        $('#view_destination').text(row.destination || '');
+        const schedules = Array.isArray(row.daily_schedules) ? row.daily_schedules : [];
+        $('#view_daily_schedule').html(`<div class="table-responsive"><table class="table table-sm table-bordered align-middle mb-0"><thead class="table-light"><tr><th>Date</th><th>AM In</th><th>AM Out</th><th>PM In</th><th>PM Out</th></tr></thead><tbody>${schedules.map(function (day) {
+            return `<tr><td>${escapeHtml(day.date || '')}</td><td>${escapeHtml(time12(day.am_in || '') || '—')}</td><td>${escapeHtml(time12(day.am_out || '') || '—')}</td><td>${escapeHtml(time12(day.pm_in || '') || '—')}</td><td>${escapeHtml(time12(day.pm_out || '') || '—')}</td></tr>`;
+        }).join('')}</tbody></table></div>`);
+
+        const itineraries = Array.isArray(row.itineraries) ? row.itineraries : [];
+        $('#view_daily_itineraries').html(`<div class="table-responsive"><table class="table table-sm table-bordered align-middle mb-0"><thead class="table-light"><tr><th>Date</th><th>From</th><th>To</th></tr></thead><tbody>${itineraries.map(function (route) {
+            return `<tr><td>${escapeHtml(route.date || '')}</td><td>${escapeHtml(route.origin || '')}</td><td>${escapeHtml(route.destination || '')}</td></tr>`;
+        }).join('')}</tbody></table></div>`);
         $('#view_purpose').text(row.purpose || '');
         $('#approval_is_payrollable').val(row.is_payrollable ? '1' : '0');
         $('#approval_allowance_type').val(row.allowance_type || 'none');

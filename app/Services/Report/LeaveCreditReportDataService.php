@@ -70,6 +70,47 @@ class LeaveCreditReportDataService
         bool $includeReservations = true
     ): array {
         $employees = collect($employees)->values();
+        if ($employees->isEmpty()) {
+            return [];
+        }
+
+        // Report queries may supply query-builder rows (stdClass) rather than
+        // EmployeeModel instances. The balance service needs the model's real
+        // primary key and employee attributes, so hydrate those rows here
+        // before calculating balances. Keep any models already supplied by
+        // callers as-is, including their loaded relationships.
+        $employeeIdsToLoad = $employees
+            ->reject(fn ($employee) => $employee instanceof EmployeeModel)
+            ->map(fn ($employee) => (int) ($employee->id ?? $employee->employee_id ?? 0))
+            ->filter(fn (int $id) => $id > 0)
+            ->unique()
+            ->values();
+        $loadedEmployees = $employeeIdsToLoad->isEmpty()
+            ? collect()
+            : EmployeeModel::query()
+                ->whereKey($employeeIdsToLoad)
+                ->get()
+                ->keyBy(fn (EmployeeModel $employee) => (string) $employee->getKey());
+
+        $employees = $employees
+            ->map(function ($employee) use ($loadedEmployees) {
+                if ($employee instanceof EmployeeModel) {
+                    return $employee;
+                }
+
+                $employeeId = (int) ($employee->id ?? $employee->employee_id ?? 0);
+
+                return $employeeId > 0
+                    ? $loadedEmployees->get((string) $employeeId)
+                    : null;
+            })
+            ->filter(fn ($employee) => $employee instanceof EmployeeModel)
+            ->values();
+
+        if ($employees->isEmpty()) {
+            return [];
+        }
+
         $asOf = $asOfDate instanceof CarbonInterface
             ? CarbonImmutable::instance($asOfDate)
             : CarbonImmutable::parse($asOfDate);

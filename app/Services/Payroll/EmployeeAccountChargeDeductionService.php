@@ -104,6 +104,97 @@ class EmployeeAccountChargeDeductionService
         }
     }
 
+    /** Reverse only account-charge postings belonging to one payroll run and employee. */
+    public function reverseForPayrollRun(string $payrollRunKey, int $employeeId, ?int $actorUserId = null): void
+    {
+        $payrollRunKey = trim($payrollRunKey);
+        if ($payrollRunKey === '') {
+            throw new \LogicException('A payroll run key is required to reverse account-charge deductions safely.');
+        }
+
+        $actorUserId ??= Auth::id();
+        $deductions = EmployeeAccountChargeDeduction::query()
+            ->with(['accountCharge', 'schedule'])
+            ->where('employee_id', $employeeId)
+            ->where('payroll_run_key', $payrollRunKey)
+            ->where('status', EmployeeAccountChargeDeduction::STATUS_POSTED)
+            ->lockForUpdate()
+            ->get();
+
+        if ($deductions->isEmpty()) {
+            return;
+        }
+
+        $chargeIds = [];
+        $carryoverByCharge = [];
+
+        foreach ($deductions as $deduction) {
+            $deduction->update([
+                'status' => EmployeeAccountChargeDeduction::STATUS_REVERSED,
+                'reversed_at' => now(),
+            ]);
+
+            if ($deduction->schedule) {
+                $this->refreshScheduleFromPostedDeductions($deduction->schedule);
+            }
+
+            if (! $deduction->accountCharge) {
+                continue;
+            }
+
+            $chargeId = (int) $deduction->accountCharge->id;
+            $chargeIds[] = $chargeId;
+            $carryoverByCharge[$chargeId] = ($carryoverByCharge[$chargeId] ?? 0.0)
+                + (float) ($deduction->carryover_amount ?? 0);
+
+            $this->accountChargeService->writeHistory(
+                charge: $deduction->accountCharge,
+                cashAdvance: $this->cashAdvanceForCharge($deduction->accountCharge),
+                action: 'payroll_deduction_reversed',
+                description: sprintf(
+                    'Reversed payroll deduction during payroll unrelease: charge_id=%d, run_key=%s, amount=%s.',
+                    $chargeId,
+                    $payrollRunKey,
+                    number_format((float) $deduction->amount, 2, '.', '')
+                ),
+                oldValues: null,
+                newValues: $deduction->fresh()->toArray(),
+                actorUserId: $actorUserId
+            );
+        }
+
+        foreach (array_unique($chargeIds) as $chargeId) {
+            $charge = EmployeeAccountCharge::query()->whereKey($chargeId)->lockForUpdate()->first();
+            if (! $charge) {
+                continue;
+            }
+
+            $carryover = round((float) ($carryoverByCharge[$chargeId] ?? 0), 2);
+            if ($carryover > 0) {
+                $charge->update([
+                    'carryover_amount' => round((float) $charge->carryover_amount + $carryover, 2),
+                ]);
+            }
+
+            $lastPostedAt = $charge->deductions()
+                ->where('status', EmployeeAccountChargeDeduction::STATUS_POSTED)
+                ->max('posted_at');
+            $charge->update([
+                'last_successful_deduction_date' => $lastPostedAt
+                    ? Carbon::parse($lastPostedAt)->toDateString()
+                    : null,
+            ]);
+
+            $this->refreshSuccessfulDeductionCount($charge);
+            $charge = $this->accountChargeService->recomputeChargeTotals($charge, $actorUserId);
+
+            if ($charge->source_type === EmployeeAccountCharge::SOURCE_GENERAL_CHARGE) {
+                app(\App\Services\GeneralChargeAuthorizationService::class)
+                    ->reopenAfterPayrollReversal($charge, $actorUserId);
+            }
+        }
+    }
+
     public function reversePostedDeductionsByScheduleIds(Collection|array $scheduleIds, ?int $actorUserId = null): void
     {
         $scheduleIds = collect($scheduleIds)

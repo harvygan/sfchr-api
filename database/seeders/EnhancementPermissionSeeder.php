@@ -161,6 +161,10 @@ class EnhancementPermissionSeeder extends Seeder
         }
 
         $adminNames = [
+            'view account',
+            'create account',
+            'update account',
+            'manage account status',
             'report payroll compliance view',
             'report payroll compliance export',
             'report payroll ub replenishment settings manage',
@@ -611,6 +615,10 @@ class EnhancementPermissionSeeder extends Seeder
     private function permissions(): array
     {
         return [
+            ['name' => 'view account', 'fname' => 'View Account', 'sub_name' => 'Account', 'group' => 'setup', 'sub_group' => 'Page'],
+            ['name' => 'create account', 'fname' => 'Create Account', 'sub_name' => 'Account', 'group' => 'setup', 'sub_group' => 'Permission'],
+            ['name' => 'update account', 'fname' => 'Update Account', 'sub_name' => 'Account', 'group' => 'setup', 'sub_group' => 'Permission'],
+            ['name' => 'manage account status', 'fname' => 'Manage Account Status', 'sub_name' => 'Account', 'group' => 'setup', 'sub_group' => 'Permission'],
             ['name' => 'view leave credit policies', 'fname' => 'View Leave Credit Policies', 'sub_name' => 'Leave Credit Policy', 'group' => 'leave', 'sub_group' => 'Permission'],
             ['name' => 'manage leave credit policies', 'fname' => 'Manage Leave Credit Policies', 'sub_name' => 'Leave Credit Policy', 'group' => 'leave', 'sub_group' => 'Permission'],
             ['name' => 'assign leave credit policy', 'fname' => 'Assign Leave Credit Policy', 'sub_name' => 'Leave Credit Policy', 'group' => 'leave', 'sub_group' => 'Permission'],
@@ -701,12 +709,12 @@ class EnhancementPermissionSeeder extends Seeder
             ['name' => 'cash advance print', 'fname' => 'Print Vale Request Form', 'sub_name' => 'Cash Advance', 'group' => 'cash-advance', 'sub_group' => 'Permission'],
             ['name' => 'cash advance print settings manage', 'fname' => 'Manage Vale Print Settings', 'sub_name' => 'Cash Advance', 'group' => 'cash-advance', 'sub_group' => 'Permission'],
             ['name' => 'report cash advance view', 'fname' => 'Vale Request Report', 'sub_name' => 'Vale Requests', 'group' => 'reports', 'sub_group' => 'Page'],
-            ['name' => 'company loans print', 'fname' => 'Print Company Loan Request Form', 'sub_name' => 'Company Loans', 'group' => 'company-loans', 'sub_group' => 'Permission'],
-            ['name' => 'company loans print settings manage', 'fname' => 'Manage Company Loan Print Settings', 'sub_name' => 'Company Loans', 'group' => 'company-loans', 'sub_group' => 'Permission'],
+            ['name' => 'company loans print', 'fname' => 'Print Company Loan Request Form', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'company loans print settings manage', 'fname' => 'Manage Company Loan Print Settings', 'sub_name' => 'Company Loans', 'group' => 'transaction', 'sub_group' => 'Permission'],
             ['name' => 'report company loans view', 'fname' => 'Company Loan Request Report', 'sub_name' => 'Company Loans', 'group' => 'reports', 'sub_group' => 'Page'],
 
-            ['name' => 'employee official business print', 'fname' => 'Print Field Work Form', 'sub_name' => 'Official Business', 'group' => 'official-business', 'sub_group' => 'Permission'],
-            ['name' => 'employee official business print settings manage', 'fname' => 'Manage Field Work Print Settings', 'sub_name' => 'Official Business', 'group' => 'official-business', 'sub_group' => 'Permission'],
+            ['name' => 'employee official business print', 'fname' => 'Print Field Work Form', 'sub_name' => 'Official Business', 'group' => 'reports', 'sub_group' => 'Permission'],
+            ['name' => 'employee official business print settings manage', 'fname' => 'Manage Field Work Print Settings', 'sub_name' => 'Official Business', 'group' => 'reports', 'sub_group' => 'Permission'],
             ['name' => 'employee leave print', 'fname' => 'Print Leave Request Form', 'sub_name' => 'Leave', 'group' => 'leave', 'sub_group' => 'Permission'],
             ['name' => 'admin leave print', 'fname' => 'Print Employee Leave Request Form', 'sub_name' => 'Leave', 'group' => 'leave', 'sub_group' => 'Permission'],
             ['name' => 'employee leave print settings manage', 'fname' => 'Manage Leave Print Settings', 'sub_name' => 'Leave', 'group' => 'leave', 'sub_group' => 'Permission'],

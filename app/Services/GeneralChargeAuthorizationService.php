@@ -345,6 +345,42 @@ final class GeneralChargeAuthorizationService
         $this->history($request, 'charge_completed', $oldStatus, $request->status, $oldStage, $request->workflow_stage, 'Account Charge was fully paid through released payroll deductions.', Auth::id());
     }
 
+    public function reopenAfterPayrollReversal(EmployeeAccountCharge $charge, ?int $actorUserId = null): void
+    {
+        if ($charge->source_type !== EmployeeAccountCharge::SOURCE_GENERAL_CHARGE
+            || MoneyCents::fromDecimal((string) $charge->remaining_balance) <= 0) {
+            return;
+        }
+
+        $request = EmployeeChargeAuthorizationRequest::query()
+            ->where('employee_account_charge_id', $charge->id)
+            ->lockForUpdate()
+            ->first();
+        if (! $request || $request->status !== EmployeeChargeAuthorizationRequest::STATUS_COMPLETED) {
+            return;
+        }
+
+        $oldStatus = (string) $request->status;
+        $oldStage = (string) $request->workflow_stage;
+        $request->update([
+            'status' => EmployeeChargeAuthorizationRequest::STATUS_AUTHORIZED,
+            'workflow_stage' => EmployeeChargeAuthorizationRequest::STAGE_PAYROLL_OBLIGATION,
+            'completed_at' => null,
+        ]);
+
+        $this->history(
+            $request,
+            'payroll_reversal_reopened',
+            $oldStatus,
+            $request->status,
+            $oldStage,
+            $request->workflow_stage,
+            'Reopened because a released payroll deduction was reversed during payroll unrelease.',
+            $actorUserId ?? Auth::id(),
+            metadata: ['employee_account_charge_id' => (int) $charge->id]
+        );
+    }
+
     /** @return array<string, mixed> */
     private function normalizeTerms(array $data, ?int $employeeId = null, bool $requireFilingMetadata = true): array
     {

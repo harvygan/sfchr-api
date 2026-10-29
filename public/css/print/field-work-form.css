@@ -120,13 +120,13 @@ body {
     width: 100%;
     border-collapse: collapse;
     table-layout: fixed;
-    font-size: 14px;
+    font-size: 11px;
 }
 
 .fwf-table th,
 .fwf-table td {
     border: 1px solid var(--fwf-border);
-    padding: 5px 7px;
+    padding: 4px 3px;
     vertical-align: middle;
     overflow-wrap: anywhere;
     word-break: break-word;
@@ -135,7 +135,7 @@ body {
 
 .fwf-table th {
     text-align: center;
-    font-size: 17px;
+    font-size: 12px;
     font-weight: 800;
     line-height: 1.05;
     overflow-wrap: normal;
@@ -144,29 +144,29 @@ body {
 }
 
 .fwf-table thead tr:nth-child(2) th {
-    font-size: 16px;
+    font-size: 11px;
     font-weight: 400;
 }
 
 .fwf-table tbody td {
-    height: 29px;
+    height: 24px;
     line-height: 1.15;
 }
 
 .fwf-date-col {
-    width: 12%;
+    width: 9%;
 }
 
 .fwf-destination-col {
-    width: 16.5%;
+    width: 15%;
 }
 
 .fwf-time-col {
-    width: 10.5%;
+    width: 7%;
 }
 
 .fwf-remarks-col {
-    width: 34.5%;
+    width: 33%;
 }
 
 .fwf-approved {
@@ -226,9 +226,22 @@ body {
         box-shadow: none;
     }
 
-    .fwf-form,
-    .fwf-table,
     .fwf-approved {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    .fwf-form,
+    .fwf-table {
+        break-inside: auto;
+        page-break-inside: auto;
+    }
+
+    .fwf-table thead {
+        display: table-header-group;
+    }
+
+    .fwf-table tr {
         break-inside: avoid;
         page-break-inside: avoid;
     }

@@ -47,6 +47,7 @@ $(document).ready(function () {
 
     initSelect2();
     restoreSalaryFilterState();
+    syncSalaryAccountFilterVisibility();
     initEvents();
     bindResizeEvents();
     applyPermissionControls();
@@ -56,6 +57,7 @@ $(document).ready(function () {
     syncMainCoverageDates();
     autoDetectPayrollPeriodFromCoverage();
     syncGenerateModalWithMainFilters();
+    syncSalaryAccountFilterVisibility();
     saveSalaryFilterState();
 
     if (PERMISSIONS.view) {
@@ -78,6 +80,7 @@ function initSelect2() {
 
     $('#payBranch').select2({ ...s2Base, placeholder: 'All Branch', allowClear: true });
     $('#payDept').select2({ ...s2Base, placeholder: 'All Department', allowClear: true });
+    $('#payAccountGroup').select2({ ...s2Base, placeholder: 'Select All', allowClear: false });
     $('#payMonth, #payYear, #payCutoff, #payCoverageType').select2({ ...s2Base, minimumResultsForSearch: Infinity });
 
     $('#genPayBranch').select2({
@@ -94,6 +97,13 @@ function initSelect2() {
         allowClear: true
     });
 
+    $('#genPayAccountGroup').select2({
+        ...s2Base,
+        dropdownParent: $('#salaryGenerateModal'),
+        placeholder: 'Select All',
+        allowClear: false
+    });
+
     $('#genPayMonth, #genPayYear, #genPayCutoff, #genPayCoverageType').select2({
         ...s2Base,
         dropdownParent: $('#salaryGenerateModal'),
@@ -108,13 +118,19 @@ function initEvents() {
         }
     });
 
-    $('#payBranch, #payDept, #payMonth, #payYear, #payCutoff, #payCoverageType, #payCoverageFrom, #payCoverageTo, #payOnHold').on('change', function () {
+    $('#payBranch, #payDept, #payAccountGroup, #payMonth, #payYear, #payCutoff, #payCoverageType, #payCoverageFrom, #payCoverageTo, #payOnHold').on('change', function () {
         if (['payMonth', 'payYear', 'payCutoff', 'payCoverageType'].includes(this.id)) {
             syncPayrollPeriodOptions();
             syncMainCoverageDates();
         }
         if (['payCoverageType', 'payCoverageFrom', 'payCoverageTo'].includes(this.id)) {
             autoDetectPayrollPeriodFromCoverage();
+        }
+        if (this.id === 'payBranch') {
+            $('#payAccountGroup, #genPayAccountGroup').val('').trigger('change.select2');
+            syncSalaryAccountFilterVisibility();
+            setSelectUiValue('#genPayBranch', $('#payBranch').val());
+            syncSalaryAccountFilterVisibility();
         }
         saveSalaryFilterState();
         autoLoadPayrollSalary();
@@ -125,6 +141,11 @@ function initEvents() {
             syncPayrollPeriodOptions();
         }
         syncBaseDates();
+    });
+
+    $('#genPayBranch').on('change', function () {
+        $('#genPayAccountGroup').val('').trigger('change.select2');
+        syncSalaryAccountFilterVisibility();
     });
 
     $('#btnOpenSalaryGenerateModal').on('click', function () {
@@ -209,6 +230,7 @@ function getPayrollFilters() {
     return {
         branch: $('#payBranch').val() || '',
         department: $('#payDept').val() || '',
+        account_group: $('#payAccountGroup').val() || '',
         month: $('#payMonth').val() || '',
         year: $('#payYear').val() || '',
         cutoff: $('#payCutoff').val() || '',
@@ -223,6 +245,7 @@ function getGenerateFilters() {
     return {
         generate_branch: $('#genPayBranch').val() || '',
         generate_department: $('#genPayDept').val() || '',
+        account_group: $('#genPayAccountGroup').val() || '',
         generate_employee_id: $('#genEmployeeId').val() || '',
         month: $('#genPayMonth').val() || '',
         year: $('#genPayYear').val() || '',
@@ -250,6 +273,7 @@ function restoreSalaryFilterState() {
     const selectValues = {
         '#payBranch': saved.branch,
         '#payDept': saved.department,
+        '#payAccountGroup': saved.account_group,
         '#payMonth': saved.month,
         '#payYear': saved.year,
         '#payCoverageType': saved.coverageType
@@ -298,6 +322,7 @@ function saveSalaryFilterState() {
         window.localStorage.setItem(SALARY_FILTER_STATE_KEY, JSON.stringify({
             branch: String($('#payBranch').val() || ''),
             department: String($('#payDept').val() || ''),
+            account_group: String($('#payAccountGroup').val() || ''),
             month: String($('#payMonth').val() || ''),
             year: String($('#payYear').val() || ''),
             cutoff: String($('#payCutoff').val() || ''),
@@ -314,6 +339,7 @@ function saveSalaryFilterState() {
 function syncGenerateModalWithMainFilters() {
     setSelectValue('#genPayBranch', $('#payBranch').val());
     setSelectValue('#genPayDept', $('#payDept').val());
+    setSelectValue('#genPayAccountGroup', $('#payAccountGroup').val());
     setSelectValue('#genPayMonth', $('#payMonth').val());
     setSelectValue('#genPayYear', $('#payYear').val());
     setSelectValue('#genPayCoverageType', $('#payCoverageType').val() || 'cutoff');
@@ -321,6 +347,25 @@ function syncGenerateModalWithMainFilters() {
     setSelectUiValue('#genPayCutoff', $('#payCutoff').val());
     $('#baseDateFrom').val($('#payCoverageFrom').val() || '');
     $('#baseDateTo').val($('#payCoverageTo').val() || '');
+}
+
+function branchAllowsSalaryAccountFilter(selector) {
+    return Boolean($(selector).val())
+        && String($(`${selector} option:selected`).data('account-filter-enabled') || '0') === '1';
+}
+
+function syncSalaryAccountFilterVisibility() {
+    const mainEnabled = branchAllowsSalaryAccountFilter('#payBranch');
+    $('#payAccountFilter').toggleClass('d-none', !mainEnabled);
+    if (!mainEnabled && $('#payAccountGroup').val()) {
+        $('#payAccountGroup').val('').trigger('change.select2');
+    }
+
+    const generateEnabled = branchAllowsSalaryAccountFilter('#genPayBranch');
+    $('#genPayAccountFilter').toggleClass('d-none', !generateEnabled);
+    if (!generateEnabled && $('#genPayAccountGroup').val()) {
+        $('#genPayAccountGroup').val('').trigger('change.select2');
+    }
 }
 
 function syncPayrollPeriodOptions() {
@@ -887,7 +932,10 @@ function runPayrollSalaryChunks(generateFilters, plan, skipReleased) {
             if (!generateFilters.generate_employee_id) {
                 setSelectUiValue('#payBranch', generateFilters.generate_branch);
                 setSelectUiValue('#payDept', generateFilters.generate_department);
+                setSelectUiValue('#payAccountGroup', generateFilters.account_group);
             }
+
+            syncSalaryAccountFilterVisibility();
 
             setSelectUiValue('#payMonth', generateFilters.month);
             setSelectUiValue('#payYear', generateFilters.year);

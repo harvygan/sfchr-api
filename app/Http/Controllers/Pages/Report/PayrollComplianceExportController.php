@@ -7,10 +7,14 @@ namespace App\Http\Controllers\Pages\Report;
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
+use App\Models\EmployeeModel;
+use App\Models\EvalTime;
 use App\Models\PayrollComplianceSetting;
+use App\Services\Payroll\PayrollSalaryGenerationService;
 use App\Services\Report\PayrollComplianceWorkbookService;
 use App\Services\Report\LeaveCreditReportDataService;
 use App\Services\System\ActivityLogger;
+use App\Support\Payroll\AccountFilterScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -27,7 +31,8 @@ class PayrollComplianceExportController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly PayrollComplianceWorkbookService $workbookService,
-        private readonly ?LeaveCreditReportDataService $creditReportData = null
+        private readonly ?LeaveCreditReportDataService $creditReportData = null,
+        private readonly ?PayrollSalaryGenerationService $payrollSalaryGenerationService = null
     ) {
         $this->middleware('permission:report payroll compliance view')->only([
             'index',
@@ -48,7 +53,7 @@ class PayrollComplianceExportController extends Controller
     public function index(): View
     {
         $branches = ComBranch::query()
-            ->select('id', 'name')
+            ->select('id', 'name', 'account_filter_enabled')
             ->orderBy('name')
             ->get();
 
@@ -59,6 +64,7 @@ class PayrollComplianceExportController extends Controller
 
         $periods = $this->regularCutoffOptions();
         $complianceSettings = $this->complianceSettings();
+        $accountGroups = AccountFilterScope::activeAccounts();
 
         $this->logActivity(
             actionKey: 'view',
@@ -69,7 +75,8 @@ class PayrollComplianceExportController extends Controller
             'branches',
             'departments',
             'periods',
-            'complianceSettings'
+            'complianceSettings',
+            'accountGroups'
         ));
     }
 
@@ -103,9 +110,15 @@ class PayrollComplianceExportController extends Controller
             'year' => ['required', 'integer', 'between:2000,2100'],
             'period_id' => ['required', 'integer'],
             'payroll_coverage_type' => ['nullable', 'string', 'in:cutoff,weekly,custom'],
+            'branch_id' => ['nullable', 'integer'],
+            'account_group' => ['nullable', 'string', 'max:20', \Illuminate\Validation\Rule::exists('account_groups', 'code')->where(fn ($query) => $query->where('is_active', true))],
         ]);
 
         $requestedCoverageType = $validated['payroll_coverage_type'] ?? 'cutoff';
+        $accountGroup = AccountFilterScope::normalize(
+            ! empty($validated['branch_id']) ? (int) $validated['branch_id'] : null,
+            $validated['account_group'] ?? null
+        );
 
         $hasCoverageColumns = Schema::hasColumn('payrelease', 'payroll_coverage_type')
             && Schema::hasColumn('payrelease', 'payroll_coverage_from')
@@ -128,6 +141,11 @@ class PayrollComplianceExportController extends Controller
             ->where('lmnth', (int) $validated['month'])
             ->where('lyr', (int) $validated['year'])
             ->where('payprd', (int) $validated['period_id'])
+            ->when(Schema::hasColumn('payrelease', 'payrel'), fn ($query) => $query->where('payrel', 1))
+            ->when($accountGroup, function ($query, $value) {
+                $query->join('employee as e', 'e.id', '=', 'payrelease.emid')
+                    ->where('e.account_group', $value);
+            })
             ->when($requestedCoverageType === 'weekly', function ($query) {
                 $query->whereRaw("LOWER(TRIM(COALESCE(payroll_coverage_type, ''))) = 'weekly'");
             })
@@ -166,7 +184,7 @@ class PayrollComplianceExportController extends Controller
                             $count
                         )
                         : ($type === 'cutoff'
-                            ? 'Regular Cut-Off'
+                            ? 'Regular Cut-Off — legacy run (coverage dates unavailable)'
                             : sprintf(
                             '%s: %s - %s (%d employees)',
                             $this->coverageTypeLabel($type),
@@ -178,9 +196,9 @@ class PayrollComplianceExportController extends Controller
                 ];
             })
             ->sortBy([
-                ['employee_count', 'desc'],
                 ['to', 'desc'],
                 ['from', 'desc'],
+                ['employee_count', 'desc'],
             ])
             ->values();
 
@@ -302,6 +320,8 @@ class PayrollComplianceExportController extends Controller
             'payroll_coverage_type' => ['nullable', 'string', 'in:cutoff,weekly,custom'],
             'branch_id' => ['nullable', 'integer'],
             'department_id' => ['nullable', 'integer'],
+            'coverage_run_legacy' => ['nullable', 'boolean'],
+            'account_group' => ['nullable', 'string', 'max:20', \Illuminate\Validation\Rule::exists('account_groups', 'code')->where(fn ($query) => $query->where('is_active', true))],
         ];
 
         if (in_array($coverageType, ['weekly', 'custom'], true)) {
@@ -319,10 +339,15 @@ class PayrollComplianceExportController extends Controller
             'year' => (int) $validated['year'],
             'period_id' => (int) $validated['period_id'],
             'payroll_coverage_type' => $validated['payroll_coverage_type'] ?? 'cutoff',
+            'coverage_run_legacy' => (bool) ($validated['coverage_run_legacy'] ?? false),
             'base_date_from' => $validated['base_date_from'] ?? null,
             'base_date_to' => $validated['base_date_to'] ?? null,
             'branch_id' => ! empty($validated['branch_id']) ? (int) $validated['branch_id'] : null,
             'department_id' => ! empty($validated['department_id']) ? (int) $validated['department_id'] : null,
+            'account_group' => AccountFilterScope::normalize(
+                ! empty($validated['branch_id']) ? (int) $validated['branch_id'] : null,
+                $validated['account_group'] ?? null
+            ),
         ];
     }
 
@@ -350,6 +375,11 @@ class PayrollComplianceExportController extends Controller
                 'as_of_date' => $coverageEnd,
                 'deficit' => false,
             ];
+            $expectedDays = ($filters['payroll_coverage_type'] ?? 'cutoff') === 'cutoff'
+                ? ((int) $filters['period_id'] === 3
+                    ? round((float) ($employee->base_days ?? 22), 2)
+                    : round(((float) ($employee->base_days ?? 22)) / 2, 2))
+                : null;
 
             $basicDeductions = round(
                 $amount['late_deduction'] + $amount['undertime_deduction'] + $amount['absence_deduction'],
@@ -413,11 +443,13 @@ class PayrollComplianceExportController extends Controller
                 'base_days' => round((float) ($employee->base_days ?? 22), 2),
                 'salary_basis' => $employee->salary_basis ?: 'Attendance-Based',
                 'tagging' => ($employee->salary_basis ?: 'Attendance-Based') === 'Fixed' ? 'M' : 'D',
-                'expected_days' => (int) $filters['period_id'] === 3
-                    ? round((float) ($employee->base_days ?? 22), 2)
-                    : round(((float) ($employee->base_days ?? 22)) / 2, 2),
+                'expected_days' => $expectedDays,
                 'days_present' => $att['days_present'],
-                'days_absent' => $att['days_absent'],
+                'days_absent' => $expectedDays === null
+                    ? null
+                    : round(max(0, $expectedDays - (float) $att['days_present']), 2),
+                // Keep attendance minutes separate from posted payroll deductions.
+                // The deduction amounts below come from released payrelease rows.
                 'late_minutes' => $att['late_minutes'],
                 'undertime_minutes' => $att['undertime_minutes'],
                 'overtime_hours' => $att['overtime_hours'],
@@ -431,17 +463,19 @@ class PayrollComplianceExportController extends Controller
                 'leave_balance_source' => $leave['source_display'] ?? $leave['source_label'],
                 'leave_balance_as_of' => $leave['as_of_date'],
                 'leave_balance_deficit' => $leave['deficit'],
-                'days_worked_adjustment' => 0,
-                'days_worked_adjustment_amount' => 0,
-                'rest_day_overtime_hours' => 0,
-                'regular_holiday_days' => 0,
-                'regular_holiday_overtime_hours' => 0,
-                'special_holiday_days' => 0,
-                'special_holiday_overtime_hours' => 0,
-                'regular_holiday_rest_day_days' => 0,
-                'special_holiday_rest_day_days' => 0,
-                'night_shift_hours' => 0,
-                'night_shift_overtime_hours' => 0,
+                // These breakdowns are not persisted in released payroll rows yet.
+                // Keep them null so the preview and workbook show a dash instead of a false zero.
+                'days_worked_adjustment' => null,
+                'days_worked_adjustment_amount' => null,
+                'rest_day_overtime_hours' => null,
+                'regular_holiday_days' => null,
+                'regular_holiday_overtime_hours' => null,
+                'special_holiday_days' => null,
+                'special_holiday_overtime_hours' => null,
+                'regular_holiday_rest_day_days' => null,
+                'special_holiday_rest_day_days' => null,
+                'night_shift_hours' => null,
+                'night_shift_overtime_hours' => null,
                 'travel_allowance' => 0,
                 'special_vale' => 0,
             ], $amount, [
@@ -505,10 +539,12 @@ class PayrollComplianceExportController extends Controller
                     ->where('pr.lyr', $filters['year'])
                     ->where('pr.payprd', $filters['period_id']);
 
+                $this->applyReleasedScope($query, 'pr');
                 $this->applyCoverageScope($query, $filters, 'pr');
             })
             ->when($filters['branch_id'], fn ($query, $value) => $query->where('e.branch', $value))
             ->when($filters['department_id'], fn ($query, $value) => $query->where('e.dept', $value))
+            ->when($filters['account_group'], fn ($query, $value) => $query->where('e.account_group', $value))
             ->orderBy('e.lname')
             ->orderBy('e.fname')
             ->get([
@@ -550,16 +586,29 @@ class PayrollComplianceExportController extends Controller
         $employeeIds = $employees->pluck('employee_id')->filter()->unique()->values();
         $paidDays = collect();
         if (Schema::hasTable('leaveconsume')) {
+            $leaveDaySums = [
+                'COALESCE(SUM(sl), 0)',
+                'COALESCE(SUM(vl), 0)',
+            ];
+            if (Schema::hasColumn('leaveconsume', 'sil')) {
+                $leaveDaySums[] = 'COALESCE(SUM(sil), 0)';
+            }
+
             $paidDays = DB::table('leaveconsume')
                 ->whereIn('emid', $employeeIds)
                 ->whereBetween('dateeffect', [$coverageStart, $coverageEnd])
-                ->selectRaw('emid, COALESCE(SUM(sl), 0) + COALESCE(SUM(vl), 0) as paid_days')
+                ->selectRaw('emid, ' . implode(' + ', $leaveDaySums) . ' as paid_days')
                 ->groupBy('emid')
                 ->pluck('paid_days', 'emid');
         }
 
+        // Payroll preview rows are query-builder stdClass objects. The leave
+        // credit service's authoritative path requires EmployeeModel instances
+        // (including the model id and relationships), so reload those records
+        // before calculating their balances.
+        $balanceEmployees = EmployeeModel::query()->whereKey($employeeIds)->get();
         $balances = ($this->creditReportData ?? app(LeaveCreditReportDataService::class))
-            ->rows($employees, $year, $coverageEnd, false);
+            ->rows($balanceEmployees, $year, $coverageEnd, false);
 
         $result = [];
         foreach ($employees as $employee) {
@@ -605,6 +654,7 @@ class PayrollComplianceExportController extends Controller
             ->where('pr.payprd', $filters['period_id']);
 
         $this->applyCoverageScope($rows, $filters, 'pr');
+        $this->applyReleasedScope($rows, 'pr');
 
         $rows = $rows
             ->groupBy('pr.emid', 'pr.paytype', 'pr.payid', 'pr.charge_source_type', 'pr.retention_source_type')
@@ -666,22 +716,32 @@ class PayrollComplianceExportController extends Controller
             return $summary;
         }
 
-        $rows = DB::table('evaltime')
+        $rows = EvalTime::query()
+            ->backedByFinalDtr()
             ->whereIn('emdtrid', $dtrIds)
             ->whereDate('ddate', '>=', $from)
             ->whereDate('ddate', '<=', $to)
-            ->get(['emdtrid', 'nlateam', 'nlateoutam', 'nlatepm', 'nlateoutpm', 'otime', 'nday']);
+            ->get(['emdtrid', 'ddate', 'nlateam', 'nlateoutam', 'nlatepm', 'nlateoutpm', 'otime']);
 
         foreach ($rows as $row) {
             $dtrId = (int) $row->emdtrid;
             $summary[$dtrId] ??= $this->emptyAttendance();
-            $dayValue = is_numeric($row->nday) ? (float) $row->nday : 0.0;
-
-            $summary[$dtrId]['days_present'] += $dayValue;
-            $summary[$dtrId]['days_absent'] += $dayValue <= 0 ? 1 : 0;
             $summary[$dtrId]['late_minutes'] += (int) ($row->nlateam ?? 0) + (int) ($row->nlatepm ?? 0);
             $summary[$dtrId]['undertime_minutes'] += (int) ($row->nlateoutam ?? 0) + (int) ($row->nlateoutpm ?? 0);
             $summary[$dtrId]['overtime_hours'] += round(((int) ($row->otime ?? 0)) / 60, 2);
+        }
+
+        $attendanceService = $this->payrollSalaryGenerationService
+            ?? app(PayrollSalaryGenerationService::class);
+
+        foreach ($employees as $employee) {
+            $dtrId = (int) ($employee->dtrid ?? 0);
+            if ($dtrId <= 0) {
+                continue;
+            }
+
+            $summary[$dtrId] ??= $this->emptyAttendance();
+            $summary[$dtrId]['days_present'] = $attendanceService->attendanceDays($dtrId, $from, $to);
         }
 
         foreach ($summary as $dtrId => $row) {
@@ -951,7 +1011,7 @@ class PayrollComplianceExportController extends Controller
 
     private function resolveCoverageDates(array $filters): array
     {
-        if (in_array($filters['payroll_coverage_type'] ?? 'cutoff', ['weekly', 'custom'], true)) {
+        if (! empty($filters['base_date_from']) && ! empty($filters['base_date_to'])) {
             return [(string) $filters['base_date_from'], (string) $filters['base_date_to']];
         }
 
@@ -974,23 +1034,39 @@ class PayrollComplianceExportController extends Controller
         $coverageType = $filters['payroll_coverage_type'] ?? 'cutoff';
         if ($coverageType === 'cutoff') {
             $query->where(function ($scope) use ($alias, $filters) {
-                $scope->where(function ($regular) use ($alias) {
-                    $regular->whereNull("{$alias}.payroll_coverage_type")
-                        ->orWhere("{$alias}.payroll_coverage_type", 'cutoff');
-                });
-
                 if (
-                    !empty($filters['base_date_from'])
-                    && !empty($filters['base_date_to'])
+                    ! empty($filters['base_date_from'])
+                    && ! empty($filters['base_date_to'])
                     && Schema::hasColumn('payrelease', 'payroll_coverage_from')
                     && Schema::hasColumn('payrelease', 'payroll_coverage_to')
                 ) {
+                    $scope->where(function ($regular) use ($alias, $filters) {
+                        $regular->where(function ($type) use ($alias) {
+                            $type->whereNull("{$alias}.payroll_coverage_type")
+                                ->orWhere("{$alias}.payroll_coverage_type", 'cutoff');
+                        })
+                            ->whereDate("{$alias}.payroll_coverage_from", $filters['base_date_from'])
+                            ->whereDate("{$alias}.payroll_coverage_to", $filters['base_date_to']);
+                    });
+
                     $scope->orWhere(function ($legacy) use ($alias, $filters) {
                         $legacy
                             ->where("{$alias}.payroll_coverage_type", 'custom')
                             ->whereDate("{$alias}.payroll_coverage_from", $filters['base_date_from'])
                             ->whereDate("{$alias}.payroll_coverage_to", $filters['base_date_to']);
                     });
+
+                    if (! empty($filters['coverage_run_legacy'])) {
+                        $scope->orWhere(function ($undatedLegacy) use ($alias) {
+                            $undatedLegacy
+                                ->whereNull("{$alias}.payroll_coverage_type")
+                                ->whereNull("{$alias}.payroll_coverage_from")
+                                ->whereNull("{$alias}.payroll_coverage_to");
+                        });
+                    }
+                } else {
+                    $scope->whereNull("{$alias}.payroll_coverage_type")
+                        ->orWhere("{$alias}.payroll_coverage_type", 'cutoff');
                 }
             });
 
@@ -1005,6 +1081,13 @@ class PayrollComplianceExportController extends Controller
 
         if (! empty($filters['base_date_to']) && Schema::hasColumn('payrelease', 'payroll_coverage_to')) {
             $query->whereDate("{$alias}.payroll_coverage_to", $filters['base_date_to']);
+        }
+    }
+
+    private function applyReleasedScope($query, string $alias = 'payrelease'): void
+    {
+        if (Schema::hasColumn('payrelease', 'payrel')) {
+            $query->where("{$alias}.payrel", 1);
         }
     }
 
@@ -1095,13 +1178,14 @@ class PayrollComplianceExportController extends Controller
         [$coverageStart, $coverageEnd] = $this->resolveCoverageDates($filters);
 
         return sprintf(
-            'period=%s, coverage_type=%s, coverage=%s to %s, branch=%s, department=%s',
+            'period=%s, coverage_type=%s, coverage=%s to %s, branch=%s, department=%s, account=%s',
             $this->periodLabel($filters),
             $this->coverageTypeLabel($filters['payroll_coverage_type']),
             $coverageStart,
             $coverageEnd,
             $this->branchLabel($filters['branch_id']),
-            $this->departmentLabel($filters['department_id'])
+            $this->departmentLabel($filters['department_id']),
+            $filters['account_group'] ?? 'All Accounts'
         );
     }
 

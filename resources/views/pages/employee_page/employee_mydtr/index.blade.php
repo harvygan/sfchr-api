@@ -14,7 +14,7 @@
         <div class="card-header bg-white border-0 pb-0 employee-mydtr-header">
             <div>
                 <h4 class="mb-1 fw-bold">My Evaluated DTR</h4>
-                <p class="text-muted mb-0">Preview your processed attendance by cutoff or full month, then print or download it as PDF.</p>
+                <p class="text-muted mb-0">Preview your latest evaluated attendance for a payroll cutoff or date range, then print or download it as PDF.</p>
             </div>
         </div>
 
@@ -22,7 +22,7 @@
             <div class="dtr-filters mb-3">
                 <div class="alert alert-info py-2 small mb-3">
                     <strong>Machine Logs</strong> are raw biometric/device punches.
-                    <strong>Evaluated DTR</strong> is your processed attendance after schedule, adjustments, grace period, leave, OB, and OT rules.
+                    This page shows the latest DTR evaluation saved by HR. Changes to schedules, grace period, adjustments, leave, OB, or OT appear after HR evaluates the affected period again.
                 </div>
                 <form id="employee-mydtr-filter-form" class="dtr-filter-grid">
                     <div class="dtr-filter-field">
@@ -48,10 +48,20 @@
                     <div class="dtr-filter-field">
                         <label for="type" class="form-label fw-semibold mb-1">Period</label>
                         <select id="type" name="type" class="form-select">
-                            <option value="1">15th</option>
-                            <option value="2">30th</option>
-                            <option value="3" selected>1 Month</option>
+                            <option value="1">15th Cut-Off</option>
+                            <option value="2">30th Cut-Off</option>
+                            <option value="3" selected>Full Month</option>
                         </select>
+                    </div>
+
+                    <div class="dtr-filter-field">
+                        <label for="base_from" class="form-label fw-semibold mb-1">Coverage From</label>
+                        <input id="base_from" name="base_from" type="date" class="form-control" required>
+                    </div>
+
+                    <div class="dtr-filter-field">
+                        <label for="base_to" class="form-label fw-semibold mb-1">Coverage To</label>
+                        <input id="base_to" name="base_to" type="date" class="form-control" required>
                     </div>
 
                     <div class="dtr-filter-field dtr-filter-actions">
@@ -92,7 +102,7 @@
                             <div class="row mb-1">
                                 <div class="col-12">
                                     <div class="dtr-line-wrap">
-                                        <span class="dtr-label">For the Month of:</span>
+                                        <span class="dtr-label">For the Period:</span>
                                         <span class="dtr-line-value" id="period-label-form"></span>
                                     </div>
                                 </div>
@@ -106,12 +116,16 @@
 
                             <div class="dtr-summary-inline mb-3">
                                 <div class="dtr-summary-chip">
-                                    <span class="dtr-summary-chip-label">Late / UT</span>
-                                    <strong id="summary-late-inline">0 min</strong>
+                                    <span class="dtr-summary-chip-label">Late</span>
+                                    <strong id="summary-late-inline">0</strong>
+                                </div>
+                                <div class="dtr-summary-chip">
+                                    <span class="dtr-summary-chip-label">Undertime</span>
+                                    <strong id="summary-undertime-inline">0</strong>
                                 </div>
                                 <div class="dtr-summary-chip">
                                     <span class="dtr-summary-chip-label">Overtime</span>
-                                    <strong id="summary-overtime-inline">0 min</strong>
+                                    <strong id="summary-overtime-inline">0</strong>
                                 </div>
                             </div>
 
@@ -177,5 +191,5 @@
         csrfToken: "{{ csrf_token() }}"
     };
 </script>
-<script src="{{ asset('js/employee_page/employee_mydtr/employee_mydtr.js') }}"></script>
+<script src="{{ asset('js/employee_page/employee_mydtr/employee_mydtr.js') }}?v={{ filemtime(public_path('js/employee_page/employee_mydtr/employee_mydtr.js')) }}"></script>
 @endpush

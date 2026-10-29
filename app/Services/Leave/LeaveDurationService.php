@@ -19,7 +19,9 @@ final class LeaveDurationService
     private const HALF_DAY_TYPES = [
         'Vacation Leave',
         'Sick Leave',
+        'Forced Leave',
         'Service Incentive Leave',
+        'Others',
     ];
 
     public function normalize(mixed $value): string
@@ -66,7 +68,7 @@ final class LeaveDurationService
 
         if ($this->isHalf($durationType) && ! in_array($leaveType, self::HALF_DAY_TYPES, true)) {
             throw ValidationException::withMessages([
-                'duration_type' => 'Half-day leave is available only for Vacation Leave, Sick Leave, and Service Incentive Leave.',
+                'duration_type' => 'Half-day leave is available for Vacation Leave, Sick Leave, Forced Leave, Service Incentive Leave, and Others.',
             ]);
         }
 

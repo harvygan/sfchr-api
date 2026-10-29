@@ -62,6 +62,8 @@
         </div>
       </div>
 
+      @include('pages.setup.leave_credit._module_tabs', ['section' => 'adjustments'])
+
       <h2 class="h6 mt-3 mb-2">Adjustment History</h2>
       <div class="leave-credit-table-shell adjustment-table-shell">
         <div class="leave-credit-table-responsive">
@@ -181,6 +183,5 @@ window.leaveCreditAdjustmentConfig = {
 };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
-<script src="{{ asset('js/setup/leave_credit_datatable_viewport.js') }}"></script>
 <script src="{{ asset('js/setup/leave_credit_adjustments.js') }}"></script>
 @endsection

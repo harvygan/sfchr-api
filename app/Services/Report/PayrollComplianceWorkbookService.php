@@ -261,24 +261,24 @@ class PayrollComplianceWorkbookService
             'B' => $row['employee_id'] ?? '', 'C' => $row['full_name'] ?? '', 'D' => $row['account_no'] ?? '',
             'E' => $row['department'] ?? '', 'F' => $row['position'] ?? '', 'G' => $row['tagging'] ?? '',
             'H' => $row['monthly_salary'] ?? 0, 'I' => $row['semi_monthly_salary'] ?? 0,
-            'J' => $row['daily_rate'] ?? 0, 'K' => $row['expected_days'] ?? 0,
+            'J' => $row['daily_rate'] ?? 0, 'K' => $row['expected_days'] ?? null,
             'L' => $row['days_present'] ?? 0, 'M' => $row['late_minutes'] ?? 0,
             'N' => -(float) ($row['late_deduction'] ?? 0), 'O' => $row['undertime_minutes'] ?? 0,
             'P' => -(float) ($row['undertime_deduction'] ?? 0), 'Q' => $row['paid_leave_days'] ?? 0,
             'R' => $row['paid_leave_amount'] ?? 0, 'S' => $row['total_paid_leaves'] ?? 0,
-            'T' => $row['remaining_leaves'] ?? 0, 'U' => $row['days_worked_adjustment'] ?? 0,
-            'V' => $row['days_worked_adjustment_amount'] ?? 0, 'W' => $basicNet,
+            'T' => $row['remaining_leaves'] ?? 0, 'U' => $row['days_worked_adjustment'] ?? null,
+            'V' => $row['days_worked_adjustment_amount'] ?? null, 'W' => $basicNet,
             'X' => $row['overtime_hours'] ?? 0, 'Y' => $row['regular_overtime'] ?? 0,
-            'Z' => $row['rest_day_overtime_hours'] ?? 0,
+            'Z' => $row['rest_day_overtime_hours'] ?? null,
             'AA' => ((float) ($row['rest_day_overtime'] ?? 0) + (float) ($row['rest_day_duty'] ?? 0)),
-            'AB' => $row['regular_holiday_days'] ?? 0, 'AC' => $row['regular_holiday'] ?? 0,
-            'AD' => $row['regular_holiday_overtime_hours'] ?? 0, 'AE' => $row['regular_holiday_overtime'] ?? 0,
-            'AF' => $row['special_holiday_days'] ?? 0, 'AG' => $row['special_holiday'] ?? 0,
-            'AH' => $row['special_holiday_overtime_hours'] ?? 0, 'AI' => $row['special_holiday_overtime'] ?? 0,
-            'AJ' => $row['regular_holiday_rest_day_days'] ?? 0, 'AK' => $row['regular_holiday_rest_day'] ?? 0,
-            'AL' => $row['special_holiday_rest_day_days'] ?? 0, 'AM' => $row['special_holiday_rest_day'] ?? 0,
-            'AN' => $row['night_shift_hours'] ?? 0, 'AO' => $row['night_shift'] ?? 0,
-            'AP' => $row['night_shift_overtime_hours'] ?? 0, 'AQ' => $row['night_shift_overtime'] ?? 0,
+            'AB' => $row['regular_holiday_days'] ?? null, 'AC' => $row['regular_holiday'] ?? 0,
+            'AD' => $row['regular_holiday_overtime_hours'] ?? null, 'AE' => $row['regular_holiday_overtime'] ?? 0,
+            'AF' => $row['special_holiday_days'] ?? null, 'AG' => $row['special_holiday'] ?? 0,
+            'AH' => $row['special_holiday_overtime_hours'] ?? null, 'AI' => $row['special_holiday_overtime'] ?? 0,
+            'AJ' => $row['regular_holiday_rest_day_days'] ?? null, 'AK' => $row['regular_holiday_rest_day'] ?? 0,
+            'AL' => $row['special_holiday_rest_day_days'] ?? null, 'AM' => $row['special_holiday_rest_day'] ?? 0,
+            'AN' => $row['night_shift_hours'] ?? null, 'AO' => $row['night_shift'] ?? 0,
+            'AP' => $row['night_shift_overtime_hours'] ?? null, 'AQ' => $row['night_shift_overtime'] ?? 0,
             'AR' => $row['service_charge'] ?? 0, 'AS' => $row['meal_allowance'] ?? 0,
             'AT' => ((float) ($row['adjustment'] ?? 0) + (float) ($row['benefits'] ?? 0) + (float) ($row['other_earnings'] ?? 0)),
             'AV' => -(float) ($row['sss'] ?? 0), 'AW' => -(float) ($row['philhealth'] ?? 0),
@@ -303,11 +303,13 @@ class PayrollComplianceWorkbookService
             if ($column === 'AU') {
                 $cells[] = $this->formulaCell($cell, "SUM(W{$rowNumber},Y{$rowNumber},AA{$rowNumber},AC{$rowNumber},AE{$rowNumber},AG{$rowNumber},AI{$rowNumber},AK{$rowNumber},AM{$rowNumber},AO{$rowNumber},AQ{$rowNumber}:AT{$rowNumber})", $style);
             } elseif ($column === 'BH') {
-                $cells[] = $this->formulaCell($cell, "SUM(AU{$rowNumber}:BG{$rowNumber})", $style);
+                $cells[] = $this->formulaCell($cell, "SUM(AU{$rowNumber}:BG{$rowNumber},BI{$rowNumber})", $style);
             } elseif (in_array($column, ['B', 'C', 'D', 'E', 'F', 'G'], true)) {
                 $cells[] = $this->inlineCell($cell, (string) ($values[$column] ?? ''), $style);
             } elseif (in_array($column, ['S', 'T'], true) && $values[$column] === null) {
                 $cells[] = $this->inlineCell($cell, 'Not Initialized', $style);
+            } elseif ($values[$column] === null) {
+                $cells[] = $this->inlineCell($cell, '-', $style);
             } else {
                 $cells[] = $this->numberCell($cell, (float) ($values[$column] ?? 0), $style);
             }
@@ -332,10 +334,16 @@ class PayrollComplianceWorkbookService
     {
         $cells = [$this->inlineCell('F' . $rowNumber, 'TOTAL', 266)];
         foreach (self::NUMERIC_COLUMNS as $column) {
-            if ($dataCount === 0) {
-                $cells[] = $this->numberCell($column . $rowNumber, 0, 267);
+            if (in_array($column, ['H', 'I', 'J'], true)) {
+                $cells[] = $this->inlineCell($column . $rowNumber, '-', 267);
+            } elseif ($dataCount === 0) {
+                $cells[] = $this->inlineCell($column . $rowNumber, '-', 267);
             } else {
-                $cells[] = $this->formulaCell($column . $rowNumber, "SUBTOTAL(9,{$column}10:{$column}{$dataEnd})", 267);
+                $cells[] = $this->formulaCell(
+                    $column . $rowNumber,
+                    "IF(COUNT({$column}10:{$column}{$dataEnd})=0,\"-\",SUBTOTAL(9,{$column}10:{$column}{$dataEnd}))",
+                    267
+                );
             }
         }
 

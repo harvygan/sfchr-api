@@ -222,6 +222,82 @@
     letter-spacing: 0.12em;
 }
 
+.empdash-salary-card__heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.empdash-salary-toggle {
+    display: inline-grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    flex: 0 0 auto;
+    padding: 0;
+    color: rgba(255, 255, 255, 0.9);
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.empdash-salary-toggle:hover,
+.empdash-salary-toggle:focus-visible {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.22);
+    border-color: rgba(255, 255, 255, 0.38);
+}
+
+.empdash-salary-toggle:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+}
+
+.empdash-salary-toggle:active {
+    transform: scale(0.96);
+}
+
+.empdash-salary-toggle i {
+    transition: transform 180ms ease, opacity 180ms ease;
+}
+
+.empdash-salary-toggle[aria-pressed="true"] i {
+    transform: scale(1.12);
+}
+
+.empdash-salary.is-changing,
+.empdash-salary-card__meta.is-changing {
+    animation: empdash-salary-value-change 240ms ease both;
+}
+
+@keyframes empdash-salary-value-change {
+    from {
+        opacity: 0.35;
+        filter: blur(5px);
+        transform: translateY(3px);
+    }
+
+    to {
+        opacity: 1;
+        filter: blur(0);
+        transform: translateY(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .empdash-salary-toggle i {
+        transition: none;
+    }
+
+    .empdash-salary.is-changing,
+    .empdash-salary-card__meta.is-changing {
+        animation: none;
+    }
+}
+
 .empdash-salary {
     display: block;
     font-size: clamp(1.8rem, 3vw, 2.8rem);

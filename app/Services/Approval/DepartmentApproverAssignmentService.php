@@ -108,8 +108,18 @@ final class DepartmentApproverAssignmentService
         if ((clone $query)->where('priority', (int) $data['priority'])->exists()) {
             throw ValidationException::withMessages(['priority' => 'That priority already has an overlapping assignment for this Branch and Department.']);
         }
-        if ((clone $query)->where('approver_employee_id', (int) $data['approver_employee_id'])->exists()) {
-            throw ValidationException::withMessages(['approver_employee_id' => 'The employee already has an overlapping priority assignment for this Branch and Department.']);
+        $sameApproverAssignments = (clone $query)
+            ->where('approver_employee_id', (int) $data['approver_employee_id'])
+            ->get(['priority']);
+        if ($sameApproverAssignments->isNotEmpty()) {
+            $newPriority = (int) $data['priority'];
+            $isPrimaryAndBackupPair = $sameApproverAssignments->count() === 1
+                && (($newPriority === 1 && (int) $sameApproverAssignments->first()->priority > 1)
+                    || ($newPriority > 1 && (int) $sameApproverAssignments->first()->priority === 1));
+
+            if (! $isPrimaryAndBackupPair) {
+                throw ValidationException::withMessages(['approver_employee_id' => 'An employee may be assigned as both the Primary and one Backup Approver for the same Branch and Department.']);
+            }
         }
     }
 }

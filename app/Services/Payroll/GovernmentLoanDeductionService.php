@@ -257,13 +257,13 @@ final class GovernmentLoanDeductionService
         });
     }
 
-    public function reverseForPayrollRun(string $payrollRunKey, int $employeeId): void
+    public function reverseForPayrollRun(string $payrollRunKey, int $employeeId, ?string $reversalRemark = null): void
     {
         if ($payrollRunKey === '' || ! $this->schemaReady()) {
             return;
         }
 
-        DB::transaction(function () use ($payrollRunKey, $employeeId): void {
+        DB::transaction(function () use ($payrollRunKey, $employeeId, $reversalRemark): void {
             $transactions = GovernmentLoanTransaction::query()
                 ->where('employee_id', $employeeId)
                 ->where('payroll_run_key', $payrollRunKey)
@@ -296,7 +296,7 @@ final class GovernmentLoanDeductionService
                         'coverage_to' => $transaction->coverage_to,
                         'reversal_of_id' => $transaction->id,
                         'balance_after' => null,
-                        'remarks' => 'Draft payroll regeneration reversal.',
+                        'remarks' => $reversalRemark ?? 'Draft payroll regeneration reversal.',
                     ],
                 );
             }

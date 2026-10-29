@@ -65,19 +65,10 @@
   align-items:center;
 }
 
-.leave-tab-nav .nav-link{
-  border:0;
-  border-bottom:2px solid transparent;
-  color:#64748b;
-  font-weight:600;
-  padding:.8rem 1rem;
-  white-space:nowrap;
-}
-
-.leave-tab-nav .nav-link.active{
-  color:#0f172a;
-  border-bottom-color:#0d6efd;
-  background:transparent;
+.leave-tab-nav{
+  flex:0 0 auto;
+  margin-bottom:14px;
+  border-bottom-color:#dee2e6;
 }
 
 /* =========================================

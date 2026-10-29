@@ -225,7 +225,7 @@ class EmployeeRetentionDeductionService
         });
     }
 
-    public function reverseTransactionsByIds(Collection|array $transactionIds, ?int $actorUserId = null): void
+    public function reverseTransactionsByIds(Collection|array $transactionIds, ?int $actorUserId = null, ?string $reversalContext = null): void
     {
         $actorUserId ??= Auth::id();
         $transactionIds = collect($transactionIds)
@@ -238,7 +238,7 @@ class EmployeeRetentionDeductionService
             return;
         }
 
-        DB::transaction(function () use ($transactionIds, $actorUserId) {
+        DB::transaction(function () use ($transactionIds, $actorUserId, $reversalContext) {
             $postedRows = EmployeeRetentionTransaction::query()
                 ->whereIn('id', $transactionIds->all())
                 ->where('transaction_type', EmployeeRetentionTransaction::TYPE_PAYROLL_DEDUCTION)
@@ -260,11 +260,10 @@ class EmployeeRetentionDeductionService
                     employeeId: (int) $posted->employee_id,
                     type: EmployeeRetentionTransaction::TYPE_REVERSAL,
                     amount: -1 * round((float) $posted->amount, 2),
-                    remarks: sprintf(
-                        'Reversed retention payroll deduction during flexible payroll regeneration: transaction_id=%d.',
-                        (int) $posted->id
-                    ),
-                    sourceType: 'payroll_regeneration',
+                    remarks: $reversalContext === 'payroll_unrelease'
+                        ? sprintf('Reversed retention payroll deduction during payroll unrelease: transaction_id=%d.', (int) $posted->id)
+                        : sprintf('Reversed retention payroll deduction during flexible payroll regeneration: transaction_id=%d.', (int) $posted->id),
+                    sourceType: $reversalContext === 'payroll_unrelease' ? 'payroll_unrelease' : 'payroll_regeneration',
                     referenceNo: $reversalReference,
                     payrollMonth: (int) $posted->payroll_month,
                     payrollYear: (int) $posted->payroll_year,
@@ -283,6 +282,29 @@ class EmployeeRetentionDeductionService
                 }
             }
         });
+    }
+
+    public function reverseForPayrollRun(string $payrollRunKey, int $employeeId, ?int $actorUserId = null): void
+    {
+        $payrollRunKey = trim($payrollRunKey);
+        if ($payrollRunKey === '') {
+            throw new \LogicException('A payroll run key is required to reverse Retention deductions safely.');
+        }
+
+        $transactionIds = EmployeeRetentionTransaction::query()
+            ->where('employee_id', $employeeId)
+            ->where('payroll_run_key', $payrollRunKey)
+            ->where('transaction_type', EmployeeRetentionTransaction::TYPE_PAYROLL_DEDUCTION)
+            ->whereNotExists(function ($query): void {
+                $query->select(DB::raw(1))
+                    ->from('employee_retention_transactions as reversal')
+                    ->where('reversal.transaction_type', EmployeeRetentionTransaction::TYPE_REVERSAL)
+                    ->whereRaw("reversal.reference_no = CONCAT('reversal:', employee_retention_transactions.id)");
+            })
+            ->lockForUpdate()
+            ->pluck('id');
+
+        $this->reverseTransactionsByIds($transactionIds, $actorUserId, 'payroll_unrelease');
     }
 
     public function reverseForPayrollScope(Collection|array $employeeIds, int $month, int $year, int $period, ?int $actorUserId = null, ?string $payrollRunKey = null): void

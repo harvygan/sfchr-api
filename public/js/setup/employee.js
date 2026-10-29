@@ -378,6 +378,7 @@ function initModalSelect2() {
   const $dept = $('#EmployeeForm select[name="department"]');
   const $pos = $('#EmployeeForm select[name="empos"]');
   const $rem = $('#EmployeeForm select[name="emremark"]');
+  const $account = $('#EmployeeForm select[name="account_group"]');
   const $tax = $('#EmployeeForm select[name="taxexemp"]');
   const $status = $('#EmployeeForm select[name="cstatus"]');
   const $employeeType = $('#EmployeeForm select[name="employee_type"]');
@@ -387,6 +388,7 @@ function initModalSelect2() {
   if ($dept.length && !$dept.hasClass('select2-hidden-accessible')) $dept.select2(modalS2);
   if ($pos.length && !$pos.hasClass('select2-hidden-accessible')) $pos.select2(modalS2);
   if ($rem.length && !$rem.hasClass('select2-hidden-accessible')) $rem.select2(modalS2);
+  if ($account.length && !$account.hasClass('select2-hidden-accessible')) $account.select2({ ...modalS2, placeholder: 'Select Account', allowClear: true });
   if ($tax.length && !$tax.hasClass('select2-hidden-accessible')) $tax.select2(modalS2);
   if ($status.length && !$status.hasClass('select2-hidden-accessible')) $status.select2(modalS2);
   if ($employeeType.length && !$employeeType.hasClass('select2-hidden-accessible')) $employeeType.select2({ ...modalS2, minimumResultsForSearch: Infinity });
@@ -905,6 +907,7 @@ function resetEmployeeFormUI() {
   $('#EmployeeForm select[name="department"]').val('').trigger('change');
   $('#EmployeeForm select[name="empos"]').val('').trigger('change');
   $('#EmployeeForm select[name="emremark"]').val('').trigger('change');
+  $('#EmployeeForm select[name="account_group"]').val('').trigger('change');
   $('#EmployeeForm select[name="taxexemp"]').val('').trigger('change');
   $('#EmployeeForm select[name="sex"]').val('').trigger('change');
   $('#EmployeeForm select[name="cstatus"]').val('').trigger('change');
@@ -1505,6 +1508,7 @@ function editEmployee(id) {
       $('#EmployeeForm select[name="department"]').val(String(emp.dept ?? '')).trigger('change');
       $('#EmployeeForm select[name="empos"]').val(String(emp.empos ?? '')).trigger('change');
       $('#EmployeeForm select[name="emremark"]').val(String(emp.emremark ?? '')).trigger('change');
+      $('#EmployeeForm select[name="account_group"]').val(String(emp.account_group ?? '')).trigger('change');
 
       $('#EmployeeForm input[name="active"]').prop('checked', String(emp.emrem) === '1');
       fillResignationInfoCard(emp);

@@ -5,7 +5,6 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/setup/leave_credit_administration.css') }}?v={{ filemtime(public_path('css/setup/leave_credit_administration.css')) }}">
 <style>
-  .dt-scroll-body { overflow-x: auto !important; overflow-y: auto !important; }
   #leaveCreditPolicyOverrides .override-employee { min-width: 210px; }
   #leaveCreditPolicyOverrides .override-policy { min-width: 190px; }
   #leaveCreditPolicyOverrides .override-year { min-width: 125px; }
@@ -53,6 +52,7 @@
           </div>
         </div>
       </div>
+      @include('pages.setup.leave_credit._module_tabs', ['section' => 'overrides'])
       <div class="leave-credit-table-shell override-table-shell">
         <div class="leave-credit-table-responsive">
           <div class="leave-credit-table-scroll">
@@ -128,6 +128,5 @@ window.leaveCreditPolicyOverrideConfig = {
 };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}"></script>
-<script src="{{ asset('js/setup/leave_credit_datatable_viewport.js') }}"></script>
 <script src="{{ asset('js/setup/leave_credit_policy_overrides.js') }}"></script>
 @endsection
