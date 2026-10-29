@@ -38,18 +38,23 @@ class OvertimePrintService
 
     public function requestPayload(Ovtimereq $request): array
     {
-        $request->loadMissing(['employee.position', 'employee.branchDetail', 'employeeByDtr.position', 'employeeByDtr.branchDetail', 'notedBy', 'approvedBy', 'segments']);
+        $request->loadMissing(['employee.position', 'employee.branchDetail', 'employeeByDtr.position', 'employeeByDtr.branchDetail', 'notedBy.position', 'approvedBy.position', 'segments']);
         $employee = $request->employee ?: $request->employeeByDtr;
         abort_if(!$employee, 404, 'Employee record not found.');
         $settings = $this->settings((int) $employee->branch);
         $rows = $this->requestRows($request);
+        $approver = $request->department_approver_source !== null ? $request->notedBy : $request->approvedBy;
+        $defaultApproverPosition = $request->department_approver_source !== null
+            ? 'DEPARTMENT APPROVER'
+            : ($settings->request_template_type === 'template_a' ? 'GENERAL MANAGER' : 'OPERATIONS MANAGER');
+        $approverPosition = PrintApproverPosition::label($approver, $defaultApproverPosition);
 
-        return compact('request', 'employee', 'settings', 'rows');
+        return compact('request', 'employee', 'settings', 'rows', 'approverPosition');
     }
 
     public function claimPayload(Ovtimereq $request): array
     {
-        $request->loadMissing(['employee.position', 'employee.branchDetail', 'employeeByDtr.position', 'employeeByDtr.branchDetail', 'overtimeRecords', 'notedBy', 'approvedBy']);
+        $request->loadMissing(['employee.position', 'employee.branchDetail', 'employeeByDtr.position', 'employeeByDtr.branchDetail', 'overtimeRecords', 'notedBy.position', 'approvedBy.position']);
         $employee = $request->employee ?: $request->employeeByDtr;
         abort_if(!$employee, 404, 'Employee record not found.');
         $settings = $this->settings((int) $employee->branch);
@@ -60,8 +65,13 @@ class OvertimePrintService
             'hours' => number_format((float) ($row->nohrs ?? 0), 2),
         ])->values();
         $totalHours = number_format((float) $request->overtimeRecords->sum('nohrs'), 2);
+        $approver = $request->department_approver_source !== null ? $request->notedBy : $request->approvedBy;
+        $defaultApproverPosition = $request->department_approver_source !== null
+            ? 'DEPARTMENT APPROVER'
+            : ($settings->request_template_type === 'template_a' ? 'GENERAL MANAGER' : 'OPERATIONS MANAGER');
+        $approverPosition = PrintApproverPosition::label($approver, $defaultApproverPosition);
 
-        return compact('request', 'employee', 'settings', 'rows', 'totalHours');
+        return compact('request', 'employee', 'settings', 'rows', 'totalHours', 'approverPosition');
     }
 
     private function requestRows(Ovtimereq $request): array

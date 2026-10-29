@@ -53,9 +53,9 @@ class CashAdvancePrintService
         $cashAdvance->loadMissing([
             'employee.position',
             'employee.branchDetail',
-            'operationsManager',
-            'approvedByEmployee',
-            'departmentApprover',
+            'operationsManager.position',
+            'approvedByEmployee.position',
+            'departmentApprover.position',
             'approvedBy',
             'employeeAccountCharge',
             'employeeAccountCharge.schedules',
@@ -63,6 +63,8 @@ class CashAdvancePrintService
 
         $settings = $this->settings();
         $employee = $cashAdvance->employee;
+        $signingApprover = $cashAdvance->departmentApprover
+            ?: ($cashAdvance->operationsManager ?: $cashAdvance->approvedByEmployee);
         $existingBalance = $cashAdvance->existing_balance_amount;
 
         if ($existingBalance === null) {
@@ -101,6 +103,10 @@ class CashAdvancePrintService
             'approved_by_department' => $cashAdvance->departmentApprover?->full_name ?? '',
             'approved_by' => $cashAdvance->departmentApprover?->full_name
                 ?: ($cashAdvance->operationsManager?->full_name ?? $cashAdvance->approvedByEmployee?->full_name ?? ''),
+            'approved_by_position' => PrintApproverPosition::label(
+                $signingApprover,
+                $settings->approved_by_label ?: 'OPERATIONS MANAGER'
+            ),
             'noted_by' => 'AR. ARMANDO S. TAN / EDINA L. TAN',
             'employee_signature_url' => $cashAdvance->employee_signature_path
                 ? asset('storage/' . ltrim($cashAdvance->employee_signature_path, '/'))

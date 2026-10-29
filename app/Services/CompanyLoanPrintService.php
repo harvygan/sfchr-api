@@ -50,8 +50,8 @@ class CompanyLoanPrintService
         $loan->loadMissing([
             'employee.position',
             'employee.branchDetail',
-            'departmentApprover',
-            'departmentApprovedBy',
+            'departmentApprover.position',
+            'departmentApprovedBy.position',
             'approvedByUser',
         ]);
 
@@ -89,6 +89,10 @@ class CompanyLoanPrintService
             'approved_by' => $loan->departmentApprovedBy?->full_name
                 ?: $loan->departmentApprover?->full_name
                 ?: '',
+            'approved_by_position' => PrintApproverPosition::label(
+                $loan->departmentApprovedBy ?: $loan->departmentApprover,
+                $settings->approved_by_label ?: 'DEPARTMENT APPROVER'
+            ),
         ];
     }
 

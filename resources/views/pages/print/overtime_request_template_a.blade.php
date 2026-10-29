@@ -20,7 +20,7 @@
         <div class="ot-timeout"><b>TIME OUT:</b><span>{{ ($request->ot_end_at ?: $request->pmout ?: $request->amout) ? \Carbon\Carbon::parse($request->ot_end_at ?: $request->pmout ?: $request->amout)->format('h:i A') : '' }}</span></div>
         @include('pages.print.partials.overtime_signature', [
             'name' => $request->department_approver_source !== null ? $request->notedBy?->full_name : $request->approvedBy?->full_name,
-            'position' => $request->department_approver_source !== null ? 'DEPARTMENT APPROVER' : 'GENERAL MANAGER',
+            'position' => $approverPosition,
         ])
     </section>
     @if($loop->even || $loop->last)</main>@endif

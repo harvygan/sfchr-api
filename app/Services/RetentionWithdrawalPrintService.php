@@ -51,8 +51,8 @@ class RetentionWithdrawalPrintService
         $relations = [
             'employee.position',
             'employee.branchDetail',
-            'operationsManager',
-            'departmentApprover',
+            'operationsManager.position',
+            'departmentApprover.position',
             'approver',
         ];
         $hasSourceColumn = Schema::hasTable('employee_retention_withdrawal_requests')
@@ -160,6 +160,10 @@ class RetentionWithdrawalPrintService
             ],
             'verified_by' => $withdrawal->approver?->fullname ?? '',
             'operations_manager' => $withdrawal->departmentApprover?->full_name ?? $withdrawal->operationsManager?->full_name ?? '',
+            'operations_manager_position' => PrintApproverPosition::label(
+                $withdrawal->departmentApprover ?: $withdrawal->operationsManager,
+                'DEPARTMENT APPROVER'
+            ),
             'noted_by' => 'AR. ARMANDO S. TAN / EDINA L. TAN',
         ];
     }

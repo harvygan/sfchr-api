@@ -58,15 +58,17 @@ class OfficialBusinessPrintService
             'employee.department',
             'employee.position',
             'employee.branchDetail',
-            'notedEmployee',
+            'notedEmployee.position',
             'dailyRecords',
             'officialBusinessItineraries',
         ]);
 
         $employee = $officialBusiness->employee;
-        $approvedByRoleLabel = filled($settings->operations_manager_name)
-            ? $settings->operations_manager_name
-            : 'OPERATIONS MANAGER';
+        $approver = $officialBusiness->notedEmployee;
+        $approvedByRoleLabel = PrintApproverPosition::label(
+            $approver,
+            filled($settings->operations_manager_name) ? $settings->operations_manager_name : 'OPERATIONS MANAGER'
+        );
         $approvedBySignatureCaption = $settings->operations_manager_signature_label
             ?: 'Signature Over Printed Name';
 

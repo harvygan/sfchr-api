@@ -17,7 +17,7 @@ class EmployeeRetentionFilingPrintService
 
     public function buildPayload(EmployeeRetentionRequest $request): array
     {
-        $request->loadMissing(['employee.branchDetail', 'employee.position', 'operationsManager', 'departmentApprover', 'periodSelections', 'approvedSetting.periodSelections']);
+        $request->loadMissing(['employee.branchDetail', 'employee.position', 'operationsManager.position', 'departmentApprover.position', 'periodSelections', 'approvedSetting.periodSelections']);
         $settings = $this->retentionPrintService->settings();
         $coverageType = $request->payroll_coverage_type ?: ($request->deduction_frequency === 'weekly' ? 'weekly' : 'cutoff');
         $calculator = app(RetentionScheduleCalculator::class);
@@ -30,6 +30,8 @@ class EmployeeRetentionFilingPrintService
             : ($coverageType === 'whole_month'
                 ? '15th & 30th of the Month'
                 : (count($selectedLabels) > 1 ? '15th & 30th of the Month' : ($selectedLabels[0] ?? '')));
+        $signingApprover = $request->departmentApprover
+            ?: (blank($request->operations_manager_snapshot) ? $request->operationsManager : null);
 
         return [
             'request' => $request,
@@ -67,7 +69,10 @@ class EmployeeRetentionFilingPrintService
             ],
             'signatories' => [
                 'approved_by' => $request->departmentApprover?->full_name ?: ($request->operations_manager_snapshot ?: ($request->operationsManager?->full_name ?: 'Department Approver')),
-                'approved_by_label' => $settings->rrf_approved_by_label ?: 'OPERATIONS MANAGER',
+                'approved_by_label' => PrintApproverPosition::label(
+                    $signingApprover,
+                    $settings->rrf_approved_by_label ?: 'OPERATIONS MANAGER'
+                ),
                 'approved_by_signature_label' => $settings->rrf_approved_by_signature_label ?: ($settings->noted_by_signature_label ?: 'Signature over Printed Name'),
                 'operations_manager' => $request->departmentApprover?->full_name ?: ($request->operations_manager_snapshot ?: ($request->operationsManager?->full_name ?: 'Department Approver')),
                 'operations_manager_status' => $request->operations_manager_status,

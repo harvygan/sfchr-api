@@ -18,7 +18,7 @@ final class GeneralChargeAtdPrintService
         $request->loadMissing([
             'employee.department',
             'employee.position',
-            'departmentApprover',
+            'departmentApprover.position',
             'accountCharge.schedules',
         ]);
 
@@ -102,7 +102,10 @@ final class GeneralChargeAtdPrintService
             'signatories' => [
                 'employee_label' => $settings->atd_employee_label ?: 'Employee',
                 'employee_signature_label' => $settings->atd_employee_signature_label ?: 'Signature over Printed Name',
-                'noted_by_label' => $settings->atd_noted_by_label ?: 'DEPARTMENT APPROVER',
+                'noted_by_label' => PrintApproverPosition::label(
+                    $request->departmentApprover,
+                    $settings->atd_noted_by_label ?: 'DEPARTMENT APPROVER'
+                ),
                 'noted_by_signature_label' => $settings->atd_noted_by_signature_label ?: 'Signature over Printed Name',
                 'noted_by' => $approver,
                 'operations_manager' => $approver,

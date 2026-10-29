@@ -35,10 +35,15 @@ class TravelPassPrintService {
     public function payload(TravelPass $pass): array {
         $pass->load(['employee.position', 'employee.branchDetail', 'branch', 'operationsManager.position', 'departmentApprover.position', 'passengers']);
         $s = $this->settings((int) $pass->branch_id);
+        $approver = $pass->departmentApprover ?: $pass->operationsManager;
+        $approvedByPosition = PrintApproverPosition::label(
+            $approver,
+            $s->approved_by_position ?: 'OPERATIONS MANAGER'
+        );
         $rows = $pass->passengers->values();
         while ($rows->count() < 5) {
             $rows->push(null);
         }
-        return compact('pass', 's', 'rows');
+        return compact('pass', 's', 'rows', 'approvedByPosition');
     }
 }
