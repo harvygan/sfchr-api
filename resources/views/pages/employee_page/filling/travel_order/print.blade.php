@@ -309,13 +309,13 @@
             </td>
             <td width="33%">
                 <div class="section-label text-left">Checked by Department Approver:</div>
-                <div class="signature-name">{{ $travelOrder->notedEmployee?->full_name ?? '' }}</div>
-                <div>{{ \App\Services\PrintApproverPosition::label($travelOrder->notedEmployee, 'Name/Position') }}</div>
+                <div class="signature-name">{{ $checkedByApprover?->full_name ?? '' }}</div>
+                <div>{{ \App\Services\PrintApproverPosition::label($checkedByApprover, 'Name/Position') }}</div>
             </td>
             <td width="34%">
                 <div class="section-label text-left">Approved by Manager / GM:</div>
-                <div class="signature-name">{{ $travelOrder->approvedBy?->full_name ?? '' }}</div>
-                <div>{{ \App\Services\PrintApproverPosition::label($travelOrder->approvedBy, 'Name/Position') }}</div>
+                <div class="signature-name">{{ $managerApprover?->full_name ?? '' }}</div>
+                <div>{{ \App\Services\PrintApproverPosition::label($managerApprover, 'Name/Position') }}</div>
             </td>
         </tr>
     </table>

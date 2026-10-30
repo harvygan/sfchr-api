@@ -43,13 +43,13 @@ class OvertimePrintService
         abort_if(!$employee, 404, 'Employee record not found.');
         $settings = $this->settings((int) $employee->branch);
         $rows = $this->requestRows($request);
-        $approver = $request->department_approver_source !== null ? $request->notedBy : $request->approvedBy;
+        $approver = $this->resolveApprover($request);
         $defaultApproverPosition = $request->department_approver_source !== null
             ? 'DEPARTMENT APPROVER'
             : ($settings->request_template_type === 'template_a' ? 'GENERAL MANAGER' : 'OPERATIONS MANAGER');
         $approverPosition = PrintApproverPosition::label($approver, $defaultApproverPosition);
 
-        return compact('request', 'employee', 'settings', 'rows', 'approverPosition');
+        return compact('request', 'employee', 'settings', 'rows', 'approver', 'approverPosition');
     }
 
     public function claimPayload(Ovtimereq $request): array
@@ -65,13 +65,46 @@ class OvertimePrintService
             'hours' => number_format((float) ($row->nohrs ?? 0), 2),
         ])->values();
         $totalHours = number_format((float) $request->overtimeRecords->sum('nohrs'), 2);
-        $approver = $request->department_approver_source !== null ? $request->notedBy : $request->approvedBy;
+        $approver = $this->resolveClaimApprover($request);
         $defaultApproverPosition = $request->department_approver_source !== null
             ? 'DEPARTMENT APPROVER'
             : ($settings->request_template_type === 'template_a' ? 'GENERAL MANAGER' : 'OPERATIONS MANAGER');
         $approverPosition = PrintApproverPosition::label($approver, $defaultApproverPosition);
 
-        return compact('request', 'employee', 'settings', 'rows', 'totalHours', 'approverPosition');
+        return compact('request', 'employee', 'settings', 'rows', 'totalHours', 'approver', 'approverPosition');
+    }
+
+    private function resolveApprover(Ovtimereq $request): ?object
+    {
+        if ($request->department_approver_source !== null) {
+            return $this->loggedApprover($request)
+                ?: $request->approvedBy
+                ?: $request->notedBy;
+        }
+
+        return $this->loggedApprover($request) ?: $request->approvedBy;
+    }
+
+    private function loggedApprover(Ovtimereq $request): ?object
+    {
+        return app(FilingApproverAuditResolver::class)->latestActor(
+            'overtime_request_approval',
+            'approve',
+            'Approved employee overtime request: id=' . (int) $request->id . ',%'
+        );
+    }
+
+    private function resolveClaimApprover(Ovtimereq $request): ?object
+    {
+        if ((string) ($request->hrrecclaim ?? '0') === '1') {
+            return app(FilingApproverAuditResolver::class)->latestActor(
+                'overtime_claim_approval',
+                'approve',
+                'Approved overtime claim: claim_id=' . (int) $request->id . ',%'
+            ) ?: $this->resolveApprover($request);
+        }
+
+        return $this->resolveApprover($request);
     }
 
     private function requestRows(Ovtimereq $request): array

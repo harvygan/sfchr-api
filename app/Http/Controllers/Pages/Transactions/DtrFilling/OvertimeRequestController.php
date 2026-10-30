@@ -102,7 +102,7 @@ class OvertimeRequestController extends Controller
                     'purpose'        => $row->purpose ?? '',
                     'target'         => $row->targetacc ?? '',
                     'approver'       => $row->department_approver_source !== null
-                        ? ($row->notedBy?->full_name ?? '')
+                        ? ($row->approvedBy?->full_name ?? $row->notedBy?->full_name ?? '')
                         : ($row->approvedBy?->full_name ?? ''),
                     'am_in'          => $this->normalizeTime($row->amin),
                     'am_out'         => $this->normalizeTime($row->amout),
@@ -168,7 +168,7 @@ class OvertimeRequestController extends Controller
                     'purpose'        => $row->purpose ?? '',
                     'target'         => $row->targetacc ?? '',
                     'approver'       => $row->department_approver_source !== null
-                        ? ($row->notedBy?->full_name ?? '')
+                        ? ($row->approvedBy?->full_name ?? $row->notedBy?->full_name ?? '')
                         : ($row->approvedBy?->full_name ?? ''),
                     'am_in'          => $this->normalizeTime($row->amin),
                     'am_out'         => $this->normalizeTime($row->amout),

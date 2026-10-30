@@ -53,6 +53,7 @@ class RetentionWithdrawalPrintService
             'employee.branchDetail',
             'operationsManager.position',
             'departmentApprover.position',
+            'operationsManagerActionUser.employee.position',
             'approver',
         ];
         $hasSourceColumn = Schema::hasTable('employee_retention_withdrawal_requests')
@@ -113,6 +114,13 @@ class RetentionWithdrawalPrintService
             ? number_format((float) $retentionSetting?->deduction_percentage, 2) . '% of Gross Income'
             : ($retentionSetting ? number_format((float) $retentionSetting->deduction_amount, 2) : '');
 
+        $actualDepartmentApprover = $withdrawal->operations_manager_status === EmployeeRetentionWithdrawalRequest::MANAGER_STATUS_APPROVED
+            ? app(FilingApproverAuditResolver::class)->employeeForUser($withdrawal->operationsManagerActionUser)
+            : null;
+        $signingApprover = $actualDepartmentApprover
+            ?: $withdrawal->departmentApprover
+            ?: $withdrawal->operationsManager;
+
         return [
             'withdrawal' => $withdrawal,
             'settings' => $settings,
@@ -159,9 +167,9 @@ class RetentionWithdrawalPrintService
                 'deduction' => $deductionLabel,
             ],
             'verified_by' => $withdrawal->approver?->fullname ?? '',
-            'operations_manager' => $withdrawal->departmentApprover?->full_name ?? $withdrawal->operationsManager?->full_name ?? '',
+            'operations_manager' => $signingApprover?->full_name ?? '',
             'operations_manager_position' => PrintApproverPosition::label(
-                $withdrawal->departmentApprover ?: $withdrawal->operationsManager,
+                $signingApprover,
                 'DEPARTMENT APPROVER'
             ),
             'noted_by' => 'AR. ARMANDO S. TAN / EDINA L. TAN',

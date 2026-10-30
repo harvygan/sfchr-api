@@ -58,7 +58,7 @@ class RetentionPrintService
     public function buildPrintablePayload(EmployeeRetentionRequest $request): array
     {
         $settings = $this->settings();
-        $request->loadMissing(['employee.department', 'employee.position', 'departmentApprover.position', 'operationsManager.position', 'periodSelections', 'approvedSetting.periodSelections']);
+        $request->loadMissing(['employee.department', 'employee.position', 'departmentApprover.position', 'operationsManager.position', 'operationsManagerActionUser.employee.position', 'periodSelections', 'approvedSetting.periodSelections']);
         $coverageType = $request->payroll_coverage_type ?: ($request->deduction_frequency === PayrollDeductionScheduleService::FREQUENCY_WEEKLY ? 'weekly' : 'cutoff');
         $calculator = app(RetentionScheduleCalculator::class);
         $selections = $request->approvedSetting?->periodSelections?->isNotEmpty()
@@ -70,8 +70,15 @@ class RetentionPrintService
             : ($coverageType === 'whole_month'
                 ? '15th & 30th of the Month'
                 : (count($selectedLabels) > 1 ? '15th & 30th of the Month' : ($selectedLabels[0] ?? '')));
-        $signingApprover = $request->departmentApprover
+        $actualDepartmentApprover = $request->operations_manager_status === 'approved'
+            ? app(FilingApproverAuditResolver::class)->employeeForUser($request->operationsManagerActionUser)
+            : null;
+        $signingApprover = $actualDepartmentApprover
+            ?: $request->departmentApprover
             ?: (blank($request->operations_manager_snapshot) ? $request->operationsManager : null);
+        $approverName = $actualDepartmentApprover?->full_name
+            ?: $request->departmentApprover?->full_name
+            ?: ($request->operations_manager_snapshot ?: ($request->operationsManager?->full_name ?: 'Department Approver'));
 
         return [
             'request' => $request,
@@ -126,8 +133,8 @@ class RetentionPrintService
                     $settings->atd_noted_by_label ?: 'OPERATIONS MANAGER'
                 ),
                 'noted_by_signature_label' => $settings->atd_noted_by_signature_label ?: ($settings->noted_by_signature_label ?: 'Signature over Printed Name'),
-                'noted_by' => $request->departmentApprover?->full_name ?: ($request->operations_manager_snapshot ?: ($request->operationsManager?->full_name ?: 'Department Approver')),
-                'operations_manager' => $request->departmentApprover?->full_name ?: ($request->operations_manager_snapshot ?: ($request->operationsManager?->full_name ?: 'Department Approver')),
+                'noted_by' => $approverName,
+                'operations_manager' => $approverName,
                 'operations_manager_status' => $request->operations_manager_status,
                 'employee_acknowledgment_status' => $request->employee_acknowledgment_status,
             ],

@@ -56,6 +56,7 @@ class CashAdvancePrintService
             'operationsManager.position',
             'approvedByEmployee.position',
             'departmentApprover.position',
+            'operationsManagerActionUser.employee.position',
             'approvedBy',
             'employeeAccountCharge',
             'employeeAccountCharge.schedules',
@@ -63,7 +64,11 @@ class CashAdvancePrintService
 
         $settings = $this->settings();
         $employee = $cashAdvance->employee;
-        $signingApprover = $cashAdvance->departmentApprover
+        $actualDepartmentApprover = $cashAdvance->operations_manager_status === CashAdvance::MANAGER_STATUS_APPROVED
+            ? app(FilingApproverAuditResolver::class)->employeeForUser($cashAdvance->operationsManagerActionUser)
+            : null;
+        $signingApprover = $actualDepartmentApprover
+            ?: $cashAdvance->departmentApprover
             ?: ($cashAdvance->operationsManager ?: $cashAdvance->approvedByEmployee);
         $existingBalance = $cashAdvance->existing_balance_amount;
 
@@ -100,8 +105,8 @@ class CashAdvancePrintService
             'operations_manager' => $cashAdvance->operationsManager?->full_name ?? '',
             'checked_by' => $cashAdvance->operationsManager?->full_name ?? '',
             'approved_by_manager_gm' => $cashAdvance->approvedByEmployee?->full_name ?? '',
-            'approved_by_department' => $cashAdvance->departmentApprover?->full_name ?? '',
-            'approved_by' => $cashAdvance->departmentApprover?->full_name
+            'approved_by_department' => $signingApprover?->full_name ?? '',
+            'approved_by' => $signingApprover?->full_name
                 ?: ($cashAdvance->operationsManager?->full_name ?? $cashAdvance->approvedByEmployee?->full_name ?? ''),
             'approved_by_position' => PrintApproverPosition::label(
                 $signingApprover,

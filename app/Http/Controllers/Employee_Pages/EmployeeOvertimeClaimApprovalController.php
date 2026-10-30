@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Employee_Pages;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\Ovtimereq;
+use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,7 +18,10 @@ class EmployeeOvertimeClaimApprovalController extends Controller
 {
     private const MODULE_KEY = 'overtime_claim_approval';
 
-    public function __construct(private readonly ActivityLogger $activityLogger)
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly DepartmentApproverResolver $departmentApproverResolver
+    )
     {
         $this->middleware('permission:employee approval overtime claim')->only([
             'index',
@@ -405,7 +409,13 @@ class EmployeeOvertimeClaimApprovalController extends Controller
 
     private function resolveApproverRole(Ovtimereq $row, EmployeeModel $approver): string
     {
-        if ($row->department_approver_source !== null && (int) ($row->notedby ?? 0) === (int) $approver->id) {
+        if ($row->department_approver_source !== null
+            && ((int) ($row->notedby ?? 0) === (int) $approver->id
+                || $this->departmentApproverResolver->isConfiguredApproverForEmployee(
+                    $approver,
+                    (int) ($row->emid ?? 0),
+                    'overtime_request'
+                ))) {
             return 'Department Approver';
         }
 
@@ -420,8 +430,13 @@ class EmployeeOvertimeClaimApprovalController extends Controller
     {
         return $query->where(function ($owner) use ($approver) {
             $owner->where(function ($newWorkflow) use ($approver) {
-                $newWorkflow->whereNotNull('department_approver_source')
-                    ->where('notedby', (string) $approver->id);
+                $newWorkflow->whereNotNull('department_approver_source');
+                $this->departmentApproverResolver->constrainForApprover(
+                    $newWorkflow,
+                    $approver,
+                    'notedby',
+                    'overtime_request'
+                );
             })->orWhere(function ($legacyWorkflow) use ($approver) {
                 $legacyWorkflow->whereNull('department_approver_source')
                     ->where('appro', (string) $approver->id);

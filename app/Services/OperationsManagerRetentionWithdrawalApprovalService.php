@@ -6,12 +6,17 @@ namespace App\Services;
 
 use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionWithdrawalRequest;
+use App\Services\Approval\DepartmentApproverResolver;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class OperationsManagerRetentionWithdrawalApprovalService
 {
+    public function __construct(private readonly DepartmentApproverResolver $departmentApproverResolver)
+    {
+    }
+
     public function approve(
         EmployeeRetentionWithdrawalRequest $withdrawal,
         EmployeeModel $operationsManager,
@@ -68,10 +73,19 @@ class OperationsManagerRetentionWithdrawalApprovalService
 
     private function assertCanAct(EmployeeRetentionWithdrawalRequest $withdrawal, EmployeeModel $operationsManager): void
     {
+        $isSavedApprover = (int) $withdrawal->operations_manager_employee_id === (int) $operationsManager->id
+            || (int) $withdrawal->department_approver_employee_id === (int) $operationsManager->id;
+        $isConfiguredApprover = $withdrawal->department_approver_source !== null
+            && $this->departmentApproverResolver->isConfiguredApproverForEmployee(
+                $operationsManager,
+                (int) $withdrawal->employee_id,
+                'retention_withdrawal'
+            );
+
         if (
             $withdrawal->status !== EmployeeRetentionWithdrawalRequest::STATUS_PENDING
             || $withdrawal->operations_manager_status !== EmployeeRetentionWithdrawalRequest::MANAGER_STATUS_PENDING
-            || (int) $withdrawal->operations_manager_employee_id !== (int) $operationsManager->id
+            || (! $isSavedApprover && ! $isConfiguredApprover)
         ) {
             throw ValidationException::withMessages([
                 'authorization' => 'This retention withdrawal request is no longer available for your action.',

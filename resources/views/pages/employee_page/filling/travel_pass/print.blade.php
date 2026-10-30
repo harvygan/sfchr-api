@@ -80,7 +80,7 @@
                 @endif
                 <div class="sig">
                     <b>APPROVED BY:</b>
-                    <div class="sig-name">{{ $pass->departmentApprover?->full_name ?: $pass->operationsManager?->full_name ?: $s->approved_by_name }}</div>
+                    <div class="sig-name">{{ $approver?->full_name ?: $s->approved_by_name }}</div>
                     <div class="sig-line"></div>
                     <div class="sig-role">{{ $approvedByPosition }}</div>
                     <div class="sig-note">Signature Over Printed Name</div>

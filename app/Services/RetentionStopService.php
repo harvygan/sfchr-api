@@ -7,6 +7,9 @@ namespace App\Services;
 use App\Models\EmployeeRetentionSetting;
 use App\Models\EmployeeRetentionStopRequest;
 use App\Models\EmployeeRetentionRequestHistory;
+use App\Models\EmployeeRetentionRequest;
+use App\Models\EmployeeModel;
+use App\Services\Approval\DepartmentApproverResolver;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -14,6 +17,10 @@ use Illuminate\Support\Str;
 
 class RetentionStopService
 {
+    public function __construct(private readonly DepartmentApproverResolver $departmentApproverResolver)
+    {
+    }
+
     public function create(int $employeeId, int $settingId, string $reason, ?int $actorUserId = null): EmployeeRetentionStopRequest
     {
         $actorUserId ??= Auth::id();
@@ -63,7 +70,7 @@ class RetentionStopService
         $actorUserId ??= Auth::id();
         return DB::transaction(function () use ($request, $managerId, $actorUserId) {
             $locked = EmployeeRetentionStopRequest::query()->whereKey($request->id)->lockForUpdate()->firstOrFail();
-            if ((int) $locked->operations_manager_employee_id !== $managerId || $locked->status !== EmployeeRetentionStopRequest::STATUS_PENDING_MANAGER) throw ValidationException::withMessages(['authorization' => 'You cannot approve this stop request.']);
+            $this->assertManagerCanAct($locked, $managerId);
             $locked->update(['status'=>EmployeeRetentionStopRequest::STATUS_PENDING_HR,'manager_status'=>'approved','manager_action_user_id'=>$actorUserId,'manager_decided_at'=>now(),'hr_status'=>'pending']);
             $this->history($locked, 'stop_manager_approved', 'Operations Manager approved the Retention stop request.', $actorUserId);
             return $locked->fresh();
@@ -76,7 +83,7 @@ class RetentionStopService
         if (trim($reason) === '') throw ValidationException::withMessages(['rejection_reason' => 'A disapproval reason is required.']);
         return DB::transaction(function () use ($request, $managerId, $reason, $actorUserId) {
             $locked = EmployeeRetentionStopRequest::query()->whereKey($request->id)->lockForUpdate()->firstOrFail();
-            if ((int) $locked->operations_manager_employee_id !== $managerId || $locked->status !== EmployeeRetentionStopRequest::STATUS_PENDING_MANAGER) throw ValidationException::withMessages(['authorization' => 'You cannot disapprove this stop request.']);
+            $this->assertManagerCanAct($locked, $managerId);
             $locked->update(['status'=>EmployeeRetentionStopRequest::STATUS_REJECTED_MANAGER,'manager_status'=>'rejected','manager_action_user_id'=>$actorUserId,'manager_decided_at'=>now(),'manager_rejection_reason'=>trim($reason)]);
             $this->history($locked, 'stop_manager_rejected', 'Operations Manager disapproved the Retention stop request: ' . trim($reason), $actorUserId);
             return $locked->fresh();
@@ -126,5 +133,26 @@ class RetentionStopService
             'actor_user_id' => $actorUserId,
             'created_at' => now(),
         ]);
+    }
+
+    private function assertManagerCanAct(EmployeeRetentionStopRequest $stopRequest, int $managerId): void
+    {
+        $retentionRequest = $stopRequest->retentionRequest
+            ?? EmployeeRetentionRequest::query()->find($stopRequest->retention_request_id);
+        $manager = EmployeeModel::query()->find($managerId);
+        $isSavedApprover = (int) $stopRequest->operations_manager_employee_id === $managerId
+            || (int) ($retentionRequest?->department_approver_employee_id ?? 0) === $managerId;
+        $isConfiguredApprover = $manager
+            && $retentionRequest
+            && $retentionRequest->department_approver_source !== null
+            && $this->departmentApproverResolver->isConfiguredApproverForEmployee(
+                $manager,
+                (int) $retentionRequest->employee_id,
+                'retention'
+            );
+
+        if (! $manager || $stopRequest->status !== EmployeeRetentionStopRequest::STATUS_PENDING_MANAGER || (! $isSavedApprover && ! $isConfiguredApprover)) {
+            throw ValidationException::withMessages(['authorization' => 'You cannot act on this stop request.']);
+        }
     }
 }

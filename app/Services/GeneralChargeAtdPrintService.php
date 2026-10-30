@@ -19,6 +19,7 @@ final class GeneralChargeAtdPrintService
             'employee.department',
             'employee.position',
             'departmentApprover.position',
+            'departmentApproverEmployee.position',
             'accountCharge.schedules',
         ]);
 
@@ -54,9 +55,14 @@ final class GeneralChargeAtdPrintService
         $selectedDisplay = implode(', ', $selectedPeriods);
         $deductionAmount = (float) ($schedule[0]['amount'] ?? $terms['installment_amount'] ?? 0);
         $purpose = (string) ($terms['description'] ?? $request->description ?? '');
-        $approver = $request->department_approver_snapshot['name']
+        $actualDepartmentApprover = $request->department_approval_status === 'approved'
+            ? $request->departmentApproverEmployee
+            : null;
+        $signingApprover = $actualDepartmentApprover ?: $request->departmentApprover;
+        $approver = $actualDepartmentApprover?->full_name
+            ?: ($request->department_approver_snapshot['name']
             ?? $request->departmentApprover?->full_name
-            ?? 'Department Approver';
+            ?? 'Department Approver');
 
         return [
             'request' => $request,
@@ -103,7 +109,7 @@ final class GeneralChargeAtdPrintService
                 'employee_label' => $settings->atd_employee_label ?: 'Employee',
                 'employee_signature_label' => $settings->atd_employee_signature_label ?: 'Signature over Printed Name',
                 'noted_by_label' => PrintApproverPosition::label(
-                    $request->departmentApprover,
+                    $signingApprover,
                     $settings->atd_noted_by_label ?: 'DEPARTMENT APPROVER'
                 ),
                 'noted_by_signature_label' => $settings->atd_noted_by_signature_label ?: 'Signature over Printed Name',
