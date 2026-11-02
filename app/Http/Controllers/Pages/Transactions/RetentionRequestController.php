@@ -59,6 +59,9 @@ class RetentionRequestController extends Controller
         $this->middleware('permission:transaction retention requests cancel')->only([
             'cancel',
         ]);
+        $this->middleware('permission:transaction retention direct stop')->only([
+            'directStop',
+        ]);
         $this->middleware('permission:transaction retention stop requests view')->only(['stopList']);
         $this->middleware('permission:transaction retention stop requests approve')->only(['stopApprove']);
         $this->middleware('permission:transaction retention stop requests reject')->only(['stopReject']);
@@ -104,9 +107,16 @@ class RetentionRequestController extends Controller
                 'employeeApprovalUser:id,fullname,username',
                 'operationsManager:id,fname,mname,lname',
                 'operationsManagerActionUser:id,fullname,username',
-                'approvedSetting:id,retention_request_id,status,deduction_amount,started_at,ended_at',
+                'approvedSetting:id,retention_request_id,status,deduction_amount,deduction_percentage,deduction_method,deduction_frequency,payroll_coverage_type,started_at,ended_at,stop_request_id',
+                'approvedSetting.stopRequest',
             ])
             ->when(!empty($validated['status']) && $validated['status'] !== 'all', function ($query) use ($validated) {
+                if ($validated['status'] === EmployeeRetentionSetting::STATUS_STOPPED) {
+                    $query->where('status', EmployeeRetentionRequest::STATUS_APPROVED)
+                        ->whereHas('approvedSetting', fn ($settingQuery) => $settingQuery->where('status', EmployeeRetentionSetting::STATUS_STOPPED));
+                    return;
+                }
+
                 $query->where('status', $validated['status']);
             })
             ->when(!empty($validated['date_from']), function ($query) use ($validated) {
@@ -156,6 +166,7 @@ class RetentionRequestController extends Controller
                 'operationsManager',
                 'operationsManagerActionUser',
                 'cancelledBy',
+                'approvedSetting.stopRequest',
                 'approvedSetting',
                 'histories.actorUser',
             ])
@@ -391,6 +402,38 @@ class RetentionRequestController extends Controller
         ]);
     }
 
+    public function directStop(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'stop_reason' => ['required', 'string', 'max:2000'],
+            'confirmed' => ['accepted'],
+        ]);
+
+        $retentionRequest = EmployeeRetentionRequest::query()
+            ->with('approvedSetting')
+            ->findOrFail($id);
+        $stop = $this->stopService->directStopByAdmin(
+            retentionRequest: $retentionRequest,
+            actorUserId: (int) Auth::id(),
+            reason: $validated['stop_reason'],
+            ipAddress: $request->ip(),
+            userAgent: (string) $request->userAgent()
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Retention stopped successfully. Future deductions for this authorization are cancelled.',
+            'data' => [
+                'request_id' => (int) $id,
+                'setting_id' => (int) $stop->retention_setting_id,
+                'stop_request_id' => (int) $stop->id,
+                'status' => EmployeeRetentionSetting::STATUS_STOPPED,
+                'origin' => 'admin_direct',
+                'effective_at' => optional($stop->effective_at)->format('Y-m-d H:i:s'),
+            ],
+        ]);
+    }
+
     public function employees(Request $request): JsonResponse
     {
         $keyword = trim((string) $request->query('q', ''));
@@ -462,6 +505,20 @@ class RetentionRequestController extends Controller
             'request_origin' => $request->request_origin,
             'operations_manager_status' => $request->operations_manager_status,
             'employee_acknowledgment_status' => $request->employee_acknowledgment_status,
+            'setting_id' => $request->approvedSetting ? (int) $request->approvedSetting->id : null,
+            'setting_status' => $request->approvedSetting?->status,
+            'stop_request_status' => $request->approvedSetting?->stopRequest?->status,
+            'direct_stop_eligible' => (bool) (
+                Auth::user()?->can('transaction retention direct stop')
+                && $request->status === EmployeeRetentionRequest::STATUS_APPROVED
+                && $request->approvedSetting?->status === EmployeeRetentionSetting::STATUS_ACTIVE
+                && $request->approvedSetting?->ended_at === null
+                && ! $request->approvedSetting?->isExplicitlyEnded()
+                && !in_array($request->approvedSetting?->stopRequest?->status, [
+                    EmployeeRetentionStopRequest::STATUS_PENDING_MANAGER,
+                    EmployeeRetentionStopRequest::STATUS_PENDING_HR,
+                ], true)
+            ),
         ];
 
         if (!$withDetails) {
@@ -501,6 +558,10 @@ class RetentionRequestController extends Controller
             'id' => (int) $request->approvedSetting->id,
             'status' => $request->approvedSetting->status,
             'deduction_amount' => (float) $request->approvedSetting->deduction_amount,
+            'deduction_percentage' => $request->approvedSetting->deduction_percentage,
+            'deduction_method' => $request->approvedSetting->deduction_method,
+            'deduction_frequency' => $request->approvedSetting->deduction_frequency,
+            'payroll_coverage_type' => $request->approvedSetting->payroll_coverage_type,
             'started_at' => optional($request->approvedSetting->started_at)->format('Y-m-d H:i:s'),
             'ended_at' => optional($request->approvedSetting->ended_at)->format('Y-m-d H:i:s'),
         ] : null;

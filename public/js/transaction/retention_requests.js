@@ -6,6 +6,10 @@ let retentionRequestsTable = null;
 let retentionStopTable = null;
 let selectedEmployee = null;
 let retentionEmployeeOptions = Object.create(null);
+let directStopSubmitting = false;
+let retentionDetailsRequestToken = 0;
+let directStopLoadToken = 0;
+let directStopDetailsHiddenHandler = null;
 
 function money(value) {
     return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -782,14 +786,34 @@ function detailTimelineItem(title, date, meta, state) {
 }
 
 function showDetails(id) {
+    const requestedId = String(id || '').trim();
+    const requestToken = ++retentionDetailsRequestToken;
+    directStopLoadToken += 1;
+    const $stopButton = $('#retentionRequestDetailsStopButton');
+
+    $stopButton
+        .addClass('d-none')
+        .removeAttr('data-id')
+        .prop('disabled', false);
+
     request({
         method: 'GET',
-        url: ROUTES.show.replace('__ID__', id),
+        url: ROUTES.show.replace('__ID__', requestedId),
         successCallback: function (response) {
+            if (requestToken !== retentionDetailsRequestToken) {
+                return;
+            }
+
             const row = response.data || {};
             const snapshots = row.snapshots || {};
             const approval = row.approval || {};
             const setting = row.setting || {};
+            const directStopEligible = Boolean(PERMISSIONS.directStop && row.direct_stop_eligible);
+
+            if (directStopEligible) {
+                $stopButton.attr('data-id', String(row.id));
+            }
+            $stopButton.toggleClass('d-none', !directStopEligible);
 
             const employeeMeta = [row.employee_code, snapshots.department, snapshots.position]
                 .filter(Boolean)
@@ -975,6 +999,162 @@ function cancelRequest(id) {
     });
 }
 
+function directStopFrequency(row) {
+    if (String(row.payroll_coverage_type || '').toLowerCase() === 'weekly' || row.deduction_frequency === 'weekly') {
+        return 'Weekly payroll periods';
+    }
+
+    return {
+        semi_monthly: '15th and 30th Cut-off',
+        monthly_first_cutoff: '15th Cut-off',
+        monthly_month_end: '30th Cut-off'
+    }[row.deduction_frequency] || 'Payroll deduction';
+}
+
+function openDirectStop(rowId) {
+    const requestedId = String(rowId || '').trim();
+    if (!requestedId) {
+        return;
+    }
+
+    const loadToken = ++directStopLoadToken;
+    $('#retentionDirectStopRequestId').val('');
+
+    request({
+        method: 'GET',
+        url: ROUTES.show.replace('__ID__', requestedId),
+        successCallback: function (response) {
+            if (loadToken !== directStopLoadToken) {
+                return;
+            }
+
+            const row = response.data || {};
+            const setting = row.setting || {};
+
+            if (String(row.id || '') !== requestedId) {
+                validationError({ status: 422, responseJSON: { errors: { setting: ['The selected Retention authorization could not be verified.'] } } }, 'The selected Retention authorization could not be verified.');
+                return;
+            }
+
+            if (!row.direct_stop_eligible || setting.status !== 'active') {
+                validationError({ status: 422, responseJSON: { errors: { setting: ['This Retention authorization is no longer eligible for Direct Stop Retention.'] } } }, 'This Retention authorization is no longer eligible for Direct Stop Retention.');
+                loadRows();
+                return;
+            }
+
+            $('#retentionDirectStopRequestId').val(row.id);
+            $('#retentionDirectStopEmployee').text(row.employee_name || '-');
+            $('#retentionDirectStopReference').text(row.reference_no || '-');
+            $('#retentionDirectStopMethod').text(row.deduction_method === 'percentage' ? 'Percentage of gross income' : 'Fixed amount');
+            $('#retentionDirectStopAmount').text(row.deduction_display || money(row.deduction_amount));
+            $('#retentionDirectStopFrequency').text(directStopFrequency(row));
+            $('#retentionDirectStopStatus').html(statusBadge(setting.status || row.status));
+            $('#retentionDirectStopReason').val('').removeClass('is-invalid');
+            $('#retentionDirectStopConfirmed').prop('checked', false).removeClass('is-invalid');
+            $('#retentionDirectStopReasonError, #retentionDirectStopConfirmedError').text('');
+            $('#retentionDirectStopError').addClass('d-none').text('');
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('retentionDirectStopModal')).show();
+        },
+        errorCallback: function (xhr) {
+            validationError(xhr, 'Unable to load this Retention authorization.');
+        }
+    });
+}
+
+function openDirectStopFromDetails(rowId) {
+    const requestedId = String(rowId || '').trim();
+    if (!requestedId) {
+        return;
+    }
+
+    const detailsElement = document.getElementById('retentionRequestDetailsModal');
+    if (!detailsElement?.classList.contains('show')) {
+        openDirectStop(requestedId);
+        return;
+    }
+
+    const detailsModal = bootstrap.Modal.getOrCreateInstance(detailsElement);
+    if (directStopDetailsHiddenHandler) {
+        $(detailsElement).off('hidden.bs.modal', directStopDetailsHiddenHandler);
+    }
+
+    directStopDetailsHiddenHandler = function () {
+        directStopDetailsHiddenHandler = null;
+        openDirectStop(requestedId);
+    };
+    $(detailsElement).one('hidden.bs.modal', directStopDetailsHiddenHandler);
+    detailsModal.hide();
+}
+
+function submitDirectStop(event) {
+    event.preventDefault();
+    if (directStopSubmitting) {
+        return;
+    }
+
+    const form = event.currentTarget;
+    const $reason = $('#retentionDirectStopReason');
+    const $confirmed = $('#retentionDirectStopConfirmed');
+    const $button = $('#retentionDirectStopSubmitButton');
+    const $error = $('#retentionDirectStopError');
+
+    $reason.removeClass('is-invalid');
+    $confirmed.removeClass('is-invalid');
+    $('#retentionDirectStopReasonError, #retentionDirectStopConfirmedError').text('');
+    $error.addClass('d-none').text('');
+
+    const reasonValue = String($reason.val() || '').trim();
+    if (!form.checkValidity() || !reasonValue) {
+        if (!reasonValue) {
+            $reason.addClass('is-invalid');
+            $('#retentionDirectStopReasonError').text('A stop reason is required.');
+        }
+        if (!$confirmed.prop('checked')) {
+            $confirmed.addClass('is-invalid');
+            $('#retentionDirectStopConfirmedError').text('Please confirm the direct stop.');
+        }
+        return;
+    }
+
+    const originalHtml = $button.html();
+    directStopSubmitting = true;
+    $button.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span>Stopping...');
+    request({
+        method: 'POST',
+        url: ROUTES.directStop.replace('__ID__', $('#retentionDirectStopRequestId').val()),
+        data: { stop_reason: reasonValue, confirmed: 1 },
+        successCallback: function (response) {
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('retentionDirectStopModal')).hide();
+            Swal.fire('Stopped', response.message || 'Retention stopped successfully.', 'success');
+            loadRows();
+            if (retentionStopTable) {
+                loadStopRows();
+            }
+        },
+        errorCallback: function (xhr) {
+            const errors = xhr.responseJSON?.errors || {};
+            if (errors.stop_reason?.[0]) {
+                $reason.addClass('is-invalid');
+                $('#retentionDirectStopReasonError').text(errors.stop_reason[0]);
+            }
+            if (errors.confirmed?.[0]) {
+                $confirmed.addClass('is-invalid');
+                $('#retentionDirectStopConfirmedError').text(errors.confirmed[0]);
+            }
+            if (errors.setting?.[0]) {
+                $error.removeClass('d-none').text(errors.setting[0]);
+            }
+            if (xhr.status !== 422) {
+                validationError(xhr, 'Unable to stop this Retention authorization.');
+            }
+        },
+        complete: function () {
+            directStopSubmitting = false;
+            $button.prop('disabled', false).html(originalHtml);
+        }
+    });
+}
+
 $(function () {
     initTable();
     retentionStopTable = $('#retentionStopTable').DataTable({
@@ -1084,5 +1264,18 @@ $(function () {
 
     $(document).on('click', '.btn-cancel-retention-request', function () {
         cancelRequest($(this).data('id'));
+    });
+
+    $(document).on('click', '#retentionRequestDetailsStopButton', function () {
+        openDirectStopFromDetails($(this).attr('data-id'));
+    });
+
+    $('#retentionDirectStopForm').on('submit', submitDirectStop);
+    $('#retentionDirectStopModal').on('hidden.bs.modal', function () {
+        $('#retentionDirectStopForm')[0]?.reset();
+        $('#retentionDirectStopRequestId').val('');
+        $('#retentionDirectStopReason, #retentionDirectStopConfirmed').removeClass('is-invalid');
+        $('#retentionDirectStopReasonError, #retentionDirectStopConfirmedError').text('');
+        $('#retentionDirectStopError').addClass('d-none').text('');
     });
 });

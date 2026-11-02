@@ -208,6 +208,7 @@ class PermissionContextSeeder extends Seeder
         'transaction retention requests cancel',
         'transaction retention requests create',
         'transaction retention requests view',
+        'transaction retention direct stop',
         'transaction retention stop requests approve',
         'transaction retention stop requests reject',
         'transaction retention stop requests view',

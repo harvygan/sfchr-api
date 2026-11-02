@@ -2829,6 +2829,11 @@ Route::prefix('transaction')
                 ->name('cancel')
                 ->middleware('permission:transaction retention requests cancel');
 
+            Route::post('/{id}/direct-stop', 'directStop')
+                ->whereNumber('id')
+                ->name('direct_stop')
+                ->middleware(['backoffice.context', 'permission:transaction retention direct stop']);
+
             Route::get('/stop-requests', 'stopList')->name('stop_requests.list');
             Route::post('/stop-requests/{id}/approve', 'stopApprove')->whereNumber('id')->name('stop_requests.approve');
             Route::post('/stop-requests/{id}/reject', 'stopReject')->whereNumber('id')->name('stop_requests.reject');
