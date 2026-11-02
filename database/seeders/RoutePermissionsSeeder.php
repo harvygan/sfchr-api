@@ -134,7 +134,6 @@ class RoutePermissionsSeeder extends Seeder
                 'transaction company loans',
                 'transaction company loan approve',
                 'transaction company loan reject',
-
                 'view setup',
                 'edit setup',
 
