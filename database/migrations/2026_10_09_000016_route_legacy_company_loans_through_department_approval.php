@@ -29,7 +29,7 @@ return new class extends Migration
                     $source = $request->department_approver_source;
 
                     if ($approverId <= 0 && $request->employee) {
-                        $resolution = $resolver->resolve($request->employee, 'company_loan', now());
+                        $resolution = $resolver->resolve($request->employee, 'company_loan', now(), null, [], allowSelfApproval: false);
                         if (! $resolution->approver) {
                             continue;
                         }

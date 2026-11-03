@@ -56,13 +56,14 @@ final class ApproverSetupRedesignIntegrationTest extends TestCase
         self::assertSame('EMPLOYEE_INACTIVE', $result->skippedCandidates[0]['reason']);
     }
 
-    public function test_self_filing_skips_primary_to_backup_without_manual_or_head_fallback(): void
+    public function test_self_filing_selects_primary_without_manual_or_head_fallback(): void
     {
         $this->assign($this->main, $this->hr, $this->alice, 1); $this->assign($this->main, $this->hr, $this->bob, 2);
         $this->alice->update(['branch' => $this->main, 'dept' => $this->hr]);
         $result = $this->resolver->resolve($this->alice->fresh(), 'cash_advance', now());
-        self::assertSame($this->bob->id, $result->approver?->id);
-        self::assertSame('SELF_FILING', $result->skippedCandidates[0]['reason']);
+        self::assertSame($this->alice->id, $result->approver?->id);
+        self::assertSame(DepartmentApproverResolver::MODE_PRIMARY_SELECTED, $result->mode);
+        self::assertSame([], $result->skippedCandidates);
         self::assertArrayNotHasKey('fallback_candidates', $result->toArray());
     }
 
@@ -87,12 +88,13 @@ final class ApproverSetupRedesignIntegrationTest extends TestCase
         $this->resolver->resolveOrFail($this->filer, 'leave');
     }
 
-    public function test_self_filing_without_backup_blocks_and_creates_no_owner(): void
+    public function test_self_filing_without_backup_selects_primary_as_owner(): void
     {
         $this->assign($this->main, $this->hr, $this->filer, 1);
         $result = $this->resolver->resolve($this->filer, 'leave', now());
-        self::assertNull($result->approver);
-        self::assertSame('SELF_FILING', $result->skippedCandidates[0]['reason']);
+        self::assertSame($this->filer->id, $result->approver?->id);
+        self::assertSame(DepartmentApproverResolver::MODE_PRIMARY_SELECTED, $result->mode);
+        self::assertSame([], $result->skippedCandidates);
     }
 
     public function test_multiple_skip_reasons_reach_third_priority(): void
@@ -102,9 +104,9 @@ final class ApproverSetupRedesignIntegrationTest extends TestCase
         $this->assign($this->main, $this->hr, $this->bob, 3);
         $leave = DB::table('leavefile')->insertGetId(['emid' => $this->alice->id, 'dincfdate' => '2026-08-30', 'dinctdate' => '2026-08-30', 'apprec' => 1, 'hrrev' => 1]);
         DB::table('leavehrapp')->insert(['leavefile' => $leave, 'rem' => 1]);
-        $result = $this->resolver->resolve($this->filer, 'retention', now());
+        $result = $this->resolver->resolve($this->filer, 'retention', now(), null, [$this->filer->id]);
         self::assertSame($this->bob->id, $result->approver?->id);
-        self::assertSame(['APPROVED_LEAVE_ON_ROUTING_DATE', 'SELF_FILING'], array_column($result->skippedCandidates, 'reason'));
+        self::assertSame(['APPROVED_LEAVE_ON_ROUTING_DATE', 'EXCLUDED_CURRENT_OWNER'], array_column($result->skippedCandidates, 'reason'));
     }
 
     public function test_missing_account_or_permission_skips_primary(): void
@@ -223,7 +225,7 @@ final class ApproverSetupRedesignIntegrationTest extends TestCase
         }
     }
 
-    public function test_self_filing_still_skips_a_dedicated_role_primary(): void
+    public function test_self_filing_can_select_a_dedicated_role_primary(): void
     {
         $dedicated = $this->employee('DedicatedSelfFiler', $this->branch2, $this->hr);
         $this->dedicatedAccount($dedicated, 'dedicated-self-filer', $this->requiredPermissionNames());
@@ -234,18 +236,19 @@ final class ApproverSetupRedesignIntegrationTest extends TestCase
 
         $result = $this->resolver->resolve($dedicated, 'leave', now());
 
-        self::assertSame($backup->id, $result->approver?->id);
-        self::assertSame('SELF_FILING', $result->skippedCandidates[0]['reason']);
+        self::assertSame($dedicated->id, $result->approver?->id);
+        self::assertSame(DepartmentApproverResolver::MODE_PRIMARY_SELECTED, $result->mode);
+        self::assertSame([], $result->skippedCandidates);
     }
 
     public function test_all_candidates_unavailable_blocks_without_head_or_admin_fallback(): void
     {
-        $this->assign($this->main, $this->hr, $this->alice, 1); $this->assign($this->main, $this->hr, $this->filer, 2);
-        $this->alice->update(['emrem' => 0]);
+        $this->assign($this->main, $this->hr, $this->alice, 1); $this->assign($this->main, $this->hr, $this->bob, 2);
+        $this->alice->update(['emrem' => 0]); $this->bob->update(['emrem' => 0]);
         $result = $this->resolver->resolve($this->filer, 'cash_advance', now());
         self::assertNull($result->approver);
         self::assertSame('NO_ELIGIBLE_APPROVER', $result->reason);
-        self::assertSame(['EMPLOYEE_INACTIVE', 'SELF_FILING'], array_column($result->skippedCandidates, 'reason'));
+        self::assertSame(['EMPLOYEE_INACTIVE', 'EMPLOYEE_INACTIVE'], array_column($result->skippedCandidates, 'reason'));
     }
 
     public function test_effective_dates_are_inclusive_and_future_assignment_is_not_early(): void
@@ -353,7 +356,7 @@ final class ApproverSetupRedesignIntegrationTest extends TestCase
         ];
     }
 
-    public function test_primary_filing_own_leave_is_routed_to_backup_without_approved_leave_state(): void
+    public function test_primary_filing_own_leave_keeps_primary_as_approver_without_approved_leave_state(): void
     {
         $this->assign($this->main, $this->hr, $this->alice, 1);
         $this->assign($this->main, $this->hr, $this->bob, 2);
@@ -361,8 +364,8 @@ final class ApproverSetupRedesignIntegrationTest extends TestCase
 
         $result = $this->resolver->resolve($this->alice->fresh(), 'leave', now());
 
-        self::assertSame($this->bob->id, $result->approver?->id);
-        self::assertSame('SELF_FILING', $result->skippedCandidates[0]['reason']);
+        self::assertSame($this->alice->id, $result->approver?->id);
+        self::assertSame([], $result->skippedCandidates);
         self::assertSame(0, DB::table('leavefile')->where('emid', $this->alice->id)->count());
     }
 
