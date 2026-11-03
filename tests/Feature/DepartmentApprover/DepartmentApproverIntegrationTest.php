@@ -293,7 +293,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertNull($withManipulatedLegacyApprovers->appro);
     }
 
-    public function test_overtime_department_approver_owns_the_only_approval_then_admin_processes_it(): void
+    public function test_overtime_primary_and_backup_can_approve_before_admin_processes_it(): void
     {
         Auth::login($this->filerAccount);
         $date = now()->addDay()->toDateString();
@@ -304,24 +304,25 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $notificationService = app(\App\Services\Employee\ApprovalNotificationService::class);
 
         self::assertSame(1, $notificationService->pendingApprovalCounts($headAccount)['overtime_request']);
-        self::assertSame(0, $notificationService->pendingApprovalCounts($substituteAccount)['overtime_request']);
+        self::assertSame(1, $notificationService->pendingApprovalCounts($substituteAccount)['overtime_request']);
 
         Auth::login($substituteAccount);
         $approval = Request::create('/employee/overtime-request/approval/'.$row->id.'/approve', 'POST', [
             'approved_payable_segments' => [['start' => $date.' 18:00:00', 'end' => $date.' 20:00:00']],
         ]);
         $approval->setUserResolver(fn () => $substituteAccount);
-        self::assertSame(404, app(\App\Http\Controllers\Employee_Pages\EmployeeOvertimeRequestApprovalController::class)->approve($approval, (int) $row->id)->getStatusCode());
+        self::assertSame(200, app(\App\Http\Controllers\Employee_Pages\EmployeeOvertimeRequestApprovalController::class)->approve($approval, (int) $row->id)->getStatusCode());
 
         Auth::login($headAccount);
         $approval->setUserResolver(fn () => $headAccount);
-        self::assertSame(200, app(\App\Http\Controllers\Employee_Pages\EmployeeOvertimeRequestApprovalController::class)->approve($approval, (int) $row->id)->getStatusCode());
+        self::assertSame(422, app(\App\Http\Controllers\Employee_Pages\EmployeeOvertimeRequestApprovalController::class)->approve($approval, (int) $row->id)->getStatusCode());
         $approved = $row->fresh();
         self::assertSame('1', (string) $approved->appnoted);
         self::assertSame('1', (string) $approved->apphead);
         self::assertSame('1', (string) $approved->appreq);
-        self::assertNull($approved->appro);
+        self::assertSame((int) $this->substitute->id, (int) $approved->appro);
         self::assertSame(0, $notificationService->pendingApprovalCounts($headAccount)['overtime_request']);
+        self::assertSame(0, $notificationService->pendingApprovalCounts($substituteAccount)['overtime_request']);
 
         $admin = app(\App\Http\Controllers\Pages\Transactions\DtrFilling\OvertimeRequestController::class);
         self::assertSame($row->id, $admin->load(Request::create('/overtime-request/load', 'GET'))->getData(true)['data']['list'][0]['id']);
@@ -952,7 +953,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertNull($scope['issue']);
     }
 
-    public function test_notification_counts_follow_stored_snapshot_owners_for_migrated_and_historical_pages(): void
+    public function test_notification_counts_include_current_configured_approvers_and_preserve_historical_pages(): void
     {
         DB::table('travel_passes')->insert([
             'employee_id' => $this->filer->id,
@@ -973,15 +974,15 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $fallbackAccount = UserModel::query()->where('employee_id', $this->fallbackHead->id)->where('account_context', UserModel::CONTEXT_EMPLOYEE)->firstOrFail();
 
         self::assertSame(1, $service->pendingApprovalCounts($substituteAccount)['travel_pass']);
-        self::assertSame(0, $service->pendingApprovalCounts($headAccount)['travel_pass']);
+        self::assertSame(1, $service->pendingApprovalCounts($headAccount)['travel_pass']);
         self::assertSame(1, $service->pendingApprovalCounts($fallbackAccount)['official_business']);
-        self::assertSame(0, $service->pendingApprovalCounts($headAccount)['official_business']);
+        self::assertSame(1, $service->pendingApprovalCounts($headAccount)['official_business']);
         self::assertSame(1, $service->pendingApprovalCounts($headAccount)['employee_retention_requests']);
         self::assertSame(1, $service->pendingApprovalCounts($headAccount)['retention_withdrawal_requests']);
 
         DB::table('travel_passes')->insert(['employee_id' => $this->filer->id, 'operations_manager_employee_id' => $this->head->id, 'department_approver_employee_id' => null, 'department_approver_source' => null, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
         $this->department->update(['department_head_employee_id' => $this->fallbackHead->id]);
-        self::assertSame(1, $service->pendingApprovalCounts($headAccount)['travel_pass']);
+        self::assertSame(2, $service->pendingApprovalCounts($headAccount)['travel_pass']);
         self::assertSame(1, $service->pendingApprovalCounts($fallbackAccount)['official_business']);
     }
 

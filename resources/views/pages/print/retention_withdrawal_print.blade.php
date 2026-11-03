@@ -46,7 +46,7 @@
             <div class="employee-signature"><label>EMPLOYEE SIGNATURE:</label><span></span></div>
             <section class="withdrawal-signatories">
                 <div><h3>VERIFIED BY:</h3><strong>{{ $verified_by }}</strong><span></span><p>HR/PAYROLL-TEAM LEAD</p><p>Signature Over Printed Name</p></div>
-                <div><h3>APPROVED BY:</h3><strong>{{ $operations_manager }}</strong><span></span><p>DEPARTMENT APPROVER</p><p>Signature Over Printed Name</p></div>
+                <div><h3>APPROVED BY:</h3><strong>{{ $operations_manager }}</strong><span></span><p>{{ $operations_manager_position }}</p><p>Signature Over Printed Name</p></div>
                 <div><h3>NOTED BY:</h3><strong>{{ $noted_by }}</strong><span></span><p>PRESIDENT/VICE PRESIDENT</p><p>Signature Over Printed Name</p></div>
             </section>
             @if($settings->footer_notes)<footer>{{ $settings->footer_notes }}</footer>@endif

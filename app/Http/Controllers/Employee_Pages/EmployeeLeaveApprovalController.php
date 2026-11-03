@@ -13,6 +13,7 @@ use App\Services\Leave\LeaveWorkdayCalculator;
 use App\Services\Leave\LeaveScheduleReviewService;
 use App\Services\Leave\LeaveCreditBalanceService;
 use App\Services\Leave\LeaveDurationService;
+use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -31,6 +32,7 @@ class EmployeeLeaveApprovalController extends Controller
         private readonly LeaveWorkdayCalculator $leaveWorkdayCalculator,
         private readonly LeaveScheduleReviewService $leaveScheduleReviewService,
         private readonly LeaveCreditBalanceService $leaveCreditBalanceService,
+        private readonly DepartmentApproverResolver $departmentApproverResolver,
     )
     {
         $this->middleware('permission:employee approval leave')->only([
@@ -67,8 +69,8 @@ class EmployeeLeaveApprovalController extends Controller
                 'employee.branchDetail',
                 'supervisorApprovalRecord',
             ])
-            ->where('headapp', $approver->id)
             ->orderByDesc('id');
+        $this->departmentApproverResolver->constrainForApprover($query, $approver, 'headapp', 'leave');
 
         if (!empty($validated['from'])) {
             $query->whereDate('filingdate', '>=', $validated['from']);
@@ -119,7 +121,7 @@ class EmployeeLeaveApprovalController extends Controller
     {
         $approver = $this->currentEmployee();
 
-        abort_if((int) $leave->headapp !== (int) $approver->id, 403, 'You are not allowed to view this leave application.');
+        abort_unless($this->canReviewAsDepartmentApprover($leave, $approver), 403, 'You are not allowed to view this leave application.');
 
         $leave->load([
             'employee.department',
@@ -222,7 +224,7 @@ class EmployeeLeaveApprovalController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            abort_if((int) $lockedLeave->headapp !== (int) $approver->id, 403, 'You are not allowed to approve this leave.');
+            abort_unless($this->canReviewAsDepartmentApprover($lockedLeave, $approver), 403, 'You are not allowed to approve this leave.');
             abort_if(!$this->isPending($lockedLeave), 422, 'Only pending leave applications can be approved.');
 
             $expectedVersion = array_key_exists('funding_version', $validated) ? (int) $validated['funding_version'] : null;
@@ -280,7 +282,7 @@ class EmployeeLeaveApprovalController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            abort_if((int) $lockedLeave->headapp !== (int) $approver->id, 403, 'You are not allowed to disapprove this leave.');
+            abort_unless($this->canReviewAsDepartmentApprover($lockedLeave, $approver), 403, 'You are not allowed to disapprove this leave.');
             abort_if(!$this->isPending($lockedLeave), 422, 'Only pending leave applications can be disapproved.');
 
             $lockedLeave->update([
@@ -315,6 +317,20 @@ class EmployeeLeaveApprovalController extends Controller
         unset($response['activity'], $response['employee_id']);
 
         return response()->json($response);
+    }
+
+    private function canReviewAsDepartmentApprover(LeaveFile $leave, EmployeeModel $approver): bool
+    {
+        if ((int) $leave->headapp === (int) $approver->id) {
+            return true;
+        }
+
+        return $leave->department_approver_source !== null
+            && $this->departmentApproverResolver->isConfiguredApproverForEmployee(
+                $approver,
+                (int) $leave->emid,
+                'leave'
+            );
     }
 
     private function currentEmployee(): EmployeeModel

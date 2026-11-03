@@ -32,33 +32,21 @@ final class MarkBackOfficeNotificationRead
         'transaction/account-charge' => BackOfficeNotificationService::CATEGORY_GENERAL_CHARGE_ATD,
     ];
 
-    private const EMPLOYEE_APPROVAL_CATEGORIES = [
+    private const EMPLOYEE_APPROVAL_ROOTS = [
         'employee_page/retention-approvals' => 'atd_authorization',
-        'employee_page/retention-approvals/list' => 'atd_authorization',
         'employee_page/approval/travel_pass' => 'travel_pass',
-        'employee_page/approval/travel_pass/list' => 'travel_pass',
+        'employee_page/approval/travel_order' => 'travel_order',
         'employee_page/approval/retention_requests' => 'employee_retention_requests',
-        'employee_page/approval/retention_requests/list' => 'employee_retention_requests',
         'employee_page/approval/account_charge_requests' => 'general_charge_requests',
-        'employee_page/approval/account_charge_requests/list' => 'general_charge_requests',
         'employee_page/approval/cash_advance_requests' => 'cash_advance_requests',
-        'employee_page/approval/cash_advance_requests/list' => 'cash_advance_requests',
         'employee_page/approval/company_loans' => 'company_loan_requests',
-        'employee_page/approval/company_loans/list' => 'company_loan_requests',
         'employee_page/approval/government_loans' => 'government_loan_requests',
-        'employee_page/approval/government_loans/list' => 'government_loan_requests',
         'employee_page/approval/retention_withdrawals' => 'retention_withdrawal_requests',
-        'employee_page/approval/retention_withdrawals/list' => 'retention_withdrawal_requests',
         'employee_page/approval/service_charge' => 'service_charge',
-        'employee_page/approval/service_charge/list' => 'service_charge',
         'employee_page/approval/leave' => 'leave',
-        'employee_page/approval/leave/list' => 'leave',
         'employee_page/approval/official_business' => 'official_business',
-        'employee_page/approval/official_business/list' => 'official_business',
-        'employee_page/approval/overtime_claim/index' => 'overtime_claim',
-        'employee_page/approval/overtime_claim/list' => 'overtime_claim',
-        'employee_page/approval/overtime_request/index' => 'overtime_request',
-        'employee_page/approval/overtime_request/list' => 'overtime_request',
+        'employee_page/approval/overtime_claim' => 'overtime_claim',
+        'employee_page/approval/overtime_request' => 'overtime_request',
     ];
 
     private const EMPLOYEE_OTHER_PAGES = [
@@ -99,17 +87,13 @@ final class MarkBackOfficeNotificationRead
             app(BackOfficeNotificationService::class)->markRead($user, $category);
         }
 
-        $employeeCategory = self::EMPLOYEE_APPROVAL_CATEGORIES[$path] ?? null;
-
-        if ($employeeCategory === null && str_starts_with($path, 'employee_page/retention-approvals/')) {
-            $employeeCategory = 'atd_authorization';
-        }
+        $employeeApprovalCategory = $this->employeeApprovalCategoryForPath($path);
 
         if ($request->isMethod('GET')
-            && $employeeCategory
+            && $employeeApprovalCategory
             && $user instanceof UserModel
             && $user->hasValidEmployeeContext()) {
-            app(ApprovalNotificationService::class)->markApprovalCategoryRead($user, $employeeCategory);
+            app(ApprovalNotificationService::class)->markApprovalCategoryRead($user, $employeeApprovalCategory);
         }
 
         if ($request->isMethod('GET')
@@ -153,6 +137,17 @@ final class MarkBackOfficeNotificationRead
     private function employeeFilingCategoryForPath(string $path): ?string
     {
         foreach (self::EMPLOYEE_FILING_ROOTS as $root => $category) {
+            if ($path === $root || str_starts_with($path, $root . '/')) {
+                return $category;
+            }
+        }
+
+        return null;
+    }
+
+    private function employeeApprovalCategoryForPath(string $path): ?string
+    {
+        foreach (self::EMPLOYEE_APPROVAL_ROOTS as $root => $category) {
             if ($path === $root || str_starts_with($path, $root . '/')) {
                 return $category;
             }

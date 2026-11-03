@@ -95,6 +95,15 @@ final class LeaveCreditPolicyP3Test extends AuthorizationContextTestCase
         $this->actingAs($this->viewOnly)->get(route('setup.leave-credit-policies.index'))->assertOk();
         $this->actingAs($this->viewOnly)->postJson(route('setup.leave-credit-policies.store'), $this->payload())->assertForbidden();
 
+        $policy = $this->actingAs($this->admin)
+            ->postJson(route('setup.leave-credit-policies.store'), $this->payload(['name' => 'Delete Authorization Policy']))
+            ->assertCreated()
+            ->json('data');
+        $this->actingAs($this->viewOnly)
+            ->deleteJson(route('setup.leave-credit-policies.destroy', ['policy' => $policy['id']]))
+            ->assertForbidden();
+        $this->assertDatabaseHas('leave_credit_policies', ['id' => $policy['id']]);
+
         $employeeRole = Role::create(['name' => 'P3 Employee', 'guard_name' => 'web', 'is_employee_role' => true]);
         $employee = $this->account(UserModel::CONTEXT_EMPLOYEE, 901, 'p3-employee');
         $employeeRole->givePermissionTo(Permission::findByName('view leave credit policies', 'web'));
@@ -329,7 +338,7 @@ final class LeaveCreditPolicyP3Test extends AuthorizationContextTestCase
         ]))->assertStatus(422)->assertJsonValidationErrors('sil_carryover_limit');
     }
 
-    public function test_edit_is_audited_does_not_modify_legacy_snapshots_and_has_no_delete_endpoint(): void
+    public function test_edit_is_audited_does_not_modify_legacy_snapshots_and_delete_route_preserves_them(): void
     {
         $policy = $this->actingAs($this->admin)->postJson(route('setup.leave-credit-policies.store'), $this->payload(['name' => 'Editable Policy']))->assertCreated()->json('data');
         $this->employee(501);
@@ -363,7 +372,77 @@ final class LeaveCreditPolicyP3Test extends AuthorizationContextTestCase
         self::assertSame(1, DB::table('leave_credit_year_snapshots')->count());
         self::assertSame(1, DB::table('ulog')->where('action_key', 'update')->count());
 
-        $this->actingAs($this->admin)->deleteJson(route('setup.leave-credit-policies.update', ['policy' => $policy['id']]))->assertStatus(405);
+        $this->actingAs($this->admin)
+            ->deleteJson(route('setup.leave-credit-policies.destroy', ['policy' => $policy['id']]))
+            ->assertOk()
+            ->assertJsonPath('message', 'Leave-credit policy deleted.');
+        $this->assertDatabaseMissing('leave_credit_policies', ['id' => $policy['id']]);
+        self::assertSame(1, DB::table('leave_credit_year_snapshots')->count());
+    }
+
+    public function test_delete_policy_is_blocked_when_an_employee_is_assigned_to_it(): void
+    {
+        $policy = $this->actingAs($this->admin)
+            ->postJson(route('setup.leave-credit-policies.store'), $this->payload(['name' => 'Assigned Policy']))
+            ->assertCreated()
+            ->json('data');
+        $this->employee(502);
+        DB::table('employee_leave_credit_policy_assignments')->insert([
+            'employee_id' => 502,
+            'policy_id' => $policy['id'],
+            'effective_from_year' => 2026,
+            'assigned_by' => $this->admin->id,
+            'assigned_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $response = $this->actingAs($this->admin)
+            ->deleteJson(route('setup.leave-credit-policies.destroy', ['policy' => $policy['id']]));
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors('policy')
+            ->assertJsonPath('errors.policy.0', 'This leave-credit policy cannot be deleted because one or more employees are assigned to it. Reassign or clear those employee overrides first.');
+        $this->assertDatabaseHas('leave_credit_policies', ['id' => $policy['id']]);
+        $this->assertDatabaseHas('employee_leave_credit_policy_assignments', ['employee_id' => 502, 'policy_id' => $policy['id']]);
+    }
+
+    public function test_unreferenced_policy_can_be_deleted_and_is_audited(): void
+    {
+        $policy = $this->actingAs($this->admin)
+            ->postJson(route('setup.leave-credit-policies.store'), $this->payload(['name' => 'Deletable Policy']))
+            ->assertCreated()
+            ->json('data');
+
+        $this->actingAs($this->admin)
+            ->deleteJson(route('setup.leave-credit-policies.destroy', ['policy' => $policy['id']]))
+            ->assertOk()
+            ->assertJsonPath('message', 'Leave-credit policy deleted.');
+
+        $this->assertDatabaseMissing('leave_credit_policies', ['id' => $policy['id']]);
+        $this->assertDatabaseHas('ulog', [
+            'module_key' => 'leave_credit_policy',
+            'action_key' => 'delete',
+            'actor_user_id' => $this->admin->id,
+        ]);
+    }
+
+    public function test_company_default_policy_cannot_be_deleted(): void
+    {
+        $policy = $this->actingAs($this->admin)
+            ->postJson(route('setup.leave-credit-policies.store'), $this->payload(['name' => 'Default Protected Policy']))
+            ->assertCreated()
+            ->json('data');
+        $this->actingAs($this->admin)
+            ->postJson(route('setup.leave-credit-policies.set-default', ['policy' => $policy['id']]))
+            ->assertOk();
+
+        $this->actingAs($this->admin)
+            ->deleteJson(route('setup.leave-credit-policies.destroy', ['policy' => $policy['id']]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('policy')
+            ->assertJsonPath('errors.policy.0', 'This leave-credit policy is the company default. Clear or change the default before deleting it.');
+        $this->assertDatabaseHas('leave_credit_policies', ['id' => $policy['id']]);
     }
 
     public function test_sil_material_policy_changes_are_protected_for_the_company_default(): void

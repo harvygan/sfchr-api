@@ -2833,6 +2833,11 @@ Route::prefix('transaction')
                 ->name('cancel')
                 ->middleware('permission:transaction retention requests cancel');
 
+            Route::post('/{id}/direct-stop', 'directStop')
+                ->whereNumber('id')
+                ->name('direct_stop')
+                ->middleware(['backoffice.context', 'permission:transaction retention direct stop']);
+
             Route::get('/stop-requests', 'stopList')->name('stop_requests.list');
             Route::post('/stop-requests/{id}/approve', 'stopApprove')->whereNumber('id')->name('stop_requests.approve');
             Route::post('/stop-requests/{id}/reject', 'stopReject')->whereNumber('id')->name('stop_requests.reject');
@@ -3296,6 +3301,7 @@ Route::prefix('setup')
         Route::post('/', [LeaveCreditPolicyController::class, 'store'])->name('store')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
         Route::post('/default/clear', [LeaveCreditPolicyController::class, 'clearDefault'])->name('clear-default')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
         Route::put('/{policy}', [LeaveCreditPolicyController::class, 'update'])->whereNumber('policy')->name('update')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
+        Route::delete('/{policy}', [LeaveCreditPolicyController::class, 'destroy'])->whereNumber('policy')->name('destroy')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
         Route::post('/{policy}/revision-preview', [LeaveCreditPolicyController::class, 'previewRevision'])->whereNumber('policy')->name('revision-preview')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
         Route::post('/{policy}/operational-settings/preview', [LeaveCreditPolicyController::class, 'previewOperationalSettings'])->whereNumber('policy')->name('operational-settings.preview')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
         Route::post('/{policy}/operational-settings/apply', [LeaveCreditPolicyController::class, 'applyOperationalSettings'])->whereNumber('policy')->name('operational-settings.apply')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);

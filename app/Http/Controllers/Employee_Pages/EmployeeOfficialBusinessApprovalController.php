@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Employee_Pages;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\OBTime;
+use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\DTR\DtrEvaluationService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
@@ -22,7 +23,8 @@ class EmployeeOfficialBusinessApprovalController extends Controller
     private const TYPE_OFFICIAL_BUSINESS = 1;
 
     public function __construct(
-        private readonly ActivityLogger $activityLogger
+        private readonly ActivityLogger $activityLogger,
+        private readonly DepartmentApproverResolver $departmentApproverResolver
     )
     {
         $this->middleware('permission:employee approval official business')->only([
@@ -72,8 +74,8 @@ class EmployeeOfficialBusinessApprovalController extends Controller
                 'employee.branchDetail',
                 'notedEmployee',
             ])
-            ->where('noteid', $approver->id)
             ->orderByDesc('id');
+        $this->departmentApproverResolver->constrainForApprover($query, $approver, 'noteid', 'official_business');
 
         if (!empty($validated['from'])) {
             $query->whereDate('filingdate', '>=', $validated['from']);
@@ -132,7 +134,7 @@ class EmployeeOfficialBusinessApprovalController extends Controller
 
         $approver = $this->currentEmployee();
 
-        $row = OBTime::query()
+        $query = OBTime::query()
             ->officialBusiness()
             ->with([
                 'employee',
@@ -140,9 +142,9 @@ class EmployeeOfficialBusinessApprovalController extends Controller
                 'dailyRecords',
                 'officialBusinessItineraries',
             ])
-            ->where('id', $id)
-            ->where('noteid', $approver->id)
-            ->first();
+            ->where('id', $id);
+        $this->departmentApproverResolver->constrainForApprover($query, $approver, 'noteid', 'official_business');
+        $row = $query->first();
 
         if (!$row) {
             return response()->json([
@@ -200,15 +202,15 @@ class EmployeeOfficialBusinessApprovalController extends Controller
             'allowance_remarks' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $row = OBTime::query()
+        $query = OBTime::query()
             ->officialBusiness()
             ->with([
                 'employee',
                 'notedEmployee',
             ])
-            ->where('id', $id)
-            ->where('noteid', $approver->id)
-            ->first();
+            ->where('id', $id);
+        $this->departmentApproverResolver->constrainForApprover($query, $approver, 'noteid', 'official_business');
+        $row = $query->first();
 
         abort_if(!$row, 404, 'Official business record not found.');
         abort_if(!in_array((int) $row->noteapp, [1, 2], true), 422, 'Only pending official business records can be approved.');
@@ -300,15 +302,15 @@ class EmployeeOfficialBusinessApprovalController extends Controller
             'reason' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $row = OBTime::query()
+        $query = OBTime::query()
             ->officialBusiness()
             ->with([
                 'employee',
                 'notedEmployee',
             ])
-            ->where('id', $id)
-            ->where('noteid', $approver->id)
-            ->first();
+            ->where('id', $id);
+        $this->departmentApproverResolver->constrainForApprover($query, $approver, 'noteid', 'official_business');
+        $row = $query->first();
 
         abort_if(!$row, 404, 'Official business record not found.');
         abort_if(!in_array((int) $row->noteapp, [1, 2], true), 422, 'Only pending official business records can be disapproved.');

@@ -60,7 +60,7 @@ class LeavePrintService
             'employee.department',
             'employee.position',
             'employee.branchDetail',
-            'headApprover',
+            'headApprover.position',
             'hrApprover',
             'supervisorApprovalRecord',
             'hrApprovalRecord',
@@ -68,6 +68,15 @@ class LeavePrintService
 
         $employee = $leave->employee;
         $leaveType = $this->leaveTypeLabel($leave);
+        $departmentApprover = $leave->headApprover;
+
+        if ((int) ($leave->apprec ?? 0) === 1) {
+            $departmentApprover = app(FilingApproverAuditResolver::class)->latestActor(
+                'leave_approval',
+                'approve',
+                'Checked by Department Approver leave application: leave_id=' . (int) $leave->id . ',%'
+            ) ?: $departmentApprover;
+        }
 
         return [
             'leave' => $leave,
@@ -110,9 +119,12 @@ class LeavePrintService
                 'employee' => $employee?->full_name ?? '',
                 // The approver's name comes from the leave workflow, not print settings.
                 'approved_by' => $leave->hrApprover?->full_name,
-                'operations_manager' => $leave->headApprover?->full_name,
+                'operations_manager' => $departmentApprover?->full_name,
                 'operations_manager_label' => $this->labelValue(
-                    $settings->approved_by_label ?: $settings->approved_by_position,
+                    PrintApproverPosition::label(
+                        $departmentApprover,
+                        $this->labelValue($settings->approved_by_label ?: $settings->approved_by_position, 'OPERATIONS MANAGER')
+                    ),
                     'OPERATIONS MANAGER'
                 ),
                 'operations_manager_signature_label' => $this->labelValue(

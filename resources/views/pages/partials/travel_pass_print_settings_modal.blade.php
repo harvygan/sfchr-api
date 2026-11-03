@@ -12,7 +12,7 @@
       <div class="modal-body">
         <div class="alert alert-light border d-flex gap-2 align-items-start py-2 mb-3">
           <i class="bi bi-building-gear text-primary mt-1"></i>
-          <small class="text-muted">Settings are saved per branch. The Approved By name always comes from the Operations Manager selected during filing.</small>
+          <small class="text-muted">Settings are saved per branch. Approved By shows the person who approved the travel pass.</small>
         </div>
         <div class="row g-3">
           <div class="col-md-6">

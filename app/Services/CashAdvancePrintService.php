@@ -53,9 +53,10 @@ class CashAdvancePrintService
         $cashAdvance->loadMissing([
             'employee.position',
             'employee.branchDetail',
-            'operationsManager',
-            'approvedByEmployee',
-            'departmentApprover',
+            'operationsManager.position',
+            'approvedByEmployee.position',
+            'departmentApprover.position',
+            'operationsManagerActionUser.employee.position',
             'approvedBy',
             'employeeAccountCharge',
             'employeeAccountCharge.schedules',
@@ -63,6 +64,12 @@ class CashAdvancePrintService
 
         $settings = $this->settings();
         $employee = $cashAdvance->employee;
+        $actualDepartmentApprover = $cashAdvance->operations_manager_status === CashAdvance::MANAGER_STATUS_APPROVED
+            ? app(FilingApproverAuditResolver::class)->employeeForUser($cashAdvance->operationsManagerActionUser)
+            : null;
+        $signingApprover = $actualDepartmentApprover
+            ?: $cashAdvance->departmentApprover
+            ?: ($cashAdvance->operationsManager ?: $cashAdvance->approvedByEmployee);
         $existingBalance = $cashAdvance->existing_balance_amount;
 
         if ($existingBalance === null) {
@@ -98,9 +105,13 @@ class CashAdvancePrintService
             'operations_manager' => $cashAdvance->operationsManager?->full_name ?? '',
             'checked_by' => $cashAdvance->operationsManager?->full_name ?? '',
             'approved_by_manager_gm' => $cashAdvance->approvedByEmployee?->full_name ?? '',
-            'approved_by_department' => $cashAdvance->departmentApprover?->full_name ?? '',
-            'approved_by' => $cashAdvance->departmentApprover?->full_name
+            'approved_by_department' => $signingApprover?->full_name ?? '',
+            'approved_by' => $signingApprover?->full_name
                 ?: ($cashAdvance->operationsManager?->full_name ?? $cashAdvance->approvedByEmployee?->full_name ?? ''),
+            'approved_by_position' => PrintApproverPosition::label(
+                $signingApprover,
+                $settings->approved_by_label ?: 'OPERATIONS MANAGER'
+            ),
             'noted_by' => 'AR. ARMANDO S. TAN / EDINA L. TAN',
             'employee_signature_url' => $cashAdvance->employee_signature_path
                 ? asset('storage/' . ltrim($cashAdvance->employee_signature_path, '/'))

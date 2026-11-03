@@ -58,15 +58,25 @@ class OfficialBusinessPrintService
             'employee.department',
             'employee.position',
             'employee.branchDetail',
-            'notedEmployee',
+            'notedEmployee.position',
+            'departmentApprovedBy.position',
             'dailyRecords',
             'officialBusinessItineraries',
         ]);
 
         $employee = $officialBusiness->employee;
-        $approvedByRoleLabel = filled($settings->operations_manager_name)
-            ? $settings->operations_manager_name
-            : 'OPERATIONS MANAGER';
+        $approver = $officialBusiness->isApprovedOfficialBusiness()
+            ? ($officialBusiness->departmentApprovedBy ?: app(FilingApproverAuditResolver::class)->latestActor(
+                'official_business_approval',
+                'approve',
+                'Approved official business request: id=' . (int) $officialBusiness->id . ',%'
+            ))
+            : null;
+        $approver ??= $officialBusiness->notedEmployee;
+        $approvedByRoleLabel = PrintApproverPosition::label(
+            $approver,
+            filled($settings->operations_manager_name) ? $settings->operations_manager_name : 'OPERATIONS MANAGER'
+        );
         $approvedBySignatureCaption = $settings->operations_manager_signature_label
             ?: 'Signature Over Printed Name';
 
@@ -87,8 +97,8 @@ class OfficialBusinessPrintService
                 'company' => $employee?->branchDetail?->name ?? ($settings->company_name ?: config('app.company_name', 'A&D GROUP INC.')),
             ],
             'rows' => $this->fieldWorkRows($officialBusiness),
-            'approved_by' => $settings->default_approved_by ?: $officialBusiness->notedEmployee?->full_name,
-            'operations_manager' => $officialBusiness->notedEmployee?->full_name,
+            'approved_by' => $approver?->full_name,
+            'operations_manager' => $approver?->full_name,
             'approved_by_role_label' => $approvedByRoleLabel,
             'approved_by_signature_caption' => $approvedBySignatureCaption,
             'footer_notes' => $settings->footer_notes,

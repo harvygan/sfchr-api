@@ -35,7 +35,7 @@ return new class extends Migration
                     return;
                 }
 
-                $resolution = $resolver->resolve($employee, 'service_charge', now()->toDateString());
+                $resolution = $resolver->resolve($employee, 'service_charge', now()->toDateString(), null, [], allowSelfApproval: false);
                 if (!$resolution->approver) {
                     return;
                 }

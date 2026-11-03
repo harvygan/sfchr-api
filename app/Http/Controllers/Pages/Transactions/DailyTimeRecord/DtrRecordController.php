@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages\Transactions\DailyTimeRecord;
 
 use App\Http\Controllers\Controller;
+use App\Models\AttendanceSetting;
 use App\Models\BenefitModel;
 use App\Models\ComBranch;
 use App\Models\DeductionModel;
@@ -1904,6 +1905,7 @@ class DtrRecordController extends Controller
                 'grand_total' => $rows['grand_total'],
                 'grand_total_text' => number_format($rows['grand_total'], 2),
                 'default_benefit_id' => $rows['default_benefit_id'] ?? null,
+                'undertime_grace_minutes' => max(0, min(120, AttendanceSetting::getInt('dtr_undertime_grace_minutes', 0))),
                 'base_from' => $from,
                 'base_to' => $to,
             ],
@@ -1922,6 +1924,7 @@ class DtrRecordController extends Controller
             'post_cutoff' => ['required', 'in:1,2,3,4,5,6,7,8'],
             'base_from' => ['required', 'date'],
             'base_to' => ['required', 'date', 'after_or_equal:base_from'],
+            'normalize_ot_grace' => ['nullable', 'boolean'],
             'rows' => ['required', 'string'],
         ]);
 
@@ -1945,6 +1948,8 @@ class DtrRecordController extends Controller
             ->filter(fn ($row) => ($row['selected'] ?? true) !== false)
             ->values()
             ->all();
+        $normalizeOtGrace = (bool) ($validated['normalize_ot_grace'] ?? false);
+        $undertimeGraceMinutes = max(0, min(120, AttendanceSetting::getInt('dtr_undertime_grace_minutes', 0)));
 
         $selectedRowKeys = collect($rows)
             ->pluck('row_key')
@@ -1966,10 +1971,14 @@ class DtrRecordController extends Controller
             }
         }
 
-        if (collect($rows)->contains(function ($row) {
-            $minutes = is_numeric($row['minutes'] ?? null) ? (float) $row['minutes'] : 0;
-            $hours = is_numeric($row['hours'] ?? null) ? (float) $row['hours'] : 0;
-            return ($minutes > 0 || $hours > 0) && (int) ($row['benefit_id'] ?? 0) <= 0;
+        if (collect($rows)->contains(function ($row) use ($normalizeOtGrace, $undertimeGraceMinutes) {
+            $minutes = is_numeric($row['minutes'] ?? null)
+                ? max(0, (int) round((float) $row['minutes']))
+                : (is_numeric($row['hours'] ?? null) ? max(0, (int) round((float) $row['hours'] * 60)) : 0);
+            if ($normalizeOtGrace) {
+                $minutes = $this->normalizeOvertimeMinutes($minutes, $undertimeGraceMinutes);
+            }
+            return $minutes > 0 && (int) ($row['benefit_id'] ?? 0) <= 0;
         })) {
             return response()->json([
                 'status' => false,
@@ -2003,13 +2012,16 @@ class DtrRecordController extends Controller
         }
 
         $hourlyRate = $this->resolveEmployeeRates((int) $employee->id)['hourly'];
-        $rows = collect($rows)->map(function (array $row) use ($benefits, $hourlyRate, $employee): array {
+        $rows = collect($rows)->map(function (array $row) use ($benefits, $hourlyRate, $employee, $normalizeOtGrace, $undertimeGraceMinutes): array {
             $benefitId = (int) ($row['benefit_id'] ?? 0);
             $benefit = $benefits->get($benefitId);
-            $minutes = is_numeric($row['minutes'] ?? null) ? (float) $row['minutes'] : null;
-            $hours = $minutes !== null
-                ? $minutes / 60
-                : max(0, (float) ($row['hours'] ?? 0));
+            $minutes = is_numeric($row['minutes'] ?? null)
+                ? max(0, (int) round((float) $row['minutes']))
+                : (is_numeric($row['hours'] ?? null) ? max(0, (int) round((float) $row['hours'] * 60)) : null);
+            if ($normalizeOtGrace && $minutes !== null) {
+                $minutes = $this->normalizeOvertimeMinutes($minutes, $undertimeGraceMinutes);
+            }
+            $hours = $minutes !== null ? $minutes / 60 : 0.0;
             $ratePercent = (float) ($benefit->ratebeni ?? 0);
             $holidayDetails = $this->overtimeComputationService->holidayRateDetails(
                 $employee,
@@ -2025,6 +2037,11 @@ class DtrRecordController extends Controller
             $row['rate_percent_text'] = number_format($ratePercent, 2);
             $row['rate_per_hour'] = round($hourlyRate, 2);
             $row['rate_per_hour_text'] = number_format($hourlyRate, 2);
+            if ($minutes !== null) {
+                $row['minutes'] = $minutes;
+                $row['hours'] = number_format($hours, 2, '.', '');
+                $row['duration_text'] = sprintf('%d:%02d', intdiv($minutes, 60), $minutes % 60);
+            }
             $row['total'] = round($hours * $hourlyRate * ($ratePercent / 100), 2);
             $row['total_text'] = number_format($row['total'], 2);
 
@@ -5317,6 +5334,20 @@ class DtrRecordController extends Controller
             ->unique()
             ->values()
             ->all();
+    }
+
+    private function normalizeOvertimeMinutes(int $minutes, int $graceMinutes): int
+    {
+        $minutes = max(0, $minutes);
+        $remainder = $minutes % 30;
+        if ($remainder === 0) {
+            return $minutes;
+        }
+
+        $minutesToNextHalfHour = 30 - $remainder;
+        return $minutesToNextHalfHour <= max(0, $graceMinutes)
+            ? $minutes + $minutesToNextHalfHour
+            : $minutes - $remainder;
     }
 
     private function buildOtPostingRows(string $dtrid, string $from, string $to, float $hourlyRate): array
