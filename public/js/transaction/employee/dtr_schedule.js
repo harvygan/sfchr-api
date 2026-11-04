@@ -12,6 +12,89 @@ let dtrSettingsModal = null;
 let assignTargetEmployeeOptions = [];
 let selectedAssignTargetEmployees = new Map();
 let openTargetPickerAfterAssignModalCloses = false;
+let scheduleEmployeeName = '';
+let scheduleHistoryVersions = [];
+let editingScheduleVersion = null;
+let scheduleHistoryRequest = 0;
+
+function scheduleError(xhr, fallback) {
+    const errors = Object.values(xhr?.responseJSON?.errors || {}).flat();
+    return errors.length ? errors.join('\n') : (xhr?.responseJSON?.message || fallback);
+}
+
+function historyTime(value) {
+    return !value || ['0', '00:00', '00:00:00'].includes(String(value)) ? '—' : escapeHtml(fmtTimeInput(value));
+}
+
+function openScheduleHistory() {
+    editingScheduleVersion = null;
+    $('#scheduleEditorPane').addClass('d-none');
+    $('#scheduleHistoryPane').removeClass('d-none');
+    $('#btnSaveSchedule').hide();
+    if (!$('#scheduleHistoryYear').val()) {
+        $('#scheduleHistoryMonth').val(CFG.historyDefaults?.month ?? new Date().getMonth() + 1);
+        $('#scheduleHistoryYear').val(CFG.historyDefaults?.year ?? new Date().getFullYear());
+    }
+    loadScheduleHistory();
+}
+
+function historyDateLabel(value) {
+    return new Date(`${value}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function loadScheduleHistory() {
+    const employeeId = String($('#schedEmployeeId').val());
+    const month = Number($('#scheduleHistoryMonth').val());
+    const year = Number($('#scheduleHistoryYear').val());
+    if (!month || !Number.isInteger(year) || year < 1900 || year > 9999) return;
+    const requestId = ++scheduleHistoryRequest;
+    scheduleHistoryVersions = [];
+    $('#scheduleHistoryVersions').html('<div class="text-muted py-3">Loading schedule history...</div>');
+    $('#scheduleDateResult').empty();
+    ajaxRequestCompat({
+        method: 'GET', url: ROUTES.scheduleHistory,
+        data: { employee_id: employeeId, month: month, year: year },
+        successCallback: function (res) {
+            if (requestId !== scheduleHistoryRequest || String($('#schedEmployeeId').val()) !== employeeId) return;
+            scheduleHistoryVersions = res.data?.versions || [];
+            $('#scheduleDateResult').html(`<strong>${escapeHtml(res.data?.month_label || '')} Weekly Schedule</strong>`);
+            const periods = (res.data?.periods || []).map(function (period) {
+                const rows = period.rows.map(row => `<tr><td>${escapeHtml(historyDateLabel(row.date))}</td><td>${dayName(row.sday)}${row.has_schedule === false ? ' <span class="small text-muted">(no saved rule)</span>' : ''}</td><td>${historyTime(row.sinam)}</td><td>${historyTime(row.soutam)}</td><td>${historyTime(row.sinpm)}</td><td>${historyTime(row.soutpm)}</td></tr>`).join('');
+                const actions = PERMISSIONS.edit ? (period.version_revisions || []).map(function (revision) {
+                    const index = scheduleHistoryVersions.findIndex(version => version.revision === revision);
+                    if (index < 0) return '';
+                    const version = scheduleHistoryVersions[index];
+                    const label = period.version_revisions.length > 1 ? `Edit ${version.effective_date ? historyDateLabel(version.effective_date) : 'legacy'} schedule` : 'Edit Schedule';
+                    return `<button type="button" class="btn btn-outline-primary btn-sm btnEditScheduleVersion" data-version-index="${index}" title="Edit the saved version and its original applicable dates"><i class="bi bi-pencil-square"></i> ${escapeHtml(label)}</button>`;
+                }).join('') : '';
+                return `<section class="schedule-history-version">
+                    <div class="schedule-history-heading"><strong>${escapeHtml(historyDateLabel(period.from))} &ndash; ${escapeHtml(historyDateLabel(period.to))}</strong><div class="d-flex flex-wrap gap-2">${actions}</div></div>
+                    <div class="table-responsive"><table class="table table-bordered"><thead><tr><th>Date</th><th>Day</th><th>AM In</th><th>AM Out</th><th>PM In</th><th>PM Out</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+            }).join('');
+            $('#scheduleHistoryVersions').html(scheduleHistoryVersions.length && periods ? periods : '<div class="text-muted">No saved weekly schedules for this month.</div>');
+        },
+        errorCallback: function (xhr) {
+            if (requestId !== scheduleHistoryRequest) return;
+            $('#scheduleHistoryVersions').html(`<div class="alert alert-danger">${escapeHtml(scheduleError(xhr, 'Unable to load schedule history.'))}</div>`);
+        }
+    });
+}
+
+function editScheduleVersion(index) {
+    const version = scheduleHistoryVersions[index];
+    if (!PERMISSIONS.edit || !version) return;
+    editingScheduleVersion = version;
+    $('#scheduleHistoryPane').addClass('d-none');
+    $('#scheduleEditorPane').removeClass('d-none');
+    $('#schedEffectiveDate').val(version.effective_date || '').prop('required', false);
+    $('#schedEndDate').val(version.end_date || '');
+    $('#scheduleCorrectionReason').val('');
+    $('#scheduleCorrectionWrap').removeClass('d-none');
+    $('#scheduleEditorNotice').text('Editing a saved version. This corrects its existing dates and hours. A blank start date identifies the legacy fallback schedule.');
+    $('#btnSaveSchedule').show().html('<i class="bi bi-save"></i> Save Changes');
+    renderSchedule(version.rows);
+    $('#schedModal .modal-body').scrollTop(0);
+}
 
 function ajaxRequestCompat(options) {
     if (typeof ajaxRequest === 'function') {
@@ -424,7 +507,7 @@ function scheduleInput(id, key, value) {
         <input
             type="time"
             class="form-control sched-input"
-            data-id="${id}"
+            data-id="${id ?? ''}"
             data-key="${key}"
             value="${fmtTimeInput(value)}"
             ${readonly}
@@ -437,7 +520,7 @@ function renderSchedule(rows) {
 
     rows.forEach(function (row) {
         html += `
-            <tr>
+            <tr data-sday="${row.sday}">
                 <td class="fw-semibold">${dayName(row.sday)}</td>
                 <td>${scheduleInput(row.id, 'sinam', row.sinam)}</td>
                 <td>${scheduleInput(row.id, 'soutam', row.soutam)}</td>
@@ -451,6 +534,19 @@ function renderSchedule(rows) {
 }
 
 function loadSchedule(employeeId, employeeName, dtrId) {
+    const requestId = ++scheduleHistoryRequest;
+    editingScheduleVersion = null;
+    scheduleHistoryVersions = [];
+    scheduleEmployeeName = employeeName;
+    $('#scheduleHistoryPane, #scheduleCorrectionWrap').addClass('d-none');
+    $('#scheduleEditorPane').removeClass('d-none');
+    $('#scheduleEditorNotice').text('The newly saved schedule overrides older weekly schedules within its applicable dates. After it ends, the previous applicable schedule resumes.');
+    $('#scheduleCorrectionReason').val('');
+    $('#scheduleHistoryMonth').val(CFG.historyDefaults?.month ?? new Date().getMonth() + 1);
+    $('#scheduleHistoryYear').val(CFG.historyDefaults?.year ?? new Date().getFullYear());
+    $('#btnSaveSchedule').toggle(!!PERMISSIONS.edit).html('<i class="bi bi-save"></i> Save Schedule');
+    $('#schedEffectiveDate').prop('required', true);
+    $('#schedEffectiveDate, #schedEndDate').prop('disabled', !PERMISSIONS.edit);
     $('#schedEmployeeId').val(employeeId);
     $('#schedDtrId').val(dtrId);
     $('#schedEffectiveDate').val(todayString());
@@ -464,6 +560,7 @@ function loadSchedule(employeeId, employeeName, dtrId) {
             employee_id: employeeId
         },
         successCallback: function (res) {
+            if (requestId !== scheduleHistoryRequest || String($('#schedEmployeeId').val()) !== String(employeeId)) return;
             renderSchedule(res.data ?? []);
             if (schedModal) {
                 schedModal.show();
@@ -484,6 +581,17 @@ function saveSchedule() {
         return;
     }
 
+    const effectiveDate = $('#schedEffectiveDate').val();
+    const endDate = $('#schedEndDate').val();
+    const reason = $('#scheduleCorrectionReason').val().trim();
+    if ((!editingScheduleVersion && !effectiveDate) || (effectiveDate && endDate && endDate < effectiveDate)) {
+        Swal.fire('Check dates', 'Enter a start date and an end date on or after it.', 'warning');
+        return;
+    }
+    if (editingScheduleVersion && !reason) {
+        Swal.fire('Reason required', 'Explain why this saved schedule needs correcting.', 'warning');
+        return;
+    }
     const rows = [];
 
     $('#schedBody tr').each(function () {
@@ -492,7 +600,7 @@ function saveSchedule() {
 
         const id = inputs.first().data('id');
 
-        const rowData = { id: id };
+        const rowData = { id: id || null, sday: $(this).data('sday') };
 
         inputs.each(function () {
             const key = $(this).data('key');
@@ -502,18 +610,23 @@ function saveSchedule() {
         rows.push(rowData);
     });
 
+    const $save = $('#btnSaveSchedule').prop('disabled', true);
+    const isCorrection = !!editingScheduleVersion;
     ajaxRequestCompat({
         method: 'POST',
-        url: ROUTES.saveSchedule,
+        url: isCorrection ? ROUTES.updateHistory : ROUTES.saveSchedule,
         data: {
             _token: CSRF,
             employee_id: $('#schedEmployeeId').val(),
             effective_date: $('#schedEffectiveDate').val(),
             end_date: $('#schedEndDate').val(),
-            rows: rows
+            rows: rows,
+            ...(isCorrection ? { revision: editingScheduleVersion.revision, reason: reason } : {})
         },
         successCallback: function (res) {
+            $save.prop('disabled', false);
             if (res.status) {
+                openScheduleHistory();
                 Swal.fire({
                     icon: 'success',
                     title: 'Saved!',
@@ -526,9 +639,10 @@ function saveSchedule() {
             }
         },
         errorCallback: function (xhr) {
+            $save.prop('disabled', false);
             Swal.fire(
                 'Error',
-                xhr?.responseJSON?.message ?? 'Failed to save schedule.',
+                scheduleError(xhr, 'Failed to save schedule.'),
                 'error'
             );
         }
@@ -536,7 +650,8 @@ function saveSchedule() {
 }
 
 function todayString() {
-    return new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
 function openAssignAllScheduleModal() {
@@ -678,6 +793,14 @@ function saveDtrSettings() {
 }
 
 function bindEvents() {
+    $('#btnScheduleHistory').on('click', openScheduleHistory);
+    $('#scheduleHistoryMonth, #scheduleHistoryYear').on('change', loadScheduleHistory);
+    $('#btnScheduleEditor').on('click', function () {
+        loadSchedule($('#schedEmployeeId').val(), scheduleEmployeeName, $('#schedDtrId').val());
+    });
+    $('#scheduleHistoryVersions').on('click', '.btnEditScheduleVersion', function () {
+        editScheduleVersion(Number($(this).data('version-index')));
+    });
     $('#dtrSearch').on('keyup', function () {
         dtrTable.search(this.value).draw();
     });

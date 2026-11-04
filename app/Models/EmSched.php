@@ -27,18 +27,21 @@ class EmSched extends Model
         'soutot',
         'effective_date',
         'end_date',
+        'override_priority',
     ];
 
     protected $casts = [
         'id' => 'integer',
         'emid' => 'integer',
         'sday' => 'integer',
+        'override_priority' => 'integer',
     ];
 
     /**
      * Return one schedule row per weekday that is effective on the given date.
      *
-     * Dated schedules take priority over legacy undated schedules. Keeping the
+     * Explicit saved overrides take priority within their applicable dates.
+     * Existing schedules retain their date-based precedence. Keeping the
      * history in the table is intentional; callers should not render every
      * historical version as another weekday row.
      */
@@ -79,6 +82,11 @@ class EmSched extends Model
                 $dayComparison = (int) $left->sday <=> (int) $right->sday;
                 if ($dayComparison !== 0) {
                     return $dayComparison;
+                }
+
+                $priorityComparison = (int) $right->override_priority <=> (int) $left->override_priority;
+                if ($priorityComparison !== 0) {
+                    return $priorityComparison;
                 }
 
                 $leftEffective = $left->effective_date

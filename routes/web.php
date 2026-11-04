@@ -3056,6 +3056,14 @@ Route::prefix('employee')
                     ->name('get-schedule')
                     ->middleware('permission:view dtr schedule');
 
+                Route::get('/history', 'history')
+                    ->name('history')
+                    ->middleware('permission:view dtr schedule');
+
+                Route::post('/history', 'updateHistory')
+                    ->name('history.update')
+                    ->middleware('permission:update dtr schedule');
+
                 Route::get('/schedule-options', 'scheduleOptions')
                     ->name('schedule-options')
                     ->middleware('permission:view dtr schedule');

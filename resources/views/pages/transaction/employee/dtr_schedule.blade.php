@@ -130,6 +130,13 @@
     border-radius:8px;
     min-width:120px;
   }
+
+  #schedModal .modal-body { min-height:0; overflow-y:auto; }
+  #schedModal .schedule-history-version { border:1px solid #dbe3ea; border-radius:12px; margin-top:16px; overflow:hidden; }
+  #schedModal .schedule-history-version.is-selected { border-color:#0d6efd; }
+  #schedModal .schedule-history-heading { padding:12px 16px; background:#f8fafc; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  #schedModal .schedule-history-version table { margin:0; font-size:.9rem; }
+  #schedModal .schedule-history-version th, #schedModal .schedule-history-version td { padding:8px 12px; white-space:nowrap; }
 </style>
 @endpush
 
@@ -436,7 +443,7 @@
 </div>
 
 <div class="modal fade" id="schedModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-xl modal-dialog-centered">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content border-0 shadow">
 
       <div class="modal-header px-4 py-3">
@@ -451,6 +458,13 @@
         <input type="hidden" id="schedEmployeeId">
         <input type="hidden" id="schedDtrId">
 
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <button type="button" class="btn btn-outline-primary btn-sm" id="btnScheduleEditor"><i class="bi bi-calendar-plus"></i> New Schedule</button>
+          <button type="button" class="btn btn-outline-primary btn-sm" id="btnScheduleHistory"><i class="bi bi-clock-history"></i> Schedule History</button>
+        </div>
+
+        <div id="scheduleEditorPane">
+        <div class="alert alert-light border small" id="scheduleEditorNotice">The newly saved schedule overrides older weekly schedules within its applicable dates. After it ends, the previous applicable schedule resumes.</div>
         <div class="row g-3 mb-3">
           <div class="col-md-6">
             <label class="form-label fw-semibold">Applies From</label>
@@ -460,6 +474,12 @@
             <label class="form-label fw-semibold">Applies Until <span class="text-muted fw-normal">(optional)</span></label>
             <input type="date" class="form-control" id="schedEndDate">
           </div>
+        </div>
+
+        <div class="mb-3 d-none" id="scheduleCorrectionWrap">
+          <label class="form-label fw-semibold" for="scheduleCorrectionReason">Reason for Correction</label>
+          <textarea class="form-control" id="scheduleCorrectionReason" rows="2" maxlength="1000" placeholder="Explain why this saved schedule needs correcting"></textarea>
+          <div class="form-text">Affected stored DTR is reevaluated. Review affected payroll before generating or releasing it again.</div>
         </div>
 
         <div class="table-responsive">
@@ -479,6 +499,23 @@
             </thead>
             <tbody id="schedBody"></tbody>
           </table>
+        </div>
+        </div>
+
+        <div id="scheduleHistoryPane" class="d-none">
+          <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+            <div><label class="form-label fw-semibold" for="scheduleHistoryMonth">Month</label>
+              <select class="form-select" id="scheduleHistoryMonth">
+                @foreach(range(1, 12) as $month)
+                  <option value="{{ $month }}" @selected($month === now()->month)>{{ \Carbon\Carbon::create(2000, $month, 1)->format('F') }}</option>
+                @endforeach
+              </select>
+            </div>
+            <div><label class="form-label fw-semibold" for="scheduleHistoryYear">Year</label><input type="number" min="1900" max="9999" class="form-control" id="scheduleHistoryYear" value="{{ now()->year }}" style="width:120px"></div>
+          </div>
+          <div id="scheduleDateResult" class="mb-3" aria-live="polite"></div>
+          <p class="small text-muted">Each date shows its applicable weekly schedule. The most recently saved schedule takes priority within its date range. Active monthly schedules take priority in DTR.</p>
+          <div id="scheduleHistoryVersions" aria-live="polite"></div>
         </div>
       </div>
 
@@ -502,12 +539,15 @@
 @push('scripts')
 <script>
 window.pageConfig = {
+    historyDefaults: { month: @json(now()->month), year: @json(now()->year) },
     routes: {
         index: @json(route('transaction.employee.dtr-schedule.index')),
         list: @json(route('transaction.employee.dtr-schedule.list')),
         getSchedule: @json(route('transaction.employee.dtr-schedule.get-schedule')),
         updateSchedule: @json(route('transaction.employee.dtr-schedule.update-schedule')),
         saveSchedule: @json(route('transaction.employee.dtr-schedule.save-schedule')),
+        scheduleHistory: @json(route('transaction.employee.dtr-schedule.history')),
+        updateHistory: @json(route('transaction.employee.dtr-schedule.history.update')),
         scheduleOptions: @json(route('transaction.employee.dtr-schedule.schedule-options')),
         assignAll: @json(route('transaction.employee.dtr-schedule.assign-all')),
         settings: @json(route('transaction.employee.dtr-schedule.settings')),

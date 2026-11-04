@@ -39,6 +39,16 @@ class EffectiveWeeklyScheduleTest extends TestCase
         $this->assertNotContains($expiredMonday->id, $rows->pluck('id')->all());
     }
 
+    public function test_an_explicit_override_wins_for_its_range_then_the_earlier_schedule_resumes(): void
+    {
+        $old = $this->schedule(95, 1, '07:30', '2026-10-09');
+        $override = $this->schedule(95, 1, '08:30', '2026-10-05', '2026-10-11');
+        $override->override_priority = 1;
+        $rows = new Collection([$old, $override]);
+        self::assertSame($override->id, EmSched::selectEffectiveWeeklySchedule($rows, '2026-10-10')->first()->id);
+        self::assertSame($old->id, EmSched::selectEffectiveWeeklySchedule($rows, '2026-10-12')->first()->id);
+    }
+
     private function schedule(
         int $employeeId,
         int $day,

@@ -452,27 +452,7 @@ class DtrMonitoringController extends Controller
             ];
         }
 
-        $query = DB::table('emsched')
-            ->where('emid', $employeeId)
-            ->where('sday', $sday);
-
-        if (Schema::hasColumn('emsched', 'effective_date')) {
-            $query->where(function ($subQuery) use ($date) {
-                $subQuery->whereNull('effective_date')
-                    ->orWhereDate('effective_date', '<=', $date);
-            })
-                ->orderByRaw('CASE WHEN effective_date IS NULL THEN 0 ELSE 1 END DESC')
-                ->orderByDesc('effective_date');
-        }
-
-        if (Schema::hasColumn('emsched', 'end_date')) {
-            $query->where(function ($subQuery) use ($date) {
-                $subQuery->whereNull('end_date')
-                    ->orWhereDate('end_date', '>=', $date);
-            });
-        }
-
-        $row = $query->first();
+        $row = \App\Models\EmSched::effectiveWeeklySchedule($employeeId, $date)->firstWhere('sday', $sday);
 
         return [
             'am_in' => $this->normalizeTime($row->sinam ?? null) ?: '00:00:00',

@@ -3606,10 +3606,7 @@ class DtrRecordController extends Controller
         $dow = date('D', strtotime($date));
         $sday = $dayMap[$dow] ?? null;
 
-        $row = EmSched::query()
-            ->where('emid', $employeeId)
-            ->where('sday', $sday)
-            ->first();
+        $row = EmSched::effectiveWeeklySchedule($employeeId, $date)->firstWhere('sday', $sday);
 
         return [
             'sinam' => (string) ($row->sinam ?? '00:00:00'),

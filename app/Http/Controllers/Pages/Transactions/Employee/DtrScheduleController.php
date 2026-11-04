@@ -5,12 +5,16 @@ namespace App\Http\Controllers\Pages\Transactions\Employee;
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceSetting;
 use App\Models\EmSched;
+use App\Models\EmployeeModel;
+use App\Services\DTR\EmployeeScheduleResolver;
 use App\Services\System\ActivityLogger;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
+use Illuminate\Validation\ValidationException;
 
 class DtrScheduleController extends Controller
 {
@@ -23,6 +27,7 @@ class DtrScheduleController extends Controller
             'index',
             'list',
             'getSchedule',
+            'history',
             'scheduleOptions',
             'settings',
         ]);
@@ -30,6 +35,7 @@ class DtrScheduleController extends Controller
         $this->middleware('permission:update dtr schedule')->only([
             'updateSchedule',
             'saveSchedule',
+            'updateHistory',
             'assignAll',
             'saveSettings',
         ]);
@@ -114,24 +120,6 @@ class DtrScheduleController extends Controller
 
         $employeeId = (int) $validated['employee_id'];
 
-        for ($day = 1; $day <= 7; $day++) {
-            EmSched::firstOrCreate(
-                [
-                    'emid' => $employeeId,
-                    'sday' => $day,
-                    'effective_date' => null,
-                ],
-                [
-                    'sinam' => '08:00',
-                    'soutam' => '12:00',
-                    'sinpm' => '13:00',
-                    'soutpm' => '17:00',
-                    'sinot' => '17:00',
-                    'soutot' => '24:00',
-                ]
-            );
-        }
-
         $rows = EmSched::effectiveWeeklySchedule(
             $employeeId,
             now(),
@@ -147,10 +135,21 @@ class DtrScheduleController extends Controller
                 'soutot',
                 'effective_date',
                 'end_date',
+                'override_priority',
             ]
         );
 
-        $mapped = $rows->map(function ($row) {
+        $hasHistory = EmSched::where('emid', $employeeId)->exists();
+        $byDay = $rows->keyBy('sday');
+        $mapped = collect(range(1, 7))->map(function ($day) use ($byDay, $hasHistory) {
+            // Opening a modal must not invent legacy schedules for past payroll dates.
+            $row = $byDay->get($day) ?? new EmSched([
+                'sday' => $day,
+                'sinam' => $hasHistory ? null : '08:00',
+                'soutam' => $hasHistory ? null : '12:00',
+                'sinpm' => $hasHistory ? null : '13:00',
+                'soutpm' => $hasHistory ? null : '17:00',
+            ]);
             return [
                 'id' => $row->id,
                 'sday' => (int) $row->sday,
@@ -169,22 +168,188 @@ class DtrScheduleController extends Controller
         ]);
     }
 
+    public function history(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'employee_id' => 'required|integer|exists:employee,id',
+            'on_date' => 'nullable|required_without:month|date_format:Y-m-d',
+            'month' => 'nullable|required_without:on_date|integer|between:1,12',
+            'year' => 'nullable|required_with:month|integer|between:1900,9999',
+        ]);
+        $employeeId = (int) $validated['employee_id'];
+        $date = isset($validated['month'])
+            ? CarbonImmutable::create((int) $validated['year'], (int) $validated['month'], 1)->startOfDay()
+            : CarbonImmutable::parse($validated['on_date']);
+        $rows = EmSched::where('emid', $employeeId)->orderBy('sday')->orderBy('id')->get();
+        $selectedRow = EmSched::selectEffectiveWeeklySchedule($rows, $date)
+            ->firstWhere('sday', $date->isoWeekday());
+        $versions = $rows->groupBy(fn ($row) => ($row->effective_date ?: '') . '|' . ($row->end_date ?: ''))
+            ->map(function ($group) use ($selectedRow) {
+                $first = $group->first();
+
+                return [
+                    'effective_date' => $first->effective_date,
+                    'end_date' => $first->end_date,
+                    'revision' => $this->scheduleRevision($group),
+                    'selected' => $selectedRow && $group->contains('id', $selectedRow->id),
+                    'rows' => $group->values(),
+                ];
+            })->sortByDesc(fn ($version) => $version['effective_date'] ?: '0000-00-00')->values();
+
+        if (isset($validated['month'])) {
+            $periods = [];
+            $usedIds = [];
+            $previousSignature = null;
+            for ($day = $date; $day->month === $date->month; $day = $day->addDay()) {
+                $weekly = EmSched::selectEffectiveWeeklySchedule($rows, $day)->keyBy('sday');
+                $signature = $weekly->pluck('id')->implode(',');
+                $usedIds = array_merge($usedIds, $weekly->pluck('id')->all());
+                $daily = $weekly->get($day->isoWeekday());
+                $dailyRow = [
+                    'date' => $day->toDateString(),
+                    'sday' => $day->isoWeekday(),
+                    'sinam' => $daily?->sinam,
+                    'soutam' => $daily?->soutam,
+                    'sinpm' => $daily?->sinpm,
+                    'soutpm' => $daily?->soutpm,
+                    'has_schedule' => $daily !== null,
+                ];
+                if ($previousSignature === $signature && $periods !== []) {
+                    $periods[count($periods) - 1]['to'] = $day->toDateString();
+                    $periods[count($periods) - 1]['rows'][] = $dailyRow;
+                    continue;
+                }
+                $periods[] = [
+                    'from' => $day->toDateString(),
+                    'to' => $day->toDateString(),
+                    'rows' => [$dailyRow],
+                    'version_revisions' => $versions->filter(fn ($version) => $version['rows']->contains(fn ($row) => $weekly->contains('id', $row->id)))
+                        ->pluck('revision')->values()->all(),
+                ];
+                $previousSignature = $signature;
+            }
+
+            return response()->json(['status' => true, 'data' => [
+                'month_label' => $date->format('F Y'),
+                'periods' => $periods,
+                'versions' => $versions->filter(fn ($version) => $version['rows']->contains(fn ($row) => in_array($row->id, $usedIds, true)))->values(),
+            ]]);
+        }
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'versions' => $versions,
+                'on_date' => $date->toDateString(),
+                'resolved' => app(EmployeeScheduleResolver::class)->resolve(EmployeeModel::findOrFail($employeeId), $date->toDateString()),
+            ],
+        ]);
+    }
+
+    public function updateHistory(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'employee_id' => 'required|integer|exists:employee,id',
+            'revision' => 'required|string|size:64',
+            'reason' => 'required|string|max:1000',
+            'effective_date' => 'nullable|date_format:Y-m-d',
+            'end_date' => 'nullable|date_format:Y-m-d',
+            'rows' => 'required|array|min:1|max:7',
+            'rows.*.id' => 'required|integer|distinct',
+            'rows.*.sinam' => 'present|nullable|date_format:H:i',
+            'rows.*.soutam' => 'present|nullable|date_format:H:i',
+            'rows.*.sinpm' => 'present|nullable|date_format:H:i',
+            'rows.*.soutpm' => 'present|nullable|date_format:H:i',
+        ]);
+        $this->validateSchedulePairs($validated['rows']);
+        if (! empty($validated['effective_date']) && ! empty($validated['end_date']) && $validated['end_date'] < $validated['effective_date']) {
+            throw ValidationException::withMessages(['end_date' => 'The end date must be on or after the start date.']);
+        }
+        $employeeId = (int) $validated['employee_id'];
+
+        $changes = DB::transaction(function () use ($validated, $employeeId) {
+            DB::table('employee')->where('id', $employeeId)->lockForUpdate()->first();
+            $all = EmSched::where('emid', $employeeId)->lockForUpdate()->get();
+            $ids = collect($validated['rows'])->pluck('id')->map(fn ($id) => (int) $id)->sort()->values();
+            $source = $all->firstWhere('id', $ids->first());
+            abort_unless($source, 422, 'The schedule does not belong to this employee.');
+            $group = $all->filter(fn ($row) => $row->effective_date === $source->effective_date && $row->end_date === $source->end_date);
+            abort_unless($ids->all() === $group->pluck('id')->sort()->values()->all()
+                && hash_equals($this->scheduleRevision($group), $validated['revision']),
+                409, 'This schedule version has changed. Reload Schedule History before editing it.');
+
+            $effectiveDate = $validated['effective_date'] ?? null;
+            $endDate = $validated['end_date'] ?? null;
+            $otherRows = $all->whereNotIn('id', $ids->all());
+            if ($otherRows->contains(fn ($row) => $row->effective_date === $effectiveDate && $group->contains('sday', $row->sday))) {
+                throw ValidationException::withMessages(['effective_date' => 'Another version already starts on this date. Edit that version from Schedule History.']);
+            }
+
+            $before = $group->sortBy('id')->values()->toArray();
+            $oldStart = $source->effective_date;
+            $oldEnd = $source->end_date;
+            $priority = (int) $all->max('override_priority') + 1;
+            foreach ($validated['rows'] as $input) {
+                $row = $group->firstWhere('id', (int) $input['id']);
+                $row->fill(collect($input)->only(['sinam', 'soutam', 'sinpm', 'soutpm'])->all());
+                $row->effective_date = $effectiveDate;
+                $row->end_date = $endDate;
+                $row->override_priority = $priority;
+                $row->save();
+            }
+
+            // Moving or shortening a version can also change the dates it used to cover.
+            $from = min($oldStart ?: '1900-01-01', $effectiveDate ?: '1900-01-01');
+            $to = $oldEnd && $endDate ? max($oldEnd, $endDate) : null;
+            $this->reevaluateStoredDtrRange($employeeId, $from, $to);
+
+            return ['before' => $before, 'after' => $group->sortBy('id')->values()->toArray()];
+        });
+
+        $this->logActivity('update', sprintf(
+            'Corrected DTR schedule history: employee=%s; reason=%s; changes=%s',
+            $this->employeeAuditLabel($employeeId), $validated['reason'], json_encode($changes)
+        ), $employeeId);
+
+        return response()->json(['status' => true, 'message' => 'Schedule version updated. Review the affected DTR and payroll totals.']);
+    }
+
+    private function scheduleRevision($rows): string
+    {
+        return hash('sha256', $rows->sortBy('id')->map(fn ($row) => $row->only([
+            'id', 'emid', 'sday', 'sinam', 'soutam', 'sinpm', 'soutpm', 'sinot', 'soutot', 'effective_date', 'end_date', 'override_priority',
+        ]))->values()->toJson());
+    }
+
+    private function validateSchedulePairs(array $rows): void
+    {
+        foreach ($rows as $index => $row) {
+            foreach ([['sinam', 'soutam'], ['sinpm', 'soutpm']] as [$in, $out]) {
+                if (empty($row[$in]) !== empty($row[$out])) {
+                    throw ValidationException::withMessages(["rows.$index.$out" => 'Complete both IN and OUT, or clear both for an unused session.']);
+                }
+            }
+        }
+    }
+
     public function saveSchedule(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'employee_id' => 'nullable|integer|exists:employee,id',
-            'effective_date' => 'nullable|date',
+            'employee_id' => 'required|integer|exists:employee,id',
+            'effective_date' => 'required|date_format:Y-m-d',
             'end_date' => 'nullable|date|after_or_equal:effective_date',
-            'rows' => 'required|array|min:1',
-            'rows.*.id' => 'required|integer|exists:emsched,id',
-            'rows.*.sinam' => 'nullable|date_format:H:i',
-            'rows.*.soutam' => 'nullable|date_format:H:i',
-            'rows.*.sinpm' => 'nullable|date_format:H:i',
-            'rows.*.soutpm' => 'nullable|date_format:H:i',
+            'rows' => 'required|array|min:1|max:7',
+            'rows.*.id' => 'nullable|integer|exists:emsched,id',
+            'rows.*.sday' => 'required|integer|between:1,7|distinct',
+            'rows.*.sinam' => 'present|nullable|date_format:H:i',
+            'rows.*.soutam' => 'present|nullable|date_format:H:i',
+            'rows.*.sinpm' => 'present|nullable|date_format:H:i',
+            'rows.*.soutpm' => 'present|nullable|date_format:H:i',
             'rows.*.effective_date' => 'nullable|date',
             'rows.*.end_date' => 'nullable|date',
         ]);
 
+        $this->validateSchedulePairs($validated['rows']);
         DB::beginTransaction();
 
         try {
@@ -194,12 +359,21 @@ class DtrScheduleController extends Controller
             $effectiveDate = $validated['effective_date'] ?? now()->toDateString();
             $endDate = $validated['end_date'] ?? null;
 
+            // A correction must be deliberate; creating a new version must not overwrite history.
+            DB::table('employee')->where('id', $requestedEmployeeId)->lockForUpdate()->first();
+            $priority = (int) EmSched::where('emid', $requestedEmployeeId)->max('override_priority') + 1;
+            if (EmSched::where('emid', $requestedEmployeeId)->whereDate('effective_date', $effectiveDate)->exists()) {
+                throw ValidationException::withMessages(['effective_date' => 'A schedule version already starts on this date. Edit it from Schedule History.']);
+            }
+
             foreach ($validated['rows'] as $row) {
-                $sourceSchedule = EmSched::findOrFail($row['id']);
+                $sourceSchedule = ! empty($row['id']) ? EmSched::findOrFail($row['id']) : new EmSched([
+                    'emid' => $requestedEmployeeId, 'sday' => (int) $row['sday'], 'sinot' => '17:00', 'soutot' => '24:00',
+                ]);
                 $employeeId = $requestedEmployeeId ?: (int) $sourceSchedule->emid;
 
-                if ((int) $sourceSchedule->emid !== $employeeId) {
-                    throw new \RuntimeException('Schedule rows must belong to the selected employee.');
+                if ((int) $sourceSchedule->emid !== $employeeId || (int) $sourceSchedule->sday !== (int) $row['sday']) {
+                    throw ValidationException::withMessages(['rows' => 'Schedule rows must belong to the selected employee and weekday.']);
                 }
 
                 $employeeIds[] = $employeeId;
@@ -218,6 +392,7 @@ class DtrScheduleController extends Controller
                         'sinot' => $sourceSchedule->sinot,
                         'soutot' => $sourceSchedule->soutot,
                         'end_date' => $endDate,
+                        'override_priority' => $priority,
                     ]
                 );
 
@@ -290,6 +465,9 @@ class DtrScheduleController extends Controller
                 'status' => true,
                 'message' => 'Schedule saved successfully.',
             ]);
+        } catch (ValidationException $e) {
+            DB::rollBack();
+            throw $e;
         } catch (\Throwable $e) {
             DB::rollBack();
 
@@ -470,6 +648,8 @@ class DtrScheduleController extends Controller
 
         try {
             foreach ($employees as $employee) {
+                DB::table('employee')->where('id', $employee->id)->lockForUpdate()->first();
+                $priority = (int) EmSched::where('emid', $employee->id)->max('override_priority') + 1;
                 $employeeLabel = $this->employeeLabelFromRow($employee);
                 $existingCount = EmSched::query()
                     ->where('emid', (int) $employee->id)
@@ -501,6 +681,7 @@ class DtrScheduleController extends Controller
                             'sinot' => $sourceRow->sinot,
                             'soutot' => $sourceRow->soutot,
                             'end_date' => $endDate,
+                            'override_priority' => $priority,
                         ];
 
                         EmSched::query()->updateOrCreate($match, $payload);

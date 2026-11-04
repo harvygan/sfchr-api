@@ -155,10 +155,7 @@ class OvertimeComputationService
         }
 
         $day = Carbon::parse($date)->dayOfWeekIso;
-        $schedule = DB::table('emsched')
-            ->where('emid', $employee->id)
-            ->where('sday', $day)
-            ->first();
+        $schedule = \App\Models\EmSched::effectiveWeeklySchedule((int) $employee->id, $date)->firstWhere('sday', $day);
 
         if (! $schedule) {
             return true;

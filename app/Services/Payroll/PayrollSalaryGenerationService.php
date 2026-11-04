@@ -2414,20 +2414,7 @@ class PayrollSalaryGenerationService
                 continue;
             }
 
-            $schedule = DB::table('emsched')
-                ->where('emid', $employeeId)
-                ->where('sday', $sday)
-                ->where(function ($query) use ($dateString) {
-                    $query->whereNull('effective_date')
-                        ->orWhereDate('effective_date', '<=', $dateString);
-                })
-                ->where(function ($query) use ($dateString) {
-                    $query->whereNull('end_date')
-                        ->orWhereDate('end_date', '>=', $dateString);
-                })
-                ->orderByRaw('CASE WHEN effective_date IS NULL THEN 0 ELSE 1 END DESC')
-                ->orderByDesc('effective_date')
-                ->first(['sinam', 'soutam', 'sinpm', 'soutpm']);
+            $schedule = \App\Models\EmSched::effectiveWeeklySchedule($employeeId, $dateString)->firstWhere('sday', $sday);
 
             if ($this->scheduleHasPaidTime($schedule)) {
                 $paidDays += 1;
