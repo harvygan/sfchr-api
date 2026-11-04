@@ -10,11 +10,6 @@ use App\Models\AttendanceSetting;
 use App\Models\Ovtimerec;
 use App\Models\Ovtimereq;
 use App\Models\Ovtimeset;
-<<<<<<< HEAD
-use App\Models\SchedSpecial;
-use DateTime;
-=======
->>>>>>> e0cb7b3ec70944227fe87a7d0a646ab9569778c5
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -39,13 +34,13 @@ class DtrEvaluationService
         $employees = collect($params['employees'] ?? []);
         $from = (string) ($params['from'] ?? '');
         $to = (string) ($params['to'] ?? '');
-        //dd($from ."/". $to);
+
         foreach ($employees as $employee) {
-            $dtrid = (string) ($employee->dtrid ?? $employee->id ?? '');
+            $dtrid = (string) ($employee->dtrid ?? $employee->emid ?? $employee->id ?? '');
             if ($dtrid === '') {
                 continue;
             }
-            //dd($employee->dtrid ."/". $employee->id);
+
             $this->evaluateEmployee($dtrid, $from, $to);
         }
     }
@@ -60,16 +55,12 @@ class DtrEvaluationService
         if (!$employee) {
             return;
         }
-<<<<<<< HEAD
-dd($employee->id."/". $dtrid."/". $from ."/". $to);
-=======
 
         // A shared late-grace allowance is scoped to this employee's selected
         // evaluation period (normally one payroll cutoff).
         $this->lateGraceUsedMinutes = 0;
         $this->undertimeGraceUsedMinutes = 0;
 
->>>>>>> a9644f59675184247f7f11f93c7c095f698d13bb
         foreach ($this->dateRange($from, $to) as $date) {
             $schedule = $this->scheduleResolver->resolve($employee, $date);
             $special = $this->resolveApprovedSpecialRecord($dtrid, $date);
@@ -94,17 +85,8 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
                 $this->persistEvalRow($dtrid, $date, $eval);
                 continue;
             }
-<<<<<<< HEAD
-            $logs = $this->resolveMachineLogsForDate($dtrid, $date);
 
-=======
-
-<<<<<<< HEAD
-            $logs = $this->resolveMachineLogsForDate($dtrid, $date, $schedule);
->>>>>>> 35b9e8a2bd70ba649d5dd1e778d9d6337931050d
-=======
             $logs = $this->resolveMachineLogsForDate($employee, $date, $schedule);
->>>>>>> e0cb7b3ec70944227fe87a7d0a646ab9569778c5
             if ($logs->isEmpty()) {
                 $existingRow = $this->resolveCurrentDtrRow($dtrid, $date);
 
@@ -117,15 +99,6 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
 
                 continue;
             }
-<<<<<<< HEAD
-            dd($schedule);
-            $row = $this->buildRegularRowFromLogs($logs, $schedule);
-<<<<<<< HEAD
-            //dd($row);
-=======
-            $row = $this->applyApprovedOtFallbackToRow($employee, $date, $row);
->>>>>>> ac9e6eb2f2407348568f8c431267d5074f66173a
-=======
 
             $rawRow = $this->buildRegularRowFromLogs($logs, $schedule);
             // An approved request is still pending until HR creates an OT
@@ -135,21 +108,16 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
                 ? $this->approvedOtWindowsForDate($employee, $date)
                 : [];
             $row = $this->normalizeRegularAndOtPunches($rawRow, $schedule, $approvedOtWindows);
->>>>>>> 1875a5428b19e9225816014b4ef8f67f5b45d3e5
             $this->persistRegularRow($dtrid, $date, $row);
-            //dd($row);
+
             $dtrRow = $this->resolveCurrentDtrRow($dtrid, $date);
             $eval = $this->buildEvalPayload($employee, $date, $dtrRow, $schedule, null);
-<<<<<<< HEAD
-
-=======
             $eval['otime'] = $this->computeApprovedOtMinutes(
                 $employee,
                 $date,
                 $this->dtrRowFromArray($rawRow),
                 false
             );
->>>>>>> 1875a5428b19e9225816014b4ef8f67f5b45d3e5
             $this->persistEvalRow($dtrid, $date, $eval);
         }
     }
@@ -543,20 +511,11 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             ->whereIn('ddate', $dates)
             ->orderBy('ddate')
             ->orderBy('dtime')
-<<<<<<< HEAD
-<<<<<<< HEAD
-            ->get();
-
-=======
-            ->get(['dtime', 'dtype'])
-            ->map(function ($row) {
-=======
             ->get(['ddate', 'dtime', 'dtype'])
             ->map(function ($row) use ($date, $overnightEnd, $previousOvernightEnd) {
                 $time = $this->normalizeNullableTime($row->dtime ?? null);
                 $rowDate = date('Y-m-d', strtotime((string) ($row->ddate ?? $date)));
 
->>>>>>> 35b9e8a2bd70ba649d5dd1e778d9d6337931050d
                 return [
                     'time' => $time,
                     'type' => $this->normalizePunchType($row->dtype ?? null),
@@ -581,7 +540,6 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             })
             ->sortBy('occurred_at')
             ->values();
->>>>>>> ac9e6eb2f2407348568f8c431267d5074f66173a
     }
 
     private function overnightScheduleEnd(array $schedule): ?string
@@ -598,74 +556,8 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
         return null;
     }
 
-<<<<<<< HEAD
-    private function resolveScheduleForDate(int $employeeId, string $dtrid, string $date): array
-    {
-
-        $special = SchedSpecial::query()
-            ->where('emid', $dtrid)
-            ->where('lmnth', (int) date('m', strtotime($date)))
-            ->where('lyr', (int) date('Y', strtotime($date)))
-            ->first();
-
-        if ($special) {
-            $detail = $special->details()->where('specdate', $date)->first();
-            if ($detail) {
-                return [
-                    'source' => 'special',
-                    'am_in' => $this->normalizeNullableTime($detail->amintime) ?: '00:00:00',
-                    'am_out' => $this->normalizeNullableTime($detail->amouttime) ?: '00:00:00',
-                    'pm_in' => $this->normalizeNullableTime($detail->pmintime) ?: '00:00:00',
-                    'pm_out' => $this->normalizeNullableTime($detail->pmouttime) ?: '00:00:00',
-                ];
-            }
-        }
-
-        $map = [
-            'Mon' => 1,
-            'Tue' => 2,
-            'Wed' => 3,
-            'Thu' => 4,
-            'Fri' => 5,
-            'Sat' => 6,
-            'Sun' => 7,
-        ];
-
-        $weekday = date('D', strtotime($date));
-        $sday = $map[$weekday] ?? null;
-//dd($employeeId."/". $dtrid);
-        $row = EmSched::query()
-            ->where('emid', $employeeId)
-            ->where('sday', $sday)
-            ->where(function ($query) use ($date) {
-                $query->whereNull('effective_date')
-                    ->orWhereDate('effective_date', '<=', $date);
-            })
-            ->where(function ($query) use ($date) {
-                $query->whereNull('end_date')
-                    ->orWhereDate('end_date', '>=', $date);
-            })
-            ->orderByRaw('CASE WHEN effective_date IS NULL THEN 0 ELSE 1 END DESC')
-            ->orderByDesc('effective_date')
-            ->first();
-//dump($employeeId);
-        return [
-            'source' => 'regular',
-            'am_in' => $this->normalizeNullableTime($row->sinam ?? null) ?: '00:00:00',
-            'am_out' => $this->normalizeNullableTime($row->soutam ?? null) ?: '00:00:00',
-            'pm_in' => $this->normalizeNullableTime($row->sinpm ?? null) ?: '00:00:00',
-            'pm_out' => $this->normalizeNullableTime($row->soutpm ?? null) ?: '00:00:00',
-        ];
-    }
-
-=======
->>>>>>> e0cb7b3ec70944227fe87a7d0a646ab9569778c5
     private function buildRegularRowFromLogs(Collection $logs, array $schedule): array
     {
-<<<<<<< HEAD
-        dd($schedule);
-        $windows = $this->scheduleWindows($schedule);
-=======
         return $this->classifyPunchesBySchedule($logs, $schedule);
     }
 
@@ -756,18 +648,11 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             ->pluck('time')
             ->map(fn ($time) => $this->normalizeNullableTime($time))
             ->filter()
-<<<<<<< HEAD
-            ->sort()
-            ->values()
-            ->all();
->>>>>>> 118214743094a01443f4431d5a873cab1be60b46
-=======
             ->values();
         if (! ($schedule['is_overnight'] ?? false)) {
             $normalizedLogs = $normalizedLogs->sort()->values();
         }
         $normalizedLogs = $normalizedLogs->all();
->>>>>>> e0cb7b3ec70944227fe87a7d0a646ab9569778c5
 
         $row = [
             'amin' => null,
@@ -775,42 +660,7 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             'pmin' => null,
             'pmout' => null,
         ];
-        dd($logs);
-        foreach ($logs as $log) {
 
-            $ts = strtotime($log->dtime);
-
-<<<<<<< HEAD
-            if ($ts === false) {
-                continue;
-            }
-            dump($log->date,$log->dtime);
-            //dd($this->betweenWindow($ts, $windows['am_out']) && (int)$log->dtype === 0);
-            if ($this->betweenWindow($ts, $windows['am_in']) && (int)$log->dtype === 1) {
-                // if ($row['amin'] === null || strtotime($row['amin']->dtime) > $ts) {
-                    $row['amin'] = $log;
-                // }
-                continue;
-            }
-
-            if ($this->betweenWindow($ts, $windows['am_out']) && (int)$log->dtype === 0) {
-                // if ($row['amout'] === null || strtotime($row['amout']->dtime) < $ts) {
-                    $row['amout'] = $log;
-                // }
-                continue;
-            }
-
-            if ($this->betweenWindow($ts, $windows['pm_in']) && (int)$log->dtype === 1) {
-                // if ($row['pmin'] === null || strtotime($row['pmin']->dtime) > $ts) {
-                    $row['pmin'] = $log;
-                // }
-                continue;
-            }
-
-            if ($this->betweenWindow($ts, $windows['pm_out']) && (int)$log->dtype === 0) {
-                if ($row['pmout'] === null || strtotime($row['pmout']->dtime) < $ts) {
-                    $row['pmout'] = $log;
-=======
         if ($normalizedLogs === []) {
             return $row;
         }
@@ -1092,7 +942,6 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
 
                 if ($prefer === 'earliest' && $minute < $this->minutesOfDay($logs[$bestIndex])) {
                     $bestIndex = $index;
->>>>>>> 118214743094a01443f4431d5a873cab1be60b46
                 }
             }
         }
@@ -1133,54 +982,34 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
 
     private function persistRegularRow(string $dtrid, string $date, array $row): void
     {
-
         $dtr = DtrRec::query()->firstOrNew([
             'emid' => $dtrid,
             'dtrdate' => $date,
         ]);
-<<<<<<< HEAD
-        $dtr->amin = $row['amin']?->dtime ?: '0';
-        $dtr->amout = $row['amout']?->dtime ?: '0';
-        $dtr->pmin = $row['pmin']?->dtime ?: '0';
-        $dtr->pmout = $row['pmout']?->dtime ?: '0';
-        $dtr->otin = null;
-        $dtr->otout = null;
-=======
         $dtr->amin = $row['amin'];
         $dtr->amout = $row['amout'];
         $dtr->pmin = $row['pmin'];
         $dtr->pmout = $row['pmout'];
         $dtr->otin = $row['otin'] ?? null;
         $dtr->otout = $row['otout'] ?? null;
->>>>>>> 1875a5428b19e9225816014b4ef8f67f5b45d3e5
         $dtr->olev = 0;
         $dtr->cntprob = 1;
         $dtr->otdtr = 0;
         $dtr->save();
-    //dd($dtr);
+
         $print = DtrRecPrint::query()->firstOrNew([
             'emid' => $dtrid,
             'dtrdate' => $date,
         ]);
-<<<<<<< HEAD
-        $print->amin = $row['amin']?->dtime ?: '0';
-        $print->amout = $row['amout']?->dtime ?: '0';
-        $print->pmin = $row['pmin']?->dtime ?: '0';
-        $print->pmout = $row['pmout']?->dtime ?: '0';
-        $print->otin = '0';
-        $print->otout = '0';
-=======
         $print->amin = $row['amin'] ?: '0';
         $print->amout = $row['amout'] ?: '0';
         $print->pmin = $row['pmin'] ?: '0';
         $print->pmout = $row['pmout'] ?: '0';
         $print->otin = $row['otin'] ?? '0';
         $print->otout = $row['otout'] ?? '0';
->>>>>>> 1875a5428b19e9225816014b4ef8f67f5b45d3e5
         $print->olev = 0;
         $print->cntprob = 1;
         $print->save();
-        //dd($dtr);
     }
 
     private function resolveCurrentDtrRow(string $dtrid, string $date): ?DtrRec

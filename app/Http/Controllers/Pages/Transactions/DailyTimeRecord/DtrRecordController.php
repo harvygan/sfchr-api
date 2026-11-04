@@ -2727,78 +2727,23 @@ class DtrRecordController extends Controller
             $correctedCount = 0;
             $records = [];
 
-<<<<<<< HEAD
-            while (($row = fgets($handle)) !== false){
-                if ($row === '') continue;
-
-                preg_match_all('/\[(.*?)\]/', $row, $matches);
-
-                if (count($matches[1]) < 4) continue;
-
-                [$emid, $dateRaw, $timeRaw, $dtypesave] = $matches[1];
-
-                try {
-                    $dt = \Carbon\Carbon::createFromFormat('mdY Hi', $dateRaw . ' ' . $timeRaw);
-                } catch (\Exception $e) {
-=======
             while (($line = fgets($handle)) !== false) {
                 $lineCount++;
                 if (trim($line) === '') {
                     $blankCount++;
->>>>>>> f5cc110fa1cd74c02e888764b8dca514c2fb63cc
                     continue;
                 }
 
-<<<<<<< HEAD
-<<<<<<< HEAD
-                $dtype = trim($dtypesave);
-                $dtypes = trim($dtypesave);
-                //dump($dtype);
-=======
-                $dtype = trim((string) $dtype);
-
->>>>>>> ac9e6eb2f2407348568f8c431267d5074f66173a
-                // Convert letter O (or o) to zero
-                if (strtoupper($dtype) == 'I') {
-                    $dtype = 1;
-                }else{
-                    $dtype = 0;
-=======
                 $record = $this->dtrMachineLogParser->parseLine($line);
                 if ($record === null) {
                     $invalidCount++;
                     continue;
->>>>>>> f5cc110fa1cd74c02e888764b8dca514c2fb63cc
                 }
 
-<<<<<<< HEAD
-<<<<<<< HEAD
-                $exists = DB::table('dtrmac')
-                    ->where('emid', $emid)
-                    ->where('ddate', $ddate)
-                    ->where('dtime', $dtime)
-                    ->where('dtype', $dtype)
-                    ->exists();
-
-                if (!$exists) {
-                    DB::table('dtrmac')->insert([
-                        'emid'  => $emid,
-                        'ddate' => $ddate,
-                        'nlate' => $dtypesave,
-                        'dtime' => $dtime,
-                        'dno'   => $dno === '' ? 0 : $dno,
-                        'dtype' => $dtype === '' ? null : $dtype,
-                    ]);
-                    $inserted++;
-=======
-                $key = implode('|', [$record['emid'], $record['ddate'], $record['dtime']]);
-=======
                 $key = $this->dtrMachineLogParser->identityKey($record);
->>>>>>> 73a7dc08e23335150268cabd71986b737c3559b5
                 if (isset($records[$key])) {
                     $duplicateCount++;
                     continue;
->>>>>>> f5cc110fa1cd74c02e888764b8dca514c2fb63cc
                 }
 
                 $records[$key] = $record;
@@ -3454,7 +3399,7 @@ class DtrRecordController extends Controller
 
         $dtrid = (string) ($request->input('emp_id') ?: $request->input('dtrid'));
         $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
-        //dd($request->input('emp_id') ."/". $request->input('dtrid'));
+
         DB::beginTransaction();
         try {
             $this->dtrEvaluationService->evaluateEmployee($dtrid, $from, $to);
