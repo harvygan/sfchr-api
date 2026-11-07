@@ -17,8 +17,8 @@
         <h2>OVERTIME CLAIM FORM</h2>
         @include('pages.print.partials.overtime_rows', ['rows' => $rows, 'totalHours' => $totalHours])
         @include('pages.print.partials.overtime_signature', [
-            'name' => $approver?->full_name,
-            'position' => $approverPosition,
+            'name' => $request->department_approver_source !== null ? $request->notedBy?->full_name : $request->approvedBy?->full_name,
+            'position' => $request->department_approver_source !== null ? 'DEPARTMENT APPROVER' : ($settings->request_template_type === 'template_a' ? 'GENERAL MANAGER' : 'OPERATIONS MANAGER'),
         ])
     </section>
     @if($loop->even || $loop->last)</main>@endif

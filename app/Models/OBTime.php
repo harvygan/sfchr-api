@@ -176,11 +176,6 @@ class OBTime extends Model
         return $this->belongsTo(EmployeeModel::class, 'noteid', 'id');
     }
 
-    public function departmentApprovedBy()
-    {
-        return $this->belongsTo(EmployeeModel::class, 'suppapp', 'id');
-    }
-
     /**
      * Approved by employee
      */

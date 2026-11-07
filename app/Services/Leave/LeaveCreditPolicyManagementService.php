@@ -31,56 +31,6 @@ final class LeaveCreditPolicyManagementService
         });
     }
 
-    public function delete(LeaveCreditPolicy $policy, int $actorUserId): void
-    {
-        DB::transaction(function () use ($policy, $actorUserId): void {
-            $locked = LeaveCreditPolicy::query()
-                ->whereKey($policy->getKey())
-                ->lockForUpdate()
-                ->firstOrFail();
-            $policyId = (int) $locked->getKey();
-
-            if (Schema::hasTable('employee_leave_credit_policy_assignments')
-                && DB::table('employee_leave_credit_policy_assignments')
-                    ->where('policy_id', $policyId)
-                    ->lockForUpdate()
-                    ->exists()) {
-                throw ValidationException::withMessages([
-                    'policy' => ['This leave-credit policy cannot be deleted because one or more employees are assigned to it. Reassign or clear those employee overrides first.'],
-                ]);
-            }
-
-            if (Schema::hasTable('leave_credit_policy_settings')
-                && DB::table('leave_credit_policy_settings')
-                    ->where('default_policy_id', $policyId)
-                    ->lockForUpdate()
-                    ->exists()) {
-                throw ValidationException::withMessages([
-                    'policy' => ['This leave-credit policy is the company default. Clear or change the default before deleting it.'],
-                ]);
-            }
-
-            $historicalReferences = [
-                ['table' => 'leave_credit_year_snapshots', 'message' => 'This leave-credit policy cannot be deleted because initialized employee history references it.'],
-                ['table' => 'employee_leave_credit_authority_revisions', 'message' => 'This leave-credit policy cannot be deleted because employee authority history references it.'],
-                ['table' => 'leave_credit_policy_revisions', 'message' => 'This leave-credit policy cannot be deleted because policy revision history references it.'],
-                ['table' => 'employee_leave_credit_policy_history', 'message' => 'This leave-credit policy cannot be deleted because employee policy history references it.'],
-                ['table' => 'leave_credit_monetizations', 'message' => 'This leave-credit policy cannot be deleted because leave monetization history references it.'],
-            ];
-
-            foreach ($historicalReferences as $reference) {
-                if (! Schema::hasTable($reference['table']) || ! Schema::hasColumn($reference['table'], 'policy_id')) {
-                    continue;
-                }
-                if (DB::table($reference['table'])->where('policy_id', $policyId)->lockForUpdate()->exists()) {
-                    throw ValidationException::withMessages(['policy' => [$reference['message']]]);
-                }
-            }
-
-            $locked->delete();
-        }, 3);
-    }
-
     /** @param array<string, mixed> $input */
     public function update(LeaveCreditPolicy $policy, array $input, int $actorUserId): LeaveCreditPolicy
     {

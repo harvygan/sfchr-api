@@ -170,9 +170,6 @@
     const amountDetail = (label, value) => detail(label, escapeHtml(amount(value)));
     const panel = (icon, title, entries) => `<section class="preview-panel"><div class="preview-panel-heading"><span class="preview-section-icon" aria-hidden="true"><i class="fas ${icon}"></i></span><span>${escapeHtml(title)}</span></div><dl class="preview-detail-list">${entries.join('')}</dl></section>`;
     const blocker = row.blocker ? `<div class="alert alert-danger mb-3"><i class="fas fa-circle-exclamation me-2" aria-hidden="true"></i>${escapeHtml(row.blocker)}</div>` : '';
-    const recoveryNotice = row.recovery_mode === 'partial_state'
-      ? `<div class="alert alert-warning mb-3"><i class="fas fa-triangle-exclamation me-2" aria-hidden="true"></i>${escapeHtml(row.recovery_message || 'This legacy leave-credit row will be completed under the current policy and existing leave consumption will be reconciled.')}</div>`
-      : '';
     const identity = [row.employee?.code, row.employee?.dtr_id ? `DTR ${row.employee.dtr_id}` : null].filter(Boolean).join(' · ');
     const policyItems = [
       ...(hasCurrentAuthority ? [
@@ -269,7 +266,7 @@
           </div>
         </section>`
       : '';
-    return `${blocker}${recoveryNotice}<section class="preview-summary">
+    return `${blocker}<section class="preview-summary">
       <div class="preview-summary-employee"><span class="preview-summary-avatar" aria-hidden="true"><i class="fas fa-user"></i></span><div class="min-w-0"><div class="preview-eyebrow">Employee</div><div class="preview-summary-name">${escapeHtml(row.employee?.name || dash)}</div><div class="preview-summary-meta">${escapeHtml(identity || 'Employee details')}</div></div></div>
       <div class="preview-summary-year"><div><span class="preview-eyebrow">Credit Year</span><strong>${escapeHtml(row.credit_year)}</strong></div>${statusBadge(row)}</div>
     </section><div class="preview-panels">${panels.join('')}</div>${manualOpening}`;
@@ -411,17 +408,7 @@
   async function confirmInitialization() {
     if (!currentPreview || currentPreview.status !== 'ready') return;
     if (!await refreshManualPreview()) return;
-    const recoveringPartial = currentPreview.recovery_mode === 'partial_state';
-    const options = {
-      icon: 'warning',
-      title: `${recoveringPartial ? 'Complete' : 'Initialize'} leave credits for ${currentPreview.credit_year}?`,
-      text: recoveringPartial
-        ? 'The existing legacy credit row will be completed under the current applicable policy. Existing leave consumption will be preserved and reconciled against that policy.'
-        : "This creates the employee's immutable leave-credit year snapshot. Later policy changes will not alter this initialized year.",
-      showCancelButton: true,
-      confirmButtonText: recoveringPartial ? 'Complete Initialization' : 'Initialize',
-      cancelButtonText: 'Cancel'
-    };
+    const options = { icon: 'warning', title: `Initialize leave credits for ${currentPreview.credit_year}?`, text: "This creates the employee's immutable leave-credit year snapshot. Later policy changes will not alter this initialized year.", showCancelButton: true, confirmButtonText: 'Initialize', cancelButtonText: 'Cancel' };
     const confirmed = window.Swal?.fire ? (await window.Swal.fire(options)).isConfirmed === true : window.confirm(`${options.title}\n\n${options.text}`);
     if (!confirmed) return;
     try {

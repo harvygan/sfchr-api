@@ -680,16 +680,7 @@ final class GeneralChargeAuthorizationService
 
     private function assertDepartmentActionable(EmployeeChargeAuthorizationRequest $request, int $approverEmployeeId): void
     {
-        $isAssignedApprover = (int) $request->department_approver_employee_id === $approverEmployeeId;
-        $approver = EmployeeModel::query()->find($approverEmployeeId);
-        $isConfiguredApprover = $request->department_approver_source !== null
-            && $approver
-            && $this->approverResolver->isConfiguredApproverForEmployee(
-                $approver,
-                (int) $request->employee_id,
-                'general_charge'
-            );
-        if (! $isAssignedApprover && ! $isConfiguredApprover) abort(404);
+        if ((int) $request->department_approver_employee_id !== $approverEmployeeId) abort(404);
         if (! $request->isDepartmentActionable()) throw ValidationException::withMessages(['request' => 'This Account Charge is no longer awaiting Department Approval.']);
     }
 

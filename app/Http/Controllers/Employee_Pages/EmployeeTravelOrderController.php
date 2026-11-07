@@ -14,7 +14,6 @@ use App\Models\Obtimetravel;
 use App\Services\Approval\ApprovalFlowResolver;
 use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\System\ActivityLogger;
-use App\Services\FilingApproverAuditResolver;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
@@ -581,7 +580,6 @@ class EmployeeTravelOrderController extends Controller
                 'employee.branchDetail',
                 'notedEmployee.position',
                 'approvedBy.position',
-                'departmentApprovedBy.position',
                 'travelItineraries',
             ])
             ->where('id', $id)
@@ -596,25 +594,8 @@ class EmployeeTravelOrderController extends Controller
             employeeId: (int) $employee->id
         );
 
-        $checkedByApprover = $travelOrder->notedEmployee;
-        $managerApprover = $travelOrder->approvedBy;
-
-        $auditResolver = app(FilingApproverAuditResolver::class);
-        $checkedByApprover = $auditResolver->latestActor(
-            'travel_order_approval',
-            'approve',
-            'Approved employee travel order: id=' . (int) $travelOrder->id . ', stage=Department Approver,%'
-        ) ?: $checkedByApprover;
-        $managerApprover = $auditResolver->latestActor(
-            'travel_order_approval',
-            'approve',
-            'Approved employee travel order: id=' . (int) $travelOrder->id . ', stage=Manager / GM,%'
-        ) ?: ($travelOrder->departmentApprovedBy ?: $managerApprover);
-
         return view('pages.employee_page.filling.travel_order.print', [
             'travelOrder' => $travelOrder,
-            'checkedByApprover' => $checkedByApprover,
-            'managerApprover' => $managerApprover,
         ]);
     }
 

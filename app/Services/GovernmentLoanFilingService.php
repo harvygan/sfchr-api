@@ -8,7 +8,9 @@ use App\Models\EmployeeModel;
 use App\Models\GovernmentLoan;
 use App\Models\GovernmentLoanAgency;
 use App\Models\GovernmentLoanType;
-use App\Services\Approval\DepartmentApproverResolver;
+// Legacy department-routing imports retained for future restoration:
+// use App\Services\Approval\DepartmentApproverResolver;
+// use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -16,7 +18,8 @@ use Illuminate\Validation\ValidationException;
 final class GovernmentLoanFilingService
 {
     public function __construct(
-        private readonly DepartmentApproverResolver $resolver,
+        // Legacy dependency retained for future restoration:
+        // private readonly DepartmentApproverResolver $resolver,
         private readonly GovernmentLoanAttachmentService $attachments,
     ) {}
 
@@ -30,19 +33,41 @@ final class GovernmentLoanFilingService
         }
         $applicationDate = $data['application_date'];
 
-        $resolution = $this->resolver->resolveOrFail($employee, 'government_loan');
-        $approver = $resolution->approver;
+        /*
+         * Legacy department-approval filing flow intentionally disabled.
+         * Restore this block, the commented imports above, and the resolver
+         * constructor dependency if department approval is needed again:
+         *
+         * $routingDate = CarbonImmutable::now(config('app.timezone', 'Asia/Manila'))->toDateString();
+         * $resolution = $this->resolver->resolve($employee, 'government_loan', $routingDate);
+         * $approver = $resolution->approver;
+         * $source = $resolution->approverType;
+         * if (! $approver) {
+         *     throw ValidationException::withMessages([
+         *         'department_approver_employee_id' => 'No eligible configured Department Approver is available.',
+         *     ]);
+         * }
+         *
+         * return DB::transaction(function () use ($employee, $agency, $type, $data, $attachment, $actorUserId, $approver, $source, $applicationDate) {
+         *     $loan = GovernmentLoan::query()->create([
+         *         'filed_at' => now(),
+         *         'status' => GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL,
+         *         'agency_status' => GovernmentLoan::AGENCY_PENDING,
+         *         'department_approver_employee_id' => $approver->id,
+         *         'department_approver_source' => $source,
+         *     ]);
+         *     // Store the attachment and return the loaded loan as in the active flow.
+         * });
+         */
 
-        return DB::transaction(function () use ($employee, $agency, $type, $data, $attachment, $actorUserId, $applicationDate, $approver, $resolution) {
+        return DB::transaction(function () use ($employee, $agency, $type, $data, $attachment, $actorUserId, $applicationDate) {
             $loan = GovernmentLoan::query()->create([
                 'employee_id' => $employee->id, 'government_loan_agency_id' => $agency->id, 'government_loan_type_id' => $type->id,
                 'application_reference' => null, 'application_date' => $applicationDate,
                 'requested_principal' => $data['requested_principal'], 'employee_remarks' => null,
-                'filed_at' => now(), 'status' => GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL,
-                'agency_status' => GovernmentLoan::AGENCY_PENDING,
-                'department_approver_employee_id' => (int) $approver->id,
-                'department_approver_source' => $resolution->approverType,
-                'department_approved_at' => null,
+                'filed_at' => now(), 'status' => GovernmentLoan::STATUS_PENDING_ADMIN,
+                'agency_status' => GovernmentLoan::AGENCY_PENDING, 'department_approver_employee_id' => null,
+                'department_approver_source' => null, 'department_approved_at' => null,
                 'employee_name_snapshot' => $employee->full_name,
                 'department_snapshot' => $employee->department?->name,
             ]);

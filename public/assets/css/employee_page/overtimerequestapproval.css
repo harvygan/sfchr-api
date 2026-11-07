@@ -655,6 +655,7 @@
 }
 
 #approvalModal .modal-body {
+    max-height: none;
     padding: 18px 22px;
 }
 
@@ -715,8 +716,10 @@
 }
 
 /* Keep the request identity easy to scan, then group details by purpose. */
-#approvalModal .modal-body > * + * {
-    margin-top: 14px;
+#approvalModal .modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
 }
 
 #approvalModal .otra-modal-summary {
@@ -993,73 +996,5 @@
 
     #approvalModal .otra-payable-row > div:last-child {
         grid-column: 2;
-    }
-}
-
-/* Match the Leave Approval modal: the modal body owns vertical scrolling. */
-#approvalModal .modal-dialog {
-    width: calc(100% - 1.5rem);
-    max-width: 1120px;
-}
-
-#approvalModal .modal-content {
-    max-height: calc(100vh - 2rem);
-}
-
-#approvalModal .modal-header,
-#approvalModal .modal-footer {
-    flex: 0 0 auto;
-}
-
-#approvalModal .modal-body {
-    /* Cards must retain their content height; flex children with overflow:hidden
-       can shrink and clip the review fields before this body can overflow. */
-    display: block;
-    flex: 1 1 auto;
-    min-height: 0;
-    max-height: calc(100vh - 166px) !important;
-    overflow-x: hidden !important;
-    overflow-y: auto !important;
-    padding: 18px 22px;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: thin;
-    scrollbar-color: #aab4c2 #edf1f6;
-}
-
-#approvalModal .modal-body::-webkit-scrollbar {
-    width: 10px;
-}
-
-#approvalModal .modal-body::-webkit-scrollbar-track {
-    background: #edf1f6;
-}
-
-#approvalModal .modal-body::-webkit-scrollbar-thumb {
-    border: 2px solid #edf1f6;
-    border-radius: 999px;
-    background: #aab4c2;
-}
-
-@media (max-width: 991.98px) {
-    #approvalModal .modal-body {
-        max-height: calc(100vh - 150px) !important;
-        padding: 14px;
-    }
-}
-
-@media (max-width: 575.98px) {
-    #approvalModal .modal-dialog {
-        width: calc(100% - 1rem);
-        margin: .5rem auto;
-    }
-
-    #approvalModal .modal-content {
-        max-height: calc(100vh - 1rem);
-    }
-
-    #approvalModal .modal-body {
-        max-height: calc(100vh - 138px) !important;
-        padding: 10px;
     }
 }

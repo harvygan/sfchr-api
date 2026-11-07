@@ -720,14 +720,6 @@
             @endif
           </a>
           @endcan
-          @can('employee approval travel order')
-          <a class="rb-tile" data-live-notification-category="travel_order" href="{{ route('employee_page.approval.travel_order.index') }}">
-            <i class="fi-rr-plane" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Order</span>
-            @if(($employeeApprovalCounts['travel_order'] ?? 0) > 0)
-              <span class="rb-tile-dot" data-notification-dot-category="travel_order" aria-label="Pending travel order approvals"></span>
-            @endif
-          </a>
-          @endcan
           @can('employee approval official business')
           <a class="rb-tile" data-live-notification-category="official_business" href="{{ route('employee_page.approval.official_business.index') }}">
             <i class="fi-rr-briefcase" data-rb-icon="/images/transaction-icons/official business time.png"></i><span>Official Business</span>

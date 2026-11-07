@@ -7,7 +7,6 @@ namespace App\Http\Controllers\Employee_Pages;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\ServiceChargeFiling;
-use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,10 +18,7 @@ class EmployeeServiceChargeApprovalController extends Controller
 {
     private const MODULE_KEY = 'employee_service_charge_approval';
 
-    public function __construct(
-        private readonly ActivityLogger $activityLogger,
-        private readonly DepartmentApproverResolver $departmentApproverResolver
-    )
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('permission:employee service charge approval view')->only(['index', 'list', 'show']);
         $this->middleware('permission:employee service charge approval approve')->only(['approve']);
@@ -44,8 +40,18 @@ class EmployeeServiceChargeApprovalController extends Controller
             'status' => ['nullable', Rule::in(['pending', 'department_approved', 'approved', 'disapproved', 'cancelled', 'all'])],
         ]);
 
-        $rows = $this->visibleFilingsQuery($approver)
+        $rows = ServiceChargeFiling::query()
             ->with(['employee:id,ecode,fname,mname,lname,dept', 'employee.department:id,name', 'departmentApprover:id,fname,mname,lname'])
+            ->where(function ($query) use ($approver) {
+                $query->where('department_approver_employee_id', (int) $approver->id)
+                    ->orWhere(function ($legacy) use ($approver) {
+                        $legacy->whereNull('department_approver_employee_id')
+                            ->where(function ($owner) use ($approver) {
+                                $owner->where('approved_by', (int) $approver->id)
+                                    ->orWhereNull('approved_by');
+                            });
+                    });
+            })
             ->when(($validated['status'] ?? 'pending') !== 'all', fn ($query) => $query->where('status', $validated['status'] ?? 'pending'))
             ->orderByDesc('id')
             ->get()
@@ -57,8 +63,6 @@ class EmployeeServiceChargeApprovalController extends Controller
 
     public function show(ServiceChargeFiling $serviceCharge): JsonResponse
     {
-        $approver = $this->currentEmployee();
-        $serviceCharge = $this->visibleFilingsQuery($approver)->whereKey($serviceCharge->id)->firstOrFail();
         $serviceCharge->loadMissing(['employee.department', 'filedByEmployee', 'approvedByEmployee', 'departmentApprover']);
         return response()->json(['status' => true, 'data' => $this->payload($serviceCharge, true)]);
     }
@@ -122,36 +126,11 @@ class EmployeeServiceChargeApprovalController extends Controller
         }
 
         if (!empty($filing->department_approver_employee_id)) {
-            return (int) $filing->department_approver_employee_id === (int) $approver->id
-                || ($filing->department_approver_source !== null
-                    && $this->departmentApproverResolver->isConfiguredApproverForEmployee(
-                        $approver,
-                        (int) $filing->employee_id,
-                        'service_charge'
-                    ));
+            return (int) $filing->department_approver_employee_id === (int) $approver->id;
         }
 
         // Legacy rows did not have a separate routing-owner column.
         return empty($filing->approved_by) || (int) $filing->approved_by === (int) $approver->id;
-    }
-
-    private function visibleFilingsQuery(EmployeeModel $approver)
-    {
-        return ServiceChargeFiling::query()->where(function ($query) use ($approver): void {
-            $query->where('department_approver_employee_id', (int) $approver->id)
-                ->orWhere(function ($legacy) use ($approver): void {
-                    $legacy->whereNull('department_approver_employee_id')
-                        ->where(function ($owner) use ($approver): void {
-                            $owner->where('approved_by', (int) $approver->id)
-                                ->orWhereNull('approved_by');
-                        });
-                })
-                ->orWhere(fn ($configured) => $this->departmentApproverResolver->constrainForConfiguredApprover(
-                    $configured,
-                    $approver,
-                    'service_charge'
-                ));
-        });
     }
 
     private function validatedPeriod(Request $request): array

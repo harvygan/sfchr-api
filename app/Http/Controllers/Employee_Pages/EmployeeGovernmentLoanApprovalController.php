@@ -11,7 +11,6 @@ use App\Models\GovernmentLoanAttachment;
 use App\Services\GovernmentLoanApprovalService;
 use App\Services\GovernmentLoanAttachmentService;
 use App\Services\GovernmentLoanQueryService;
-use App\Services\Approval\DepartmentApproverResolver;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,12 +18,7 @@ use Illuminate\Support\Facades\Auth;
 
 final class EmployeeGovernmentLoanApprovalController extends Controller
 {
-    public function __construct(
-        private readonly GovernmentLoanApprovalService $approval,
-        private readonly GovernmentLoanQueryService $query,
-        private readonly GovernmentLoanAttachmentService $attachments,
-        private readonly DepartmentApproverResolver $departmentApproverResolver
-    ) {}
+    public function __construct(private readonly GovernmentLoanApprovalService $approval, private readonly GovernmentLoanQueryService $query, private readonly GovernmentLoanAttachmentService $attachments) {}
     public function index(): View { return view('pages.employee_page.approval.government_loans.index'); }
 
     public function list(Request $request): JsonResponse
@@ -34,8 +28,9 @@ final class EmployeeGovernmentLoanApprovalController extends Controller
             'status' => ['nullable', 'in:pending,all,approved,rejected'],
         ])['status'] ?? 'pending';
 
-        $rows = $this->visibleLoansQuery($employee)
+        $rows = GovernmentLoan::query()
             ->with(['agency', 'loanType', 'employee'])
+            ->where('department_approver_employee_id', $employee->id)
             ->when($status === 'pending', fn ($query) => $query->where('status', GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL))
             ->when($status === 'approved', fn ($query) => $query->where('status', GovernmentLoan::STATUS_PENDING_ADMIN))
             ->when($status === 'rejected', fn ($query) => $query->where('status', GovernmentLoan::STATUS_REJECTED))
@@ -56,17 +51,7 @@ final class EmployeeGovernmentLoanApprovalController extends Controller
         $reason = $request->validate(['rejection_reason' => ['required', 'string', 'max:2000']])['rejection_reason'];
         return response()->json(['status' => true, 'message' => 'Government Loan request disapproved.', 'data' => $this->query->payload($this->approval->reject($id, $this->currentEmployee(), $reason))]);
     }
-    private function owned(int $id): GovernmentLoan { return $this->visibleLoansQuery($this->currentEmployee())->findOrFail($id); }
-
-    private function visibleLoansQuery(EmployeeModel $approver)
-    {
-        return $this->departmentApproverResolver->constrainForApprover(
-            GovernmentLoan::query(),
-            $approver,
-            'department_approver_employee_id',
-            'government_loan'
-        );
-    }
+    private function owned(int $id): GovernmentLoan { return GovernmentLoan::query()->where('department_approver_employee_id', $this->currentEmployee()->id)->findOrFail($id); }
     private function currentEmployee(): EmployeeModel
     {
         $user = Auth::user(); abort_unless($user, 401);

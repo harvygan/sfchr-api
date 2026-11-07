@@ -26,11 +26,7 @@ final class DepartmentApproverPermissionBundle
     public const DERIVED_ACTION_ABILITIES = [
         'employee approval overtime claim',
         'employee travel pass approvals reject',
-        'employee company loan approvals reject',
         'operations manager retention approvals reject',
-        'operations manager retention stop approvals view',
-        'operations manager retention stop approvals approve',
-        'operations manager retention stop approvals reject',
         'operations manager retention withdrawal approvals reject',
         'operations manager cash advance approvals reject',
         'employee government loan approvals reject',

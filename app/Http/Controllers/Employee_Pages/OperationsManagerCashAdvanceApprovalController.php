@@ -9,7 +9,6 @@ use App\Models\CashAdvance;
 use App\Models\EmployeeModel;
 use App\Services\CashAdvanceAttachmentService;
 use App\Services\OperationsManagerCashAdvanceApprovalService;
-use App\Services\Approval\DepartmentApproverResolver;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,7 +19,6 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
     public function __construct(
         private readonly OperationsManagerCashAdvanceApprovalService $approvalService,
         private readonly CashAdvanceAttachmentService $attachmentService,
-        private readonly DepartmentApproverResolver $departmentApproverResolver,
     ) {
         $this->middleware('permission:operations manager cash advance approvals view')->only(['index', 'list', 'show', 'letter']);
         $this->middleware('permission:operations manager cash advance approvals approve')->only(['approve']);
@@ -42,13 +40,8 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
             ->with(['employee', 'operationsManager', 'approvedByEmployee', 'departmentApprover'])
             ->where(function ($query) use ($manager) {
                 $query->where(function ($new) use ($manager) {
-                    $new->whereIn('workflow_version', [CashAdvance::WORKFLOW_DEPARTMENT_HEAD_SUBSTITUTE_V1, CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2]);
-                    $this->departmentApproverResolver->constrainForApprover(
-                        $new,
-                        $manager,
-                        'department_approver_employee_id',
-                        'cash_advance'
-                    );
+                    $new->whereIn('workflow_version', [CashAdvance::WORKFLOW_DEPARTMENT_HEAD_SUBSTITUTE_V1, CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2])
+                        ->where('department_approver_employee_id', (int) $manager->id);
                 })->orWhere(function ($legacy) use ($manager) {
                     $legacy->whereNull('workflow_version')
                         ->where('requires_manager_approval', true)
@@ -108,13 +101,8 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
             ->with(['employee', 'operationsManager', 'approvedByEmployee', 'departmentApprover'])
             ->where(function ($query) {
                 $query->where(function ($new) {
-                    $new->whereIn('workflow_version', [CashAdvance::WORKFLOW_DEPARTMENT_HEAD_SUBSTITUTE_V1, CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2]);
-                    $this->departmentApproverResolver->constrainForApprover(
-                        $new,
-                        $this->currentEmployee(),
-                        'department_approver_employee_id',
-                        'cash_advance'
-                    );
+                    $new->whereIn('workflow_version', [CashAdvance::WORKFLOW_DEPARTMENT_HEAD_SUBSTITUTE_V1, CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2])
+                        ->where('department_approver_employee_id', (int) $this->currentEmployee()->id);
                 })->orWhere(function ($legacy) {
                     $legacy->whereNull('workflow_version')
                         ->where('requires_manager_approval', true)

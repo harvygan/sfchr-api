@@ -112,27 +112,18 @@ final class LeaveCreditYearInitializationService
 
             $this->lockBalanceInputs($employee, $targetYear);
             $preview = $this->buildPreview($employee, $targetYear, $assignment, $setting, null, $manualOpening);
-            $integrity = $this->targetIntegrity($employee, $targetYear);
             if ($preview['status'] === 'initialized') {
                 throw new LeaveCreditYearInitializationException('already_initialized', 'Leave credits are already initialized for this employee and year.', 409);
             }
             if ($preview['status'] !== 'ready') {
                 throw new LeaveCreditYearInitializationException($preview['blocker_code'] ?? 'blocked', $preview['blocker'] ?? 'Leave credits cannot be initialized.');
             }
-            if (! in_array($integrity['status'], ['empty', 'recoverable_partial'], true)) {
-                throw new LeaveCreditYearInitializationException(
-                    $integrity['code'] ?? 'partial_state',
-                    $integrity['message'] ?? 'The leave-credit records changed and require administrative review.',
-                    409,
-                );
-            }
             if (! hash_equals($expectedHash, $this->materialHash($preview['material']))) {
                 throw $this->stale();
             }
 
             $now = now();
-            $credit = $integrity['credit'] ?? null;
-            $creditValues = [
+            $emleaverecId = (int) DB::table('emleaverec')->insertGetId([
                 'emid' => (int) $employee->dtrid,
                 'yrleave' => $targetYear,
                 'vacleave' => $preview['accrual_method'] === LeaveCreditPolicy::ACCRUAL_ANNUAL_UPFRONT ? '0.000' : $preview['vl_credit_amount'],
@@ -142,18 +133,7 @@ final class LeaveCreditYearInitializationService
                 'remsleave' => $preview['opening_sl'],
                 'remsilleave' => $preview['opening_sil'],
                 'montheffect' => $preview['resolved_effectivity_month'],
-            ];
-            $emleaverecId = $credit === null
-                ? (int) DB::table('emleaverec')->insertGetId($creditValues)
-                : (int) $credit->id;
-            if ($credit !== null) {
-                // A single legacy credit row without a snapshot is the only
-                // partial state that can be safely completed here. Reuse its
-                // identity and refresh the compatibility projection from the
-                // current policy. Leave facts and leaveconsume remain factual
-                // inputs to the authority reconciliation below.
-                DB::table('emleaverec')->where('id', $emleaverecId)->update($creditValues);
-            }
+            ]);
 
             $snapshotAttributes = [
                 'emleaverec_id' => $emleaverecId,
@@ -441,7 +421,6 @@ final class LeaveCreditYearInitializationService
         if ($integrity['status'] === 'blocked') {
             return array_merge($base, $this->blocked($integrity['code'], $integrity['message']));
         }
-        $recoverablePartial = $integrity['status'] === 'recoverable_partial';
 
         if ($employee->dtrid === null || (int) $employee->dtrid <= 0) {
             return array_merge($base, $this->blocked('missing_dtr_identity', 'A valid employee DTR identity is required for leave-credit year initialization.'));
@@ -567,19 +546,12 @@ final class LeaveCreditYearInitializationService
             'carryover_sl_units' => $carryover['sl_units'],
             'carryover_sil_units' => $carryover['sil_units'],
         ];
-        if ($recoverablePartial) {
-            $material['recovery_mode'] = 'partial_state';
-        }
 
         return array_merge($base, [
             'status' => 'ready',
             'status_label' => 'Ready',
             'blocker_code' => null,
             'blocker' => null,
-            'recovery_mode' => $recoverablePartial ? 'partial_state' : null,
-            'recovery_message' => $recoverablePartial
-                ? 'An existing legacy credit row will be completed under the current applicable policy; historical leave consumption will be reconciled.'
-                : null,
             'resolution_source' => $resolved['source'],
             'resolution_source_label' => $this->sourceLabel($resolved['source']),
             'policy' => $this->policyPresentation($policy),
@@ -651,31 +623,7 @@ final class LeaveCreditYearInitializationService
         if ($credits->count() > 1) return ['status' => 'blocked', 'code' => 'duplicate_credit', 'message' => 'Multiple leave-credit records exist for this employee and year.'];
         if ($snapshots->count() > 1) return ['status' => 'blocked', 'code' => 'duplicate_snapshot', 'message' => 'Multiple leave-credit snapshots exist for this employee and year.'];
         if ($credits->isEmpty() && $snapshots->isEmpty()) return ['status' => 'empty'];
-        if ($credits->isEmpty() || $snapshots->isEmpty()) {
-            $credit = $credits->first();
-            $hasRevisionSchema = LeaveCreditReconciliationService::hasSchema();
-            $hasAuthority = $hasRevisionSchema
-                && DB::table('employee_leave_credit_authority_revisions')
-                    ->where('employee_id', $employee->id)
-                    ->where('credit_year', $year)
-                    ->exists();
-
-            // A lone legacy credit row can be completed through the normal
-            // policy initialization and reconciliation path. Any authority,
-            // snapshot-only, or otherwise ambiguous partial state remains a
-            // hard stop because its opening balance cannot be reconstructed
-            // safely by this workflow.
-            if ($credit !== null && $snapshots->isEmpty() && $hasRevisionSchema && ! $hasAuthority) {
-                return [
-                    'status' => 'recoverable_partial',
-                    'code' => 'partial_state',
-                    'message' => 'A legacy leave-credit row is missing its policy snapshot and will be completed under the current applicable policy.',
-                    'credit' => $credit,
-                ];
-            }
-
-            return ['status' => 'blocked', 'code' => 'partial_state', 'message' => 'A partial leave-credit year exists and requires administrative review before initialization.'];
-        }
+        if ($credits->isEmpty() || $snapshots->isEmpty()) return ['status' => 'blocked', 'code' => 'partial_state', 'message' => 'A partial leave-credit year exists and requires administrative review before initialization.'];
 
         $credit = $credits->first();
         $snapshot = $snapshots->first();

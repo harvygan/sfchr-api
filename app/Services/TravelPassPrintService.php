@@ -33,19 +33,12 @@ class TravelPassPrintService {
     }
 
     public function payload(TravelPass $pass): array {
-        $pass->load(['employee.position', 'employee.branchDetail', 'branch', 'operationsManager.position', 'departmentApprover.position', 'actionUser.employee.position', 'passengers']);
+        $pass->load(['employee.position', 'employee.branchDetail', 'branch', 'operationsManager.position', 'departmentApprover.position', 'passengers']);
         $s = $this->settings((int) $pass->branch_id);
-        $approver = $pass->status === 'approved'
-            ? (app(FilingApproverAuditResolver::class)->employeeForUser($pass->actionUser) ?: $pass->departmentApprover ?: $pass->operationsManager)
-            : ($pass->departmentApprover ?: $pass->operationsManager);
-        $approvedByPosition = PrintApproverPosition::label(
-            $approver,
-            $s->approved_by_position ?: 'OPERATIONS MANAGER'
-        );
         $rows = $pass->passengers->values();
         while ($rows->count() < 5) {
             $rows->push(null);
         }
-        return compact('pass', 's', 'rows', 'approvedByPosition', 'approver');
+        return compact('pass', 's', 'rows');
     }
 }

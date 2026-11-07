@@ -80,8 +80,6 @@ final class LeaveCreditPolicyP3UiContractTest extends TestCase
         self::assertStringContainsString('updateDefaultState', $script);
         self::assertStringContainsString('syncDefaultSelector', $script);
         self::assertStringContainsString("closest('.edit-leave-credit-policy')", $script);
-        self::assertStringContainsString("closest('.delete-leave-credit-policy')", $script);
-        self::assertStringContainsString("method: 'DELETE'", $script);
         self::assertStringContainsString('draw(false)', $script);
         self::assertStringContainsString('layout: {', $script);
         self::assertStringContainsString('topStart: null', $script);

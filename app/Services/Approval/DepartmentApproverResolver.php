@@ -12,7 +12,6 @@ use App\Models\UserManagement\UserModel;
 use App\Support\Authorization\DepartmentApproverPermissionBundle;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -34,8 +33,7 @@ final class DepartmentApproverResolver
             ->filter(fn (EmployeeModel $employee) => $this->hasApprovalMenuPermission($employee))->values();
     }
 
-    /** Resolve the configured approver; the active primary may approve their own filing by default. */
-    public function resolve(EmployeeModel $filingEmployee, string $filingType, CarbonInterface|string $from, CarbonInterface|string|null $to = null, array $excludedEmployeeIds = [], bool $allowSelfApproval = true): DepartmentApproverResolution
+    public function resolve(EmployeeModel $filingEmployee, string $filingType, CarbonInterface|string $from, CarbonInterface|string|null $to = null, array $excludedEmployeeIds = []): DepartmentApproverResolution
     {
         // Some legacy filing controllers pass a deliberately narrow employee
         // projection. Reload the authoritative Branch/Department identity.
@@ -59,13 +57,16 @@ final class DepartmentApproverResolver
         $skipped = [];
         foreach ($assignments as $assignment) {
             $approver = $assignment->approver;
+            // A configured backup may also be the filer. In that case, keep
+            // the primary self-filing safeguard, then allow the explicitly
+            // configured backup assignment to receive the request.
             $reason = $this->ineligibilityReason(
                 $approver,
                 $filingEmployee,
                 $filingType,
                 $routingDate,
                 $excludedEmployeeIds,
-                $allowSelfApproval || (int) $assignment->priority > 1
+                (int) $assignment->priority > 1
             );
             if ($reason !== null) {
                 $skipped[] = ['assignment_id' => (int) $assignment->id, 'employee_id' => (int) ($approver?->id ?? $assignment->approver_employee_id), 'priority' => (int) $assignment->priority, 'reason' => $reason];
@@ -88,75 +89,6 @@ final class DepartmentApproverResolver
             ? 'No Primary Department Approver is configured for this employee\'s Branch and Department. Contact an administrator.'
             : 'No eligible configured Department Approver is currently available. Contact an administrator.';
         throw ValidationException::withMessages(['department_approver_employee_id' => $message]);
-    }
-
-    /** Add the saved owner and currently configured, eligible approvers, including for their own filings. */
-    public function constrainForApprover(Builder $query, EmployeeModel $approver, string $ownerColumn, string $filingType, bool $includeSelfFilings = true): Builder
-    {
-        $table = $query->getModel()->getTable();
-
-        return $query->where(function (Builder $visible) use ($approver, $ownerColumn, $table, $filingType, $includeSelfFilings): void {
-            $visible->where($table.'.'.$ownerColumn, (int) $approver->id);
-
-            if (! $this->hasUsableEmployeeApprover($approver, $filingType)) {
-                return;
-            }
-
-            $visible->orWhere(fn (Builder $configured) => $this->constrainForConfiguredApprover($configured, $approver, $filingType, $includeSelfFilings));
-        });
-    }
-
-    /** Restrict a query to filings in this approver's active Branch + Department scope, including self-filings. */
-    public function constrainForConfiguredApprover(Builder $query, EmployeeModel $approver, string $filingType, bool $includeSelfFilings = true): Builder
-    {
-        if (! $this->hasUsableEmployeeApprover($approver, $filingType)) {
-            return $query->whereRaw('1 = 0');
-        }
-
-        $table = $query->getModel()->getTable();
-        $activeDate = Carbon::now(config('app.timezone', 'Asia/Manila'))->toDateString();
-
-        return $query->whereNotNull($table.'.department_approver_source')
-            ->whereHas('employee', function (Builder $employeeQuery) use ($approver, $activeDate, $includeSelfFilings): void {
-                $employeeTable = $employeeQuery->getModel()->getTable();
-
-                if (! $includeSelfFilings) {
-                    $employeeQuery->where($employeeTable.'.id', '<>', (int) $approver->id);
-                }
-
-                $employeeQuery->whereExists(function ($assignmentQuery) use ($approver, $employeeTable, $activeDate): void {
-                    $assignmentQuery->selectRaw('1')
-                        ->from('department_approver_assignments as daa')
-                        ->where('daa.approver_employee_id', (int) $approver->id)
-                        ->whereColumn('daa.branch_id', $employeeTable.'.branch')
-                        ->whereColumn('daa.department_id', $employeeTable.'.dept')
-                        ->whereNull('daa.deactivated_at')
-                        ->whereDate('daa.effective_from', '<=', $activeDate)
-                        ->where(function ($effective) use ($activeDate): void {
-                            $effective->whereNull('daa.effective_to')
-                                ->orWhereDate('daa.effective_to', '>=', $activeDate);
-                        });
-                });
-            });
-    }
-
-    public function isConfiguredApproverForEmployee(EmployeeModel $approver, int $filingEmployeeId, string $filingType, bool $allowSelfFiling = true): bool
-    {
-        if ((! $allowSelfFiling && (int) $approver->id === $filingEmployeeId) || ! $this->hasUsableEmployeeApprover($approver, $filingType)) {
-            return false;
-        }
-
-        $filingEmployee = EmployeeModel::query()->find($filingEmployeeId);
-        if (! $filingEmployee || (int) ($filingEmployee->branch ?? 0) <= 0 || (int) ($filingEmployee->dept ?? 0) <= 0) {
-            return false;
-        }
-
-        return DepartmentApproverAssignment::query()
-            ->effectiveAt(Carbon::now(config('app.timezone', 'Asia/Manila'))->toDateString())
-            ->where('branch_id', (int) $filingEmployee->branch)
-            ->where('department_id', (int) $filingEmployee->dept)
-            ->where('approver_employee_id', (int) $approver->id)
-            ->exists();
     }
 
     public function hasUsableEmployeeApprover(?EmployeeModel $employee, ?string $_filingType = null): bool

@@ -117,7 +117,7 @@
   #leaveCreditPolicies .policy-table .policy-effectivity { min-width: 145px; }
   #leaveCreditPolicies .policy-table .policy-carryover { min-width: 155px; }
   #leaveCreditPolicies .policy-table .policy-status { min-width: 165px; }
-  #leaveCreditPolicies .policy-table .policy-actions { min-width: 116px; }
+  #leaveCreditPolicies .policy-table .policy-actions { min-width: 78px; }
   #leaveCreditPolicies .policy-action-icon {
     display: inline-flex;
     align-items: center;
@@ -525,7 +525,6 @@ window.leaveCreditPolicyConfig = {
   routes: {
     store: @json(route('setup.leave-credit-policies.store')),
     update: @json(route('setup.leave-credit-policies.update', ['policy' => '__POLICY__'])),
-    destroy: @json(route('setup.leave-credit-policies.destroy', ['policy' => '__POLICY__'])),
     revisionPreview: @json(route('setup.leave-credit-policies.revision-preview', ['policy' => '__POLICY__'])),
     operationalPreview: @json(route('setup.leave-credit-policies.operational-settings.preview', ['policy' => '__POLICY__'])),
     operationalApply: @json(route('setup.leave-credit-policies.operational-settings.apply', ['policy' => '__POLICY__'])),

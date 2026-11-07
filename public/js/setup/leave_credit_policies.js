@@ -308,7 +308,7 @@
 
     if (index === 5) {
       return display && config.canManage
-        ? `<div class="d-flex flex-wrap justify-content-end gap-1"><button type="button" class="btn btn-sm btn-outline-primary leave-credit-action-icon policy-action-icon edit-leave-credit-policy" data-policy-id="${Number(policy.id)}" title="Edit policy" aria-label="Edit policy"><i class="fas fa-edit" aria-hidden="true"></i><span class="visually-hidden">Edit policy</span></button><button type="button" class="btn btn-sm btn-outline-secondary leave-credit-action-icon policy-action-icon apply-leave-credit-operational-settings" data-policy-id="${Number(policy.id)}" title="Apply operational settings" aria-label="Apply operational settings"><i class="fas fa-cogs" aria-hidden="true"></i><span class="visually-hidden">Apply operational settings</span></button><button type="button" class="btn btn-sm btn-outline-danger leave-credit-action-icon policy-action-icon delete-leave-credit-policy" data-policy-id="${Number(policy.id)}" title="Delete policy" aria-label="Delete policy"><i class="fas fa-trash-alt" aria-hidden="true"></i><span class="visually-hidden">Delete policy</span></button></div>`
+        ? `<div class="d-flex flex-wrap justify-content-end gap-1"><button type="button" class="btn btn-sm btn-outline-primary leave-credit-action-icon policy-action-icon edit-leave-credit-policy" data-policy-id="${Number(policy.id)}" title="Edit policy" aria-label="Edit policy"><i class="fas fa-edit" aria-hidden="true"></i><span class="visually-hidden">Edit policy</span></button><button type="button" class="btn btn-sm btn-outline-secondary leave-credit-action-icon policy-action-icon apply-leave-credit-operational-settings" data-policy-id="${Number(policy.id)}" title="Apply operational settings" aria-label="Apply operational settings"><i class="fas fa-cogs" aria-hidden="true"></i><span class="visually-hidden">Apply operational settings</span></button></div>`
         : '';
     }
 
@@ -778,37 +778,6 @@
     }
   }
 
-  async function deletePolicy(policy) {
-    if (!policy || !config.routes?.destroy) return;
-
-    const confirmation = await showAlertOptions({
-      icon: 'warning',
-      title: `Delete ${policy.name}?`,
-      text: 'This policy can only be deleted when it is not assigned to an employee and is not used by the company default or leave-credit history.',
-      showCancelButton: true,
-      confirmButtonText: 'Delete Policy',
-      cancelButtonText: 'Cancel',
-    });
-    if (confirmation.isConfirmed !== true) return;
-
-    try {
-      const payload = await request(policyUrl(config.routes.destroy, policy.id), {
-        method: 'DELETE',
-        body: '{}',
-      });
-
-      policies = policies.filter(item => Number(item.id) !== Number(policy.id));
-      const row = policyTable?.row(`#${policyRowId(policy.id)}`);
-      if (row?.any()) row.remove().draw(false);
-      if (defaultPolicyId === Number(policy.id)) defaultPolicyId = null;
-      syncDefaultSelector();
-      updateDefaultSummary(findPolicy(defaultPolicyId));
-      await showSuccess('Deleted', payload.message || 'Leave-credit policy deleted successfully.');
-    } catch (error) {
-      await showRequestError(error, error?.status === 422 ? 'Validation Error' : 'Error', 'Unable to delete the leave-credit policy.');
-    }
-  }
-
   initializePolicySelect2();
   policyTable = initializePolicyDataTable();
   updateDefaultSummary(findPolicy(defaultPolicyId));
@@ -825,12 +794,7 @@
       return;
     }
     const applyButton = event.target instanceof Element ? event.target.closest('.apply-leave-credit-operational-settings') : null;
-    if (applyButton) {
-      openOperationalSettings(findPolicy(applyButton.dataset.policyId));
-      return;
-    }
-    const deleteButton = event.target instanceof Element ? event.target.closest('.delete-leave-credit-policy') : null;
-    if (deleteButton) deletePolicy(findPolicy(deleteButton.dataset.policyId));
+    if (applyButton) openOperationalSettings(findPolicy(applyButton.dataset.policyId));
   });
   document.getElementById('previewLeaveCreditOperationalSettingsButton')?.addEventListener('click', loadOperationalPreview);
   document.getElementById('applyLeaveCreditOperationalSettingsButton')?.addEventListener('click', applyOperationalSettings);

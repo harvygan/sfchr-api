@@ -6,7 +6,6 @@ namespace App\Services;
 
 use App\Models\CashAdvance;
 use App\Models\EmployeeModel;
-use App\Services\Approval\DepartmentApproverResolver;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -14,8 +13,7 @@ use Illuminate\Validation\ValidationException;
 class OperationsManagerCashAdvanceApprovalService
 {
     public function __construct(
-        private readonly EmployeeAccountChargeService $accountChargeService,
-        private readonly DepartmentApproverResolver $departmentApproverResolver
+        private readonly EmployeeAccountChargeService $accountChargeService
     ) {
     }
 
@@ -113,20 +111,11 @@ class OperationsManagerCashAdvanceApprovalService
 
     private function assertActionAllowed(CashAdvance $cashAdvance, EmployeeModel $operationsManager): void
     {
-        $assignedApproverId = (int) ($cashAdvance->usesDepartmentApproverWorkflow()
-            ? $cashAdvance->department_approver_employee_id
-            : $cashAdvance->operations_manager_employee_id);
-        $isConfiguredApprover = $cashAdvance->usesDepartmentApproverWorkflow()
-            && $cashAdvance->department_approver_source !== null
-            && $this->departmentApproverResolver->isConfiguredApproverForEmployee(
-                $operationsManager,
-                (int) $cashAdvance->employee_id,
-                'cash_advance'
-            );
-
         if (
             !$cashAdvance->requires_manager_approval
-            || ($assignedApproverId !== (int) $operationsManager->id && ! $isConfiguredApprover)
+            || (int) ($cashAdvance->usesDepartmentApproverWorkflow()
+                ? $cashAdvance->department_approver_employee_id
+                : $cashAdvance->operations_manager_employee_id) !== (int) $operationsManager->id
         ) {
             throw ValidationException::withMessages([
                 'authorization' => 'You are not allowed to approve or disapprove this vale request.',

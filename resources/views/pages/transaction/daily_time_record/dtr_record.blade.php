@@ -1326,13 +1326,6 @@
 
         <div class="tab-content">
           <div class="tab-pane fade show active" id="otToPostPane" role="tabpanel">
-            <div class="form-check form-switch border rounded bg-light px-3 py-2 ps-5 mb-3">
-              <input class="form-check-input" type="checkbox" role="switch" id="normalizeOtPosting">
-              <label class="form-check-label fw-semibold" for="normalizeOtPosting">Normalize overtime to 30-minute increments</label>
-              <div class="form-text">
-                Uses the DTR undertime grace period (<span id="otNormalizationGrace">0</span> min). Rounds up only when within that many minutes of the next half-hour; otherwise it rounds down. Example: 1:26 → 1:00, 1:27 → 1:30.
-              </div>
-            </div>
             <div class="table-responsive mb-3">
               <table class="table table-bordered align-middle mb-0 w-100" id="otPostTable">
                 <thead class="table-light">

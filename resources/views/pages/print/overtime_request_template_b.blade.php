@@ -17,8 +17,8 @@
         <h2>OVERTIME FORM</h2>
         @include('pages.print.partials.overtime_rows', ['rows' => $rows, 'totalHours' => number_format(collect($rows)->sum(fn ($row) => (float) $row['hours']), 2)])
         @include('pages.print.partials.overtime_signature', [
-            'name' => $approver?->full_name,
-            'position' => $approverPosition,
+            'name' => $request->department_approver_source !== null ? $request->notedBy?->full_name : $request->approvedBy?->full_name,
+            'position' => $request->department_approver_source !== null ? 'DEPARTMENT APPROVER' : 'OPERATIONS MANAGER',
         ])
     </section>
     @if($loop->even || $loop->last)</main>@endif

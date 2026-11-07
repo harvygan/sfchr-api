@@ -12,7 +12,6 @@ use App\Models\EmployeeChargeAuthorizationRequest;
 use App\Models\EmployeeChargeCategory;
 use App\Models\EmployeeModel;
 use App\Services\GeneralChargeAuthorizationService;
-use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\GeneralChargeAttachmentService;
 use App\ValueObjects\PayrollCutoff;
 use App\ValueObjects\WeeklyPayrollPeriod;
@@ -27,7 +26,6 @@ final class GeneralChargeAuthorizationController extends Controller
     public function __construct(
         private readonly GeneralChargeAuthorizationService $service,
         private readonly GeneralChargeAttachmentService $attachments,
-        private readonly DepartmentApproverResolver $departmentApproverResolver,
     ) {}
 
     public function filingPage(): View
@@ -213,8 +211,9 @@ final class GeneralChargeAuthorizationController extends Controller
         ]);
         $managerEmployeeId = (int) (Auth::user()?->employee_id ?? 0);
         $status = $validated['status'] ?? 'pending';
-        $query = $this->visibleDepartmentRequestsQuery($managerEmployeeId)
-            ->with(['employee.department', 'departmentApprover', 'supportingDocument']);
+        $query = EmployeeChargeAuthorizationRequest::query()
+            ->with(['employee.department', 'departmentApprover', 'supportingDocument'])
+            ->where('department_approver_employee_id', $managerEmployeeId);
 
         if ($status === 'pending') {
             $query->where('status', EmployeeChargeAuthorizationRequest::STATUS_PENDING_DEPARTMENT)
@@ -249,8 +248,8 @@ final class GeneralChargeAuthorizationController extends Controller
     public function departmentShow(int $id): JsonResponse
     {
         $managerEmployeeId = (int) (Auth::user()?->employee_id ?? 0);
-        $row = $this->visibleDepartmentRequestsQuery($managerEmployeeId)
-            ->with(['employee.department', 'departmentApprover', 'supportingDocument'])
+        $row = EmployeeChargeAuthorizationRequest::query()->with(['employee.department', 'departmentApprover', 'supportingDocument'])
+            ->where('department_approver_employee_id', $managerEmployeeId)
             ->whereKey($id)->firstOrFail();
         return response()->json(['status' => true, 'data' => $this->payload($row, true)]);
     }
@@ -267,10 +266,10 @@ final class GeneralChargeAuthorizationController extends Controller
     public function departmentAttachment(int $id)
     {
         $managerEmployeeId = (int) (Auth::user()?->employee_id ?? 0);
-        $this->visibleDepartmentRequestsQuery($managerEmployeeId)->whereKey($id)->firstOrFail();
         $attachment = EmployeeChargeAuthorizationAttachment::query()
             ->whereHas('request', fn ($query) => $query
-                ->whereKey($id))
+                ->whereKey($id)
+                ->where('department_approver_employee_id', $managerEmployeeId))
             ->firstOrFail();
 
         return $this->attachments->download($attachment);
@@ -311,18 +310,6 @@ final class GeneralChargeAuthorizationController extends Controller
             'weekly_periods' => ['nullable', 'array'],
             'weekly_periods.*' => ['integer', 'between:1,4'],
         ];
-    }
-
-    private function visibleDepartmentRequestsQuery(int $approverEmployeeId)
-    {
-        $approver = EmployeeModel::query()->findOrFail($approverEmployeeId);
-
-        return $this->departmentApproverResolver->constrainForApprover(
-            EmployeeChargeAuthorizationRequest::query(),
-            $approver,
-            'department_approver_employee_id',
-            'general_charge'
-        );
     }
 
     private function payload(EmployeeChargeAuthorizationRequest $row, bool $details = false): array
