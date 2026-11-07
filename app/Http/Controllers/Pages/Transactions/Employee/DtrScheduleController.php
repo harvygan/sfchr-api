@@ -733,8 +733,12 @@ class DtrScheduleController extends Controller
             'data' => [
                 'dtr_late_grace_minutes' => AttendanceSetting::getInt('dtr_late_grace_minutes', 0),
                 'dtr_late_grace_per_punch' => AttendanceSetting::getInt('dtr_late_grace_per_punch', 1),
+                'dtr_approver_late_grace_minutes' => AttendanceSetting::getInt('dtr_approver_late_grace_minutes', 30),
+                'dtr_approver_late_grace_per_day' => AttendanceSetting::getInt('dtr_approver_late_grace_per_day', 1),
                 'dtr_undertime_grace_minutes' => AttendanceSetting::getInt('dtr_undertime_grace_minutes', 0),
                 'dtr_undertime_grace_per_punch' => AttendanceSetting::getInt('dtr_undertime_grace_per_punch', 1),
+                'dtr_approver_undertime_grace_minutes' => AttendanceSetting::getInt('dtr_approver_undertime_grace_minutes', 3),
+                'dtr_approver_undertime_grace_per_day' => AttendanceSetting::getInt('dtr_approver_undertime_grace_per_day', 1),
                 'night_diff_enabled' => AttendanceSetting::getInt('night_diff_enabled', 1),
                 'night_diff_start_time' => AttendanceSetting::getString('night_diff_start_time', '22:00'),
                 'night_diff_end_time' => AttendanceSetting::getString('night_diff_end_time', '05:00'),
@@ -748,8 +752,12 @@ class DtrScheduleController extends Controller
         $validated = $request->validate([
             'dtr_late_grace_minutes' => ['required', 'integer', 'min:0', 'max:120'],
             'dtr_late_grace_per_punch' => ['required', 'boolean'],
+            'dtr_approver_late_grace_minutes' => ['required', 'integer', 'min:0', 'max:120'],
+            'dtr_approver_late_grace_per_day' => ['required', 'boolean'],
             'dtr_undertime_grace_minutes' => ['required', 'integer', 'min:0', 'max:120'],
             'dtr_undertime_grace_per_punch' => ['required', 'boolean'],
+            'dtr_approver_undertime_grace_minutes' => ['required', 'integer', 'min:0', 'max:120'],
+            'dtr_approver_undertime_grace_per_day' => ['required', 'boolean'],
             'night_diff_enabled' => ['required', 'boolean'],
             'night_diff_start_time' => ['required', 'date_format:H:i'],
             'night_diff_end_time' => ['required', 'date_format:H:i'],
@@ -760,10 +768,18 @@ class DtrScheduleController extends Controller
         $newValue = (int) $validated['dtr_late_grace_minutes'];
         $oldPerPunch = AttendanceSetting::getInt('dtr_late_grace_per_punch', 1);
         $newPerPunch = (int) $validated['dtr_late_grace_per_punch'];
+        $oldApproverValue = AttendanceSetting::getInt('dtr_approver_late_grace_minutes', 30);
+        $newApproverValue = (int) $validated['dtr_approver_late_grace_minutes'];
+        $oldApproverPerDay = AttendanceSetting::getInt('dtr_approver_late_grace_per_day', 1);
+        $newApproverPerDay = (int) $validated['dtr_approver_late_grace_per_day'];
         $oldUndertimeValue = AttendanceSetting::getInt('dtr_undertime_grace_minutes', 0);
         $newUndertimeValue = (int) $validated['dtr_undertime_grace_minutes'];
         $oldUndertimePerPunch = AttendanceSetting::getInt('dtr_undertime_grace_per_punch', 1);
         $newUndertimePerPunch = (int) $validated['dtr_undertime_grace_per_punch'];
+        $oldApproverUndertimeValue = AttendanceSetting::getInt('dtr_approver_undertime_grace_minutes', 3);
+        $newApproverUndertimeValue = (int) $validated['dtr_approver_undertime_grace_minutes'];
+        $oldApproverUndertimePerDay = AttendanceSetting::getInt('dtr_approver_undertime_grace_per_day', 1);
+        $newApproverUndertimePerDay = (int) $validated['dtr_approver_undertime_grace_per_day'];
 
         AttendanceSetting::setValue(
             'dtr_late_grace_minutes',
@@ -776,6 +792,16 @@ class DtrScheduleController extends Controller
             'Apply the late grace period separately to each AM/PM time-in when enabled; otherwise share it across the payroll period.'
         );
         AttendanceSetting::setValue(
+            'dtr_approver_late_grace_minutes',
+            $newApproverValue,
+            'Late-grace allowance for employees with the Approval permission; scope is controlled by dtr_approver_late_grace_per_day.'
+        );
+        AttendanceSetting::setValue(
+            'dtr_approver_late_grace_per_day',
+            $newApproverPerDay,
+            'Give the approver late-grace allowance once per day when enabled; otherwise share one allowance across the cutoff.'
+        );
+        AttendanceSetting::setValue(
             'dtr_undertime_grace_minutes',
             $newUndertimeValue,
             'Global grace period in minutes before AM/PM time-out is counted as undertime.'
@@ -784,6 +810,16 @@ class DtrScheduleController extends Controller
             'dtr_undertime_grace_per_punch',
             $newUndertimePerPunch,
             'Apply the undertime grace period separately to each AM/PM time-out when enabled; otherwise share it across the payroll period.'
+        );
+        AttendanceSetting::setValue(
+            'dtr_approver_undertime_grace_minutes',
+            $newApproverUndertimeValue,
+            'Undertime-grace allowance for employees with the Approval permission; scope is controlled by dtr_approver_undertime_grace_per_day.'
+        );
+        AttendanceSetting::setValue(
+            'dtr_approver_undertime_grace_per_day',
+            $newApproverUndertimePerDay,
+            'Give the approver undertime-grace allowance once per day when enabled; otherwise share one allowance across the cutoff.'
         );
 
         AttendanceSetting::setValue(
@@ -810,15 +846,23 @@ class DtrScheduleController extends Controller
         $this->logActivity(
             actionKey: 'update',
             activity: sprintf(
-                'Updated DTR grace periods: late %d -> %d minutes (per time-in %d -> %d); undertime %d -> %d minutes (per time-out %d -> %d).',
+                'Updated DTR grace periods: employee late %d -> %d minutes (per time-in %d -> %d); approver late %d -> %d minutes (per day %d -> %d); employee undertime %d -> %d minutes (per time-out %d -> %d); approver undertime %d -> %d minutes (per day %d -> %d).',
                 $oldValue,
                 $newValue,
                 $oldPerPunch,
                 $newPerPunch,
+                $oldApproverValue,
+                $newApproverValue,
+                $oldApproverPerDay,
+                $newApproverPerDay,
                 $oldUndertimeValue,
                 $newUndertimeValue,
                 $oldUndertimePerPunch,
-                $newUndertimePerPunch
+                $newUndertimePerPunch,
+                $oldApproverUndertimeValue,
+                $newApproverUndertimeValue,
+                $oldApproverUndertimePerDay,
+                $newApproverUndertimePerDay
             )
         );
 
@@ -828,8 +872,12 @@ class DtrScheduleController extends Controller
             'data' => [
                 'dtr_late_grace_minutes' => $newValue,
                 'dtr_late_grace_per_punch' => $newPerPunch,
+                'dtr_approver_late_grace_minutes' => $newApproverValue,
+                'dtr_approver_late_grace_per_day' => $newApproverPerDay,
                 'dtr_undertime_grace_minutes' => $newUndertimeValue,
                 'dtr_undertime_grace_per_punch' => $newUndertimePerPunch,
+                'dtr_approver_undertime_grace_minutes' => $newApproverUndertimeValue,
+                'dtr_approver_undertime_grace_per_day' => $newApproverUndertimePerDay,
             ],
         ]);
     }

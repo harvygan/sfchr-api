@@ -10,6 +10,7 @@ use App\Models\AttendanceSetting;
 use App\Models\Ovtimerec;
 use App\Models\Ovtimereq;
 use App\Models\Ovtimeset;
+use App\Services\Approval\DepartmentApproverResolver;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -19,13 +20,21 @@ class DtrEvaluationService
     private ?int $lateGraceMinutes = null;
     private ?bool $lateGracePerPunch = null;
     private int $lateGraceUsedMinutes = 0;
+    private ?int $approverLateGraceMinutes = null;
+    private ?bool $approverLateGracePerDay = null;
+    private int $approverLateGraceUsedMinutes = 0;
+    private bool $currentEmployeeIsApprover = false;
     private ?int $undertimeGraceMinutes = null;
     private ?bool $undertimeGracePerPunch = null;
     private int $undertimeGraceUsedMinutes = 0;
+    private ?int $approverUndertimeGraceMinutes = null;
+    private ?bool $approverUndertimeGracePerDay = null;
+    private int $approverUndertimeGraceUsedMinutes = 0;
 
     public function __construct(
         private readonly OvertimeRegularScheduleService $overtimeRegularScheduleService,
-        private readonly EmployeeScheduleResolver $scheduleResolver
+        private readonly EmployeeScheduleResolver $scheduleResolver,
+        private readonly ?DepartmentApproverResolver $departmentApproverResolver = null
     ) {
     }
 
@@ -56,12 +65,22 @@ class DtrEvaluationService
             return;
         }
 
+        $this->currentEmployeeIsApprover = $this->isApproverEmployee($employee);
+
         // A shared late-grace allowance is scoped to this employee's selected
         // evaluation period (normally one payroll cutoff).
         $this->lateGraceUsedMinutes = 0;
         $this->undertimeGraceUsedMinutes = 0;
+        $this->approverLateGraceUsedMinutes = 0;
+        $this->approverUndertimeGraceUsedMinutes = 0;
 
         foreach ($this->dateRange($from, $to) as $date) {
+            if ($this->approverLateGracePerDay()) {
+                $this->approverLateGraceUsedMinutes = 0;
+            }
+            if ($this->approverUndertimeGracePerDay()) {
+                $this->approverUndertimeGraceUsedMinutes = 0;
+            }
             $schedule = $this->scheduleResolver->resolve($employee, $date);
             $special = $this->resolveApprovedSpecialRecord($dtrid, $date);
 
@@ -139,6 +158,9 @@ class DtrEvaluationService
             return;
         }
 
+        $this->currentEmployeeIsApprover = $this->isApproverEmployee($employee);
+        $this->approverLateGraceUsedMinutes = 0;
+        $this->approverUndertimeGraceUsedMinutes = 0;
         $this->lateGraceUsedMinutes = 0;
         $this->undertimeGraceUsedMinutes = 0;
 
@@ -641,7 +663,32 @@ class DtrEvaluationService
             ? null
             : $this->classifyPunchesByType($typedLogs, $schedule);
         if ($typedRow !== null) {
-            return $typedRow;
+            // Some biometric terminals are configured with the opposite
+            // direction labels. Prefer the interpretation that matches more
+            // scheduled slots; if neither interpretation matches, continue to
+            // the chronological fallback below instead of returning an empty
+            // evaluated row.
+            $reversedTypedLogs = $typedLogs->map(function ($log) {
+                $log['type'] = match ($log['type'] ?? null) {
+                    'in' => 'out',
+                    'out' => 'in',
+                    default => null,
+                };
+
+                return $log;
+            });
+            $reversedTypedRow = $this->classifyPunchesByType($reversedTypedLogs, $schedule);
+
+            if (
+                $reversedTypedRow !== null
+                && $this->classifiedPunchCount($reversedTypedRow) > $this->classifiedPunchCount($typedRow)
+            ) {
+                $typedRow = $reversedTypedRow;
+            }
+
+            if ($this->classifiedPunchCount($typedRow) > 0) {
+                return $typedRow;
+            }
         }
 
         $normalizedLogs = $typedLogs
@@ -728,6 +775,14 @@ class DtrEvaluationService
         }
 
         return $row;
+    }
+
+    private function classifiedPunchCount(array $row): int
+    {
+        return count(array_filter(
+            ['amin', 'amout', 'pmin', 'pmout'],
+            fn (string $field): bool => ! empty($row[$field] ?? null)
+        ));
     }
 
     private function classifyRestDayPunches(array $logs): array
@@ -1701,6 +1756,14 @@ class DtrEvaluationService
         }
 
         $rawLateMinutes = (int) floor(($actualTs - $officialTs) / 60);
+
+        if ($this->currentEmployeeIsApprover) {
+            $remainingGrace = max(0, $this->approverLateGraceMinutes() - $this->approverLateGraceUsedMinutes);
+            $this->approverLateGraceUsedMinutes += min($rawLateMinutes, $remainingGrace);
+
+            return max(0, $rawLateMinutes - $remainingGrace);
+        }
+
         $grace = $this->lateGraceMinutes();
 
         if ($this->lateGracePerPunch()) {
@@ -1732,6 +1795,15 @@ class DtrEvaluationService
         }
 
         $diff = (int) floor(($officialTs - $actualTs) / 60);
+
+        if ($this->currentEmployeeIsApprover) {
+            $remainingGrace = max(0, $this->approverUndertimeGraceMinutes() - $this->approverUndertimeGraceUsedMinutes);
+            $this->approverUndertimeGraceUsedMinutes += min($diff, $remainingGrace);
+
+            // Once the day's allowance is exceeded, count the full early
+            // departure, matching the existing shared-undertime rule.
+            return $diff > $remainingGrace ? $diff : 0;
+        }
 
         $grace = $this->undertimeGraceMinutes();
         if ($this->undertimeGracePerPunch()) {
@@ -1801,6 +1873,43 @@ class DtrEvaluationService
         }
     }
 
+    private function approverLateGraceMinutes(): int
+    {
+        if ($this->approverLateGraceMinutes !== null) {
+            return $this->approverLateGraceMinutes;
+        }
+
+        if (! Schema::hasTable('attendance_settings')) {
+            return $this->approverLateGraceMinutes = 30;
+        }
+
+        return $this->approverLateGraceMinutes = max(0, min(120, AttendanceSetting::getInt('dtr_approver_late_grace_minutes', 30)));
+    }
+
+    private function approverLateGracePerDay(): bool
+    {
+        if ($this->approverLateGracePerDay !== null) {
+            return $this->approverLateGracePerDay;
+        }
+
+        try {
+            if (! Schema::hasTable('attendance_settings')) {
+                return $this->approverLateGracePerDay = true;
+            }
+
+            return $this->approverLateGracePerDay = AttendanceSetting::getInt('dtr_approver_late_grace_per_day', 1) === 1;
+        } catch (\Throwable) {
+            return $this->approverLateGracePerDay = true;
+        }
+    }
+
+    private function isApproverEmployee(EmployeeModel $employee): bool
+    {
+        $resolver = $this->departmentApproverResolver ?? app(DepartmentApproverResolver::class);
+
+        return $resolver->isApprover($employee);
+    }
+
     private function undertimeGraceMinutes(): int
     {
         if ($this->undertimeGraceMinutes !== null) {
@@ -1834,6 +1943,36 @@ class DtrEvaluationService
             return $this->undertimeGracePerPunch = AttendanceSetting::getInt('dtr_undertime_grace_per_punch', 1) === 1;
         } catch (\Throwable) {
             return $this->undertimeGracePerPunch = true;
+        }
+    }
+
+    private function approverUndertimeGraceMinutes(): int
+    {
+        if ($this->approverUndertimeGraceMinutes !== null) {
+            return $this->approverUndertimeGraceMinutes;
+        }
+
+        if (! Schema::hasTable('attendance_settings')) {
+            return $this->approverUndertimeGraceMinutes = 3;
+        }
+
+        return $this->approverUndertimeGraceMinutes = max(0, min(120, AttendanceSetting::getInt('dtr_approver_undertime_grace_minutes', 3)));
+    }
+
+    private function approverUndertimeGracePerDay(): bool
+    {
+        if ($this->approverUndertimeGracePerDay !== null) {
+            return $this->approverUndertimeGracePerDay;
+        }
+
+        try {
+            if (! Schema::hasTable('attendance_settings')) {
+                return $this->approverUndertimeGracePerDay = true;
+            }
+
+            return $this->approverUndertimeGracePerDay = AttendanceSetting::getInt('dtr_approver_undertime_grace_per_day', 1) === 1;
+        } catch (\Throwable) {
+            return $this->approverUndertimeGracePerDay = true;
         }
     }
 

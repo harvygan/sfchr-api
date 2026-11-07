@@ -236,7 +236,7 @@ class DtrRecordController extends Controller
 
         $lateMap = $this->loadLateMap($dtrIds, $from, $to);
         $allocationFrameMap = $this->minuteAllocations->isAvailable()
-            ? $this->minuteAllocations->framesForEmployees($employees, $from, $to)
+            ? $this->minuteAllocations->summariesForEmployees($employees, $from, $to)
             : [];
 
         $postedLateMap = [];
@@ -298,7 +298,7 @@ class DtrRecordController extends Controller
                 : (int) $frame['posted_allocated_minutes'];
             $postedLateCount = $frame === null
                 ? (int) ($postedLateCountMap[$dtrId] ?? 0)
-                : (int) collect($frame['sources'])->filter(fn (array $source): bool => (int) $source['leave_allocated_minutes'] + (int) $source['salary_allocated_minutes'] > 0)->count();
+                : (int) ($frame['posted_source_count'] ?? 0);
             $remainingLate = $frame === null
                 ? max(0, $lateMinutes - $postedLateMinutes)
                 : (int) $frame['remaining_unallocated_minutes'];

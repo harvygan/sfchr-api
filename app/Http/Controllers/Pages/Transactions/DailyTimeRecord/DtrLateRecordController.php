@@ -129,7 +129,7 @@ class DtrLateRecordController extends Controller
         }
 
         $allocationFrameMap = $this->minuteAllocations->isAvailable()
-            ? $this->minuteAllocations->framesForEmployees($employees, $startDate, $endDate)
+            ? $this->minuteAllocations->summariesForEmployees($employees, $startDate, $endDate)
             : [];
 
         $refreshedCount = 0;

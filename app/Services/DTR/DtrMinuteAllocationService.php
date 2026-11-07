@@ -203,6 +203,211 @@ final class DtrMinuteAllocationService
     }
 
     /**
+     * Build the compact allocation totals used by DTR list screens in bulk.
+     * The full frame() method resolves schedules and evaluations one source at
+     * a time, which is needed for posting operations but unnecessary for list
+     * rows. This method keeps the same totals and legacy-post projection while
+     * limiting list loading to a small number of queries.
+     *
+     * @param iterable<EmployeeModel> $employees
+     * @return array<string, array<string, mixed>> keyed by employee DTR id
+     */
+    public function summariesForEmployees(iterable $employees, string $from, string $to): array
+    {
+        $dtrIds = [];
+        foreach ($employees as $employee) {
+            $dtrId = trim((string) ($employee->dtrid ?? ''));
+            if ($dtrId !== '') {
+                $dtrIds[] = $dtrId;
+            }
+        }
+        $dtrIds = array_values(array_unique($dtrIds));
+
+        $frames = [];
+        foreach ($dtrIds as $dtrId) {
+            $frames[$dtrId] = $this->emptySummaryFrame($from, $to);
+        }
+
+        if ($dtrIds === [] || ! $this->isAvailable() || ! Schema::hasTable('dtrrec') || ! Schema::hasTable('evaltime')) {
+            return $frames;
+        }
+
+        $latestEvaluations = DB::table('evaltime as evaluated')
+            ->selectRaw(
+                'evaluated.emdtrid, evaluated.ddate, '
+                . '(COALESCE(evaluated.nlateam, 0) + COALESCE(evaluated.nlateoutam, 0) '
+                . '+ COALESCE(evaluated.nlatepm, 0) + COALESCE(evaluated.nlateoutpm, 0)) AS late_minutes'
+            )
+            ->whereBetween('evaluated.ddate', [$from, $to])
+            ->whereExists(function ($finalDtr): void {
+                $finalDtr->selectRaw('1')
+                    ->from('dtrrec as final_dtr')
+                    ->whereColumn('final_dtr.emid', 'evaluated.emdtrid')
+                    ->whereColumn('final_dtr.dtrdate', 'evaluated.ddate');
+            })
+            ->whereNotExists(function ($newer): void {
+                $newer->selectRaw('1')
+                    ->from('evaltime as newer_eval')
+                    ->whereColumn('newer_eval.emdtrid', 'evaluated.emdtrid')
+                    ->whereColumn('newer_eval.ddate', 'evaluated.ddate')
+                    ->whereColumn('newer_eval.id', '>', 'evaluated.id')
+                    ->whereExists(function ($newerFinalDtr): void {
+                        $newerFinalDtr->selectRaw('1')
+                            ->from('dtrrec as newer_dtr')
+                            ->whereColumn('newer_dtr.emid', 'newer_eval.emdtrid')
+                            ->whereColumn('newer_dtr.dtrdate', 'newer_eval.ddate');
+                    });
+            });
+
+        $sources = DB::table('dtrrec as source_dtr')
+            ->leftJoinSub($latestEvaluations, 'latest_eval', function ($join): void {
+                $join->on('latest_eval.emdtrid', '=', 'source_dtr.emid')
+                    ->on('latest_eval.ddate', '=', 'source_dtr.dtrdate');
+            })
+            ->whereIn('source_dtr.emid', $dtrIds)
+            ->whereBetween('source_dtr.dtrdate', [$from, $to])
+            ->whereRaw('COALESCE(latest_eval.late_minutes, 0) > 0')
+            ->orderBy('source_dtr.emid')
+            ->orderBy('source_dtr.dtrdate')
+            ->orderBy('source_dtr.id')
+            ->get([
+                'source_dtr.id as dtr_record_id',
+                'source_dtr.emid as employee_dtr_id',
+                'source_dtr.dtrdate as source_date',
+                'latest_eval.late_minutes',
+            ]);
+
+        if ($sources->isEmpty()) {
+            return $frames;
+        }
+
+        $sourceIds = $sources->pluck('dtr_record_id')->map(fn ($id): int => (int) $id)->all();
+        $allocations = DtrMinuteAllocation::query()
+            ->whereIn('employee_dtr_id', $dtrIds)
+            ->whereIn('dtr_record_id', $sourceIds)
+            ->where('status', 'active')
+            ->get([
+                'dtr_record_id',
+                'allocation_mode',
+                'allocated_minutes',
+                'leave_conversion_id',
+                'salary_post_id',
+            ]);
+
+        $allocationsBySource = [];
+        $allocatedConversionIds = [];
+        $allocatedSalaryPostIds = [];
+        foreach ($allocations as $allocation) {
+            $sourceId = (int) $allocation->dtr_record_id;
+            $mode = (string) $allocation->allocation_mode;
+            $allocationsBySource[$sourceId][$mode] = ($allocationsBySource[$sourceId][$mode] ?? 0)
+                + (int) $allocation->allocated_minutes;
+            if ($allocation->leave_conversion_id !== null) {
+                $allocatedConversionIds[(int) $allocation->leave_conversion_id] = true;
+            }
+            if ($allocation->salary_post_id !== null) {
+                $allocatedSalaryPostIds[(int) $allocation->salary_post_id] = true;
+            }
+        }
+
+        $legacyLeaveByEmployeeDate = [];
+        if (Schema::hasTable('dtr_leave_credit_conversions')) {
+            $legacyLeaveRows = DB::table('dtr_leave_credit_conversions')
+                ->whereIn('employee_dtr_id', $dtrIds)
+                ->where('status', 'active')
+                ->whereBetween('source_date', [$from, $to])
+                ->get(['id', 'employee_dtr_id', 'source_date', 'late_minutes']);
+
+            foreach ($legacyLeaveRows as $row) {
+                if (isset($allocatedConversionIds[(int) $row->id])) {
+                    continue;
+                }
+                $dtrId = (string) $row->employee_dtr_id;
+                $sourceDate = (string) $row->source_date;
+                $legacyLeaveByEmployeeDate[$dtrId][$sourceDate] = ($legacyLeaveByEmployeeDate[$dtrId][$sourceDate] ?? 0)
+                    + max(0, (int) $row->late_minutes);
+            }
+        }
+
+        $legacySalaryByEmployee = [];
+        if (Schema::hasTable('laterecordpost')) {
+            $legacySalaryRows = DB::table('laterecordpost')
+                ->whereIn('emid', $dtrIds)
+                ->where('crtype', 1)
+                ->whereDate('basedatefr', $from)
+                ->whereDate('basedateto', $to)
+                ->get(['id', 'emid', 'nolate']);
+
+            foreach ($legacySalaryRows as $row) {
+                if (isset($allocatedSalaryPostIds[(int) $row->id])) {
+                    continue;
+                }
+                $dtrId = (string) $row->emid;
+                $legacySalaryByEmployee[$dtrId] = ($legacySalaryByEmployee[$dtrId] ?? 0)
+                    + max(0, (int) $row->nolate);
+            }
+        }
+
+        foreach ($sources as $source) {
+            $dtrId = (string) $source->employee_dtr_id;
+            $sourceDate = $source->source_date instanceof \DateTimeInterface
+                ? $source->source_date->format('Y-m-d')
+                : date('Y-m-d', strtotime((string) $source->source_date));
+            $sourceId = (int) $source->dtr_record_id;
+            $sourceMinutes = max(0, (int) $source->late_minutes);
+            $active = $allocationsBySource[$sourceId] ?? [];
+            $leaveMinutes = (int) ($active['leave_credit'] ?? 0)
+                + (int) ($legacyLeaveByEmployeeDate[$dtrId][$sourceDate] ?? 0);
+            $salaryMinutes = (int) ($active['salary'] ?? 0);
+            $remaining = max(0, $sourceMinutes - $leaveMinutes - $salaryMinutes);
+            $legacySalary = (int) ($legacySalaryByEmployee[$dtrId] ?? 0);
+            if ($legacySalary > 0 && $remaining > 0) {
+                $projectedSalary = min($remaining, $legacySalary);
+                $salaryMinutes += $projectedSalary;
+                $legacySalaryByEmployee[$dtrId] -= $projectedSalary;
+                $remaining -= $projectedSalary;
+            }
+
+            $frame = &$frames[$dtrId];
+            $frame['source_count']++;
+            $frame['total_eligible_minutes'] += $sourceMinutes;
+            $frame['leave_allocated_minutes'] += $leaveMinutes;
+            $frame['salary_allocated_minutes'] += $salaryMinutes;
+            $frame['remaining_unallocated_minutes'] += $remaining;
+            if ($leaveMinutes + $salaryMinutes > 0) {
+                $frame['posted_source_count']++;
+            }
+            unset($frame);
+        }
+
+        foreach ($frames as &$frame) {
+            $frame['posted_allocated_minutes'] = $frame['leave_allocated_minutes'] + $frame['salary_allocated_minutes'];
+            $frame['allocation_status'] = $frame['posted_allocated_minutes'] <= 0
+                ? 'unposted'
+                : ($frame['remaining_unallocated_minutes'] > 0 ? 'partially_posted' : 'fully_allocated');
+        }
+        unset($frame);
+
+        return $frames;
+    }
+
+    private function emptySummaryFrame(string $from, string $to): array
+    {
+        return [
+            'base_from' => $from,
+            'base_to' => $to,
+            'source_count' => 0,
+            'total_eligible_minutes' => 0,
+            'leave_allocated_minutes' => 0,
+            'salary_allocated_minutes' => 0,
+            'posted_allocated_minutes' => 0,
+            'remaining_unallocated_minutes' => 0,
+            'posted_source_count' => 0,
+            'allocation_status' => 'unposted',
+        ];
+    }
+
+    /**
      * Return the user-level allocation batches for posted-history displays.
      * Per-source rows remain available as a drill-down, but one batch
      * fingerprint is one user posting operation.

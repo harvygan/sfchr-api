@@ -517,6 +517,54 @@ class EnhancementPermissionSeeder extends Seeder
         );
 
         DB::table('attendance_settings')->updateOrInsert(
+            ['setting_key' => 'dtr_approver_late_grace_minutes'],
+            [
+                'setting_value' => DB::table('attendance_settings')
+                    ->where('setting_key', 'dtr_approver_late_grace_minutes')
+                    ->value('setting_value') ?? '30',
+                'description' => 'Daily late-grace allowance for employees with the Approval permission, shared across AM/PM time-ins.',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]
+        );
+
+        DB::table('attendance_settings')->updateOrInsert(
+            ['setting_key' => 'dtr_approver_late_grace_per_day'],
+            [
+                'setting_value' => DB::table('attendance_settings')
+                    ->where('setting_key', 'dtr_approver_late_grace_per_day')
+                    ->value('setting_value') ?? '1',
+                'description' => 'Give the approver late-grace allowance once per day when enabled; otherwise share one allowance across the cutoff.',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]
+        );
+
+        DB::table('attendance_settings')->updateOrInsert(
+            ['setting_key' => 'dtr_approver_undertime_grace_minutes'],
+            [
+                'setting_value' => DB::table('attendance_settings')
+                    ->where('setting_key', 'dtr_approver_undertime_grace_minutes')
+                    ->value('setting_value') ?? '3',
+                'description' => 'Undertime-grace allowance for employees with the Approval permission; scope is controlled by dtr_approver_undertime_grace_per_day.',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]
+        );
+
+        DB::table('attendance_settings')->updateOrInsert(
+            ['setting_key' => 'dtr_approver_undertime_grace_per_day'],
+            [
+                'setting_value' => DB::table('attendance_settings')
+                    ->where('setting_key', 'dtr_approver_undertime_grace_per_day')
+                    ->value('setting_value') ?? '1',
+                'description' => 'Give the approver undertime-grace allowance once per day when enabled; otherwise share one allowance across the cutoff.',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]
+        );
+
+        DB::table('attendance_settings')->updateOrInsert(
             ['setting_key' => 'dtr_undertime_grace_per_punch'],
             [
                 'setting_value' => DB::table('attendance_settings')

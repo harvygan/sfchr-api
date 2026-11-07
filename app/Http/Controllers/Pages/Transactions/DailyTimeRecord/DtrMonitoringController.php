@@ -7,6 +7,7 @@ use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\AttendanceSetting;
+use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,7 +20,10 @@ class DtrMonitoringController extends Controller
 {
     private ?int $undertimeGraceMinutesCache = null;
 
-    public function __construct(private readonly ActivityLogger $activityLogger)
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly ?DepartmentApproverResolver $departmentApproverResolver = null
+    )
     {
         $this->middleware('permission:transdtr monitoring view')->only(['index', 'load']);
         $this->middleware('permission:transdtr monitoring decide')->only(['decide']);
@@ -406,11 +410,14 @@ class DtrMonitoringController extends Controller
             return;
         }
 
+        [$lateAm, $latePm] = $this->lateMinutesForDay($employee, $merged, $schedule);
+        [$undertimeAm, $undertimePm] = $this->undertimeMinutesForDay($employee, $merged, $schedule);
+
         $evalPayload = [
-            'nlateam' => $this->lateFromIn($merged['amin'] ?? null, $schedule['am_in']),
-            'nlateoutam' => $this->undertimeMinutes($merged['amout'] ?? null, $schedule['am_out']),
-            'nlatepm' => $this->lateFromIn($merged['pmin'] ?? null, $schedule['pm_in']),
-            'nlateoutpm' => $this->undertimeMinutes($merged['pmout'] ?? null, $schedule['pm_out']),
+            'nlateam' => $lateAm,
+            'nlateoutam' => $undertimeAm,
+            'nlatepm' => $latePm,
+            'nlateoutpm' => $undertimePm,
             'nday' => date('D', strtotime($date)),
         ];
 
@@ -500,6 +507,38 @@ class DtrMonitoringController extends Controller
 
     private function lateFromIn(?string $actualIn, ?string $scheduledIn): int
     {
+        $rawLateMinutes = $this->rawLateMinutesFromIn($actualIn, $scheduledIn);
+        if ($rawLateMinutes === null) {
+            return 240;
+        }
+
+        return max(0, $rawLateMinutes - $this->lateGraceMinutes());
+    }
+
+    private function lateMinutesForDay(EmployeeModel $employee, array $punches, array $schedule): array
+    {
+        $resolver = $this->departmentApproverResolver ?? app(DepartmentApproverResolver::class);
+        if (! $resolver->isApprover($employee)) {
+            return [
+                $this->lateFromIn($punches['amin'] ?? null, $schedule['am_in'] ?? null),
+                $this->lateFromIn($punches['pmin'] ?? null, $schedule['pm_in'] ?? null),
+            ];
+        }
+
+        $amRaw = $this->rawLateMinutesFromIn($punches['amin'] ?? null, $schedule['am_in'] ?? null);
+        $pmRaw = $this->rawLateMinutesFromIn($punches['pmin'] ?? null, $schedule['pm_in'] ?? null);
+        $grace = Schema::hasTable('attendance_settings')
+            ? max(0, min(120, AttendanceSetting::getInt('dtr_approver_late_grace_minutes', 30)))
+            : 30;
+        $amLate = $amRaw === null ? 240 : max(0, $amRaw - $grace);
+        $remainingGrace = max(0, $grace - ($amRaw ?? 0));
+        $pmLate = $pmRaw === null ? 240 : max(0, $pmRaw - $remainingGrace);
+
+        return [$amLate, $pmLate];
+    }
+
+    private function rawLateMinutesFromIn(?string $actualIn, ?string $scheduledIn): ?int
+    {
         $actualIn = $this->normalizeTime($actualIn);
         $scheduledIn = $this->normalizeTime($scheduledIn);
 
@@ -508,12 +547,16 @@ class DtrMonitoringController extends Controller
         }
 
         if (! $actualIn) {
-            return 240;
+            return null;
         }
 
-        $graceLimit = date('H:i:s', strtotime('+' . $this->lateGraceMinutes() . ' minutes', strtotime($scheduledIn)));
+        $actualTs = strtotime($actualIn);
+        $scheduledTs = strtotime($scheduledIn);
+        if ($actualTs === false || $scheduledTs === false || $actualTs <= $scheduledTs) {
+            return 0;
+        }
 
-        return max(0, (int) floor((strtotime($actualIn) - strtotime($graceLimit)) / 60));
+        return (int) floor(($actualTs - $scheduledTs) / 60);
     }
 
     private function lateGraceMinutes(): int
@@ -526,6 +569,35 @@ class DtrMonitoringController extends Controller
     }
 
     private function undertimeMinutes(?string $actualOut, ?string $scheduledOut): int
+    {
+        $minutes = $this->rawUndertimeMinutes($actualOut, $scheduledOut);
+
+        return $minutes > $this->undertimeGraceMinutes() ? $minutes : 0;
+    }
+
+    private function undertimeMinutesForDay(EmployeeModel $employee, array $punches, array $schedule): array
+    {
+        $resolver = $this->departmentApproverResolver ?? app(DepartmentApproverResolver::class);
+        if (! $resolver->isApprover($employee)) {
+            return [
+                $this->undertimeMinutes($punches['amout'] ?? null, $schedule['am_out'] ?? null),
+                $this->undertimeMinutes($punches['pmout'] ?? null, $schedule['pm_out'] ?? null),
+            ];
+        }
+
+        $amMinutes = $this->rawUndertimeMinutes($punches['amout'] ?? null, $schedule['am_out'] ?? null);
+        $pmMinutes = $this->rawUndertimeMinutes($punches['pmout'] ?? null, $schedule['pm_out'] ?? null);
+        $grace = Schema::hasTable('attendance_settings')
+            ? max(0, min(120, AttendanceSetting::getInt('dtr_approver_undertime_grace_minutes', 3)))
+            : 3;
+
+        return [
+            $amMinutes > $grace ? $amMinutes : 0,
+            $pmMinutes > max(0, $grace - $amMinutes) ? $pmMinutes : 0,
+        ];
+    }
+
+    private function rawUndertimeMinutes(?string $actualOut, ?string $scheduledOut): int
     {
         $actualOut = $this->normalizeTime($actualOut);
         $scheduledOut = $this->normalizeTime($scheduledOut);
@@ -543,10 +615,7 @@ class DtrMonitoringController extends Controller
 
         $minutes = max(0, (int) floor(($scheduled - $actual) / 60));
 
-        // Monitoring decisions are evaluated one date at a time. Respect the
-        // configured per-time-out threshold here; the full cutoff scope is
-        // applied when the employee DTR is evaluated for payroll.
-        return $minutes > $this->undertimeGraceMinutes() ? $minutes : 0;
+        return $minutes;
     }
 
     private function undertimeGraceMinutes(): int

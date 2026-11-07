@@ -379,7 +379,7 @@
       <div class="modal-body px-4 py-3">
         <div class="row g-4">
           <div class="col-12 col-md-6">
-            <label class="form-label fw-semibold mb-1">Late Grace Period</label>
+            <label class="form-label fw-semibold mb-1">Employee Late Grace Period</label>
             <div class="input-group">
               <input type="number" min="0" max="120" step="1" class="form-control" id="lateGraceMinutes" name="dtr_late_grace_minutes" required>
               <span class="input-group-text">minutes</span>
@@ -390,6 +390,19 @@
               <label class="form-check-label fw-semibold" for="lateGracePerPunch">Give grace at each time-in</label>
             </div>
             <div class="form-text small">On: full grace for every AM/PM time-in. Off: one grace allowance for the entire cutoff.</div>
+            <div class="border-top mt-3 pt-3">
+              <label class="form-label fw-semibold mb-1" for="approverLateGraceMinutes">Approver Late Grace Period</label>
+              <div class="input-group">
+                <input type="number" min="0" max="120" step="1" class="form-control" id="approverLateGraceMinutes" name="dtr_approver_late_grace_minutes" required>
+                <span class="input-group-text">minutes</span>
+              </div>
+              <div class="form-text">Late minutes start after this time-in grace.</div>
+              <div class="form-check form-switch mt-2">
+                <input class="form-check-input" type="checkbox" role="switch" id="approverLateGracePerDay" name="dtr_approver_late_grace_per_day">
+                <label class="form-check-label fw-semibold" for="approverLateGracePerDay">Give grace each day</label>
+              </div>
+              <div class="form-text small">On: one grace allowance for each day, shared across AM/PM time-ins. Off: one allowance for the entire cutoff.</div>
+            </div>
           </div>
           <div class="col-12 col-md-6">
             <label class="form-label fw-semibold mb-1">Undertime Grace Period</label>
@@ -403,6 +416,19 @@
               <label class="form-check-label fw-semibold" for="undertimeGracePerPunch">Give grace at each time-out</label>
             </div>
             <div class="form-text small">On: full grace for every AM/PM time-out. Off: one grace allowance for the entire cutoff; excess early time is counted in full.</div>
+            <div class="border-top mt-3 pt-3">
+              <label class="form-label fw-semibold mb-1" for="approverUndertimeGraceMinutes">Approver Undertime Grace Period</label>
+              <div class="input-group">
+                <input type="number" min="0" max="120" step="1" class="form-control" id="approverUndertimeGraceMinutes" name="dtr_approver_undertime_grace_minutes" required>
+                <span class="input-group-text">minutes</span>
+              </div>
+              <div class="form-text">Early minutes are ignored up to this time-out grace.</div>
+              <div class="form-check form-switch mt-2">
+                <input class="form-check-input" type="checkbox" role="switch" id="approverUndertimeGracePerDay" name="dtr_approver_undertime_grace_per_day">
+                <label class="form-check-label fw-semibold" for="approverUndertimeGracePerDay">Give grace each day</label>
+              </div>
+              <div class="form-text small">On: one grace allowance for each day, shared across AM/PM time-outs. Off: one allowance for the entire cutoff; excess early time is counted in full.</div>
+            </div>
           </div>
         </div>
 

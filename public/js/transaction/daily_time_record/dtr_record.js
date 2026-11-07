@@ -666,19 +666,23 @@ function autoLoadDtr() {
 }
 
 function initPage() {
-    return Promise.all([
-        loadBranches(),
-        loadDepartments(),
-        initPeriodDropdowns(),
-        loadDeductions(),
-        loadBenefits()
-    ]).then(function () {
+    const periodReady = initPeriodDropdowns().then(function () {
         initializeBaseDateState();
         loadDtrRecords();
     }).catch(function () {
         initializeBaseDateState();
         loadDtrRecords();
     });
+
+    // The table does not depend on these dropdowns. Start its request as soon
+    // as period filters are ready instead of waiting for all option lists.
+    return Promise.all([
+        periodReady,
+        loadBranches(),
+        loadDepartments(),
+        loadDeductions(),
+        loadBenefits()
+    ]);
 }
 
 function initializeBaseDateState() {

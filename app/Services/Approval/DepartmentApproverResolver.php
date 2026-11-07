@@ -135,6 +135,33 @@ final class DepartmentApproverResolver
                 && $this->accountHasPermission($account, self::MENU_PERMISSION));
     }
 
+    public function isApprover(EmployeeModel $employee): bool
+    {
+        return $this->hasApprovalMenuPermission($employee) || $this->hasApproverRole($employee);
+    }
+
+    private function hasApproverRole(EmployeeModel $employee): bool
+    {
+        if ((int) $employee->emrem !== 1 || $employee->inactive_date !== null) return false;
+
+        foreach ($this->employeeAccounts($employee) as $account) {
+            $roles = $account->relationLoaded('roles') ? $account->roles : $account->roles()->get();
+            if ($roles->count() !== 1) {
+                continue;
+            }
+
+            $role = $roles->first();
+            if ($role?->guard_name === 'web'
+                && $role->hasResolvedContext()
+                && $role->isEmployeeContext()
+                && strcasecmp(trim((string) $role->name), 'approver') === 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function missingWorkflowPermissions(EmployeeModel $employee): array
     {
         if ((int) $employee->emrem !== 1 || $employee->inactive_date !== null) return array_keys(self::PERMISSIONS);
