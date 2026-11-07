@@ -44,7 +44,7 @@ class ServiceChargeFilingController extends Controller
 
         return view('pages.transaction.dtr_filling.service_charge', [
             'branches' => ComBranch::query()->orderBy('name')->get(['id', 'name']),
-            'departments' => DepartmentModel::query()->orderBy('name')->get(['id', 'name']),
+            'departments' => DepartmentModel::query()->orderBy('name')->get(['id', 'combranch', 'name']),
         ]);
     }
 
@@ -80,7 +80,8 @@ class ServiceChargeFilingController extends Controller
     {
         $validated = $request->validate([
             'employee_id' => ['nullable', 'integer'],
-            'department_id' => ['nullable', 'integer'],
+            'branch_id' => ['nullable', 'integer', 'exists:combranch,id'],
+            'department_id' => ['nullable', 'integer', 'exists:comoffice,id'],
             'status' => ['nullable', Rule::in(['pending', 'department_approved', 'approved', 'disapproved', 'cancelled', 'all'])],
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date', 'after_or_equal:from'],
@@ -94,7 +95,8 @@ class ServiceChargeFilingController extends Controller
             $validated['period'] ?? null,
             $validated['schedule_type'] ?? null
         );
-        $includeUnassignedQueue = in_array($validated['status'] ?? 'all', ['all', 'pending', 'department_approved', 'approved'], true);
+        $status = ($validated['status'] ?? null) ?: 'all';
+        $includeUnassignedQueue = in_array($status, ['all', 'pending', 'department_approved', 'approved'], true);
         $unassignedStatuses = [
             ServiceChargeFiling::STATUS_PENDING,
             ServiceChargeFiling::STATUS_DEPARTMENT_APPROVED,
@@ -106,6 +108,7 @@ class ServiceChargeFilingController extends Controller
                 'payrollPeriodRecord:id,title',
                 'employee:id,ecode,fname,mname,lname,dept,branch',
                 'employee.department:id,name',
+                'employee.branchDetail:id,name',
                 'filedByEmployee:id,fname,mname,lname',
                 'departmentApprover:id,fname,mname,lname',
                 'checkedByEmployee:id,fname,mname,lname',
@@ -113,10 +116,13 @@ class ServiceChargeFilingController extends Controller
                 'disapprovedByEmployee:id,fname,mname,lname',
             ])
             ->when(!empty($validated['employee_id']), fn ($query) => $query->where('employee_id', (int) $validated['employee_id']))
+            ->when(!empty($validated['branch_id']), function ($query) use ($validated) {
+                $query->whereHas('employee', fn ($employeeQuery) => $employeeQuery->where('branch', (int) $validated['branch_id']));
+            })
             ->when(!empty($validated['department_id']), function ($query) use ($validated) {
                 $query->whereHas('employee', fn ($employeeQuery) => $employeeQuery->where('dept', (int) $validated['department_id']));
             })
-            ->when(($validated['status'] ?? 'all') !== 'all', fn ($query) => $query->where('status', $validated['status']))
+            ->when($status !== 'all', fn ($query) => $query->where('status', $status))
             ->when(!empty($validated['from']), fn ($query) => $query->whereDate('filing_date', '>=', $validated['from']))
             ->when(!empty($validated['to']), fn ($query) => $query->whereDate('filing_date', '<=', $validated['to']))
             ->when(!empty($validated['month']), function ($query) use ($validated, $includeUnassignedQueue, $unassignedStatuses) {

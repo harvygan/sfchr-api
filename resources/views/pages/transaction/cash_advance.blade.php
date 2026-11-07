@@ -1636,6 +1636,7 @@
         }
     }
 </style>
+<link rel="stylesheet" href="{{ asset('assets/css/shared/utility_filter_grid.css') }}?v={{ filemtime(public_path('assets/css/shared/utility_filter_grid.css')) }}">
 @endpush
 
 @section('content')
@@ -1659,7 +1660,7 @@
         </div>
 
         <div class="card-body" id="cashAdvancePageBody">
-            <div class="admin-cash-advance-filters" id="cashAdvanceMainFilters" aria-hidden="false">
+            <div class="admin-cash-advance-filters hrmis-utility-filter-grid hrmis-utility-filter-grid--6" id="cashAdvanceMainFilters" aria-hidden="false">
                     <div class="cash-advance-filter-field">
                         <label class="form-label fw-semibold mb-1">Status</label>
                         <select class="form-select" id="adminCashAdvanceStatus">
@@ -1679,18 +1680,21 @@
                         <label class="form-label fw-semibold mb-1">To</label>
                         <input type="date" class="form-control" id="adminCashAdvanceDateTo">
                     </div>
-            </div>
-
-            <div class="admin-cash-advance-filters d-none" id="additionalDeductionFilters" aria-hidden="true">
                     <div class="cash-advance-filter-field">
-                        <label class="form-label fw-semibold mb-1" for="additionalRequestStatus">Status</label>
-                        <select class="form-select" id="additionalRequestStatus">
-                            <option value="pending">Pending</option>
-                            <option value="approved">Approved</option>
-                            <option value="rejected">Disapproved</option>
-                            <option value="all">All</option>
+                        <label class="form-label fw-semibold mb-1" for="adminCashAdvanceBranch">Branch</label>
+                        <select class="form-select" id="adminCashAdvanceBranch">
+                            <option value="">All Branches</option>
+                            @foreach($branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}</option>@endforeach
                         </select>
                     </div>
+                    <div class="cash-advance-filter-field">
+                        <label class="form-label fw-semibold mb-1" for="adminCashAdvanceDepartment">Department</label>
+                        <select class="form-select" id="adminCashAdvanceDepartment">
+                            <option value="">All Departments</option>
+                            @foreach($departments as $department)<option value="{{ $department->id }}">{{ $department->name }}</option>@endforeach
+                        </select>
+                    </div>
+                    <button type="button" class="btn btn-outline-secondary hrmis-filter-reset" id="adminCashAdvanceResetFilters">Reset Filters</button>
             </div>
 
             <ul class="nav nav-tabs cash-advance-tabs mb-3" id="cashAdvanceViewTabs" role="tablist">
@@ -2220,6 +2224,7 @@
 @push('scripts')
 <script>
 window.pageConfig = {
+    filterState: { userId: @json(auth()->id()), context: 'backoffice', pageKey: 'utilities.transaction.cash_advance' },
     routes: {
         list: @json(route('transaction.cash_advance.list')),
         show: @json(route('transaction.cash_advance.show', ['id' => '__ID__'])),
@@ -2258,6 +2263,7 @@ window.pageConfig = {
 };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/shared/filter_state.js') }}?v={{ filemtime(public_path('js/shared/filter_state.js')) }}"></script>
 <script src="{{ asset('js/transaction/cash_advance.js') }}?v={{ filemtime(public_path('js/transaction/cash_advance.js')) }}"></script>
 <script>window.cashAdvancePrintConfig=window.pageConfig;</script>
 <script src="{{ asset('js/cash_advance/cash_advance_print.js') }}"></script>

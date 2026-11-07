@@ -61,9 +61,8 @@ final class GovernmentLoanWorkflowContractTest extends TestCase
         self::assertStringContainsString('Generated upon activation', $blade);
         self::assertStringContainsString('Filed request', $blade);
         self::assertStringContainsString('Interest / Charges', $blade);
-        self::assertStringContainsString('Save Processing', $blade);
         self::assertStringContainsString('Activate', $blade);
-        foreach (['Estimated total:', 'Use Estimate', 'View Full Schedule', 'governmentLoanAdminDetailModal', 'governmentLoanScheduleModal'] as $ui) {
+        foreach (['Estimated total:', 'Use Estimate', 'View Full Schedule', 'governmentLoanAdminDetailModal', 'governmentLoanScheduleBody'] as $ui) {
             self::assertStringContainsString($ui, $blade);
         }
     }

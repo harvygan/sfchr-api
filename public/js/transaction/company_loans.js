@@ -4,6 +4,7 @@
     const CFG = window.companyLoanAdminConfig || {};
     const ROUTES = CFG.routes || {};
     const CSRF = CFG.csrfToken || '';
+    const FILTER_STATE = window.HrmisFilterState?.create(CFG.filterState || {});
     let table = null;
     let additionalTable = null;
     let additionalRowsById = new Map();
@@ -62,10 +63,6 @@
         $('#companyLoanSearch').on('input', function () {
             table.search(this.value).draw();
         });
-        const $additionalStatus = $('#companyLoanAdditionalStatus');
-        if ($.fn.select2 && !$additionalStatus.hasClass('select2-hidden-accessible')) {
-            $additionalStatus.select2({ width: '100%', minimumResultsForSearch: Infinity });
-        }
     }
 
     function initAdditionalTable() {
@@ -88,7 +85,11 @@
     function loadAdditionalRequests() {
         if (!additionalTable) initAdditionalTable();
         if (!additionalTable) return;
-        $.get(ROUTES.additionalRequests, { status: $('#companyLoanAdditionalStatus').val() || 'pending' }).done(function (response) {
+        $.get(ROUTES.additionalRequests, {
+            status: $('#companyLoanAdditionalStatus').val() || 'pending',
+            branch_id: $('#companyLoanAdditionalBranch').val() || '',
+            department_id: $('#companyLoanAdditionalDepartment').val() || ''
+        }).done(function (response) {
             const rows = response.data || [];
             additionalRowsById = new Map();
             additionalTable.settings()[0].oLanguage.sEmptyTable = ($('#companyLoanAdditionalStatus').val() || 'pending') === 'pending'
@@ -544,7 +545,11 @@
     }
 
     function loadRows() {
-        $.get(ROUTES.list, { status: $('#companyLoanFilterStatus').val() || 'all' })
+        $.get(ROUTES.list, {
+            status: $('#companyLoanFilterStatus').val() || 'all',
+            branch_id: $('#companyLoanFilterBranch').val() || '',
+            department_id: $('#companyLoanFilterDepartment').val() || ''
+        })
             .done(function (response) {
                 table.clear();
                 rowsById = new Map();
@@ -645,18 +650,108 @@
         });
     }
 
+    function normalizedFilterState(saved) {
+        const requests = saved.requests || {};
+        const additional = saved.additional || {};
+
+        return {
+            active_tab: saved.active_tab === 'additional' ? 'additional' : 'requests',
+            requests: {
+                status: requests.status ?? saved.status ?? 'all',
+                branch_id: requests.branch_id ?? saved.branch_id ?? '',
+                department_id: requests.department_id ?? saved.department_id ?? ''
+            },
+            additional: {
+                status: additional.status ?? saved.additional_status ?? 'pending',
+                branch_id: additional.branch_id ?? saved.additional_branch_id ?? '',
+                department_id: additional.department_id ?? saved.additional_department_id ?? ''
+            }
+        };
+    }
+
+    function saveFilterState(activeTab) {
+        const saved = normalizedFilterState(FILTER_STATE?.load() || {});
+        const tab = activeTab || ($('#companyLoanAdditionalView').hasClass('d-none') ? 'requests' : 'additional');
+
+        saved.active_tab = tab;
+        if (tab === 'additional') {
+            saved.additional = {
+                status: $('#companyLoanAdditionalStatus').val() || 'pending',
+                branch_id: $('#companyLoanAdditionalBranch').val() || '',
+                department_id: $('#companyLoanAdditionalDepartment').val() || ''
+            };
+        } else {
+            saved.requests = {
+                status: $('#companyLoanFilterStatus').val() || 'all',
+                branch_id: $('#companyLoanFilterBranch').val() || '',
+                department_id: $('#companyLoanFilterDepartment').val() || ''
+            };
+        }
+
+        FILTER_STATE?.save(saved);
+    }
+
+    function restoreFilterState() {
+        const saved = normalizedFilterState(FILTER_STATE?.load() || {});
+        window.HrmisFilterState?.restoreSelectValue('#companyLoanFilterStatus', saved.requests.status);
+        window.HrmisFilterState?.restoreSelectValue('#companyLoanFilterBranch', saved.requests.branch_id);
+        window.HrmisFilterState?.restoreSelectValue('#companyLoanFilterDepartment', saved.requests.department_id);
+        window.HrmisFilterState?.restoreSelectValue('#companyLoanAdditionalStatus', saved.additional.status);
+        window.HrmisFilterState?.restoreSelectValue('#companyLoanAdditionalBranch', saved.additional.branch_id);
+        window.HrmisFilterState?.restoreSelectValue('#companyLoanAdditionalDepartment', saved.additional.department_id);
+        $('#companyLoanFilterStatus, #companyLoanFilterBranch, #companyLoanFilterDepartment, #companyLoanAdditionalStatus, #companyLoanAdditionalBranch, #companyLoanAdditionalDepartment').trigger('change.select2');
+        return saved.active_tab;
+    }
+
     $(function () {
         const $statusFilter = $('#companyLoanFilterStatus');
-        if ($.fn.select2 && !$statusFilter.hasClass('select2-hidden-accessible')) {
-            $statusFilter.select2({ width: '100%', minimumResultsForSearch: Infinity });
+        if ($.fn.select2) {
+            $statusFilter.add('#companyLoanFilterBranch, #companyLoanFilterDepartment, #companyLoanAdditionalStatus, #companyLoanAdditionalBranch, #companyLoanAdditionalDepartment').each(function () {
+                if ($(this).hasClass('select2-hidden-accessible')) return;
+                $(this).select2({
+                    width: '100%',
+                    minimumResultsForSearch: Infinity,
+                    allowClear: true,
+                    placeholder: this.id === 'companyLoanFilterStatus' ? 'All requests' : undefined
+                });
+            });
         }
 
         initTable();
         initAdditionalTable();
-        loadRows();
-        if (CFG.canApprove) loadDeductions();
-        $statusFilter.on('change', loadRows);
-        $('#companyLoanAdditionalStatus').on('change', loadAdditionalRequests);
+        const initialTab = restoreFilterState();
+        const scheduleLoad = window.HrmisFilterState?.createReloadScheduler
+            ? window.HrmisFilterState.createReloadScheduler(function () {
+                const activeTab = $('#companyLoanAdditionalView').hasClass('d-none') ? 'requests' : 'additional';
+                saveFilterState(activeTab);
+                activeTab === 'additional' ? loadAdditionalRequests() : loadRows();
+            })
+            : function () {
+                const activeTab = $('#companyLoanAdditionalView').hasClass('d-none') ? 'requests' : 'additional';
+                saveFilterState(activeTab);
+                activeTab === 'additional' ? loadAdditionalRequests() : loadRows();
+            };
+        $statusFilter.add('#companyLoanFilterBranch, #companyLoanFilterDepartment, #companyLoanAdditionalStatus, #companyLoanAdditionalBranch, #companyLoanAdditionalDepartment').on('change', scheduleLoad);
+        $('#companyLoanFilterStatus, #companyLoanFilterBranch, #companyLoanFilterDepartment, #companyLoanAdditionalStatus, #companyLoanAdditionalBranch, #companyLoanAdditionalDepartment').on('select2:clear', function () {
+            const defaultValue = this.id === 'companyLoanAdditionalStatus' ? 'pending' :
+                this.id === 'companyLoanFilterStatus' ? 'all' : '';
+            $(this).val(defaultValue).trigger('change.select2');
+            scheduleLoad();
+        });
+        $('#companyLoanResetFilters, #companyLoanAdditionalResetFilters').on('click', function () {
+            const isAdditional = this.id === 'companyLoanAdditionalResetFilters';
+            if (isAdditional) {
+                $('#companyLoanAdditionalStatus').val('pending');
+                $('#companyLoanAdditionalBranch, #companyLoanAdditionalDepartment').val('');
+                $('#companyLoanAdditionalStatus, #companyLoanAdditionalBranch, #companyLoanAdditionalDepartment').trigger('change.select2');
+            } else {
+                $('#companyLoanFilterStatus').val('all');
+                $('#companyLoanFilterBranch, #companyLoanFilterDepartment').val('');
+                $('#companyLoanFilterStatus, #companyLoanFilterBranch, #companyLoanFilterDepartment').trigger('change.select2');
+            }
+            saveFilterState(isAdditional ? 'additional' : 'requests');
+            scheduleLoad();
+        });
         $('#companyLoanRequestsTab').on('click', function () {
             $('#companyLoanRequestsTab').addClass('active').attr('aria-selected', 'true');
             $('#companyLoanAdditionalTab').removeClass('active').attr('aria-selected', 'false');
@@ -667,6 +762,8 @@
             $('#companyLoanPageSubtitle').text('Review employee requests and set the payroll repayment schedule when approving.');
             if (table) table.columns.adjust().draw(false);
             $('#companyLoanSearch').attr('placeholder', 'Search company loan requests...');
+            saveFilterState('requests');
+            loadRows();
         });
         $('#companyLoanAdditionalTab').on('click', function () {
             $('#companyLoanAdditionalTab').addClass('active').attr('aria-selected', 'true');
@@ -676,6 +773,7 @@
             $('#companyLoanMainControls, #companyLoanMainFilters').addClass('d-none').attr('aria-hidden', 'true');
             $('#companyLoanAdditionalControls, #companyLoanAdditionalFilters').removeClass('d-none').attr('aria-hidden', 'false');
             $('#companyLoanPageSubtitle').text('Review and process employee requests for increased recurring deductions.');
+            saveFilterState('additional');
             if (additionalTable) additionalTable.columns.adjust().draw(false);
             loadAdditionalRequests();
             if (ROUTES.additionalRead) {
@@ -684,6 +782,12 @@
                 });
             }
         });
+        if (initialTab === 'additional') {
+            $('#companyLoanAdditionalTab').trigger('click');
+        } else {
+            loadRows();
+        }
+        if (CFG.canApprove) loadDeductions();
         initDeductionSelect2();
         $('#companyLoanCoverage').on('change', updateSchedulePeriods);
         $('#approvedAmount').on('input change', function () { updateAmortization(); calculateSchedule(); });

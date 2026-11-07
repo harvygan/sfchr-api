@@ -11,6 +11,7 @@ use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Services\EmployeeRetentionService;
 use App\Services\RetentionWithdrawalPrintService;
 use App\Services\RetentionScheduleCalculator;
+use App\Support\OrganizationFilterOptions;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,7 +34,7 @@ class RetentionWithdrawalController extends Controller
 
     public function index(): View
     {
-        return view('pages.transaction.retention_withdrawals');
+        return view('pages.transaction.retention_withdrawals', OrganizationFilterOptions::viewData());
     }
 
     public function list(Request $request): JsonResponse
@@ -43,11 +44,12 @@ class RetentionWithdrawalController extends Controller
             'employee' => ['nullable', 'string', 'max:100'],
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+            ...OrganizationFilterOptions::rules(),
         ]);
 
         $keyword = trim((string) ($validated['employee'] ?? ''));
 
-        $query = EmployeeRetentionWithdrawalRequest::query()
+        $query = OrganizationFilterOptions::applyToEmployeeRelation(EmployeeRetentionWithdrawalRequest::query()
             ->with([
                 'employee:id,ecode,fname,mname,lname',
                 'retentionSetting.retentionRequest',
@@ -75,7 +77,7 @@ class RetentionWithdrawalController extends Controller
                         ->orWhere('lname', 'like', "%{$keyword}%");
                 });
             })
-            ->orderByDesc('id');
+            ->orderByDesc('id'), $validated);
 
         $rows = $query->get()->map(fn (EmployeeRetentionWithdrawalRequest $request) => $this->payload($request));
 

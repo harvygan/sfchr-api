@@ -43,6 +43,25 @@
                         <option value="declined">Declined</option>
                     </select>
                 </div>
+                <div class="government-loan-filter-field">
+                    <label class="form-label" for="governmentLoanBranch">Branch</label>
+                    <select class="form-select" id="governmentLoanBranch">
+                        <option value="">All Branches</option>
+                        @foreach($branches as $branch)
+                            <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="government-loan-filter-field">
+                    <label class="form-label" for="governmentLoanDepartment">Department</label>
+                    <select class="form-select" id="governmentLoanDepartment">
+                        <option value="">All Departments</option>
+                        @foreach($departments as $department)
+                            <option value="{{ $department->id }}">{{ $department->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <button type="button" class="btn btn-outline-secondary government-loan-filter-reset" id="governmentLoanResetFilters">Reset Filters</button>
                 <div class="government-loan-filter-help">Choose the request and agency status to narrow the Government Loan list.</div>
             </div>
 
@@ -168,6 +187,7 @@
 <script>
 window.governmentLoanAdminConfig = {
     csrf: @json(csrf_token()),
+    filterState: { userId: @json(auth()->id()), context: 'backoffice', pageKey: 'utilities.transaction.government_loans' },
     routes: {
         list: @json(route('transaction.government_loans.list')),
         show: @json(route('transaction.government_loans.show', ['id' => '__ID__'])),
@@ -180,6 +200,7 @@ window.governmentLoanAdminConfig = {
 };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/shared/filter_state.js') }}?v={{ filemtime(public_path('js/shared/filter_state.js')) }}"></script>
 <script src="{{ asset('js/transaction/government_loan_action_dispatch.js') }}?v={{ filemtime(public_path('js/transaction/government_loan_action_dispatch.js')) }}"></script>
 <script src="{{ asset('js/transaction/government_loans.js') }}?v={{ filemtime(public_path('js/transaction/government_loans.js')) }}"></script>
 @endsection

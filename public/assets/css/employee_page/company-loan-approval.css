@@ -62,15 +62,19 @@
 
 #companyLoansPage .company-loan-filters {
     display: grid;
-    grid-template-columns: minmax(220px, 260px) minmax(0, 1fr);
+    grid-template-columns: minmax(150px, .85fr) minmax(220px, 1.15fr) minmax(220px, 1.15fr) max-content;
     align-items: end;
-    gap: 18px;
+    gap: .75rem 1rem;
     flex: 0 0 auto;
     min-width: 0;
     padding: .85rem 1rem;
     border: 1px solid #dce6f2;
     border-radius: 12px;
     background: #f7faff;
+}
+
+#companyLoansPage .company-loan-filters.d-none {
+    display: none !important;
 }
 
 #companyLoansPage .company-loan-view {
@@ -95,6 +99,7 @@
 }
 
 #companyLoansPage .company-loan-filter-note {
+    grid-column: 1 / -1;
     align-self: center;
     min-width: 0;
     color: #718096;
@@ -266,6 +271,12 @@
 
     #companyLoansPage .company-loan-table-shell {
         min-height: 220px;
+    }
+}
+
+@media (min-width: 768px) and (max-width: 1399.98px) {
+    #companyLoansPage .company-loan-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 

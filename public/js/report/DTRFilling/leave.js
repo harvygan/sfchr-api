@@ -5,6 +5,10 @@
     const PAGE_ROUTES = PAGE_CFG.routes || {};
     const PAGE_PERMISSIONS = PAGE_CFG.permissions || {};
     const PAGE_CSRF = PAGE_CFG.csrfToken || '';
+    const LEAVE_FILTER_STATE = window.HrmisFilterState?.create(PAGE_CFG.filterState || {});
+    const scheduleLeaveFilterReload = window.HrmisFilterState?.createReloadScheduler
+        ? window.HrmisFilterState.createReloadScheduler(() => loadLeaves())
+        : () => loadLeaves();
 
     let leaveTable = null;
     let loadTimer = null;
@@ -15,6 +19,7 @@
         applyPermissions();
         initDataTable();
         setDefaultDates();
+        restoreFilters();
         bindEvents();
 
         if (PAGE_PERMISSIONS.view) {
@@ -288,8 +293,23 @@
             debounceLoad();
         });
 
-        $('#filterFrom, #filterTo, #filterBranch, #filterDepartment').on('change', function () {
+        $('#filterFrom, #filterTo').on('change.reportFilters', function () {
+            saveFilters();
             loadLeaves();
+        });
+
+        $('#filterStatus, #filterBranch, #filterDepartment').on('change.reportFilters select2:clear.reportFilters', function () {
+            saveFilters();
+            scheduleLeaveFilterReload();
+        });
+
+        $('#leaveResetFilters').on('click', function () {
+            LEAVE_FILTER_STATE?.clear();
+            $('#filterFrom, #filterTo').val(new Date().toISOString().split('T')[0]);
+            $('#filterDepartment').val('').trigger('change.select2');
+            $('#filterStatus, #filterBranch').val('').trigger('change.select2');
+            saveFilters();
+            scheduleLeaveFilterReload();
         });
 
         $('#btnPrint').on('click', function () {
@@ -350,6 +370,7 @@
             data: {
                 date_from: $('#filterFrom').val(),
                 date_to: $('#filterTo').val(),
+                status: $('#filterStatus').val(),
                 branch: $('#filterBranch').val(),
                 department: $('#filterDepartment').val(),
                 employee: $('#leaveSearch').val()
@@ -361,6 +382,27 @@
                 console.log('LEAVE LIST ERROR:', xhr.status, xhr.responseText);
                 renderTable([]);
             }
+        });
+    }
+
+    function restoreFilters() {
+        const saved = LEAVE_FILTER_STATE?.load() || {};
+        if (saved.from) $('#filterFrom').val(saved.from);
+        if (saved.to) $('#filterTo').val(saved.to);
+        window.HrmisFilterState?.restoreSelectValue('#filterStatus', saved.status);
+        window.HrmisFilterState?.restoreSelectValue('#filterBranch', saved.branch);
+        window.HrmisFilterState?.restoreSelectValue('#filterDepartment', saved.department);
+        $('#filterBranch, #filterDepartment, #filterStatus').trigger('change.select2');
+        if (saved && Object.keys(saved).length) saveFilters();
+    }
+
+    function saveFilters() {
+        LEAVE_FILTER_STATE?.save({
+            from: $('#filterFrom').val() || '',
+            to: $('#filterTo').val() || '',
+            status: $('#filterStatus').val() || '',
+            branch: $('#filterBranch').val() || '',
+            department: $('#filterDepartment').val() || ''
         });
     }
 

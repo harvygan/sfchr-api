@@ -690,6 +690,16 @@
     border-color: #dbe5f0;
 }
 
+@media (max-width: 1399.98px) {
+    #retentionReportPage #retentionPayrollSummaryPanel .retention-report-filter-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    #retentionReportPage .retention-report-filter-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
 @media (max-width: 991.98px) {
     .retention-report-detail-grid {
         grid-template-columns: 1fr;
@@ -976,14 +986,27 @@
 
 #retentionReportPage .retention-report-filter-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 260px));
+    grid-template-columns:
+        minmax(145px, .85fr)
+        minmax(130px, .8fr)
+        minmax(130px, .8fr)
+        minmax(175px, 1.05fr)
+        minmax(195px, 1.2fr)
+        max-content;
     align-items: end;
     gap: .85rem 1rem;
     justify-content: start;
 }
 
 #retentionReportPage #retentionPayrollSummaryPanel .retention-report-filter-grid {
-    grid-template-columns: repeat(4, minmax(0, 260px));
+    grid-template-columns:
+        minmax(125px, 1fr)
+        minmax(105px, .8fr)
+        minmax(150px, 1.05fr)
+        minmax(150px, 1.05fr)
+        minmax(175px, 1.15fr)
+        minmax(195px, 1.25fr)
+        max-content;
 }
 
 #retentionReportPage .retention-report-filter-field {

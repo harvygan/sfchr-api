@@ -4,6 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/transaction/retention_withdrawals.css') }}?v={{ filemtime(public_path('css/transaction/retention_withdrawals.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/shared/utility_filter_grid.css') }}?v={{ filemtime(public_path('assets/css/shared/utility_filter_grid.css')) }}">
 @endpush
 
 @section('content')
@@ -25,7 +26,7 @@
             </div>
         </div>
         <div class="card-body">
-            <div class="retention-withdrawal-filter-panel" aria-label="Retention withdrawal filters">
+            <div class="retention-withdrawal-filter-panel hrmis-utility-filter-grid hrmis-utility-filter-grid--6" aria-label="Retention withdrawal filters">
                 <div class="retention-withdrawal-filter-field">
                     <label class="form-label fw-semibold mb-1">Date From</label>
                     <input type="date" class="form-control" id="retentionDateFrom" value="{{ now()->subMonth()->format('Y-m-d') }}">
@@ -44,6 +45,21 @@
                         <option value="released">Released</option>
                     </select>
                 </div>
+                <div class="retention-withdrawal-filter-field">
+                    <label class="form-label fw-semibold mb-1" for="retentionBranch">Branch</label>
+                    <select class="form-select retention-withdrawal-filter-select2" id="retentionBranch">
+                        <option value="">All Branches</option>
+                        @foreach($branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}</option>@endforeach
+                    </select>
+                </div>
+                <div class="retention-withdrawal-filter-field">
+                    <label class="form-label fw-semibold mb-1" for="retentionDepartment">Department</label>
+                    <select class="form-select retention-withdrawal-filter-select2" id="retentionDepartment">
+                        <option value="">All Departments</option>
+                        @foreach($departments as $department)<option value="{{ $department->id }}">{{ $department->name }}</option>@endforeach
+                    </select>
+                </div>
+                <button type="button" class="btn btn-outline-secondary hrmis-filter-reset" id="retentionResetFilters">Reset Filters</button>
             </div>
 
             <div class="retention-withdrawal-table-shell">
@@ -121,6 +137,7 @@
 @push('scripts')
 <script>
 window.pageConfig = {
+    filterState: { userId: @json(auth()->id()), context: 'backoffice', pageKey: 'utilities.transaction.retention_withdrawals' },
     routes: {
         list: @json(route('transaction.retention_withdrawals.list')),
         show: @json(route('transaction.retention_withdrawals.show', ['id' => '__ID__'])),
@@ -139,6 +156,7 @@ window.pageConfig = {
 };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/shared/filter_state.js') }}?v={{ filemtime(public_path('js/shared/filter_state.js')) }}"></script>
 <script src="{{ asset('js/transaction/retention_withdrawals.js') }}?v={{ filemtime(public_path('js/transaction/retention_withdrawals.js')) }}"></script>
 <script src="{{ asset('js/transaction/retention_withdrawal_print.js') }}"></script>
 @endpush

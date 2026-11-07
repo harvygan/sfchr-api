@@ -2,6 +2,8 @@
   const cfg = window.governmentLoanAdminConfig;
   if (!cfg) return;
 
+  const filterState = window.HrmisFilterState?.create(cfg.filterState || {});
+
   const form = document.querySelector('#governmentLoanTermsForm');
   const tableElement = document.querySelector('#governmentLoanAdminTable');
   let table = null;
@@ -28,6 +30,9 @@
   const scheduleButton = document.querySelector('#governmentLoanPreviewButton');
   const status = document.querySelector('#governmentLoanStatus');
   const agencyStatus = document.querySelector('#governmentLoanAgencyStatus');
+  const branch = document.querySelector('#governmentLoanBranch');
+  const department = document.querySelector('#governmentLoanDepartment');
+  const resetFilters = document.querySelector('#governmentLoanResetFilters');
   const tableSearch = document.querySelector('#governmentLoanAdminSearch');
   let listSearchTimer = null;
   const queueListLoad = () => {
@@ -436,6 +441,8 @@
       const searchTerm = String(tableSearch?.value || '').trim();
       if (searchTerm) query.set('search', searchTerm);
       if (agencyStatus?.value && agencyStatus.value !== 'all') query.set('agency_status', agencyStatus.value);
+      if (branch?.value) query.set('branch_id', branch.value);
+      if (department?.value) query.set('department_id', department.value);
       const rows = await fetchJson(`${cfg.routes.list}?${query.toString()}`, { headers: { Accept: 'application/json' } });
       table.clear();
       (rows || []).forEach((row, index) => table.row.add([
@@ -570,14 +577,61 @@
   }
 
   if ($.fn.select2) {
-    $('#governmentLoanStatus, #governmentLoanAgencyStatus').each(function () {
+    $('#governmentLoanStatus, #governmentLoanAgencyStatus, #governmentLoanBranch, #governmentLoanDepartment').each(function () {
       const $select = $(this);
-      if (!$select.hasClass('select2-hidden-accessible')) $select.select2({ width: '100%', minimumResultsForSearch: Infinity });
+      if (!$select.hasClass('select2-hidden-accessible')) $select.select2({ width: '100%', minimumResultsForSearch: Infinity, allowClear: true, placeholder: $select.find('option:first').text() });
     });
   }
 
-  status?.addEventListener('change', load);
-  agencyStatus?.addEventListener('change', load);
+  function currentFilters() {
+    return {
+      status: status?.value || 'all',
+      agency_status: agencyStatus?.value || 'all',
+      branch_id: branch?.value || '',
+      department_id: department?.value || ''
+    };
+  }
+
+  function saveFilters() {
+    filterState?.save(currentFilters());
+  }
+
+  function restoreFilters() {
+    const saved = filterState?.load() || {};
+    if (status && saved.status !== undefined) status.value = saved.status || 'all';
+    if (agencyStatus && saved.agency_status !== undefined) agencyStatus.value = saved.agency_status || 'all';
+    window.HrmisFilterState?.restoreSelectValue(branch, saved.branch_id);
+    window.HrmisFilterState?.restoreSelectValue(department, saved.department_id);
+    const $selects = $('#governmentLoanStatus, #governmentLoanAgencyStatus, #governmentLoanBranch, #governmentLoanDepartment');
+    if (typeof $selects.trigger === 'function') $selects.trigger('change.select2');
+  }
+
+  const scheduleFilterLoad = window.HrmisFilterState?.createReloadScheduler
+    ? window.HrmisFilterState.createReloadScheduler(() => { saveFilters(); load(); })
+    : () => { saveFilters(); load(); };
+
+  status?.addEventListener('change', scheduleFilterLoad);
+  agencyStatus?.addEventListener('change', scheduleFilterLoad);
+  branch?.addEventListener('change', scheduleFilterLoad);
+  department?.addEventListener('change', scheduleFilterLoad);
+  const $filterSelects = $('#governmentLoanStatus, #governmentLoanAgencyStatus, #governmentLoanBranch, #governmentLoanDepartment');
+  if (typeof $filterSelects.on === 'function') $filterSelects.on('select2:clear', function () {
+      this.value = 'all' === this.value ? 'all' : '';
+      const $current = $(this);
+      if (typeof $current.val === 'function') $current.val(this === branch || this === department ? '' : 'all');
+      if (typeof $current.trigger === 'function') $current.trigger('change.select2');
+      scheduleFilterLoad();
+  });
+  resetFilters?.addEventListener('click', () => {
+    if (status) status.value = 'all';
+    if (agencyStatus) agencyStatus.value = 'all';
+    if (branch) branch.value = '';
+    if (department) department.value = '';
+    const $selects = $('#governmentLoanStatus, #governmentLoanAgencyStatus, #governmentLoanBranch, #governmentLoanDepartment');
+    if (typeof $selects.trigger === 'function') $selects.trigger('change.select2');
+    filterState?.clear();
+    scheduleFilterLoad();
+  });
   tableSearch?.addEventListener('input', queueListLoad);
   coverage.addEventListener('change', () => { setCoverageInputs(true); queuePreview(); });
   autoStartPeriod.addEventListener('change', () => { syncManualStartFields(); queuePreview(); });
@@ -657,5 +711,6 @@
 
   setCoverageInputs();
   syncMode();
+  restoreFilters();
   load();
 })();

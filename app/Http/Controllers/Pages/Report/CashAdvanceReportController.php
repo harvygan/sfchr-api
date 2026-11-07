@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CashAdvance;
 use App\Services\CashAdvanceAdditionalDeductionService;
 use App\Services\CashAdvancePrintService;
+use App\Support\OrganizationFilterOptions;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,7 +28,7 @@ class CashAdvanceReportController extends Controller
 
     public function index(): View
     {
-        return view('pages.report.cash_advance');
+        return view('pages.report.cash_advance', OrganizationFilterOptions::viewData());
     }
 
     public function list(Request $request): JsonResponse
@@ -36,6 +37,7 @@ class CashAdvanceReportController extends Controller
             'status' => ['nullable', 'string', 'max:30'],
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date'],
+            ...OrganizationFilterOptions::rules(),
         ]);
 
         $relations = ['employee', 'operationsManager', 'employeeAccountCharge.schedules'];
@@ -43,8 +45,10 @@ class CashAdvanceReportController extends Controller
             $relations[] = 'employeeAccountCharge.cashAdvancePeriodSelections';
         }
 
-        $rows = CashAdvance::query()
-            ->with($relations)
+        $rows = OrganizationFilterOptions::applyToEmployeeRelation(
+            CashAdvance::query()->with($relations),
+            $validated,
+        )
             ->when(filled($validated['status'] ?? null) && $validated['status'] !== 'all', fn ($query) => $query->where('status', $validated['status']))
             ->when(filled($validated['date_from'] ?? null), fn ($query) => $query->whereDate('requested_at', '>=', $validated['date_from']))
             ->when(filled($validated['date_to'] ?? null), fn ($query) => $query->whereDate('requested_at', '<=', $validated['date_to']))

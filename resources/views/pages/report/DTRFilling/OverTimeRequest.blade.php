@@ -48,6 +48,41 @@
             <input type="date" class="form-control page-filter-control" id="filterTo">
           </div>
 
+          <div class="dtr-filing-filter">
+            <label for="filterStatus">Status</label>
+            <select class="form-select" id="filterStatus">
+              <option value="">All Status</option>
+              <option value="department_approver">For approval of Department Approver</option>
+              <option value="selected_approver">For approval of selected approver</option>
+              <option value="approved">Approved</option>
+              <option value="deleted">Deleted</option>
+            </select>
+          </div>
+
+          <div class="dtr-filing-filter">
+            <label for="filterBranch">Branch</label>
+            <select class="form-select" id="filterBranch">
+              <option value="">All Branch</option>
+              @foreach(($branches ?? []) as $branch)
+                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+              @endforeach
+            </select>
+          </div>
+
+          <div class="dtr-filing-filter">
+            <label for="filterDepartment">Department</label>
+            <select class="form-select" id="filterDepartment">
+              <option value="">All Department</option>
+              @foreach(($departments ?? []) as $department)
+                <option value="{{ $department->id }}">{{ $department->name }}</option>
+              @endforeach
+            </select>
+          </div>
+
+          <div class="dtr-filing-filter d-flex align-items-end">
+            <button type="button" class="btn btn-outline-secondary w-100" id="otResetFilters">Reset Filters</button>
+          </div>
+
           <div class="dtr-filing-filter-note">
             Tip: Type an employee name in the search box above.
           </div>
@@ -94,7 +129,8 @@
     permissions: {
       view: @json(auth()->user()?->can('report overtime request') ?? false),
       print: @json(auth()->user()?->can('download overtime request') ?? false),
-      formPrint: @json(auth()->user()?->can('report overtime request print') ?? false)
+      formPrint: @json(auth()->user()?->can('report overtime request print') ?? false),
+      filterState: { userId: @json(auth()->id()), context: 'backoffice', pageKey: 'report.dtr.overtime_request' }
     }
   };
   window.overtimePrintSettingsConfig = {
@@ -102,6 +138,7 @@
     save: @json(route('report.DTRFilling.OverTimeRequest.settings.save'))
   };
 </script>
+<script src="{{ asset('js/shared/filter_state.js') }}?v={{ filemtime(public_path('js/shared/filter_state.js')) }}"></script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/report/DTRFilling/OverTimeRequest.js') }}"></script>
 <script src="{{ asset('js/overtime/overtime_print_settings.js') }}"></script>

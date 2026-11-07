@@ -55,8 +55,13 @@
   padding:12px;
 }
 
-.leave-filters .form-control{
+.leave-filters .form-control,
+.leave-filters .form-select{
   height:38px;
+}
+
+.leave-filters .select2-container{
+  width:100% !important;
 }
 
 .leave-filter-note{

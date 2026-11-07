@@ -43,146 +43,73 @@
         <div class="card-body p-3">
             <div class="page-filters leave-filters mb-3">
                 <div class="row g-3 align-items-end">
-                    <div class="col-lg-3 col-md-6">
-                        <label class="form-label fw-semibold mb-1" for="leaveFrom">Filing Date From</label>
+                    <div class="col-lg-2 col-md-6">
+                        <label class="form-label fw-semibold mb-1" for="leaveFrom">From</label>
                         <input type="date" id="leaveFrom" class="form-control" value="{{ $monthStart }}">
                     </div>
 
-                    <div class="col-lg-3 col-md-6">
-                        <label class="form-label fw-semibold mb-1" for="leaveTo">Filing Date To</label>
+                    <div class="col-lg-2 col-md-6">
+                        <label class="form-label fw-semibold mb-1" for="leaveTo">To</label>
                         <input type="date" id="leaveTo" class="form-control" value="{{ $today }}">
                     </div>
 
-                    <div class="col-lg-6">
-                        <label class="form-label fw-semibold mb-1 d-none d-lg-block">&nbsp;</label>
-                        <div class="text-muted small leave-filter-note">
-                            Tip: Changing the date range automatically reloads the active tab.
-                        </div>
+                    <div class="col-lg-2 col-md-6">
+                        <label class="form-label fw-semibold mb-1" for="leaveStatus">Status</label>
+                        <select id="leaveStatus" class="form-select">
+                            <option value="">All Status</option>
+                            <option value="pending">Pending</option>
+                            <option value="approved">Approved</option>
+                            <option value="disapproved">Disapproved</option>
+                        </select>
+                    </div>
+
+                    <div class="col-lg-2 col-md-6">
+                        <label class="form-label fw-semibold mb-1" for="leaveBranch">Branch</label>
+                        <select id="leaveBranch" class="form-select">
+                            <option value="">All Branches</option>
+                            @foreach(($branches ?? []) as $branch)
+                                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="col-lg-2 col-md-6">
+                        <label class="form-label fw-semibold mb-1" for="leaveDepartment">Department</label>
+                        <select id="leaveDepartment" class="form-select">
+                            <option value="">All Departments</option>
+                            @foreach(($departments ?? []) as $department)
+                                <option value="{{ $department->id }}">{{ $department->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="col-lg-2 col-md-6 d-flex align-items-end">
+                        <button type="button" class="btn btn-outline-secondary w-100" id="leaveResetFilters">Reset Filters</button>
                     </div>
                 </div>
             </div>
-
-            <ul class="nav nav-tabs leave-tab-nav" id="leaveTabs" role="tablist">
-                <li class="nav-item" role="presentation">
-                    <button
-                        class="nav-link active"
-                        id="tab-pending"
-                        data-bs-toggle="tab"
-                        data-bs-target="#pane-pending"
-                        type="button"
-                        role="tab"
-                    >
-                        Leave Filing
-                    </button>
-                </li>
-
-                <li class="nav-item" role="presentation">
-                    <button
-                        class="nav-link"
-                        id="tab-approved"
-                        data-bs-toggle="tab"
-                        data-bs-target="#pane-approved"
-                        type="button"
-                        role="tab"
-                    >
-                        List of Approved
-                    </button>
-                </li>
-
-                <li class="nav-item" role="presentation">
-                    <button
-                        class="nav-link"
-                        id="tab-disapproved"
-                        data-bs-toggle="tab"
-                        data-bs-target="#pane-disapproved"
-                        type="button"
-                        role="tab"
-                    >
-                        List of Dis-Approved
-                    </button>
-                </li>
-            </ul>
-
-            <div class="tab-content pt-2">
-
-                <div class="tab-pane fade show active" id="pane-pending" role="tabpanel">
-                    <div class="table-shell">
-                        <div class="table-responsive">
-                            <div class="table-scroll">
-                                <table class="table table-hover align-middle mb-0 leaveTable dtr-data-table" id="leavePendingTable">
-                                    <thead>
-                                        <tr>
-                                            <th class="col-no">No.</th>
-                                            <th class="col-date">Filing Date</th>
-                                            <th class="col-inclusive">Inclusive Date</th>
-                                            <th class="col-duration">Duration</th>
-                                            <th class="col-name">Name</th>
-                                            <th class="col-nwd">Number of Working Days</th>
-                                            <th class="col-leave-day">Leave Day</th>
-                                            <th class="col-status">Status</th>
-                                            <th class="col-action text-end">Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody></tbody>
-                                </table>
-                            </div>
-                        </div>
-                        <div class="dt-bottom-host" data-table-host="leavePendingTable" data-page-window="adjacent"></div>
+            <div class="table-shell">
+                <div class="table-responsive">
+                    <div class="table-scroll">
+                        <table class="table table-hover align-middle mb-0 leaveTable dtr-data-table" id="leaveTable">
+                            <thead>
+                                <tr>
+                                    <th class="col-no">No.</th>
+                                    <th class="col-date">Filing Date</th>
+                                    <th class="col-inclusive">Inclusive Date</th>
+                                    <th class="col-duration">Duration</th>
+                                    <th class="col-name">Name</th>
+                                    <th class="col-nwd">Number of Working Days</th>
+                                    <th class="col-leave-day">Leave Day</th>
+                                    <th class="col-status">Status</th>
+                                    <th class="col-action text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
                     </div>
                 </div>
-
-                <div class="tab-pane fade" id="pane-approved" role="tabpanel">
-                    <div class="table-shell">
-                        <div class="table-responsive">
-                            <div class="table-scroll">
-                                <table class="table table-hover align-middle mb-0 leaveTable dtr-data-table" id="leaveApprovedTable">
-                                    <thead>
-                                        <tr>
-                                            <th class="col-no">No.</th>
-                                            <th class="col-date">Filing Date</th>
-                                            <th class="col-inclusive">Inclusive Date</th>
-                                            <th class="col-duration">Duration</th>
-                                            <th class="col-name">Name</th>
-                                            <th class="col-nwd">Number of Working Days</th>
-                                            <th class="col-leave-day">Leave Day</th>
-                                            <th class="col-status">Status</th>
-                                            <th class="col-action text-end">Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody></tbody>
-                                </table>
-                            </div>
-                        </div>
-                        <div class="dt-bottom-host" data-table-host="leaveApprovedTable" data-page-window="adjacent"></div>
-                    </div>
-                </div>
-
-                <div class="tab-pane fade" id="pane-disapproved" role="tabpanel">
-                    <div class="table-shell">
-                        <div class="table-responsive">
-                            <div class="table-scroll">
-                                <table class="table table-hover align-middle mb-0 leaveTable dtr-data-table" id="leaveDisapprovedTable">
-                                    <thead>
-                                        <tr>
-                                            <th class="col-no">No.</th>
-                                            <th class="col-date">Filing Date</th>
-                                            <th class="col-inclusive">Inclusive Date</th>
-                                            <th class="col-duration">Duration</th>
-                                            <th class="col-name">Name</th>
-                                            <th class="col-nwd">Number of Working Days</th>
-                                            <th class="col-leave-day">Leave Day</th>
-                                            <th class="col-status">Status</th>
-                                            <th class="col-action text-end">Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody></tbody>
-                                </table>
-                            </div>
-                        </div>
-                        <div class="dt-bottom-host" data-table-host="leaveDisapprovedTable" data-page-window="adjacent"></div>
-                    </div>
-                </div>
-
+                <div class="dt-bottom-host" data-table-host="leaveTable" data-page-window="adjacent"></div>
             </div>
         </div>
     </div>
@@ -392,10 +319,12 @@ window.pageConfig = {
         print: @json(auth()->user()?->can('admin leave print') ?? false),
         managePrintSettings: @json(auth()->user()?->can('employee leave print settings manage') ?? false),
         approve: @json(auth()->user()?->can('approve transaction leave') ?? false),
-        disapprove: @json(auth()->user()?->can('disapprove transaction leave') ?? false)
+        disapprove: @json(auth()->user()?->can('disapprove transaction leave') ?? false),
+        filterState: { userId: @json(auth()->id()), context: 'backoffice', pageKey: 'dtr.leave' }
     }
 };
 </script>
+<script src="{{ asset('js/shared/filter_state.js') }}?v={{ filemtime(public_path('js/shared/filter_state.js')) }}"></script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/transaction/dtr_filling/leave.js') }}?v={{ filemtime(public_path('js/transaction/dtr_filling/leave.js')) }}"></script>
 <script src="{{ asset('js/leave/leave_print.js') }}"></script>

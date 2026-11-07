@@ -1,0 +1,112 @@
+/* Shared desktop filter grids for the Utilities reporting and workflow pages. */
+.hrmis-utility-filter-grid {
+    display: grid !important;
+    align-items: end;
+    gap: .75rem 1rem;
+    width: 100%;
+    min-width: 0;
+}
+
+.hrmis-utility-filter-grid--4 {
+    grid-template-columns:
+        minmax(150px, .85fr)
+        minmax(220px, 1.15fr)
+        minmax(220px, 1.15fr)
+        max-content;
+}
+
+.hrmis-utility-filter-grid--6 {
+    grid-template-columns:
+        minmax(145px, .85fr)
+        minmax(130px, .8fr)
+        minmax(130px, .8fr)
+        minmax(175px, 1.05fr)
+        minmax(195px, 1.2fr)
+        max-content;
+}
+
+.hrmis-utility-filter-grid--7 {
+    grid-template-columns:
+        minmax(180px, 1.2fr)
+        minmax(180px, 1.2fr)
+        minmax(125px, .8fr)
+        minmax(125px, .8fr)
+        minmax(165px, 1fr)
+        minmax(185px, 1.1fr)
+        max-content;
+}
+
+.hrmis-utility-filter-grid--9 {
+    grid-template-columns:
+        minmax(125px, 1fr)
+        minmax(115px, .82fr)
+        minmax(115px, .82fr)
+        minmax(145px, 1.08fr)
+        minmax(145px, 1.08fr)
+        minmax(145px, 1.08fr)
+        minmax(165px, 1.2fr)
+        minmax(185px, 1.32fr)
+        max-content;
+}
+
+.hrmis-utility-filter-grid > *,
+.hrmis-utility-filter-grid .hrmis-utility-filter-field {
+    min-width: 0;
+}
+
+.hrmis-utility-filter-grid .form-control,
+.hrmis-utility-filter-grid .form-select,
+.hrmis-utility-filter-grid .select2-container {
+    width: 100%;
+    min-width: 0;
+}
+
+.hrmis-utility-filter-grid .hrmis-filter-reset {
+    width: auto !important;
+    min-width: 120px;
+    white-space: nowrap;
+}
+
+/* Existing Bootstrap row wrappers need their flex sizing removed before the
+ * grid can control the desktop column widths. */
+.hrmis-utility-filter-grid--bootstrap-row {
+    margin-right: 0 !important;
+    margin-left: 0 !important;
+}
+
+.hrmis-utility-filter-grid--bootstrap-row > [class*="col-"] {
+    width: auto;
+    max-width: none;
+    flex: none;
+    padding-right: 0;
+    padding-left: 0;
+}
+
+@media (max-width: 1399.98px) {
+    .hrmis-utility-filter-grid--4,
+    .hrmis-utility-filter-grid--6 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .hrmis-utility-filter-grid--7,
+    .hrmis-utility-filter-grid--9 {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .hrmis-utility-filter-grid .hrmis-filter-reset {
+        justify-self: start;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .hrmis-utility-filter-grid--4,
+    .hrmis-utility-filter-grid--6,
+    .hrmis-utility-filter-grid--7,
+    .hrmis-utility-filter-grid--9 {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .hrmis-utility-filter-grid .hrmis-filter-reset {
+        width: 100% !important;
+    }
+}

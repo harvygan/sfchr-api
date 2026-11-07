@@ -4,6 +4,7 @@ const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
 let retentionReportTable = null;
 let retentionPayrollSummaryTable = null;
+const retentionFilterState = window.HrmisFilterState?.create((CFG && CFG.filterState) || {});
 
 function money(value) {
     return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -61,9 +62,9 @@ function initRetentionReportSelects() {
         minimumResultsForSearch: Infinity
     };
 
-    $('#retentionReportStatus, #retentionSummaryMonth, #retentionSummaryScheduleType, #retentionSummaryPeriod').each(function () {
+    $('#retentionReportStatus, #retentionReportBranch, #retentionReportDepartment, #retentionSummaryMonth, #retentionSummaryScheduleType, #retentionSummaryPeriod').each(function () {
         const $select = $(this);
-        if (!$select.hasClass('select2-hidden-accessible')) $select.select2(select2Options);
+        if (!$select.hasClass('select2-hidden-accessible')) $select.select2({ ...select2Options, allowClear: ['retentionReportStatus', 'retentionReportBranch', 'retentionReportDepartment'].includes(this.id), placeholder: this.id === 'retentionReportStatus' ? 'All' : undefined });
     });
 }
 
@@ -231,8 +232,53 @@ function filters() {
         status: $('#retentionReportStatus').val(),
         employee: $('#retentionReportSearch').val(),
         date_from: $('#retentionReportDateFrom').val(),
-        date_to: $('#retentionReportDateTo').val()
+        date_to: $('#retentionReportDateTo').val(),
+        branch_id: $('#retentionReportBranch').val(),
+        department_id: $('#retentionReportDepartment').val()
     };
+}
+
+function retentionStatePayload() {
+    return {
+        mode: currentRetentionMode(),
+        authorization: {
+            status: $('#retentionReportStatus').val(),
+            date_from: $('#retentionReportDateFrom').val(),
+            date_to: $('#retentionReportDateTo').val(),
+            branch_id: $('#retentionReportBranch').val(),
+            department_id: $('#retentionReportDepartment').val()
+        },
+        summary: {
+            month: $('#retentionSummaryMonth').val(),
+            year: $('#retentionSummaryYear').val(),
+            schedule_type: $('#retentionSummaryScheduleType').val(),
+            period_id: $('#retentionSummaryPeriod').val(),
+            branch_id: $('#retentionSummaryBranch').val(),
+            department_id: $('#retentionSummaryDepartment').val()
+        }
+    };
+}
+
+function saveRetentionFilterState() { retentionFilterState?.save(retentionStatePayload()); }
+
+function restoreRetentionFilterState() {
+    const saved = retentionFilterState?.load() || {};
+    const auth = saved.authorization || {};
+    const summary = saved.summary || {};
+    window.HrmisFilterState?.restoreSelectValue('#retentionReportStatus', auth.status || 'all');
+    window.HrmisFilterState?.restoreSelectValue('#retentionReportBranch', auth.branch_id || '');
+    window.HrmisFilterState?.restoreSelectValue('#retentionReportDepartment', auth.department_id || '');
+    $('#retentionReportDateFrom').val(auth.date_from || $('#retentionReportDateFrom').val());
+    $('#retentionReportDateTo').val(auth.date_to || $('#retentionReportDateTo').val());
+    if (summary.month) window.HrmisFilterState?.restoreSelectValue('#retentionSummaryMonth', summary.month);
+    if (summary.year) $('#retentionSummaryYear').val(summary.year);
+    if (summary.schedule_type) window.HrmisFilterState?.restoreSelectValue('#retentionSummaryScheduleType', summary.schedule_type);
+    window.HrmisFilterState?.restoreSelectValue('#retentionSummaryBranch', summary.branch_id || '');
+    window.HrmisFilterState?.restoreSelectValue('#retentionSummaryDepartment', summary.department_id || '');
+    syncRetentionSummaryPeriods();
+    if (summary.period_id) window.HrmisFilterState?.restoreSelectValue('#retentionSummaryPeriod', summary.period_id);
+    $('#retentionReportStatus, #retentionReportBranch, #retentionReportDepartment, #retentionSummaryMonth, #retentionSummaryScheduleType, #retentionSummaryPeriod, #retentionSummaryBranch, #retentionSummaryDepartment').trigger('change.select2');
+    return saved.mode === 'summary' ? 'summary' : 'authorization';
 }
 
 function actionButtons(row) {
@@ -568,7 +614,8 @@ function openPrintSettings() {
 
 $(function () {
     initTable();
-    loadRows();
+    const defaultRetentionReportDateFrom = $('#retentionReportDateFrom').val() || '';
+    const defaultRetentionReportDateTo = $('#retentionReportDateTo').val() || '';
 
     function setRetentionMode(mode) {
         const summary = mode === 'summary';
@@ -591,6 +638,7 @@ $(function () {
     }
     $('#retentionReportTabs').on('click', '[data-retention-mode]', function () {
         setRetentionMode($(this).data('retention-mode'));
+        saveRetentionFilterState();
     });
     $('#btnRetentionExportExcel, #btnRetentionExportPdf').on('click', function () {
         const summary = currentRetentionMode() === 'summary';
@@ -603,11 +651,36 @@ $(function () {
         syncRetentionSummaryPeriods();
         if (!$('#retentionPayrollSummaryPanel').hasClass('d-none')) loadRetentionPayrollSummary();
     });
-    $('#retentionSummaryMonth, #retentionSummaryYear, #retentionSummaryPeriod').on('change', function () { if (!$('#retentionPayrollSummaryPanel').hasClass('d-none')) loadRetentionPayrollSummary(); });
+    $('#retentionSummaryMonth, #retentionSummaryYear, #retentionSummaryPeriod, #retentionSummaryBranch, #retentionSummaryDepartment').on('change', function () { saveRetentionFilterState(); if (!$('#retentionPayrollSummaryPanel').hasClass('d-none')) loadRetentionPayrollSummary(); });
+    $('#retentionSummaryBranch, #retentionSummaryDepartment').on('select2:clear', function () { saveRetentionFilterState(); if (!$('#retentionPayrollSummaryPanel').hasClass('d-none')) loadRetentionPayrollSummary(); });
+    $('#retentionSummaryResetFilters').on('click', function () {
+        retentionFilterState?.clear();
+        $('#retentionSummaryMonth').val(String(new Date().getMonth() + 1)).trigger('change.select2');
+        $('#retentionSummaryYear').val(new Date().getFullYear());
+        $('#retentionSummaryScheduleType').val('regular').trigger('change.select2');
+        syncRetentionSummaryPeriods();
+        $('#retentionSummaryPeriod').val('1').trigger('change.select2');
+        $('#retentionSummaryBranch, #retentionSummaryDepartment').val('').trigger('change.select2');
+        saveRetentionFilterState();
+        loadRetentionPayrollSummary();
+    });
     syncRetentionSummaryPeriods();
     initRetentionReportSelects();
 
-    $('#retentionReportStatus, #retentionReportDateFrom, #retentionReportDateTo').on('change', loadRows);
+    $('#retentionReportStatus, #retentionReportDateFrom, #retentionReportDateTo, #retentionReportBranch, #retentionReportDepartment').on('change', function () { saveRetentionFilterState(); loadRows(); });
+    $('#retentionReportStatus, #retentionReportBranch, #retentionReportDepartment').on('select2:clear', function () {
+        if (this === document.getElementById('retentionReportStatus')) $('#retentionReportStatus').val('all').trigger('change.select2');
+        saveRetentionFilterState();
+        loadRows();
+    });
+    $('#retentionReportResetFilters').on('click', function () {
+        retentionFilterState?.clear();
+        $('#retentionReportStatus').val('all').trigger('change.select2');
+        $('#retentionReportBranch, #retentionReportDepartment').val('').trigger('change.select2');
+        $('#retentionReportDateFrom').val(defaultRetentionReportDateFrom);
+        $('#retentionReportDateTo').val(defaultRetentionReportDateTo);
+        loadRows();
+    });
 
     $(document).on('click', '.btn-view-retention-request', function () {
         showDetails($(this).data('id'));
@@ -616,7 +689,9 @@ $(function () {
     if (PERMISSIONS.managePrintSettings) {
         $('#btnRetentionPrintSettings').on('click', openPrintSettings);
     }
-    setRetentionMode(currentRetentionMode());
+    const restoredMode = restoreRetentionFilterState();
+    setRetentionMode(restoredMode);
+    if (restoredMode === 'authorization') loadRows();
 
     if (PERMISSIONS.manageReportSettings) {
         $('#btnRetentionReportSettings').on('click', function () {

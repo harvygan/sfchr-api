@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Pages\Transactions\DtrFilling;
 use App\Http\Controllers\Controller;
 use App\Models\BenefitModel;
 use App\Models\ComBranch;
+use App\Models\DepartmentModel;
 use App\Models\Ovtime;
 use App\Models\Ovtimerec;
 use App\Models\Ovtimereq;
@@ -19,6 +20,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 
 class OvertimeRequestController extends Controller
 {
@@ -53,14 +55,20 @@ class OvertimeRequestController extends Controller
             activity: 'Viewed overtime request processing page for pending and processed overtime requests.'
         );
 
-        return view('pages.transaction.dtr_filling.overtime_request', ['branches' => ComBranch::orderBy('name')->get()]);
+        return view('pages.transaction.dtr_filling.overtime_request', [
+            'branches' => ComBranch::query()->orderBy('name')->get(['id', 'name']),
+            'departments' => DepartmentModel::query()->orderBy('name')->get(['id', 'combranch', 'name']),
+        ]);
     }
 
     public function load(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'from' => ['nullable', 'date'],
-            'to'   => ['nullable', 'date', 'after_or_equal:from'],
+            'from'       => ['nullable', 'date'],
+            'to'         => ['nullable', 'date', 'after_or_equal:from'],
+            'status'     => ['nullable', 'in:department_approver,selected_approver,approved,deleted'],
+            'branch'     => ['nullable', 'integer', 'exists:combranch,id'],
+            'department' => ['nullable', 'integer', 'exists:comoffice,id'],
         ]);
 
         $list = Ovtimereq::query()
@@ -73,14 +81,22 @@ class OvertimeRequestController extends Controller
             ])
             ->where('appnoted', '1')
             ->where('apphead', '1')
-            ->where('appreq', '1')
-            ->where(function ($query) {
-                $query->whereNull('delclaim')
-                    ->orWhere('delclaim', '0');
+            ->when(($validated['status'] ?? null) !== null, function ($query) use ($validated): void {
+                $this->applyStatusFilter($query, $validated['status']);
             })
-            ->where(function ($query) {
-                $query->whereNull('hrrec')
-                    ->orWhere('hrrec', '0');
+            ->when(($validated['status'] ?? null) === null, function ($query): void {
+                // The unified list includes both ready and already processed rows.
+                // Existing process authorization is still enforced by process().
+            })
+            ->when(! empty($validated['branch']) || ! empty($validated['department']), function ($query) use ($validated): void {
+                $query->whereHas('employee', function ($employeeQuery) use ($validated): void {
+                    if (! empty($validated['branch'])) {
+                        $employeeQuery->where('branch', (int) $validated['branch']);
+                    }
+                    if (! empty($validated['department'])) {
+                        $employeeQuery->where('dept', (int) $validated['department']);
+                    }
+                });
             })
             ->when(! empty($validated['from']), function ($query) use ($validated) {
                 $query->where('datefiling', '>=', $validated['from']);
@@ -114,7 +130,9 @@ class OvertimeRequestController extends Controller
                     'segments'       => $this->formatSegments($row),
                     'approved_payable_start_at' => optional($row->approved_payable_start_at)?->format('Y-m-d\TH:i'),
                     'approved_payable_end_at' => optional($row->approved_payable_end_at)?->format('Y-m-d\TH:i'),
-                    'can_process'    => true,
+                    'status'         => $this->resolveStatus($row),
+                    'processing_status' => $this->processingStatus($row),
+                    'can_process'    => $this->canProcess($row),
                 ];
             })
             ->values();
@@ -189,6 +207,65 @@ class OvertimeRequestController extends Controller
             'status' => true,
             'data'   => ['list' => $list],
         ]);
+    }
+
+    private function applyStatusFilter($query, string $status): void
+    {
+        match ($status) {
+            'deleted' => $query->where('delclaim', '1'),
+            'approved' => $this->whereNotOne($query, 'delclaim')->where('appreq', '1'),
+            'department_approver' => $this->whereNotOne(
+                $this->whereNotOne($query, 'delclaim'),
+                'appreq'
+            )->whereNotNull('department_approver_source'),
+            'selected_approver' => $this->whereNotOne(
+                $this->whereNotOne($query, 'delclaim'),
+                'appreq'
+            )->whereNull('department_approver_source'),
+            default => null,
+        };
+    }
+
+    private function whereNotOne($query, string $column)
+    {
+        return $query->where(function ($valueQuery) use ($column): void {
+            $valueQuery->whereNull($column)->orWhere($column, '!=', '1');
+        });
+    }
+
+    private function resolveStatus(Ovtimereq $row): string
+    {
+        if ((int) ($row->delclaim ?? 0) === 1) {
+            return 'Deleted';
+        }
+
+        if ((int) ($row->appreq ?? 0) === 1) {
+            return 'Approved';
+        }
+
+        return $row->department_approver_source !== null
+            ? 'For approval of Department Approver'
+            : 'For approval of selected approver';
+    }
+
+    private function processingStatus(Ovtimereq $row): string
+    {
+        if ((int) ($row->delclaim ?? 0) === 1) {
+            return 'Deleted';
+        }
+
+        if ((int) ($row->hrrec ?? 0) === 1) {
+            return 'Processed';
+        }
+
+        return $this->canProcess($row) ? 'Ready for processing' : 'Awaiting approval';
+    }
+
+    private function canProcess(Ovtimereq $row): bool
+    {
+        return (int) ($row->appreq ?? 0) === 1
+            && (int) ($row->delclaim ?? 0) !== 1
+            && (int) ($row->hrrec ?? 0) !== 1;
     }
 
     public function showProcessModal(int $id): JsonResponse

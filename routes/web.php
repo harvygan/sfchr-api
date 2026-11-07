@@ -936,8 +936,8 @@ Route::prefix('report')
             ->name('company-issued-items.')
             ->controller(CompanyIssuedItemTransactionController::class)
             ->group(function () {
-                Route::get('/monitoring', 'monitoring')->name('monitoring');
-                Route::get('/monitoring/load', 'monitoringLoad')->name('monitoring.load');
+                Route::get('/monitoring', 'monitoring')->name('monitoring')->middleware('permission:report company issued items');
+                Route::get('/monitoring/load', 'monitoringLoad')->name('monitoring.load')->middleware('permission:report company issued items');
             });
 
         Route::prefix('account-charges')
@@ -2828,6 +2828,11 @@ Route::prefix('transaction')
                 ->whereNumber('id')
                 ->name('cancel')
                 ->middleware('permission:transaction retention requests cancel');
+
+            Route::post('/{id}/direct-stop', 'directStop')
+                ->whereNumber('id')
+                ->name('direct_stop')
+                ->middleware(['backoffice.context', 'permission:transaction retention direct stop']);
 
             Route::get('/stop-requests', 'stopList')->name('stop_requests.list');
             Route::post('/stop-requests/{id}/approve', 'stopApprove')->whereNumber('id')->name('stop_requests.approve');

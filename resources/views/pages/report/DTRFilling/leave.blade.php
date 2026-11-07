@@ -52,6 +52,16 @@
           </div>
 
           <div class="dtr-filing-filter">
+            <label for="filterStatus">Status</label>
+            <select class="form-select" id="filterStatus">
+              <option value="">All Status</option>
+              <option value="pending">Pending</option>
+              <option value="approved">Approved</option>
+              <option value="disapproved">Disapproved</option>
+            </select>
+          </div>
+
+          <div class="dtr-filing-filter">
             <label for="filterBranch">Branch</label>
             <select class="form-select" id="filterBranch">
               <option value="">All Branch</option>
@@ -69,6 +79,9 @@
                 <option value="{{ $department->id }}">{{ $department->name }}</option>
               @endforeach
             </select>
+          </div>
+          <div class="dtr-filing-filter d-flex align-items-end">
+            <button type="button" class="btn btn-outline-secondary w-100" id="leaveResetFilters">Reset Filters</button>
           </div>
       </div>
 
@@ -118,12 +131,14 @@
       view: @json(auth()->user()?->can('report leave') ?? false),
       print: @json(auth()->user()?->can('download leave report') ?? false),
       leavePrint: @json(auth()->user()?->can('admin leave print') ?? false),
-      managePrintSettings: @json(auth()->user()?->can('employee leave print settings manage') ?? false)
+      managePrintSettings: @json(auth()->user()?->can('employee leave print settings manage') ?? false),
+      filterState: { userId: @json(auth()->id()), context: 'backoffice', pageKey: 'report.dtr.leave' }
     }
   };
 </script>
 
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/shared/filter_state.js') }}?v={{ filemtime(public_path('js/shared/filter_state.js')) }}"></script>
 <script src="{{ asset('js/report/DTRFilling/leave.js') }}"></script>
 <script src="{{ asset('js/leave/leave_print.js') }}"></script>
 @endpush

@@ -78,9 +78,9 @@ final class ServiceChargeFilingContractTest extends TestCase
 
         self::assertStringContainsString("'disapproved_by' =>", $controller);
         self::assertStringContainsString("'disapproval_reason'", $controller);
-        self::assertStringContainsString('Disapproved By:', $script);
-        self::assertStringContainsString('Disapproval Notes:', $script);
-        self::assertStringContainsString('Department Approver:', $script);
+        self::assertStringContainsString('Disapproved By', $script);
+        self::assertStringContainsString('Disapproval Notes', $script);
+        self::assertStringContainsString('Department Approver', $script);
         self::assertStringNotContainsString('<th>Department Approver</th>', $view);
         self::assertStringNotContainsString('<th>Disapproved By</th>', $view);
     }

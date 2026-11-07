@@ -2,6 +2,10 @@ const CFG = window.pageConfig || {};
 const ROUTES = CFG.routes || {};
 const CSRF = CFG.csrfToken || '';
 const PERMISSIONS = CFG.permissions || {};
+const SERVICE_CHARGE_FILTER_STATE = window.HrmisFilterState?.create(CFG.permissions?.filterState || {});
+const scheduleServiceChargeFilterReload = window.HrmisFilterState?.createReloadScheduler
+    ? window.HrmisFilterState.createReloadScheduler(() => loadRows())
+    : () => loadRows();
 
 let scTable;
 let scModal;
@@ -28,6 +32,7 @@ $(function () {
     scViewModal = new bootstrap.Modal(document.getElementById('serviceChargeViewModal'));
     initSelects();
     initTable();
+    restoreFilterState();
     bindEvents();
     loadEmployees();
     loadRows();
@@ -38,7 +43,13 @@ function initSelects() {
     syncPeriodOptions('#scPeriod', $('#scScheduleType').val() || 'regular', '1', false);
     if (!$.fn.select2) return;
 
-    $('#filterMonth, #filterYear, #filterScheduleType, #filterPeriod, #filterStatus, #filterDepartment').select2({ width: '100%' });
+    $('#filterMonth, #filterYear, #filterScheduleType, #filterPeriod').select2({
+        width: '100%',
+        allowClear: false
+    });
+    $('#filterStatus').select2({ width: '100%', placeholder: 'All Status', allowClear: true });
+    $('#filterBranch').select2({ width: '100%', placeholder: 'All Branch', allowClear: true });
+    $('#filterDepartment').select2({ width: '100%', placeholder: 'All Department', allowClear: true });
     $('#scEmployee, #scMonth, #scYear, #scScheduleType, #scPeriod').select2({ width: '100%', dropdownParent: $('#serviceChargeModal') });
 }
 
@@ -88,10 +99,29 @@ function bindEvents() {
         scTable.search(this.value).draw();
     });
 
-    $('#filterMonth, #filterYear, #filterPeriod, #filterStatus, #filterDepartment').on('change', loadRows);
+    $('#filterMonth, #filterYear, #filterPeriod').on('change.scFilters', function () {
+        saveFilterState();
+        loadRows();
+    });
+    $('#filterStatus, #filterDepartment, #filterBranch').on('change.scFilters select2:clear.scFilters', function () {
+        saveFilterState();
+        scheduleServiceChargeFilterReload();
+    });
     $('#filterScheduleType').on('change', function () {
         syncPeriodOptions('#filterPeriod', $(this).val(), '', true);
+        saveFilterState();
         loadRows();
+    });
+
+    $('#scResetFilters').on('click', function () {
+        SERVICE_CHARGE_FILTER_STATE?.clear();
+        $('#filterMonth').val(String(new Date().getMonth() + 1));
+        $('#filterYear').val(String(new Date().getFullYear()));
+        $('#filterScheduleType').val('regular');
+        syncPeriodOptions('#filterPeriod', 'regular', '', true);
+        $('#filterStatus, #filterBranch, #filterDepartment').val('').trigger('change.select2');
+        saveFilterState();
+        scheduleServiceChargeFilterReload();
     });
 
     $('#btnApproveServiceChargeFromEdit').on('click', function () { saveRow(true); });
@@ -227,6 +257,7 @@ function loadEmployees() {
 }
 
 function loadRows() {
+    saveFilterState();
     ajax({
         url: ROUTES.list,
         data: {
@@ -235,6 +266,7 @@ function loadRows() {
             period: $('#filterPeriod').val(),
             schedule_type: $('#filterScheduleType').val(),
             status: $('#filterStatus').val(),
+            branch_id: $('#filterBranch').val(),
             department_id: $('#filterDepartment').val()
         }
     }).done(function (res) {
@@ -255,6 +287,31 @@ function loadRows() {
             ]);
         });
         scTable.draw(false);
+    });
+}
+
+function restoreFilterState() {
+    const saved = SERVICE_CHARGE_FILTER_STATE?.load() || {};
+    if (saved.month) $('#filterMonth').val(String(saved.month));
+    if (saved.year) $('#filterYear').val(String(saved.year));
+    if (saved.schedule_type) $('#filterScheduleType').val(saved.schedule_type);
+    syncPeriodOptions('#filterPeriod', $('#filterScheduleType').val() || 'regular', saved.period || '', true);
+    window.HrmisFilterState?.restoreSelectValue('#filterStatus', saved.status === 'all' ? '' : saved.status);
+    window.HrmisFilterState?.restoreSelectValue('#filterBranch', saved.branch);
+    window.HrmisFilterState?.restoreSelectValue('#filterDepartment', saved.department);
+    $('#filterMonth, #filterYear, #filterScheduleType, #filterPeriod, #filterStatus, #filterBranch, #filterDepartment').trigger('change.select2');
+    if (saved && Object.keys(saved).length) saveFilterState();
+}
+
+function saveFilterState() {
+    SERVICE_CHARGE_FILTER_STATE?.save({
+        month: $('#filterMonth').val() || '',
+        year: $('#filterYear').val() || '',
+        schedule_type: $('#filterScheduleType').val() || '',
+        period: $('#filterPeriod').val() || '',
+        status: $('#filterStatus').val() || '',
+        branch: $('#filterBranch').val() || '',
+        department: $('#filterDepartment').val() || ''
     });
 }
 

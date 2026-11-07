@@ -17,6 +17,7 @@ use App\Services\Report\RetentionPayrollSummaryReportDataService;
 use App\Services\Report\RetentionAuthorizationReportDataService;
 use App\Services\Report\RetentionReportWorkbookService;
 use App\Services\Report\RetentionReportLayoutSpec;
+use App\Support\OrganizationFilterOptions;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -55,7 +56,7 @@ class RetentionReportController extends Controller
 
     public function index(): View
     {
-        return view('pages.report.retention');
+        return view('pages.report.retention', OrganizationFilterOptions::viewData());
     }
 
     public function list(Request $request): JsonResponse
@@ -65,6 +66,7 @@ class RetentionReportController extends Controller
             'status' => ['nullable', 'string', 'max:30'],
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+            ...OrganizationFilterOptions::rules(),
         ]);
 
         $keyword = trim((string) ($validated['employee'] ?? ''));
@@ -95,6 +97,8 @@ class RetentionReportController extends Controller
 
                 $query->where('rr.status', $status);
             })
+            ->when(filled($validated['branch_id'] ?? null), fn ($query) => $query->where('e.branch', (int) $validated['branch_id']))
+            ->when(filled($validated['department_id'] ?? null), fn ($query) => $query->where('e.dept', (int) $validated['department_id']))
             ->when(!empty($validated['date_from']), function ($query) use ($validated) {
                 $query->whereDate('rr.created_at', '>=', $validated['date_from']);
             })
@@ -339,7 +343,13 @@ class RetentionReportController extends Controller
 
     private function authorizationFilters(Request $request): array
     {
-        return $request->validate(['employee' => ['nullable', 'string', 'max:100'], 'status' => ['nullable', 'string', 'max:30'], 'date_from' => ['nullable', 'date'], 'date_to' => ['nullable', 'date', 'after_or_equal:date_from']]);
+        return $request->validate([
+            'employee' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', 'string', 'max:30'],
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+            ...OrganizationFilterOptions::rules(),
+        ]);
     }
 
     private function employeeName(?string $firstName, ?string $middleName, ?string $lastName): string

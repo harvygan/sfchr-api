@@ -42,8 +42,8 @@ test('legacy explicit whole-month rows are readable without creating a new optio
     assert.match(files.cashAdvance, /15th & 30th of the Month/);
 });
 
-test('Retention previews are queued automatically after valid context changes', () => {
-    assert.match(files.retentionAdmin, /queueRetentionSchedulePreview/);
+test('Retention previews use a guarded calculation path after valid context changes', () => {
+    assert.match(files.retentionAdmin, /calculateRetentionSchedule/);
     assert.match(files.retentionAdmin, /retentionPreviewReady/);
     assert.match(files.retentionEmployee, /queuePreview/);
     assert.match(files.retentionEmployee, /previewReady/);

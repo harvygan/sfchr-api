@@ -33,6 +33,8 @@ class RetentionAuthorizationReportDataService
             })
             ->when(!empty($filters['date_from']), fn ($q) => $q->whereDate('rr.created_at', '>=', $filters['date_from']))
             ->when(!empty($filters['date_to']), fn ($q) => $q->whereDate('rr.created_at', '<=', $filters['date_to']))
+            ->when(!empty($filters['branch_id']), fn ($q) => $q->where('e.branch', (int) $filters['branch_id']))
+            ->when(!empty($filters['department_id']), fn ($q) => $q->where('e.dept', (int) $filters['department_id']))
             ->when($keyword !== '', function ($q) use ($keyword) {
                 $q->where(function ($sub) use ($keyword) {
                     $like = "%{$keyword}%";

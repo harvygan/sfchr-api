@@ -5,6 +5,10 @@
     const OT_REQUEST_ROUTES = OT_REQUEST_CFG.routes || {};
     const OT_REQUEST_PERMISSIONS = OT_REQUEST_CFG.permissions || {};
     const OT_REQUEST_CSRF = OT_REQUEST_CFG.csrfToken || '';
+    const OT_FILTER_STATE = window.HrmisFilterState?.create(OT_REQUEST_CFG.permissions?.filterState || {});
+    const scheduleOtFilterReload = window.HrmisFilterState?.createReloadScheduler
+        ? window.HrmisFilterState.createReloadScheduler(() => loadOvertime())
+        : () => loadOvertime();
 
     let overtimeTable = null;
     let loadTimer = null;
@@ -14,6 +18,7 @@
         applyPermissions();
         initDataTable();
         setDefaultDates();
+        restoreFilters();
         bindEvents();
 
         if (OT_REQUEST_PERMISSIONS.view) {
@@ -262,8 +267,23 @@
             debounceLoad();
         });
 
-        $('#filterFrom, #filterTo').on('change', function () {
+        $('#filterFrom, #filterTo').on('change.reportFilters', function () {
+            saveFilters();
             loadOvertime();
+        });
+
+        $('#filterStatus, #filterBranch, #filterDepartment').on('change.reportFilters select2:clear.reportFilters', function () {
+            saveFilters();
+            scheduleOtFilterReload();
+        });
+
+        $('#otResetFilters').on('click', function () {
+            OT_FILTER_STATE?.clear();
+            setDefaultDates();
+            $('#filterDepartment').val('').trigger('change.select2');
+            $('#filterStatus, #filterBranch').val('').trigger('change.select2');
+            saveFilters();
+            scheduleOtFilterReload();
         });
 
         $('#btnPrint').on('click', function () {
@@ -316,6 +336,9 @@
             data: {
                 from: $('#filterFrom').val(),
                 to: $('#filterTo').val(),
+                status: $('#filterStatus').val(),
+                branch: $('#filterBranch').val(),
+                department: $('#filterDepartment').val(),
                 employee: $('#otSearch').val()
             },
             success: function (response) {
@@ -325,6 +348,26 @@
                 console.log('OT REQUEST LIST ERROR:', xhr.status, xhr.responseText);
                 renderTable([]);
             }
+        });
+    }
+
+    function restoreFilters() {
+        const saved = OT_FILTER_STATE?.load() || {};
+        if (saved.from) $('#filterFrom').val(saved.from);
+        if (saved.to) $('#filterTo').val(saved.to);
+        window.HrmisFilterState?.restoreSelectValue('#filterStatus', saved.status);
+        window.HrmisFilterState?.restoreSelectValue('#filterBranch', saved.branch);
+        window.HrmisFilterState?.restoreSelectValue('#filterDepartment', saved.department);
+        if (saved && Object.keys(saved).length) saveFilters();
+    }
+
+    function saveFilters() {
+        OT_FILTER_STATE?.save({
+            from: $('#filterFrom').val() || '',
+            to: $('#filterTo').val() || '',
+            status: $('#filterStatus').val() || '',
+            branch: $('#filterBranch').val() || '',
+            department: $('#filterDepartment').val() || ''
         });
     }
 

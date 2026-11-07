@@ -2,29 +2,39 @@ const CFG = window.pageConfig || {};
 const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
+const LEAVE_FILTER_STATE = window.HrmisFilterState?.create(CFG.permissions?.filterState || {});
+const scheduleLeaveFilterReload = window.HrmisFilterState?.createReloadScheduler
+    ? window.HrmisFilterState.createReloadScheduler(() => loadLeaveList())
+    : () => loadLeaveList();
 
-let dtPending = null;
-let dtApproved = null;
-let dtDisapproved = null;
+let dtLeave = null;
 let leaveActionModalInstance = null;
 
-const LEAVE_TABLE_IDS = ['leavePendingTable', 'leaveApprovedTable', 'leaveDisapprovedTable'];
+const LEAVE_TABLE_IDS = ['leaveTable'];
 
 $(document).ready(function () {
     initLeaveTables();
     initLeaveModal();
+    initLeaveSelects();
     bindLeaveEvents();
     bindResizeEvents();
     applyLeavePermissionUI();
 
-    if (PERMISSIONS.view) {
-        loadActiveLeaveTab();
-    }
+    restoreLeaveFilters();
+    if (PERMISSIONS.view) loadLeaveList();
 });
 
+function initLeaveSelects() {
+    if (!$.fn.select2) return;
+
+    const pageS2 = { width: '100%', dropdownParent: $('#leavepage'), allowClear: true };
+    $('#leaveStatus').select2({ ...pageS2, placeholder: 'All Status' });
+    $('#leaveBranch').select2({ ...pageS2, placeholder: 'All Branches' });
+    $('#leaveDepartment').select2({ ...pageS2, placeholder: 'All Departments' });
+}
+
 function initLeaveTables() {
-    const tableConfig = function (emptyText) {
-        return {
+    dtLeave = $('#leaveTable').DataTable({
             deferRender: true,
             processing: true,
             paging: true,
@@ -36,11 +46,9 @@ function initLeaveTables() {
             scrollX: false,
             dom: dtDom(),
             pageLength: 10,
-            language: {
-                emptyTable: emptyText
-            },
+            language: { emptyTable: 'No leave filing records found.' },
             columnDefs: [
-                { targets: [7], orderable: false, searchable: false, className: 'text-end' }
+                { targets: [8], orderable: false, searchable: false, className: 'text-end' }
             ],
             drawCallback: function () {
                 renderFooter(`#${this.api().table().node().id}`);
@@ -48,15 +56,8 @@ function initLeaveTables() {
             initComplete: function () {
                 renderFooter(`#${this.api().table().node().id}`);
             }
-        };
-    };
-
-    dtPending = $('#leavePendingTable').DataTable(tableConfig('No leave filing records found.'));
-    dtApproved = $('#leaveApprovedTable').DataTable(tableConfig('No approved leave records found.'));
-    dtDisapproved = $('#leaveDisapprovedTable').DataTable(tableConfig('No dis-approved leave records found.'));
-    [dtPending, dtApproved, dtDisapproved].forEach(function (table) {
-        window.LeaveCreditDataTableFooter?.bind(table);
-    });
+        });
+    window.LeaveCreditDataTableFooter?.bind(dtLeave);
 
     adjustVisibleTables();
     renderAllFooters();
@@ -71,20 +72,26 @@ function initLeaveModal() {
 
 function bindLeaveEvents() {
     $('#leaveSearch').on('keyup', function () {
-        const dt = getActiveDT();
-        if (dt) {
-            dt.search(this.value).draw();
-        }
+        if (dtLeave) dtLeave.search(this.value).draw();
     });
 
-    $('#leaveFrom, #leaveTo').on('change', function () {
-        loadActiveLeaveTab();
+    $('#leaveFrom, #leaveTo').on('change.leaveFilters', function () {
+        saveLeaveFilters();
+        loadLeaveList();
     });
 
-    $('#leaveTabs [data-bs-toggle="tab"]').on('shown.bs.tab', function () {
-        adjustVisibleTables();
-        applyTableSearch();
-        loadActiveLeaveTab();
+    $('#leaveStatus, #leaveBranch, #leaveDepartment').on('change.leaveFilters select2:clear.leaveFilters', function () {
+        saveLeaveFilters();
+        scheduleLeaveFilterReload();
+    });
+
+    $('#leaveResetFilters').on('click', function () {
+        LEAVE_FILTER_STATE?.clear();
+        $('#leaveFrom').val(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10));
+        $('#leaveTo').val(new Date().toISOString().slice(0, 10));
+        $('#leaveStatus, #leaveBranch, #leaveDepartment').val('').trigger('change.select2');
+        saveLeaveFilters();
+        scheduleLeaveFilterReload();
     });
 
     $(document).on('click', '.btn-view-leave', function () {
@@ -150,56 +157,25 @@ function adjustVisibleTables() {
 }
 
 function applyTableSearch() {
-    const dt = getActiveDT();
-    if (dt) {
-        dt.search($('#leaveSearch').val() || '').draw();
-    }
+    if (dtLeave) dtLeave.search($('#leaveSearch').val() || '').draw();
 }
 
 function getLeaveFilters() {
     return {
         from: $('#leaveFrom').val(),
-        to: $('#leaveTo').val()
+        to: $('#leaveTo').val(),
+        status: $('#leaveStatus').val() || '',
+        branch: $('#leaveBranch').val() || '',
+        department: $('#leaveDepartment').val() || ''
     };
 }
 
-function getActiveKey() {
-    const active = document.querySelector('#leaveTabs .nav-link.active');
-
-    if (!active) {
-        return 'pending';
-    }
-
-    if (active.id === 'tab-approved') {
-        return 'approved';
-    }
-
-    if (active.id === 'tab-disapproved') {
-        return 'disapproved';
-    }
-
-    return 'pending';
-}
-
 function getActiveDT() {
-    const key = getActiveKey();
-
-    if (key === 'approved') {
-        return dtApproved;
-    }
-
-    if (key === 'disapproved') {
-        return dtDisapproved;
-    }
-
-    return dtPending;
+    return dtLeave;
 }
 
 function getTableApiById(tableId) {
-    if (tableId === 'leavePendingTable') return dtPending;
-    if (tableId === 'leaveApprovedTable') return dtApproved;
-    if (tableId === 'leaveDisapprovedTable') return dtDisapproved;
-    return null;
+    return tableId === 'leaveTable' ? dtLeave : null;
 }
 
 function footerHost(tableId) {
@@ -322,67 +298,42 @@ function renderAllFooters() {
     });
 }
 
-function loadActiveLeaveTab() {
-    const key = getActiveKey();
+function loadLeaveList() {
+    if (!PERMISSIONS.view) return;
 
-    if (key === 'approved') {
-        loadLeaveApproved();
-        return;
-    }
-
-    if (key === 'disapproved') {
-        loadLeaveDisapproved();
-        return;
-    }
-
-    loadLeavePending();
-}
-
-function loadLeavePending() {
     requestAjax({
         method: 'GET',
         url: ROUTES.load,
         data: getLeaveFilters(),
         successCallback: function (res) {
-            populateTable(dtPending, res.data?.list || []);
+            populateTable(dtLeave, res.data?.list || []);
         },
         errorCallback: function (xhr) {
-            dtPending.clear().draw(false);
-            renderFooter('#leavePendingTable');
-            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load pending leave list.', 'error');
+            dtLeave.clear().draw(false);
+            renderFooter('#leaveTable');
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load leave list.', 'error');
         }
     });
 }
 
-function loadLeaveApproved() {
-    requestAjax({
-        method: 'GET',
-        url: ROUTES.approved,
-        data: getLeaveFilters(),
-        successCallback: function (res) {
-            populateTable(dtApproved, res.data?.list || []);
-        },
-        errorCallback: function (xhr) {
-            dtApproved.clear().draw(false);
-            renderFooter('#leaveApprovedTable');
-            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load approved leave list.', 'error');
-        }
-    });
+function restoreLeaveFilters() {
+    const saved = LEAVE_FILTER_STATE?.load() || {};
+    if (saved.from) $('#leaveFrom').val(saved.from);
+    if (saved.to) $('#leaveTo').val(saved.to);
+    window.HrmisFilterState?.restoreSelectValue('#leaveStatus', saved.status);
+    window.HrmisFilterState?.restoreSelectValue('#leaveBranch', saved.branch);
+    window.HrmisFilterState?.restoreSelectValue('#leaveDepartment', saved.department);
+    $('#leaveStatus, #leaveBranch, #leaveDepartment').trigger('change.select2');
+    if (saved && Object.keys(saved).length) saveLeaveFilters();
 }
 
-function loadLeaveDisapproved() {
-    requestAjax({
-        method: 'GET',
-        url: ROUTES.disapproved,
-        data: getLeaveFilters(),
-        successCallback: function (res) {
-            populateTable(dtDisapproved, res.data?.list || []);
-        },
-        errorCallback: function (xhr) {
-            dtDisapproved.clear().draw(false);
-            renderFooter('#leaveDisapprovedTable');
-            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load dis-approved leave list.', 'error');
-        }
+function saveLeaveFilters() {
+    LEAVE_FILTER_STATE?.save({
+        from: $('#leaveFrom').val() || '',
+        to: $('#leaveTo').val() || '',
+        status: $('#leaveStatus').val() || '',
+        branch: $('#leaveBranch').val() || '',
+        department: $('#leaveDepartment').val() || ''
     });
 }
 
@@ -581,7 +532,7 @@ function approveLeave() {
         successCallback: function (res) {
             leaveActionModalInstance.hide();
             Swal.fire('Approved', res.message || 'Leave has been approved.', 'success');
-            loadActiveLeaveTab();
+            loadLeaveList();
         },
         errorCallback: function (xhr) {
             const response = xhr?.responseJSON || {};
@@ -620,7 +571,7 @@ function disapproveLeave() {
         successCallback: function (res) {
             leaveActionModalInstance.hide();
             Swal.fire('Done', res.message || 'Leave has been dis-approved.', 'success');
-            loadActiveLeaveTab();
+            loadLeaveList();
         },
         errorCallback: function (xhr) {
             const message = xhr?.responseJSON?.message

@@ -35,6 +35,7 @@
     #companyLoanAdditionalReviewModal .approval-card-body { padding: 18px; border-top: 1px solid #edf1f5; }
     @media(max-width:575.98px) { #companyLoanAdditionalReviewModal .modal-header,#companyLoanAdditionalReviewModal .modal-body,#companyLoanAdditionalReviewModal .modal-footer,#companyLoanAdditionalRejectModal .modal-header,#companyLoanAdditionalRejectModal .modal-body,#companyLoanAdditionalRejectModal .modal-footer { padding-left: 14px; padding-right: 14px; } #companyLoanAdditionalReviewModal .approval-summary-grid { grid-template-columns: 1fr; } }
 </style>
+<link rel="stylesheet" href="{{ asset('assets/css/shared/utility_filter_grid.css') }}?v={{ filemtime(public_path('assets/css/shared/utility_filter_grid.css')) }}">
 @endpush
 
 <div class="page-section" id="companyLoansPage" role="tabpanel">
@@ -50,7 +51,7 @@
             </div>
         </div>
         <div class="card-body company-loan-page-body">
-            <div class="company-loan-filters" id="companyLoanMainFilters">
+            <div class="company-loan-filters hrmis-utility-filter-grid hrmis-utility-filter-grid--4" id="companyLoanMainFilters">
                 <div class="company-loan-filter-control">
                     <label class="form-label" for="companyLoanFilterStatus">Status</label>
                     <select class="form-select" id="companyLoanFilterStatus" aria-label="Filter by status">
@@ -60,12 +61,42 @@
                         <option value="rejected">Disapproved</option>
                     </select>
                 </div>
+                <div class="company-loan-filter-control">
+                    <label class="form-label" for="companyLoanFilterBranch">Branch</label>
+                    <select class="form-select" id="companyLoanFilterBranch">
+                        <option value="">All Branches</option>
+                        @foreach($branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}</option>@endforeach
+                    </select>
+                </div>
+                <div class="company-loan-filter-control">
+                    <label class="form-label" for="companyLoanFilterDepartment">Department</label>
+                    <select class="form-select" id="companyLoanFilterDepartment">
+                        <option value="">All Departments</option>
+                        @foreach($departments as $department)<option value="{{ $department->id }}">{{ $department->name }}</option>@endforeach
+                    </select>
+                </div>
+                <button type="button" class="btn btn-outline-secondary hrmis-filter-reset" id="companyLoanResetFilters">Reset Filters</button>
                 <p class="company-loan-filter-note mb-0">Approved loans are added to the payroll loan register and deductions begin in the selected month.</p>
             </div>
-            <div class="company-loan-filters d-none" id="companyLoanAdditionalFilters" aria-hidden="true">
+            <div class="company-loan-filters hrmis-utility-filter-grid hrmis-utility-filter-grid--4 d-none" id="companyLoanAdditionalFilters" aria-hidden="true">
                 <div class="company-loan-filter-control"><label class="form-label" for="companyLoanAdditionalStatus">Status</label>
                     <select class="form-select" id="companyLoanAdditionalStatus"><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Disapproved</option><option value="all">All</option></select>
                 </div>
+                <div class="company-loan-filter-control">
+                    <label class="form-label" for="companyLoanAdditionalBranch">Branch</label>
+                    <select class="form-select" id="companyLoanAdditionalBranch">
+                        <option value="">All Branches</option>
+                        @foreach($branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}</option>@endforeach
+                    </select>
+                </div>
+                <div class="company-loan-filter-control">
+                    <label class="form-label" for="companyLoanAdditionalDepartment">Department</label>
+                    <select class="form-select" id="companyLoanAdditionalDepartment">
+                        <option value="">All Departments</option>
+                        @foreach($departments as $department)<option value="{{ $department->id }}">{{ $department->name }}</option>@endforeach
+                    </select>
+                </div>
+                <button type="button" class="btn btn-outline-secondary hrmis-filter-reset" id="companyLoanAdditionalResetFilters">Reset Filters</button>
             </div>
             <ul class="nav nav-tabs cash-advance-tabs" id="companyLoanViewTabs" role="tablist">
                 <li class="nav-item" role="presentation"><button type="button" class="nav-link active" id="companyLoanRequestsTab" role="tab" aria-controls="companyLoanRequestsView" aria-selected="true">Company Loan Requests</button></li>
@@ -274,6 +305,7 @@
 @push('scripts')
 <script>
 window.companyLoanAdminConfig = {
+    filterState: { userId: @json(auth()->id()), context: 'backoffice', pageKey: 'utilities.transaction.company_loans' },
     routes: {
         list: @json(route($companyLoanRoutePrefix . '.list')),
         deductions: @json(route($companyLoanRoutePrefix . '.deductions')),
@@ -299,5 +331,6 @@ window.companyLoanAdminConfig = {
 };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/shared/filter_state.js') }}?v={{ filemtime(public_path('js/shared/filter_state.js')) }}"></script>
 <script src="{{ asset('js/transaction/company_loans.js') }}?v={{ filemtime(public_path('js/transaction/company_loans.js')) }}"></script>
 @endpush

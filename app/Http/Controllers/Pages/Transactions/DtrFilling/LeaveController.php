@@ -6,6 +6,8 @@ namespace App\Http\Controllers\Pages\Transactions\DtrFilling;
 
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
 use App\Models\Leaveconsume;
 use App\Models\LeaveFile;
 use App\Models\Leavehrapp;
@@ -72,7 +74,10 @@ class LeaveController extends Controller
             activity: 'Viewed leave approval page.'
         );
 
-        return view('pages.transaction.dtr_filling.leave');
+        return view('pages.transaction.dtr_filling.leave', [
+            'branches' => ComBranch::query()->orderBy('name')->get(['id', 'name']),
+            'departments' => DepartmentModel::query()->orderBy('name')->get(['id', 'combranch', 'name']),
+        ]);
     }
 
     public function loadPending(Request $request): JsonResponse
@@ -82,7 +87,7 @@ class LeaveController extends Controller
         return response()->json([
             'status' => true,
             'data'   => [
-                'list' => $this->getRows($request, 'pending'),
+                'list' => $this->getRows($request),
             ],
         ]);
     }
@@ -737,15 +742,33 @@ class LeaveController extends Controller
         );
     }
 
-    private function getRows(Request $request, string $type): array
+    private function getRows(Request $request, ?string $type = null): array
     {
         $validated = $request->validate([
-            'from' => ['nullable', 'date'],
-            'to'   => ['nullable', 'date', 'after_or_equal:from'],
+            'from'       => ['nullable', 'date'],
+            'to'         => ['nullable', 'date', 'after_or_equal:from'],
+            'status'     => ['nullable', 'in:pending,approved,disapproved'],
+            'branch'     => ['nullable', 'integer', 'exists:combranch,id'],
+            'department' => ['nullable', 'integer', 'exists:comoffice,id'],
         ]);
 
         $query = LeaveFile::with(['employee'])
-            ->where('apprec', 1);
+            ->when($type === null, function ($query) use ($validated): void {
+                $this->applyUnifiedStatusFilter($query, $validated['status'] ?? null);
+            })
+            ->when($type !== null, function ($query) use ($type): void {
+                // Keep the legacy tab endpoints compatible for existing callers.
+                $query->where('apprec', 1);
+                if ($type === 'pending') {
+                    $query->where(function ($q) {
+                        $q->whereNull('hrrev')->orWhere('hrrev', 0);
+                    });
+                } elseif ($type === 'approved') {
+                    $query->where('hrrev', 1);
+                } elseif ($type === 'disapproved') {
+                    $query->where('hrrev', 2);
+                }
+            });
 
         if (!empty($validated['from'])) {
             $query->whereDate('filingdate', '>=', $validated['from']);
@@ -755,14 +778,15 @@ class LeaveController extends Controller
             $query->whereDate('filingdate', '<=', $validated['to']);
         }
 
-        if ($type === 'pending') {
-            $query->where(function ($q) {
-                $q->whereNull('hrrev')->orWhere('hrrev', 0);
+        if (! empty($validated['branch']) || ! empty($validated['department'])) {
+            $query->whereHas('employee', function ($employeeQuery) use ($validated): void {
+                if (! empty($validated['branch'])) {
+                    $employeeQuery->where('branch', (int) $validated['branch']);
+                }
+                if (! empty($validated['department'])) {
+                    $employeeQuery->where('dept', (int) $validated['department']);
+                }
             });
-        } elseif ($type === 'approved') {
-            $query->where('hrrev', 1);
-        } elseif ($type === 'disapproved') {
-            $query->where('hrrev', 2);
         }
 
         return $query->orderByDesc('id')
@@ -784,13 +808,46 @@ class LeaveController extends Controller
             ->all();
     }
 
+    private function applyUnifiedStatusFilter($query, ?string $status): void
+    {
+        if ($status === null || $status === '') {
+            return;
+        }
+
+        if ($status === 'pending') {
+            $query->where(function ($statusQuery): void {
+                $statusQuery
+                    ->where(function ($apprecQuery): void {
+                        $apprecQuery->whereNull('apprec')->orWhere('apprec', 0);
+                    })
+                    ->orWhere(function ($finalQuery): void {
+                        $finalQuery->where('apprec', 1)->where(function ($hrQuery): void {
+                            $hrQuery->whereNull('hrrev')->orWhere('hrrev', 0);
+                        });
+                    });
+            });
+
+            return;
+        }
+
+        if ($status === 'approved') {
+            $query->where('apprec', 1)->where('hrrev', 1);
+
+            return;
+        }
+
+        $query->where(function ($statusQuery): void {
+            $statusQuery->where('apprec', 2)->orWhere('hrrev', 2);
+        });
+    }
+
     private function resolveFinalStatus(LeaveFile $leave): string
     {
-        if ((int) ($leave->hrrev ?? 0) === 2) {
+        if ((int) ($leave->apprec ?? 0) === 2 || (int) ($leave->hrrev ?? 0) === 2) {
             return 'DISAPPROVED';
         }
 
-        if ((int) ($leave->hrrev ?? 0) === 1) {
+        if ((int) ($leave->apprec ?? 0) === 1 && (int) ($leave->hrrev ?? 0) === 1) {
             return 'APPROVED';
         }
 

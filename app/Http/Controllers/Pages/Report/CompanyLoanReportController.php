@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Pages\Report;
 use App\Http\Controllers\Controller;
 use App\Models\CompanyLoanRequest;
 use App\Services\CompanyLoanPrintService;
+use App\Support\OrganizationFilterOptions;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ class CompanyLoanReportController extends Controller
 
     public function index(): View
     {
-        return view('pages.report.company_loans');
+        return view('pages.report.company_loans', OrganizationFilterOptions::viewData());
     }
 
     public function list(Request $request): JsonResponse
@@ -32,10 +33,13 @@ class CompanyLoanReportController extends Controller
             'status' => ['nullable', 'in:all,pending_department,pending_hr,approved,rejected'],
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date'],
+            ...OrganizationFilterOptions::rules(),
         ]);
 
-        $rows = CompanyLoanRequest::query()
-            ->with(['employee', 'departmentApprover'])
+        $rows = OrganizationFilterOptions::applyToEmployeeRelation(
+            CompanyLoanRequest::query()->with(['employee', 'departmentApprover']),
+            $filters,
+        )
             ->when(filled($filters['date_from'] ?? null), fn ($query) => $query->whereDate('created_at', '>=', $filters['date_from']))
             ->when(filled($filters['date_to'] ?? null), fn ($query) => $query->whereDate('created_at', '<=', $filters['date_to']))
             ->when(($filters['status'] ?? 'all') !== 'all', function ($query) use ($filters): void {

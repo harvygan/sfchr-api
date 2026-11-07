@@ -46,7 +46,13 @@
 
     #companyLoanReportPage .companyLoan-report-filter-grid {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 260px));
+        grid-template-columns:
+            minmax(145px, .85fr)
+            minmax(130px, .8fr)
+            minmax(130px, .8fr)
+            minmax(175px, 1.05fr)
+            minmax(195px, 1.2fr)
+            max-content;
         align-items: end;
         gap: .85rem 1rem;
         justify-content: start;
@@ -320,6 +326,12 @@
         background: #f8fafc;
     }
 
+    @media (max-width: 1399.98px) {
+        #companyLoanReportPage .companyLoan-report-filter-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+
     @media (max-width: 991.98px) {
         #companyLoanReportPage .companyLoan-report-filter-grid {
             grid-template-columns: repeat(2, minmax(0, 260px));
@@ -355,6 +367,7 @@
         }
     }
 </style>
+<link rel="stylesheet" href="{{ asset('assets/css/shared/utility_filter_grid.css') }}?v={{ filemtime(public_path('assets/css/shared/utility_filter_grid.css')) }}">
 @endpush
 
 @section('content')
@@ -377,7 +390,7 @@
 
         <div class="card-body p-3">
             <div class="companyLoan-report-filters">
-                <div class="companyLoan-report-filter-grid">
+                <div class="companyLoan-report-filter-grid hrmis-utility-filter-grid hrmis-utility-filter-grid--6">
                     <div class="companyLoan-report-filter-field">
                         <label class="form-label fw-semibold mb-1" for="companyLoanReportStatus">Status</label>
                         <select class="form-select companyLoan-report-filter-select2" id="companyLoanReportStatus">
@@ -395,6 +408,23 @@
                     <div class="companyLoan-report-filter-field">
                         <label class="form-label fw-semibold mb-1" for="companyLoanReportTo">Date To</label>
                         <input type="date" class="form-control" id="companyLoanReportTo">
+                    </div>
+                    <div class="companyLoan-report-filter-field">
+                        <label class="form-label fw-semibold mb-1" for="companyLoanReportBranch">Branch</label>
+                        <select class="form-select companyLoan-report-filter-select2" id="companyLoanReportBranch">
+                            <option value="">All Branches</option>
+                            @foreach($branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}</option>@endforeach
+                        </select>
+                    </div>
+                    <div class="companyLoan-report-filter-field">
+                        <label class="form-label fw-semibold mb-1" for="companyLoanReportDepartment">Department</label>
+                        <select class="form-select companyLoan-report-filter-select2" id="companyLoanReportDepartment">
+                            <option value="">All Departments</option>
+                            @foreach($departments as $department)<option value="{{ $department->id }}">{{ $department->name }}</option>@endforeach
+                        </select>
+                    </div>
+                    <div class="companyLoan-report-filter-field d-flex align-items-end">
+                        <button type="button" class="btn btn-outline-secondary hrmis-filter-reset" id="companyLoanReportResetFilters">Reset Filters</button>
                     </div>
                 </div>
             </div>
@@ -441,10 +471,12 @@ window.companyLoanPrintConfig = {
         print: @json(auth()->user()?->can('company loans print') ?? false),
         managePrintSettings: @json(auth()->user()?->can('company loans print settings manage') ?? false)
     },
+    filterState: { userId: @json(auth()->id()), context: 'backoffice', pageKey: 'utilities.employee.company_loans' },
     csrfToken: @json(csrf_token())
 };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/shared/filter_state.js') }}?v={{ filemtime(public_path('js/shared/filter_state.js')) }}"></script>
 <script src="{{ asset('js/report/company_loans.js') }}?v={{ filemtime(public_path('js/report/company_loans.js')) }}"></script>
 <script src="{{ asset('js/company_loan/company_loan_print.js') }}?v={{ filemtime(public_path('js/company_loan/company_loan_print.js')) }}"></script>
 @endpush

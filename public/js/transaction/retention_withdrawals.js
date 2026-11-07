@@ -1,5 +1,6 @@
 const CFG = window.pageConfig || {};
 const ROUTES = CFG.routes || {};
+const RETENTION_WITHDRAWAL_FILTER_STATE = window.HrmisFilterState?.create(CFG.filterState || {});
 const CSRF = CFG.csrfToken || '';
 let retentionWithdrawalsTable = null;
 
@@ -75,7 +76,15 @@ function initFilters() {
     $('#retentionStatus').select2({
         width: '100%',
         minimumResultsForSearch: Infinity,
-        dropdownAutoWidth: false
+        dropdownAutoWidth: false,
+        allowClear: true,
+        placeholder: 'All'
+    });
+    $('#retentionBranch, #retentionDepartment').select2({
+        width: '100%',
+        minimumResultsForSearch: Infinity,
+        allowClear: true,
+        placeholder: function () { return $(this).find('option:first').text(); }
     });
 }
 
@@ -84,8 +93,30 @@ function filters() {
         status: $('#retentionStatus').val(),
         employee: $('#retentionEmployeeSearch').val(),
         date_from: $('#retentionDateFrom').val(),
-        date_to: $('#retentionDateTo').val()
+        date_to: $('#retentionDateTo').val(),
+        branch_id: $('#retentionBranch').val() || '',
+        department_id: $('#retentionDepartment').val() || ''
     };
+}
+
+function saveRetentionWithdrawalFilterState() {
+    RETENTION_WITHDRAWAL_FILTER_STATE?.save({
+        status: $('#retentionStatus').val() || 'all',
+        date_from: $('#retentionDateFrom').val() || '',
+        date_to: $('#retentionDateTo').val() || '',
+        branch_id: $('#retentionBranch').val() || '',
+        department_id: $('#retentionDepartment').val() || ''
+    });
+}
+
+function restoreRetentionWithdrawalFilterState() {
+    const saved = RETENTION_WITHDRAWAL_FILTER_STATE?.load() || {};
+    if (saved.date_from !== undefined) $('#retentionDateFrom').val(saved.date_from);
+    if (saved.date_to !== undefined) $('#retentionDateTo').val(saved.date_to);
+    window.HrmisFilterState?.restoreSelectValue('#retentionStatus', saved.status || 'all');
+    window.HrmisFilterState?.restoreSelectValue('#retentionBranch', saved.branch_id);
+    window.HrmisFilterState?.restoreSelectValue('#retentionDepartment', saved.department_id);
+    $('#retentionStatus, #retentionBranch, #retentionDepartment').trigger('change.select2');
 }
 
 function actionButtons(row, inModal = false) {
@@ -296,9 +327,28 @@ function postAction(route, successTitle) {
 $(function () {
     initTable();
     initFilters();
+    const defaultDateFrom = $('#retentionDateFrom').val() || '';
+    const defaultDateTo = $('#retentionDateTo').val() || '';
+    restoreRetentionWithdrawalFilterState();
     loadRows();
 
-    $('#retentionStatus, #retentionDateFrom, #retentionDateTo').on('change', loadRows);
+    const scheduleLoad = window.HrmisFilterState?.createReloadScheduler
+        ? window.HrmisFilterState.createReloadScheduler(function () { saveRetentionWithdrawalFilterState(); loadRows(); })
+        : function () { saveRetentionWithdrawalFilterState(); loadRows(); };
+    $('#retentionStatus, #retentionDateFrom, #retentionDateTo, #retentionBranch, #retentionDepartment').on('change', scheduleLoad);
+    $('#retentionStatus, #retentionBranch, #retentionDepartment').on('select2:clear', function () {
+        $(this).val(this.id === 'retentionStatus' ? 'all' : '').trigger('change.select2');
+        scheduleLoad();
+    });
+    $('#retentionResetFilters').on('click', function () {
+        $('#retentionStatus').val('all');
+        $('#retentionDateFrom').val(defaultDateFrom);
+        $('#retentionDateTo').val(defaultDateTo);
+        $('#retentionBranch, #retentionDepartment').val('');
+        $('#retentionStatus, #retentionBranch, #retentionDepartment').trigger('change.select2');
+        RETENTION_WITHDRAWAL_FILTER_STATE?.clear();
+        scheduleLoad();
+    });
     $('#retentionEmployeeSearch').on('keyup', function () {
         clearTimeout(this.searchTimer);
         this.searchTimer = setTimeout(loadRows, 300);

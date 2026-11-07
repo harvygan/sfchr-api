@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Pages\Report\DtrFilling;
 use App\Http\Controllers\Controller;
 use App\Services\System\ActivityLogger;
 use App\Models\ComBranch;
+use App\Models\DepartmentModel;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -31,7 +32,10 @@ class DtrFillingOvertimeRequestController extends Controller
             activity: 'Viewed overtime request report page for filed overtime requests.'
         );
 
-        return view('pages.report.DTRFilling.OverTimeRequest', ['branches' => ComBranch::orderBy('name')->get()]);
+        return view('pages.report.DTRFilling.OverTimeRequest', [
+            'branches' => ComBranch::orderBy('name')->get(['id', 'name']),
+            'departments' => DepartmentModel::orderBy('name')->get(['id', 'combranch', 'name']),
+        ]);
     }
 
     public function list(Request $request): JsonResponse
@@ -40,7 +44,10 @@ class DtrFillingOvertimeRequestController extends Controller
 
         $validated = $request->validate([
             'from'     => ['nullable', 'date'],
-            'to'       => ['nullable', 'date'],
+            'to'       => ['nullable', 'date', 'after_or_equal:from'],
+            'status'   => ['nullable', 'in:department_approver,selected_approver,approved,deleted'],
+            'branch'   => ['nullable', 'integer', 'exists:combranch,id'],
+            'department' => ['nullable', 'integer', 'exists:comoffice,id'],
             'employee' => ['nullable', 'string'],
         ]);
 
@@ -53,7 +60,7 @@ class DtrFillingOvertimeRequestController extends Controller
                 ->leftJoin('employee as e', 'e.id', '=', 'ot.emid')
                 ->leftJoin('employee as approver', 'approver.id', '=', 'ot.appro');
 
-            $this->applyFilters($query, $fromDate, $toDate, $employeeKeyword);
+            $this->applyFilters($query, $fromDate, $toDate, $employeeKeyword, $validated['status'] ?? null, $validated['branch'] ?? null, $validated['department'] ?? null);
 
             $rows = $query
                 ->select(
@@ -67,6 +74,9 @@ class DtrFillingOvertimeRequestController extends Controller
                     'e.fname',
                     'e.mname',
                     'e.lname',
+                    'ot.delclaim',
+                    'ot.appreq',
+                    'ot.department_approver_source',
                     'approver.fname as approver_fname',
                     'approver.mname as approver_mname',
                     'approver.lname as approver_lname'
@@ -93,6 +103,7 @@ class DtrFillingOvertimeRequestController extends Controller
                         $row->approver_mname ?? null,
                         $row->approver_lname ?? null
                     ),
+                    'status'         => $this->resolveStatus((int) ($row->delclaim ?? 0), (int) ($row->appreq ?? 0), $row->department_approver_source),
                 ];
             })->values();
 
@@ -111,7 +122,7 @@ class DtrFillingOvertimeRequestController extends Controller
         }
     }
 
-    private function applyFilters(Builder $query, ?string $fromDate, ?string $toDate, string $employeeKeyword): void
+    private function applyFilters(Builder $query, ?string $fromDate, ?string $toDate, string $employeeKeyword, ?string $status, $branch, $department): void
     {
         if (!empty($fromDate)) {
             $query->whereDate('ot.datefiling', '>=', $fromDate);
@@ -119,6 +130,24 @@ class DtrFillingOvertimeRequestController extends Controller
 
         if (!empty($toDate)) {
             $query->whereDate('ot.datefiling', '<=', $toDate);
+        }
+
+        if ($branch !== null && $branch !== '') {
+            $query->where('e.branch', (int) $branch);
+        }
+
+        if ($department !== null && $department !== '') {
+            $query->where('e.dept', (int) $department);
+        }
+
+        if ($status) {
+            match ($status) {
+                'deleted' => $query->where('ot.delclaim', '1'),
+                'approved' => $this->whereNotOne($query, 'ot.delclaim')->where('ot.appreq', '1'),
+                'department_approver' => $this->whereNotOne($this->whereNotOne($query, 'ot.delclaim'), 'ot.appreq')->whereNotNull('ot.department_approver_source'),
+                'selected_approver' => $this->whereNotOne($this->whereNotOne($query, 'ot.delclaim'), 'ot.appreq')->whereNull('ot.department_approver_source'),
+                default => null,
+            };
         }
 
         if ($employeeKeyword !== '') {
@@ -140,6 +169,22 @@ class DtrFillingOvertimeRequestController extends Controller
                 }
             });
         }
+    }
+
+    private function resolveStatus(int $deleted, int $approved, $departmentApproverSource): string
+    {
+        if ($deleted === 1) return 'Deleted';
+        if ($approved === 1) return 'Approved';
+        return $departmentApproverSource !== null
+            ? 'For approval of Department Approver'
+            : 'For approval of selected approver';
+    }
+
+    private function whereNotOne(Builder $query, string $column): Builder
+    {
+        return $query->where(function ($valueQuery) use ($column): void {
+            $valueQuery->whereNull($column)->orWhere($column, '!=', '1');
+        });
     }
 
     private function formatEmployeeName(?string $fname, ?string $mname, ?string $lname, $emid): string

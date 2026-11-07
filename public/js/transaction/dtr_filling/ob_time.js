@@ -2,6 +2,10 @@ const CFG = window.pageConfig || {};
 const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
+const OB_FILTER_STATE = window.HrmisFilterState?.create(CFG.permissions?.filterState || {});
+const scheduleObFilterReload = window.HrmisFilterState?.createReloadScheduler
+    ? window.HrmisFilterState.createReloadScheduler(() => loadObTime())
+    : () => loadObTime();
 
 let obTable = null;
 let employeeTable = null;
@@ -25,6 +29,7 @@ $(document).ready(function () {
     initModals();
     initTables();
     initSelect2();
+    restoreObFilterState();
     bindEvents();
     bindResizeEvents();
     applyPermissionUI();
@@ -163,11 +168,23 @@ function bindEvents() {
     });
 
     $('#obFrom, #obTo').on('change', function () {
+        saveObFilterState();
         loadObTime();
     });
 
-    $('#obStatus, #obBranch, #obDepartment').on('change', function () {
-        renderObRows(applyObFilters(obRows));
+    $('#obStatus, #obBranch, #obDepartment').on('change.obFilters select2:clear.obFilters', function () {
+        saveObFilterState();
+        scheduleObFilterReload();
+    });
+
+    $('#obResetFilters').on('click', function () {
+        OB_FILTER_STATE?.clear();
+        $('#obFrom').val(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10));
+        $('#obTo').val(new Date().toISOString().slice(0, 10));
+        $('#obStatus, #obBranch').val('').trigger('change.select2');
+        $('#obDepartment').val('').trigger('change.select2');
+        saveObFilterState();
+        scheduleObFilterReload();
     });
 
     $('#ob_date_from, #ob_date_to').on('change', function () {
@@ -516,25 +533,48 @@ function renderAllFooters() {
 }
 
 function loadObTime() {
+    saveObFilterState();
     requestAjax({
         method: 'GET',
         url: ROUTES.load,
         data: {
             from: $('#obFrom').val(),
-            to: $('#obTo').val()
+            to: $('#obTo').val(),
+            status: $('#obStatus').val() || '',
+            branch: $('#obBranch').val() || '',
+            department: $('#obDepartment').val() || ''
         },
         successCallback: function (res) {
             obRows = res.data?.list || [];
-            hydrateObFilters(obRows);
-            renderObRows(applyObFilters(obRows));
+            renderObRows(obRows);
         },
         errorCallback: function (xhr) {
             obRows = [];
-            hydrateObFilters([]);
             obTable.clear().draw(false);
             renderFooter('#obTable');
             Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load official business list.', 'error');
         }
+    });
+}
+
+function restoreObFilterState() {
+    const saved = OB_FILTER_STATE?.load() || {};
+    if (saved.from) $('#obFrom').val(saved.from);
+    if (saved.to) $('#obTo').val(saved.to);
+    window.HrmisFilterState?.restoreSelectValue('#obStatus', saved.status);
+    window.HrmisFilterState?.restoreSelectValue('#obBranch', saved.branch);
+    window.HrmisFilterState?.restoreSelectValue('#obDepartment', saved.department);
+    $('#obStatus, #obBranch, #obDepartment').trigger('change.select2');
+    if (saved && Object.keys(saved).length) saveObFilterState();
+}
+
+function saveObFilterState() {
+    OB_FILTER_STATE?.save({
+        from: $('#obFrom').val() || '',
+        to: $('#obTo').val() || '',
+        status: $('#obStatus').val() || '',
+        branch: $('#obBranch').val() || '',
+        department: $('#obDepartment').val() || ''
     });
 }
 

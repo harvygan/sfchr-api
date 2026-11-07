@@ -63,6 +63,9 @@
                         <label class="form-label mb-1" for="obBranch">Branch</label>
                         <select id="obBranch" class="form-select">
                             <option value="">All Branches</option>
+                            @foreach(($branches ?? []) as $branch)
+                                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+                            @endforeach
                         </select>
                     </div>
 
@@ -70,7 +73,14 @@
                         <label class="form-label mb-1" for="obDepartment">Department</label>
                         <select id="obDepartment" class="form-select">
                             <option value="">All Departments</option>
+                            @foreach(($departments ?? []) as $department)
+                                <option value="{{ $department->id }}">{{ $department->name }}</option>
+                            @endforeach
                         </select>
+                    </div>
+
+                    <div class="filter-item d-flex align-items-end">
+                        <button type="button" class="btn btn-outline-secondary w-100" id="obResetFilters">Reset Filters</button>
                     </div>
 
                 </div>
@@ -369,10 +379,12 @@ window.pageConfig = {
         delete: @json(auth()->user()?->can('deleteBatch transaction official business') ?? false),
         print: @json(auth()->user()?->can('transaction official business') ?? false),
         approveOb: @json(auth()->user()?->can('employee approval official business') ?? false),
-        managePrintSettings: @json(auth()->user()?->can('employee official business print settings manage') ?? false)
+        managePrintSettings: @json(auth()->user()?->can('employee official business print settings manage') ?? false),
+        filterState: { userId: @json(auth()->id()), context: 'backoffice', pageKey: 'dtr.ob_time' }
     }
 };
 </script>
+<script src="{{ asset('js/shared/filter_state.js') }}?v={{ filemtime(public_path('js/shared/filter_state.js')) }}"></script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/transaction/dtr_filling/ob_time.js') }}?v={{ filemtime(public_path('js/transaction/dtr_filling/ob_time.js')) }}"></script>
 <script src="{{ asset('js/official_business/official_business_print.js') }}"></script>

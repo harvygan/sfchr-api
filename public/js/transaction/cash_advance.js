@@ -2,6 +2,7 @@ const CFG = window.pageConfig || {};
 const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
+const CASH_ADVANCE_FILTER_STATE = window.HrmisFilterState?.create(CFG.filterState || {});
 let adminCashAdvanceTable = null;
 let selectedRequest = null;
 let additionalRequestTable = null;
@@ -51,12 +52,15 @@ function initSelect2() {
         });
     }
 
-    if (!$('#additionalRequestStatus').hasClass('select2-hidden-accessible')) {
-        $('#additionalRequestStatus').select2({
-            width: '100%',
-            minimumResultsForSearch: Infinity
-        });
-    }
+    $('#adminCashAdvanceBranch, #adminCashAdvanceDepartment').each(function () {
+        if (!$(this).hasClass('select2-hidden-accessible')) {
+            $(this).select2({
+                ...base,
+                placeholder: $(this).find('option:first').text(),
+                allowClear: true
+            });
+        }
+    });
 
     if (!$('#cashAdvanceDeductionId').hasClass('select2-hidden-accessible')) {
         $('#cashAdvanceDeductionId').select2({
@@ -369,13 +373,16 @@ function adjustVisibleTable() {
     }, 0);
 }
 
-function setCashAdvanceView(viewName) {
-    activeCashAdvanceView = viewName === 'additional_deductions' ? 'additional_deductions' : 'cash_advances';
+function setCashAdvanceView(viewName, options = {}) {
+    const nextView = viewName === 'additional_deductions' ? 'additional_deductions' : 'cash_advances';
+    if (options.captureCurrent !== false && cashAdvanceFilterState && nextView !== activeCashAdvanceView) {
+        saveCashAdvanceFilterState();
+    }
+
+    activeCashAdvanceView = nextView;
     const additional = activeCashAdvanceView === 'additional_deductions';
     $('#cashAdvanceManagementView').toggleClass('d-none', additional).attr('aria-hidden', String(additional));
     $('#additionalDeductionRequestsView').toggleClass('d-none', !additional).attr('aria-hidden', String(!additional));
-    $('#cashAdvanceMainFilters').toggleClass('d-none', additional).attr('aria-hidden', String(additional));
-    $('#additionalDeductionFilters').toggleClass('d-none', !additional).attr('aria-hidden', String(!additional));
     $('#cashAdvanceMainOnlyControls').toggleClass('d-none', additional);
     $('#cashAdvanceAdditionalOnlyControls').toggleClass('d-none', !additional);
     $('#cashAdvanceManagementTab')
@@ -384,6 +391,8 @@ function setCashAdvanceView(viewName) {
     $('#additionalDeductionTab')
         .toggleClass('active', additional)
         .attr('aria-selected', String(additional));
+    const tabState = cashAdvanceFilterState?.[activeCashAdvanceView] || { status: defaultStatusFor(activeCashAdvanceView) };
+    renderStatusOptions(activeCashAdvanceView, tabState.status);
     $('#cashAdvancePageSubtitle').text(additional
         ? 'Review and process employee requests for increased recurring deductions.'
         : 'Review employee requests and configure amortization before approval.');
@@ -444,13 +453,135 @@ function actionButtons(row) {
     return `<div class="text-end d-flex justify-content-end gap-1">${buttons.join('')}</div>`;
 }
 
+const CASH_ADVANCE_STATUS_OPTIONS = {
+    cash_advances: [
+        { value: '', label: 'All' },
+        { value: 'pending', label: 'Pending' },
+        { value: 'approved', label: 'Approved' },
+        { value: 'ongoing', label: 'Ongoing' },
+        { value: 'fully_paid', label: 'Fully Paid' },
+        { value: 'rejected', label: 'Disapproved' }
+    ],
+    additional_deductions: [
+        { value: 'pending', label: 'Pending' },
+        { value: 'approved', label: 'Approved' },
+        { value: 'rejected', label: 'Disapproved' },
+        { value: 'all', label: 'All' }
+    ]
+};
+
+const CASH_ADVANCE_DEFAULT_STATUS = {
+    cash_advances: '',
+    additional_deductions: 'pending'
+};
+
+let cashAdvanceFilterState = null;
+
+function statusOptionsFor(viewName) {
+    return CASH_ADVANCE_STATUS_OPTIONS[viewName] || CASH_ADVANCE_STATUS_OPTIONS.cash_advances;
+}
+
+function defaultStatusFor(viewName) {
+    return CASH_ADVANCE_DEFAULT_STATUS[viewName] ?? '';
+}
+
+function normalizeStatusFor(viewName, value) {
+    const candidate = value === null || value === undefined ? '' : String(value);
+    return statusOptionsFor(viewName).some(option => option.value === candidate)
+        ? candidate
+        : defaultStatusFor(viewName);
+}
+
+function defaultCashAdvanceFilterState(activeTab = 'cash_advances') {
+    return {
+        active_tab: activeTab === 'additional_deductions' ? 'additional_deductions' : 'cash_advances',
+        shared: { date_from: '', date_to: '', branch_id: '', department_id: '' },
+        cash_advances: { status: defaultStatusFor('cash_advances') },
+        additional_deductions: { status: defaultStatusFor('additional_deductions') }
+    };
+}
+
+function normalizeCashAdvanceFilterState(saved) {
+    const raw = saved && typeof saved === 'object' ? saved : {};
+    const shared = raw.shared && typeof raw.shared === 'object' ? raw.shared : raw;
+    const main = raw.cash_advances && typeof raw.cash_advances === 'object' ? raw.cash_advances : {};
+    const additional = raw.additional_deductions && typeof raw.additional_deductions === 'object' ? raw.additional_deductions : {};
+    const state = defaultCashAdvanceFilterState(raw.active_tab);
+
+    state.shared = {
+        date_from: shared.date_from || '',
+        date_to: shared.date_to || '',
+        branch_id: shared.branch_id || '',
+        department_id: shared.department_id || ''
+    };
+    state.cash_advances.status = normalizeStatusFor('cash_advances', main.status ?? raw.status);
+    state.additional_deductions.status = normalizeStatusFor('additional_deductions', additional.status ?? raw.additional_status);
+
+    return state;
+}
+
+function renderStatusOptions(viewName, value) {
+    const selected = normalizeStatusFor(viewName, value);
+    const $status = $('#adminCashAdvanceStatus');
+
+    $status.html(statusOptionsFor(viewName).map(option =>
+        `<option value="${escapeHtml(option.value)}">${escapeHtml(option.label)}</option>`
+    ).join(''));
+    $status.val(selected);
+    if ($status.hasClass('select2-hidden-accessible')) {
+        $status.trigger('change.select2');
+    }
+
+    return selected;
+}
+
+function rememberVisibleCashAdvanceFilters() {
+    if (!cashAdvanceFilterState) return;
+
+    cashAdvanceFilterState.shared = {
+        date_from: $('#adminCashAdvanceDateFrom').val() || '',
+        date_to: $('#adminCashAdvanceDateTo').val() || '',
+        branch_id: $('#adminCashAdvanceBranch').val() || '',
+        department_id: $('#adminCashAdvanceDepartment').val() || ''
+    };
+
+    const tabState = activeCashAdvanceView === 'additional_deductions'
+        ? cashAdvanceFilterState.additional_deductions
+        : cashAdvanceFilterState.cash_advances;
+    tabState.status = normalizeStatusFor(activeCashAdvanceView, $('#adminCashAdvanceStatus').val());
+    cashAdvanceFilterState.active_tab = activeCashAdvanceView;
+}
+
+function saveCashAdvanceFilterState() {
+    rememberVisibleCashAdvanceFilters();
+    CASH_ADVANCE_FILTER_STATE?.save(cashAdvanceFilterState || defaultCashAdvanceFilterState(activeCashAdvanceView));
+}
+
+function restoreCashAdvanceFilterState() {
+    cashAdvanceFilterState = normalizeCashAdvanceFilterState(CASH_ADVANCE_FILTER_STATE?.load());
+    const shared = cashAdvanceFilterState.shared;
+
+    $('#adminCashAdvanceDateFrom').val(shared.date_from);
+    $('#adminCashAdvanceDateTo').val(shared.date_to);
+    window.HrmisFilterState?.restoreSelectValue('#adminCashAdvanceBranch', shared.branch_id);
+    window.HrmisFilterState?.restoreSelectValue('#adminCashAdvanceDepartment', shared.department_id);
+
+    return cashAdvanceFilterState.active_tab;
+}
+
 function filters() {
     return {
         status: $('#adminCashAdvanceStatus').val() || 'all',
-        date_from: $('#adminCashAdvanceDateFrom').val(),
-        date_to: $('#adminCashAdvanceDateTo').val()
+        date_from: $('#adminCashAdvanceDateFrom').val() || '',
+        date_to: $('#adminCashAdvanceDateTo').val() || '',
+        branch_id: $('#adminCashAdvanceBranch').val() || '',
+        department_id: $('#adminCashAdvanceDepartment').val() || ''
     };
 }
+
+const scheduleCashAdvanceFilterReload = window.HrmisFilterState?.createReloadScheduler
+    ? window.HrmisFilterState.createReloadScheduler(() => { saveCashAdvanceFilterState(); loadActiveCashAdvanceView(); })
+    : () => { saveCashAdvanceFilterState(); loadActiveCashAdvanceView(); };
 
 function loadRows() {
     $.get(ROUTES.list, filters(), function (response) {
@@ -483,15 +614,25 @@ function loadDeductions() {
 }
 
 function loadAdditionalRequests() {
-    $.get(ROUTES.additionalRequests, { status: $('#additionalRequestStatus').val() || 'pending' }, function (response) {
+    const activeFilters = filters();
+    $.get(ROUTES.additionalRequests, activeFilters, function (response) {
         const rows = response.data || [];
         initAdditionalRequestTable();
-        const status = $('#additionalRequestStatus').val() || 'pending';
+        const status = activeFilters.status || 'pending';
         additionalRequestTable.settings()[0].oLanguage.sEmptyTable = status === 'pending' ? 'No pending additional deduction requests.' : 'No additional deduction requests found.';
         additionalRequestTable.clear();
         rows.forEach((row, index) => additionalRequestTable.row.add([index + 1, `#${row.id}`, escapeHtml(row.employee_name || `Employee #${row.employee_id}`), `#${row.cash_advance_id || '-'}`, `#${row.charge_id || '-'}`, money(row.approved_cash_advance_amount), money(row.remaining_balance), money(row.base_deduction), money(row.current_additional_recurring_deduction), money(row.requested_amount), escapeHtml(row.requested_effective_cutoff_label || row.requested_effective_date || ''), badge(row.status), escapeHtml(row.requested_at || ''), row.status === 'pending' ? `<button type="button" class="btn btn-sm btn-outline-primary btn-review-additional" data-id="${row.id}" data-amount="${row.requested_amount}" data-cutoff-label="${escapeHtml(row.requested_effective_cutoff_label || row.requested_effective_date || '')}" data-name="${escapeHtml(row.employee_name || '')}" data-reason="${escapeHtml(row.employee_reason || '')}">Review</button>` : '']));
         additionalRequestTable.draw();
     }).fail(xhr => validationError(xhr, 'Failed to load additional deduction requests.'));
+}
+
+function loadActiveCashAdvanceView() {
+    if (activeCashAdvanceView === 'additional_deductions') {
+        loadAdditionalRequests();
+        return;
+    }
+
+    loadRows();
 }
 
 function openAdditionalReview(button) {
@@ -1039,17 +1180,40 @@ $(function () {
     initSelect2();
     initAdditionalRequestTable();
     loadDeductions();
-    loadRows();
-    loadAdditionalRequests();
-    setCashAdvanceView('cash_advances');
+    const initialView = restoreCashAdvanceFilterState();
+    setCashAdvanceView(initialView, { captureCurrent: false });
+    loadActiveCashAdvanceView();
 
-    $('#adminCashAdvanceStatus, #adminCashAdvanceDateFrom, #adminCashAdvanceDateTo').on('change', loadRows);
-    $('#additionalRequestStatus').on('change', loadAdditionalRequests);
+    $('#adminCashAdvanceStatus, #adminCashAdvanceDateFrom, #adminCashAdvanceDateTo, #adminCashAdvanceBranch, #adminCashAdvanceDepartment').on('change', scheduleCashAdvanceFilterReload);
+    $('#adminCashAdvanceStatus, #adminCashAdvanceBranch, #adminCashAdvanceDepartment').on('select2:clear', function () {
+        const defaultValue = this.id === 'adminCashAdvanceStatus'
+            ? (activeCashAdvanceView === 'additional_deductions' ? 'all' : '')
+            : '';
+        const $control = $(this);
+        $control.val(defaultValue).trigger('change.select2');
+        if ($control.hasClass('select2-hidden-accessible')) {
+            window.setTimeout(() => $control.select2('close'), 0);
+        }
+        scheduleCashAdvanceFilterReload();
+    });
+    $('#adminCashAdvanceResetFilters').on('click', function () {
+        $('#adminCashAdvanceStatus, #adminCashAdvanceDateFrom, #adminCashAdvanceDateTo, #adminCashAdvanceBranch, #adminCashAdvanceDepartment').val('');
+        cashAdvanceFilterState = defaultCashAdvanceFilterState(activeCashAdvanceView);
+        renderStatusOptions(activeCashAdvanceView, defaultStatusFor(activeCashAdvanceView));
+        $('#adminCashAdvanceBranch, #adminCashAdvanceDepartment').trigger('change.select2');
+        CASH_ADVANCE_FILTER_STATE?.clear();
+        saveCashAdvanceFilterState();
+        loadActiveCashAdvanceView();
+    });
     $('#cashAdvanceManagementTab').on('click', function () {
         setCashAdvanceView('cash_advances');
+        saveCashAdvanceFilterState();
+        loadActiveCashAdvanceView();
     });
     $('#additionalDeductionTab').on('click', function () {
         setCashAdvanceView('additional_deductions');
+        saveCashAdvanceFilterState();
+        loadActiveCashAdvanceView();
     });
     $('#approvedAmount, #cashAdvanceEndMonth, #cashAdvanceEndCutoff').on('input change', amortizationPreview);
     $('#cashAdvancePayrollType').on('change', function () {

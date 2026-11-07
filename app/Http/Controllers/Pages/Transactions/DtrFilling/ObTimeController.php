@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Pages\Transactions\DtrFilling;
 
 use App\Http\Controllers\Controller;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\OBTime;
 use App\Services\OfficialBusinessPrintService;
@@ -65,7 +67,10 @@ class ObTimeController extends Controller
             activity: 'Viewed official business filing page for managing employee official business requests.'
         );
 
-        return view('pages.transaction.dtr_filling.ob_time');
+        return view('pages.transaction.dtr_filling.ob_time', [
+            'branches' => ComBranch::query()->orderBy('name')->get(['id', 'name']),
+            'departments' => DepartmentModel::query()->orderBy('name')->get(['id', 'combranch', 'name']),
+        ]);
     }
 
     public function load(Request $request): JsonResponse
@@ -75,6 +80,9 @@ class ObTimeController extends Controller
         $validated = $request->validate([
             'from' => ['nullable', 'date'],
             'to'   => ['nullable', 'date', 'after_or_equal:from'],
+            'status' => ['nullable', 'in:Approved,For approval of immediate superior,For approval of head superior,Disapproved of immediate superior,Disapproved of head superior'],
+            'branch' => ['nullable', 'integer', 'exists:combranch,id'],
+            'department' => ['nullable', 'integer', 'exists:comoffice,id'],
         ]);
 
         $query = OBTime::query()
@@ -92,6 +100,21 @@ class ObTimeController extends Controller
 
         if (!empty($validated['to'])) {
             $query->whereDate('filingdate', '<=', $validated['to']);
+        }
+
+        if (!empty($validated['branch']) || !empty($validated['department'])) {
+            $query->whereHas('employee', function ($employeeQuery) use ($validated): void {
+                if (!empty($validated['branch'])) {
+                    $employeeQuery->where('branch', (int) $validated['branch']);
+                }
+                if (!empty($validated['department'])) {
+                    $employeeQuery->where('dept', (int) $validated['department']);
+                }
+            });
+        }
+
+        if (!empty($validated['status'])) {
+            $this->applyStatusFilter($query, $validated['status']);
         }
 
         $rows = $query->get()->map(function (OBTime $row) {
@@ -589,6 +612,38 @@ class ObTimeController extends Controller
             8 => 'Disapproved of immediate superior',
             9 => 'Disapproved of head superior',
             default => 'Approved',
+        };
+    }
+
+    private function applyStatusFilter($query, string $status): void
+    {
+        $notDisapproved = function ($statusQuery): void {
+            $statusQuery
+                ->where(function ($query): void {
+                    $query->whereNull('saplv')->orWhereNotIn('saplv', [8, 9]);
+                })
+                ->where(function ($query): void {
+                    $query->whereNull('obtype')->orWhere('obtype', '!=', 9);
+                });
+        };
+
+        match ($status) {
+            'Approved' => $query->where($notDisapproved)->where(function ($statusQuery): void {
+                $statusQuery->whereNull('noteapp')->orWhereNotIn('noteapp', [1, 2, 8, 9]);
+            }),
+            'For approval of immediate superior' => $query->where($notDisapproved)->where('noteapp', 1),
+            'For approval of head superior' => $query->where($notDisapproved)->where('noteapp', 2),
+            'Disapproved of immediate superior' => $query->where(function ($statusQuery): void {
+                $statusQuery->where('saplv', 8)->orWhere('noteapp', 8)->orWhere(function ($nested): void {
+                    $nested->where('obtype', 9)->where(function ($saplv): void {
+                        $saplv->whereNull('saplv')->orWhere('saplv', '!=', 9);
+                    });
+                });
+            }),
+            'Disapproved of head superior' => $query->where(function ($statusQuery): void {
+                $statusQuery->where('saplv', 9)->orWhere('noteapp', 9);
+            }),
+            default => null,
         };
     }
 

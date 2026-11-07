@@ -79,11 +79,11 @@ class RetentionBreakdownServiceTest extends TestCase
         ]);
 
         self::assertSame('deferred_minimum_take_home', $rows[0]['status']);
-        self::assertSame('Deferred — Minimum Take-Home', $rows[0]['status_display']);
+        self::assertSame('Deferred - Minimum Take-Home', $rows[0]['status_display']);
         self::assertSame(500.0, $rows[0]['deferred_amount']);
         self::assertNull($rows[0]['actual_amount']);
         self::assertSame(['minimum_take_home'], $rows[0]['arrears_reason']);
-        self::assertSame('Scheduled', $rows[1]['status_display']);
+        self::assertSame('Scheduled + Carried Forward', $rows[1]['status_display']);
     }
 
     public function test_open_percentage_arrear_uses_the_frozen_peso_amount(): void
@@ -105,13 +105,13 @@ class RetentionBreakdownServiceTest extends TestCase
         ]);
         $aggregateRows = $this->invoke($this->service(1000000), 'aggregateProjection', [collect([$setting])]);
 
-        self::assertSame('Deferred — Minimum Take-Home', $detailRows[0]['status_display']);
+        self::assertSame('Deferred - Minimum Take-Home', $detailRows[0]['status_display']);
         self::assertSame(390.0, $detailRows[0]['deferred_amount']);
         self::assertSame(390.0, $aggregateRows[0]['projected_total']);
         self::assertSame('5% of Gross Income', $aggregateRows[0]['percentage_display']);
     }
 
-    public function test_higher_priority_block_is_presented_with_employee_friendly_minimum_take_home_wording(): void
+    public function test_higher_priority_block_is_presented_with_its_employee_friendly_wording(): void
     {
         $setting = $this->setting(910009, 500, 'semi_monthly', 500);
         $schedule = $setting->schedules->first();
@@ -123,7 +123,7 @@ class RetentionBreakdownServiceTest extends TestCase
             collect(),
         ])[0];
 
-        self::assertSame('Deferred — Minimum Take-Home', $row['status_display']);
+        self::assertSame('Deferred - Higher Priority Deduction', $row['status_display']);
         self::assertSame(['blocked_by_higher_priority'], $row['arrears_reason']);
     }
 

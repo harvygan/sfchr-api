@@ -991,6 +991,7 @@
     }
 </style>
 <link rel="stylesheet" href="{{ asset('css/transaction/retention_requests.css') }}?v={{ filemtime(public_path('css/transaction/retention_requests.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/shared/utility_filter_grid.css') }}?v={{ filemtime(public_path('assets/css/shared/utility_filter_grid.css')) }}">
 @endpush
 
 @section('content')
@@ -1017,7 +1018,7 @@
         </div>
         <div class="card-body">
             <div class="retention-request-filters mb-3">
-                <div class="retention-request-filter-grid">
+                <div class="retention-request-filter-grid hrmis-utility-filter-grid hrmis-utility-filter-grid--6">
                     <div class="retention-request-filter-field">
                         <label class="form-label fw-semibold mb-1">Status</label>
                         <select class="form-select retention-request-filter-select2" id="retentionRequestStatus">
@@ -1027,6 +1028,7 @@
                             <option value="rejected">Disapproved</option>
                             <option value="cancelled">Cancelled</option>
                             <option value="completed">Completed</option>
+                            <option value="stopped">Stopped</option>
                         </select>
                     </div>
                     <div class="retention-request-filter-field">
@@ -1037,6 +1039,21 @@
                         <label class="form-label fw-semibold mb-1">Date To</label>
                         <input type="date" class="form-control" id="retentionRequestDateTo" value="{{ now()->format('Y-m-d') }}">
                     </div>
+                    <div class="retention-request-filter-field">
+                        <label class="form-label fw-semibold mb-1" for="retentionRequestBranch">Branch</label>
+                        <select class="form-select retention-request-filter-select2" id="retentionRequestBranch">
+                            <option value="">All Branches</option>
+                            @foreach($branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}</option>@endforeach
+                        </select>
+                    </div>
+                    <div class="retention-request-filter-field">
+                        <label class="form-label fw-semibold mb-1" for="retentionRequestDepartment">Department</label>
+                        <select class="form-select retention-request-filter-select2" id="retentionRequestDepartment">
+                            <option value="">All Departments</option>
+                            @foreach($departments as $department)<option value="{{ $department->id }}">{{ $department->name }}</option>@endforeach
+                        </select>
+                    </div>
+                    <button type="button" class="btn btn-outline-secondary hrmis-filter-reset" id="retentionRequestResetFilters">Reset Filters</button>
                 </div>
             </div>
 
@@ -1383,7 +1400,12 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body" id="retentionRequestDetailsBody"></div>
-            <div class="modal-footer">
+            <div class="modal-footer justify-content-between">
+                @can('transaction retention direct stop')
+                <button type="button" class="btn btn-outline-danger d-none" id="retentionRequestDetailsStopButton">
+                    <i class="fas fa-ban me-1" aria-hidden="true"></i>Stop Retention
+                </button>
+                @endcan
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
                     <i class="fas fa-times me-1" aria-hidden="true"></i>Close
                 </button>
@@ -1391,17 +1413,76 @@
         </div>
     </div>
 </div>
+
+@can('transaction retention direct stop')
+<div class="modal fade" id="retentionDirectStopModal" tabindex="-1" aria-labelledby="retentionDirectStopModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <form class="modal-content" id="retentionDirectStopForm">
+            @csrf
+            <input type="hidden" id="retentionDirectStopRequestId" name="request_id">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title fw-semibold" id="retentionDirectStopModalLabel">
+                        <i class="fas fa-ban text-danger me-2" aria-hidden="true"></i>Stop Retention
+                    </h5>
+                    <small class="text-muted">Direct administrative action for an active Retention authorization.</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-warning d-flex gap-2 align-items-start">
+                    <i class="fas fa-exclamation-triangle mt-1" aria-hidden="true"></i>
+                    <div>
+                        Stopping this Retention will prevent future deductions for this authorization. Previously collected Retention and released payroll records will remain unchanged.
+                        <div class="small mt-2">Any generated but unreleased payroll containing this authorization must be reviewed through the existing payroll correction or release workflow.</div>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3" id="retentionDirectStopSummary">
+                    <div class="col-md-6"><div class="small text-muted">Employee</div><div class="fw-semibold" id="retentionDirectStopEmployee">-</div></div>
+                    <div class="col-md-6"><div class="small text-muted">Retention reference number</div><div class="fw-semibold" id="retentionDirectStopReference">-</div></div>
+                    <div class="col-md-6"><div class="small text-muted">Deduction method</div><div id="retentionDirectStopMethod">-</div></div>
+                    <div class="col-md-6"><div class="small text-muted">Deduction amount / percentage</div><div id="retentionDirectStopAmount">-</div></div>
+                    <div class="col-md-6"><div class="small text-muted">Deduction frequency</div><div id="retentionDirectStopFrequency">-</div></div>
+                    <div class="col-md-6"><div class="small text-muted">Current Retention status</div><div id="retentionDirectStopStatus">-</div></div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold" for="retentionDirectStopReason">Mandatory Stop Reason <span class="text-danger">*</span></label>
+                    <textarea class="form-control" id="retentionDirectStopReason" name="stop_reason" rows="5" maxlength="2000" required placeholder="Enter the administrative reason for stopping this Retention..."></textarea>
+                    <div class="invalid-feedback" id="retentionDirectStopReasonError"></div>
+                </div>
+
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="retentionDirectStopConfirmed" name="confirmed" value="1" required>
+                    <label class="form-check-label" for="retentionDirectStopConfirmed">I confirm that I want to stop this Retention authorization immediately.</label>
+                    <div class="invalid-feedback" id="retentionDirectStopConfirmedError"></div>
+                </div>
+                <div class="alert alert-danger d-none mt-3 mb-0" id="retentionDirectStopError" role="alert"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-danger" id="retentionDirectStopSubmitButton">
+                    <i class="fas fa-ban me-1" aria-hidden="true"></i>Confirm Stop Retention
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+@endcan
 @endsection
 
 @push('scripts')
 <script>
 window.pageConfig = {
+    filterState: { userId: @json(auth()->id()), context: 'backoffice', pageKey: 'utilities.transaction.retention_requests' },
     routes: {
         list: @json(route('transaction.retention_requests.list')),
         show: @json(route('transaction.retention_requests.show', ['id' => '__ID__'])),
         store: @json(route('transaction.retention_requests.store')),
         preview: @json(route('transaction.retention_requests.preview')),
         cancel: @json(route('transaction.retention_requests.cancel', ['id' => '__ID__'])),
+        directStop: @json(route('transaction.retention_requests.direct_stop', ['id' => '__ID__'])),
         print: @json(route('transaction.retention_requests.print', ['id' => '__ID__'])),
         employees: @json(route('transaction.retention_requests.employees'))
         ,stopList: @json(route('transaction.retention_requests.stop_requests.list'))
@@ -1414,11 +1495,13 @@ window.pageConfig = {
     permissions: {
         create: @json(auth()->user()?->can('transaction retention requests create') ?? false),
         cancel: @json(auth()->user()?->can('transaction retention requests cancel') ?? false),
+        directStop: @json(auth()->user()?->can('transaction retention direct stop') ?? false),
         print: @json(auth()->user()?->can('transaction retention requests view') ?? false)
     },
     csrfToken: @json(csrf_token())
 };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/shared/filter_state.js') }}?v={{ filemtime(public_path('js/shared/filter_state.js')) }}"></script>
 <script src="{{ asset('js/transaction/retention_requests.js') }}?v={{ filemtime(public_path('js/transaction/retention_requests.js')) }}"></script>
 @endpush

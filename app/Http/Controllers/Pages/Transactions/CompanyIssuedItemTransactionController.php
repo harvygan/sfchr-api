@@ -10,6 +10,7 @@ use App\Models\EmployeeIssuedItem;
 use App\Models\EmployeeModel;
 use App\Models\UserManagement\UserModel;
 use App\Services\System\ActivityLogger;
+use App\Support\OrganizationFilterOptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -43,7 +44,7 @@ class CompanyIssuedItemTransactionController extends Controller
             activity: 'Viewed company issued items monitoring page.'
         );
 
-        return view('pages.transaction.company_issued_items_monitoring');
+        return view('pages.transaction.company_issued_items_monitoring', OrganizationFilterOptions::viewData());
     }
 
     public function load(Request $request): JsonResponse
@@ -115,9 +116,13 @@ class CompanyIssuedItemTransactionController extends Controller
             'company_item_id' => ['nullable', 'integer'],
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date'],
+            ...OrganizationFilterOptions::rules(),
         ]);
 
-        $historyRows = $this->buildIssuedItemsQuery($validated)
+        $historyRows = OrganizationFilterOptions::applyToEmployeeRelation(
+            $this->buildIssuedItemsQuery($validated),
+            $validated,
+        )
             ->get()
             ->map(function (EmployeeIssuedItem $row) {
                 $status = $this->resolveStatus($row);

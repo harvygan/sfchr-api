@@ -9,6 +9,7 @@ use App\Models\EmLoanModel;
 use App\Models\EmLoanScheduleModel;
 use App\Services\BackOfficeNotificationService;
 use App\Services\System\ActivityLogger;
+use App\Support\OrganizationFilterOptions;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -62,6 +63,7 @@ class LoanController extends Controller
         );
 
         return view('pages.transaction.loan', [
+            ...OrganizationFilterOptions::viewData(),
             'canViewCompanyLoans' => $user?->can('transaction company loans') ?? false,
             'isEmployeeApproval' => false,
             'companyLoanRoutePrefix' => 'transaction.company_loans',

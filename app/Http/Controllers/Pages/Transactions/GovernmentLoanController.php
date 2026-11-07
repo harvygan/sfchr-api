@@ -15,6 +15,7 @@ use App\Services\GovernmentLoanScheduleCalculator;
 use App\Services\GovernmentLoanAdminProcessingService;
 use App\Services\PayrollDeductionScheduleService;
 use App\Support\MoneyCents;
+use App\Support\OrganizationFilterOptions;
 use App\ValueObjects\PayrollCutoff;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -37,7 +38,7 @@ final class GovernmentLoanController extends Controller
 
     public function index(): View
     {
-        return view('pages.transaction.government_loans');
+        return view('pages.transaction.government_loans', OrganizationFilterOptions::viewData());
     }
 
     public function list(Request $request): JsonResponse
@@ -67,6 +68,7 @@ final class GovernmentLoanController extends Controller
                 GovernmentLoan::AGENCY_DECLINED,
             ])],
             'search' => ['nullable', 'string', 'max:100'],
+            ...OrganizationFilterOptions::rules(),
         ]);
         $status = $filters['status'] ?? GovernmentLoan::STATUS_PENDING_ADMIN;
         $agencyStatus = $filters['agency_status'] ?? null;
@@ -74,7 +76,10 @@ final class GovernmentLoanController extends Controller
         if ($agencyStatus === 'all') {
             $agencyStatus = null;
         }
-        $rows = GovernmentLoan::query()->with(['employee', 'agency', 'loanType', 'departmentApprover'])
+        $rows = OrganizationFilterOptions::applyToEmployeeRelation(
+            GovernmentLoan::query()->with(['employee', 'agency', 'loanType', 'departmentApprover']),
+            $filters,
+        )
             ->when($status === 'pending', fn ($q) => $q->whereIn('status', [
                 GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL,
                 GovernmentLoan::STATUS_PENDING_ADMIN,

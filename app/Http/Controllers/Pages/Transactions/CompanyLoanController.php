@@ -16,6 +16,7 @@ use App\Services\System\ActivityLogger;
 use App\Services\CompanyLoanAttachmentService;
 use App\Services\CompanyLoanHistoryService;
 use App\Services\CompanyLoanAdditionalDeductionService;
+use App\Support\OrganizationFilterOptions;
 use App\Services\CashAdvanceCanonicalScheduleService;
 use App\ValueObjects\PayrollCutoff;
 use App\ValueObjects\WeeklyPayrollPeriod;
@@ -53,10 +54,11 @@ class CompanyLoanController extends Controller
     {
         $validated = $request->validate([
             'status' => ['nullable', 'in:all,pending,approved,rejected'],
+            ...OrganizationFilterOptions::rules(),
         ]);
         $status = $validated['status'] ?? 'all';
 
-        $query = CompanyLoanRequest::query()
+        $query = OrganizationFilterOptions::applyToEmployeeRelation(CompanyLoanRequest::query()
             ->with([
                 'employee:id,ecode,fname,mname,lname,dept,branch',
                 'employee.department:id,name',
@@ -69,7 +71,7 @@ class CompanyLoanController extends Controller
             ])
             ->when($status === 'pending', fn ($query) => $this->whereReadyForHrReview($query))
             ->when($status === 'approved', fn ($query) => $query->where('status', 'approved'))
-            ->when($status === 'rejected', fn ($query) => $query->where('status', 'rejected'));
+            ->when($status === 'rejected', fn ($query) => $query->where('status', 'rejected')), $validated);
 
         $rows = $query->latest('id')->get()
             ->map(function (CompanyLoanRequest $loan): array {
@@ -533,10 +535,15 @@ class CompanyLoanController extends Controller
 
     public function additionalDeductionRequests(Request $request): JsonResponse
     {
-        $filters = $request->validate(['status' => ['nullable', 'in:all,pending,approved,rejected']]);
+        $filters = $request->validate([
+            'status' => ['nullable', 'in:all,pending,approved,rejected'],
+            ...OrganizationFilterOptions::rules(),
+        ]);
         $items = CompanyLoanAdditionalDeductionRequest::query()
             ->with(['employee:id,ecode,fname,mname,lname', 'companyLoan.additionalDeductionRequests', 'companyLoan.payrollLoan'])
             ->when(($filters['status'] ?? 'pending') !== 'all', fn ($query) => $query->where('status', $filters['status'] ?? 'pending'))
+            ->when($filters['branch_id'] ?? null, fn ($query, $branchId) => $query->whereHas('employee', fn ($employee) => $employee->where('branch', (int) $branchId)))
+            ->when($filters['department_id'] ?? null, fn ($query, $departmentId) => $query->whereHas('employee', fn ($employee) => $employee->where('dept', (int) $departmentId)))
             ->latest('id')->limit(1000)->get()
             ->map(function (CompanyLoanAdditionalDeductionRequest $item): array {
                 $loan = $item->companyLoan;

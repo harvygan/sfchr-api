@@ -3,9 +3,13 @@
 
     var C = window.travelPassAdminConfig;
     if (!C) return;
+    var FILTER_STATE = window.HrmisFilterState && window.HrmisFilterState.create(C.filterState || {});
 
     var isSubmitting = false;
     var travelPassTable = null;
+    var scheduleTravelPassFilterReload = window.HrmisFilterState && window.HrmisFilterState.createReloadScheduler
+        ? window.HrmisFilterState.createReloadScheduler(function () { load(); })
+        : function () { load(); };
 
     function url(template, id) {
         return template.replace('__ID__', id);
@@ -134,7 +138,14 @@
     }
 
     function load() {
-        $.get(C.list, function (response) {
+        saveFilters();
+        $.get(C.list, {
+            from: $('#tpFrom').val(),
+            to: $('#tpTo').val(),
+            status: $('#tpStatus').val(),
+            branch_id: $('#tpBranch').val(),
+            department_id: $('#tpDepartment').val()
+        }, function (response) {
             var table = $('#tpAdminTable').DataTable();
             if (!table) return;
             table.clear();
@@ -209,6 +220,46 @@
         });
         window.LeaveCreditDataTableFooter?.bind(travelPassTable);
 
+        if ($.fn.select2) {
+            $('#tpStatus').select2({
+                width: '100%',
+                dropdownParent: $('#travelorder'),
+                placeholder: 'All Status',
+                allowClear: true
+            });
+            $('#tpBranch').select2({
+                width: '100%',
+                dropdownParent: $('#travelorder'),
+                placeholder: 'All Branches',
+                allowClear: true
+            });
+            $('#tpDepartment').select2({
+                width: '100%',
+                dropdownParent: $('#travelorder'),
+                placeholder: 'All Departments',
+                allowClear: true
+            });
+        }
+
+        restoreFilters();
+
+        $('#tpFrom, #tpTo').on('change.travelPassFilters', function () {
+            load();
+        });
+
+        $('#tpStatus, #tpBranch, #tpDepartment').on('change.travelPassFilters select2:clear.travelPassFilters', function () {
+            saveFilters();
+            scheduleTravelPassFilterReload();
+        });
+
+        $('#tpResetFilters').on('click.travelPassFilters', function () {
+            FILTER_STATE && FILTER_STATE.clear();
+            $('#tpFrom, #tpTo').val('');
+            $('#tpStatus, #tpBranch, #tpDepartment').val('').trigger('change.select2');
+            saveFilters();
+            scheduleTravelPassFilterReload();
+        });
+
         $('#tpSearch').on('input.travelPassTable', function () {
             travelPassTable.search(this.value).draw();
         });
@@ -274,4 +325,27 @@
 
         load();
     });
+
+    function restoreFilters() {
+        var saved = FILTER_STATE ? (FILTER_STATE.load() || {}) : {};
+        if (saved.from) $('#tpFrom').val(saved.from);
+        if (saved.to) $('#tpTo').val(saved.to);
+        window.HrmisFilterState?.restoreSelectValue('#tpStatus', saved.status);
+        window.HrmisFilterState?.restoreSelectValue('#tpBranch', saved.branch);
+        window.HrmisFilterState?.restoreSelectValue('#tpDepartment', saved.department);
+        $('#tpStatus, #tpBranch, #tpDepartment').trigger('change.select2');
+        if (saved && Object.keys(saved).length) saveFilters();
+    }
+
+    function saveFilters() {
+        if (!FILTER_STATE) return;
+        FILTER_STATE.save({
+            from: $('#tpFrom').val() || '',
+            to: $('#tpTo').val() || '',
+            status: $('#tpStatus').val() || '',
+            branch: $('#tpBranch').val() || '',
+            department: $('#tpDepartment').val() || ''
+        });
+    }
+
 })();

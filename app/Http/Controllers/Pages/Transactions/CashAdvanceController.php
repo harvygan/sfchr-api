@@ -19,6 +19,7 @@ use App\Services\CashAdvanceCanonicalScheduleService;
 use App\Services\CashAdvanceFilingService;
 use App\Services\CashAdvancePurposeService;
 use App\Services\PayrollDeductionScheduleService;
+use App\Support\OrganizationFilterOptions;
 use App\ValueObjects\PayrollCutoff;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -53,6 +54,7 @@ class CashAdvanceController extends Controller
         $notificationState = app(BackOfficeNotificationService::class)->state(Auth::user());
 
         return view('pages.transaction.cash_advance', [
+            ...OrganizationFilterOptions::viewData(),
             'cashAdvanceEmployeeFilingStatus' => $this->filingService->status(),
             'cashAdvanceApprovalGateStatus' => $this->filingService->approvalGateStatus(),
             'cashAdvancePurposes' => $this->purposeService->all(),
@@ -161,11 +163,12 @@ class CashAdvanceController extends Controller
             'employee' => ['nullable', 'string', 'max:100'],
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date'],
+            ...OrganizationFilterOptions::rules(),
         ]);
 
         $keyword = trim((string) ($validated['employee'] ?? ''));
 
-        $rows = CashAdvance::query()
+        $rows = OrganizationFilterOptions::applyToEmployeeRelation(CashAdvance::query()
             ->with($this->cashAdvanceRelations())
             ->when(!empty($validated['status']) && $validated['status'] !== 'all', function ($query) use ($validated) {
                 $query->where('status', $validated['status']);
@@ -184,7 +187,7 @@ class CashAdvanceController extends Controller
                         ->orWhere('lname', 'like', "%{$keyword}%");
                 });
             })
-            ->orderByDesc('id')
+            ->orderByDesc('id'), $validated)
             ->get()
             ->map(fn (CashAdvance $cashAdvance) => $this->cashAdvancePayload($cashAdvance));
 
@@ -505,11 +508,21 @@ class CashAdvanceController extends Controller
 
     public function additionalDeductionRequests(Request $request): JsonResponse
     {
-        $status = (string) $request->input('status', 'pending');
+        $validated = $request->validate([
+            'status' => ['nullable', 'string', 'in:all,pending,approved,rejected'],
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
+            ...OrganizationFilterOptions::rules(),
+        ]);
+        $status = (string) ($validated['status'] ?? 'pending');
         $baseQuery = CashAdvanceAdditionalDeductionRequest::query();
         $pendingCount = (clone $baseQuery)->where('status', CashAdvanceAdditionalDeductionRequest::STATUS_PENDING)->count();
         $rows = $baseQuery->with(['accountCharge.cashAdvance.employee'])
             ->when($status !== 'all', fn ($query) => $query->where('status', $status))
+            ->when($validated['date_from'] ?? null, fn ($query, $dateFrom) => $query->whereDate('created_at', '>=', $dateFrom))
+            ->when($validated['date_to'] ?? null, fn ($query, $dateTo) => $query->whereDate('created_at', '<=', $dateTo))
+            ->when($validated['branch_id'] ?? null, fn ($query, $branchId) => $query->whereHas('accountCharge.cashAdvance.employee', fn ($employee) => $employee->where('branch', (int) $branchId)))
+            ->when($validated['department_id'] ?? null, fn ($query, $departmentId) => $query->whereHas('accountCharge.cashAdvance.employee', fn ($employee) => $employee->where('dept', (int) $departmentId)))
             ->latest()->get()->map(fn ($item) => [
                 'id' => (int) $item->id, 'employee_id' => (int) $item->employee_id, 'charge_id' => (int) $item->employee_account_charge_id,
                 'cash_advance_id' => (int) ($item->accountCharge?->cashAdvance?->id ?? 0),

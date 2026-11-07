@@ -2,12 +2,12 @@ $(function () {
     const config = window.cashAdvancePrintConfig || {};
     const routes = config.routes || {};
     const permissions = config.permissions || {};
+    const filterState = window.HrmisFilterState?.create(config.filterState || {});
+    const scheduleReload = window.HrmisFilterState?.createReloadScheduler(loadRows) || loadRows;
 
-    if ($.fn.select2 && !$('#valeReportStatus').hasClass('select2-hidden-accessible')) {
-        $('#valeReportStatus').select2({
-            width: '100%',
-            minimumResultsForSearch: Infinity
-        });
+    if ($.fn.select2) {
+        $('#valeReportStatus').select2({ width: '100%', minimumResultsForSearch: Infinity, allowClear: true, placeholder: 'All Statuses' });
+        $('#valeReportBranch, #valeReportDepartment').select2({ width: '100%', minimumResultsForSearch: Infinity, allowClear: true });
     }
 
     const escapeHtml = value => $('<div>').text(value ?? '').html();
@@ -61,8 +61,23 @@ $(function () {
         return {
             status: $('#valeReportStatus').val(),
             date_from: $('#valeReportFrom').val(),
-            date_to: $('#valeReportTo').val()
+            date_to: $('#valeReportTo').val(),
+            branch_id: $('#valeReportBranch').val(),
+            department_id: $('#valeReportDepartment').val()
         };
+    }
+
+    function saveFilters() { filterState?.save(filters()); }
+
+    function restoreFilters() {
+        const saved = filterState?.load() || {};
+        if (!saved || typeof saved !== 'object') return;
+        window.HrmisFilterState?.restoreSelectValue('#valeReportStatus', saved.status || 'all');
+        window.HrmisFilterState?.restoreSelectValue('#valeReportBranch', saved.branch_id || '');
+        window.HrmisFilterState?.restoreSelectValue('#valeReportDepartment', saved.department_id || '');
+        $('#valeReportFrom').val(saved.date_from || '');
+        $('#valeReportTo').val(saved.date_to || '');
+        $('#valeReportStatus, #valeReportBranch, #valeReportDepartment').trigger('change.select2');
     }
 
     function loadRows() {
@@ -90,7 +105,23 @@ $(function () {
         table.search(this.value).draw();
     });
 
-    $('#valeReportStatus, #valeReportFrom, #valeReportTo').on('change', loadRows);
+    $('#valeReportStatus, #valeReportFrom, #valeReportTo, #valeReportBranch, #valeReportDepartment').on('change', function () {
+        saveFilters();
+        scheduleReload();
+    });
+    $('#valeReportStatus, #valeReportBranch, #valeReportDepartment').on('select2:clear', function () {
+        if (this === document.getElementById('valeReportStatus')) $('#valeReportStatus').val('all').trigger('change.select2');
+        saveFilters();
+        scheduleReload();
+    });
+    $('#valeReportResetFilters').on('click', function () {
+        filterState?.clear();
+        $('#valeReportStatus').val('all').trigger('change.select2');
+        $('#valeReportBranch, #valeReportDepartment').val('').trigger('change.select2');
+        $('#valeReportFrom, #valeReportTo').val('');
+        scheduleReload();
+    });
 
+    restoreFilters();
     loadRows();
 });

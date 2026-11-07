@@ -2,12 +2,12 @@ $(function () {
     const config = window.companyLoanPrintConfig || {};
     const routes = config.routes || {};
     const permissions = config.permissions || {};
+    const filterState = window.HrmisFilterState?.create(config.filterState || {});
+    const scheduleReload = window.HrmisFilterState?.createReloadScheduler(loadRows) || loadRows;
 
-    if ($.fn.select2 && !$('#companyLoanReportStatus').hasClass('select2-hidden-accessible')) {
-        $('#companyLoanReportStatus').select2({
-            width: '100%',
-            minimumResultsForSearch: Infinity
-        });
+    if ($.fn.select2) {
+        $('#companyLoanReportStatus').select2({ width: '100%', minimumResultsForSearch: Infinity, allowClear: true, placeholder: 'All Statuses' });
+        $('#companyLoanReportBranch, #companyLoanReportDepartment').select2({ width: '100%', minimumResultsForSearch: Infinity, allowClear: true });
     }
 
     const escapeHtml = value => $('<div>').text(value ?? '').html();
@@ -61,8 +61,23 @@ $(function () {
         return {
             status: $('#companyLoanReportStatus').val(),
             date_from: $('#companyLoanReportFrom').val(),
-            date_to: $('#companyLoanReportTo').val()
+            date_to: $('#companyLoanReportTo').val(),
+            branch_id: $('#companyLoanReportBranch').val(),
+            department_id: $('#companyLoanReportDepartment').val()
         };
+    }
+
+    function saveFilters() { filterState?.save(filters()); }
+
+    function restoreFilters() {
+        const saved = filterState?.load() || {};
+        if (!saved || typeof saved !== 'object') return;
+        window.HrmisFilterState?.restoreSelectValue('#companyLoanReportStatus', saved.status || 'all');
+        window.HrmisFilterState?.restoreSelectValue('#companyLoanReportBranch', saved.branch_id || '');
+        window.HrmisFilterState?.restoreSelectValue('#companyLoanReportDepartment', saved.department_id || '');
+        $('#companyLoanReportFrom').val(saved.date_from || '');
+        $('#companyLoanReportTo').val(saved.date_to || '');
+        $('#companyLoanReportStatus, #companyLoanReportBranch, #companyLoanReportDepartment').trigger('change.select2');
     }
 
     function loadRows() {
@@ -90,7 +105,23 @@ $(function () {
         table.search(this.value).draw();
     });
 
-    $('#companyLoanReportStatus, #companyLoanReportFrom, #companyLoanReportTo').on('change', loadRows);
+    $('#companyLoanReportStatus, #companyLoanReportFrom, #companyLoanReportTo, #companyLoanReportBranch, #companyLoanReportDepartment').on('change', function () {
+        saveFilters();
+        scheduleReload();
+    });
+    $('#companyLoanReportStatus, #companyLoanReportBranch, #companyLoanReportDepartment').on('select2:clear', function () {
+        if (this === document.getElementById('companyLoanReportStatus')) $('#companyLoanReportStatus').val('all').trigger('change.select2');
+        saveFilters();
+        scheduleReload();
+    });
+    $('#companyLoanReportResetFilters').on('click', function () {
+        filterState?.clear();
+        $('#companyLoanReportStatus').val('all').trigger('change.select2');
+        $('#companyLoanReportBranch, #companyLoanReportDepartment').val('').trigger('change.select2');
+        $('#companyLoanReportFrom, #companyLoanReportTo').val('');
+        scheduleReload();
+    });
 
+    restoreFilters();
     loadRows();
 });

@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/report/retention.css') }}">
 <link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/shared/utility_filter_grid.css') }}?v={{ filemtime(public_path('assets/css/shared/utility_filter_grid.css')) }}">
 @endpush
 
 @section('content')
@@ -44,7 +45,7 @@
         <div class="card-body p-3">
             <div id="retentionAuthorizationPanel">
                 <div class="retention-report-filters" id="retentionAuthorizationFilters">
-                    <div class="retention-report-filter-grid">
+                    <div class="retention-report-filter-grid hrmis-utility-filter-grid hrmis-utility-filter-grid--6">
                         <div class="retention-report-filter-field">
                             <label class="form-label fw-semibold mb-1" for="retentionReportStatus">Status</label>
                             <select class="form-select" id="retentionReportStatus">
@@ -64,6 +65,23 @@
                         <div class="retention-report-filter-field">
                             <label class="form-label fw-semibold mb-1" for="retentionReportDateTo">Date To</label>
                             <input type="date" class="form-control" id="retentionReportDateTo" value="{{ now()->format('Y-m-d') }}">
+                        </div>
+                        <div class="retention-report-filter-field">
+                            <label class="form-label fw-semibold mb-1" for="retentionReportBranch">Branch</label>
+                            <select class="form-select" id="retentionReportBranch">
+                                <option value="">All Branches</option>
+                                @foreach($branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}</option>@endforeach
+                            </select>
+                        </div>
+                        <div class="retention-report-filter-field">
+                            <label class="form-label fw-semibold mb-1" for="retentionReportDepartment">Department</label>
+                            <select class="form-select" id="retentionReportDepartment">
+                                <option value="">All Departments</option>
+                                @foreach($departments as $department)<option value="{{ $department->id }}">{{ $department->name }}</option>@endforeach
+                            </select>
+                        </div>
+                        <div class="retention-report-filter-field d-flex align-items-end">
+                            <button type="button" class="btn btn-outline-secondary hrmis-filter-reset" id="retentionReportResetFilters">Reset Filters</button>
                         </div>
                     </div>
                 </div>
@@ -108,7 +126,7 @@
 
             <div class="d-none" id="retentionPayrollSummaryPanel">
                 <div class="retention-report-filters">
-                    <div class="retention-report-filter-grid">
+                    <div class="retention-report-filter-grid hrmis-utility-filter-grid hrmis-utility-filter-grid--7">
                         <div class="retention-report-filter-field">
                             <label class="form-label fw-semibold mb-1" for="retentionSummaryMonth">Month</label>
                             <select class="form-select" id="retentionSummaryMonth">
@@ -135,6 +153,23 @@
                                 <option value="2">30th Cutoff</option>
                                 <option value="3">15th and 30th Cutoff</option>
                             </select>
+                        </div>
+                        <div class="retention-report-filter-field">
+                            <label class="form-label fw-semibold mb-1" for="retentionSummaryBranch">Branch</label>
+                            <select class="form-select" id="retentionSummaryBranch">
+                                <option value="">All Branches</option>
+                                @foreach($branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}</option>@endforeach
+                            </select>
+                        </div>
+                        <div class="retention-report-filter-field">
+                            <label class="form-label fw-semibold mb-1" for="retentionSummaryDepartment">Department</label>
+                            <select class="form-select" id="retentionSummaryDepartment">
+                                <option value="">All Departments</option>
+                                @foreach($departments as $department)<option value="{{ $department->id }}">{{ $department->name }}</option>@endforeach
+                            </select>
+                        </div>
+                        <div class="retention-report-filter-field d-flex align-items-end">
+                            <button type="button" class="btn btn-outline-secondary hrmis-filter-reset" id="retentionSummaryResetFilters">Reset Filters</button>
                         </div>
                     </div>
                     <div class="form-text mt-2">Retention deductions are matched by Year, Month, payroll type, and post period.</div>
@@ -380,9 +415,11 @@ window.pageConfig = {
         managePrintSettings: @json(auth()->user()?->can('report retention print settings manage') ?? false)
         ,manageReportSettings: @json(auth()->user()?->can('report retention report settings manage') ?? false)
     },
+    filterState: { userId: @json(auth()->id()), context: 'backoffice', pageKey: 'utilities.employee.retention' },
     csrfToken: @json(csrf_token())
 };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/shared/filter_state.js') }}?v={{ filemtime(public_path('js/shared/filter_state.js')) }}"></script>
 <script src="{{ asset('js/report/retention.js') }}"></script>
 @endpush

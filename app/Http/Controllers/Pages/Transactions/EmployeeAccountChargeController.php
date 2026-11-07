@@ -12,6 +12,7 @@ use App\Models\EmployeeChargeAuthorizationRequest;
 use App\Models\EmployeeChargeCategory;
 use App\Services\CashAdvanceAdditionalDeductionService;
 use App\Services\GeneralChargeAtdPrintService;
+use App\Support\OrganizationFilterOptions;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -35,7 +36,10 @@ class EmployeeAccountChargeController extends Controller
 
     public function reportIndex(): View
     {
-        return view('pages.report.account_charges', ['categories' => EmployeeChargeCategory::query()->orderBy('sort_order')->orderBy('label')->get()]);
+        return view('pages.report.account_charges', [
+            ...OrganizationFilterOptions::viewData(),
+            'categories' => EmployeeChargeCategory::query()->orderBy('sort_order')->orderBy('label')->get(),
+        ]);
     }
 
     /** The existing Employee Records -> Account Charges page is the V2 workflow + financial report. */
@@ -46,9 +50,13 @@ class EmployeeAccountChargeController extends Controller
             'date_from' => ['nullable', 'date'], 'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
             'department_status' => ['nullable', 'string', 'max:30'], 'employee_status' => ['nullable', 'string', 'max:40'],
             'financial_status' => ['nullable', 'string', 'max:30'],
+            ...OrganizationFilterOptions::rules(),
         ]);
         $term = trim((string) ($filters['search'] ?? ''));
-        $rows = $this->generalChargeReportQuery()
+        $rows = OrganizationFilterOptions::applyToEmployeeRelation(
+            $this->generalChargeReportQuery(),
+            $filters,
+        )
             ->with(['employee.department', 'employee.branchDetail', 'filedBy', 'decisionUser', 'cancelledBy', 'departmentApprover', 'accountCharge.schedules', 'accountCharge.deductions.schedule', 'histories.actorUser'])
             ->when(filled($filters['category'] ?? null) && $filters['category'] !== 'all', fn ($query) => $query->where('category', $filters['category']))
             ->when(filled($filters['date_from'] ?? null), fn ($query) => $query->whereDate('filed_at', '>=', $filters['date_from']))

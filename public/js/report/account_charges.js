@@ -2,7 +2,9 @@
     'use strict';
     const CFG = window.pageConfig || {};
     const ROUTES = CFG.routes || {};
+    const filterState = window.HrmisFilterState?.create(CFG.filterState || {});
     let table;
+    let reloadTimer = null;
 
     const escapeHtml = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
     const money = value => value === null || value === undefined || value === '' ? '-' : Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -21,8 +23,35 @@
             search: $('#accountChargesSearch').val(), category: $('#accountChargeCategory').val(),
             date_from: $('#accountChargeDateFrom').val(), date_to: $('#accountChargeDateTo').val(),
             department_status: $('#accountChargeDepartmentStatus').val(), employee_status: $('#accountChargeEmployeeStatus').val(),
-            financial_status: $('#accountChargeFinancialStatus').val()
+            financial_status: $('#accountChargeFinancialStatus').val(),
+            branch_id: $('#accountChargeBranch').val(), department_id: $('#accountChargeDepartment').val()
         };
+    }
+
+    function saveFilters() {
+        const current = filters();
+        delete current.search;
+        filterState?.save(current);
+    }
+    function scheduleLoad() {
+        clearTimeout(reloadTimer);
+        reloadTimer = setTimeout(loadRows, 0);
+    }
+    function restoreFilters() {
+        const saved = filterState?.load() || {};
+        if (!saved || typeof saved !== 'object') return;
+        const fields = {
+            accountChargeCategory: ['category', 'all'],
+            accountChargeDepartmentStatus: ['department_status', 'all'],
+            accountChargeEmployeeStatus: ['employee_status', 'all'],
+            accountChargeFinancialStatus: ['financial_status', 'all'],
+            accountChargeBranch: ['branch_id', ''],
+            accountChargeDepartment: ['department_id', '']
+        };
+        Object.entries(fields).forEach(([id, [key, fallback]]) => window.HrmisFilterState?.restoreSelectValue('#' + id, saved[key] || fallback));
+        $('#accountChargeDateFrom').val(saved.date_from || '');
+        $('#accountChargeDateTo').val(saved.date_to || '');
+        Object.keys(fields).forEach(id => $('#' + id).trigger('change.select2'));
     }
 
     function initTable() {
@@ -111,14 +140,30 @@
 
     $(function () {
         if ($.fn.select2) {
-            $('#accountChargeCategory').select2({ width: '100%' });
-            $('#accountChargeDepartmentStatus,#accountChargeEmployeeStatus,#accountChargeFinancialStatus').select2({ width: '100%', minimumResultsForSearch: Infinity });
+            $('#accountChargeCategory').select2({ width: '100%', allowClear: true, placeholder: 'All categories' });
+            $('#accountChargeDepartmentStatus,#accountChargeEmployeeStatus,#accountChargeFinancialStatus').select2({ width: '100%', minimumResultsForSearch: Infinity, allowClear: true });
+            $('#accountChargeBranch,#accountChargeDepartment').select2({ width: '100%', minimumResultsForSearch: Infinity, allowClear: true });
         }
         initTable();
+        restoreFilters();
         loadRows();
         let searchTimer;
         $('#accountChargesSearch').on('input', function () { clearTimeout(searchTimer); searchTimer = setTimeout(loadRows, 250); });
-        $('#accountChargeCategory,#accountChargeDateFrom,#accountChargeDateTo,#accountChargeDepartmentStatus,#accountChargeEmployeeStatus,#accountChargeFinancialStatus').on('change', loadRows);
+        $('#accountChargeCategory,#accountChargeDateFrom,#accountChargeDateTo,#accountChargeDepartmentStatus,#accountChargeEmployeeStatus,#accountChargeFinancialStatus,#accountChargeBranch,#accountChargeDepartment').on('change', function () { saveFilters(); scheduleLoad(); });
+        $('#accountChargeCategory,#accountChargeDepartmentStatus,#accountChargeEmployeeStatus,#accountChargeFinancialStatus,#accountChargeBranch,#accountChargeDepartment').on('select2:clear', function () {
+            if (this.id === 'accountChargeCategory' || this.id.includes('Status')) $(this).val('all');
+            else $(this).val('');
+            $(this).trigger('change.select2');
+            saveFilters();
+            scheduleLoad();
+        });
+        $('#accountChargeResetFilters').on('click', function () {
+            filterState?.clear();
+            $('#accountChargeCategory,#accountChargeDepartmentStatus,#accountChargeEmployeeStatus,#accountChargeFinancialStatus').val('all').trigger('change.select2');
+            $('#accountChargeBranch,#accountChargeDepartment').val('').trigger('change.select2');
+            $('#accountChargeDateFrom,#accountChargeDateTo').val('');
+            scheduleLoad();
+        });
         $(document).on('click', '.btn-account-charge-detail', function () {
             $.get(route(ROUTES.show, $(this).data('id'))).done(response => renderDetails(response.data || {}))
                 .fail(xhr => window.Swal?.fire('Error', xhr.responseJSON?.message || 'Failed to load Account Charge details.', 'error'));

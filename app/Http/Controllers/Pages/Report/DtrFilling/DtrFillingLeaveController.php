@@ -38,7 +38,7 @@ class DtrFillingLeaveController extends Controller
 
         $departments = DepartmentModel::query()
             ->orderBy('name')
-            ->get(['id', 'name']);
+            ->get(['id', 'combranch', 'name']);
 
         $this->writeActivityLog(
             activity: 'Viewed DTR filing leave report page for submitted leave records.'
@@ -53,9 +53,10 @@ class DtrFillingLeaveController extends Controller
 
         $validated = $request->validate([
             'date_from'  => ['nullable', 'date'],
-            'date_to'    => ['nullable', 'date'],
-            'branch'     => ['nullable', 'numeric'],
-            'department' => ['nullable', 'numeric'],
+            'date_to'    => ['nullable', 'date', 'after_or_equal:date_from'],
+            'status'     => ['nullable', 'in:pending,approved,disapproved'],
+            'branch'     => ['nullable', 'integer', 'exists:combranch,id'],
+            'department' => ['nullable', 'integer', 'exists:comoffice,id'],
             'employee'   => ['nullable', 'string'],
         ]);
 
@@ -63,6 +64,7 @@ class DtrFillingLeaveController extends Controller
             ->get()
             ->map(function (OBTime $row) {
                 $employee = $row->employee;
+                $leaveFile = $row->leaveFile;
 
                 $employeeName = $employee
                     ? trim(
@@ -80,9 +82,8 @@ class DtrFillingLeaveController extends Controller
                     'date_from'     => optional($row->dfdate)->format('Y-m-d') ?: $row->dfdate,
                     'date_to'       => optional($row->dtdate)->format('Y-m-d') ?: $row->dtdate,
                     'no_of_days'    => $row->noday ?? 0,
-                    ...app(LeaveDurationService::class)->displayForLeave(
-                        $row->leavefile ? LeaveFile::query()->find((int) $row->leavefile) : null
-                    ),
+                    'status' => $this->leaveStatus($leaveFile?->apprec),
+                    ...app(LeaveDurationService::class)->displayForLeave($leaveFile),
                 ];
             });
 
@@ -162,6 +163,7 @@ class DtrFillingLeaveController extends Controller
         return OBTime::query()
             ->with([
                 'employee:id,dtrid,lname,fname,mname,branch,dept',
+                'leaveFile:id,apprec,duration_type',
             ])
             ->where('typerec', 2)
             ->where('obtype', 1)
@@ -173,6 +175,18 @@ class DtrFillingLeaveController extends Controller
                 !empty($filters['date_to']),
                 fn ($q) => $q->whereDate('filingdate', '<=', $filters['date_to'])
             )
+            ->when(!empty($filters['status']), function ($q) use ($filters): void {
+                $q->whereHas('leaveFile', function ($leaveQuery) use ($filters): void {
+                    match ($filters['status']) {
+                        'pending' => $leaveQuery->where(function ($statusQuery): void {
+                            $statusQuery->whereNull('apprec')->orWhere('apprec', 0);
+                        }),
+                        'approved' => $leaveQuery->where('apprec', 1),
+                        'disapproved' => $leaveQuery->where('apprec', 2),
+                        default => null,
+                    };
+                });
+            })
             ->whereHas('employee', function ($q) use ($filters, $lname, $fname, $employeeSearch) {
                 if (!empty($filters['branch'])) {
                     $q->where('branch', (int) $filters['branch']);
@@ -197,6 +211,15 @@ class DtrFillingLeaveController extends Controller
             })
             ->orderByDesc('filingdate')
             ->limit(2000);
+    }
+
+    private function leaveStatus($value): string
+    {
+        return match ((int) ($value ?? 0)) {
+            1 => 'Approved',
+            2 => 'Disapproved',
+            default => 'Pending',
+        };
     }
 
     private function writeActivityLog(

@@ -5,6 +5,7 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/setup/core_setup_pagination.css') }}?v={{ filemtime(public_path('css/setup/core_setup_pagination.css')) }}">
 <link rel="stylesheet" href="{{ asset('css/transaction/schedule_tables.css') }}?v={{ filemtime(public_path('css/transaction/schedule_tables.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/shared/utility_filter_grid.css') }}?v={{ filemtime(public_path('assets/css/shared/utility_filter_grid.css')) }}">
 <style>
   #issuedMonitoringSearch{
     width:280px;
@@ -88,7 +89,7 @@
 
     <div class="card-body p-3">
       <div class="issued-monitoring-filters">
-        <div class="row g-3 align-items-end">
+        <div class="row g-3 align-items-end hrmis-utility-filter-grid hrmis-utility-filter-grid--7 hrmis-utility-filter-grid--bootstrap-row">
           <div class="col-lg-4 col-md-6">
             <label class="form-label fw-semibold mb-1">Employee</label>
             <select id="issuedMonitoringEmployeeFilter" class="form-select">
@@ -111,6 +112,23 @@
           <div class="col-lg-2 col-md-6">
             <label class="form-label fw-semibold mb-1">Date To</label>
             <input type="date" id="issuedMonitoringDateTo" class="form-control">
+          </div>
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1" for="issuedMonitoringBranchFilter">Branch</label>
+            <select id="issuedMonitoringBranchFilter" class="form-select">
+              <option value="">All Branches</option>
+              @foreach($branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}</option>@endforeach
+            </select>
+          </div>
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1" for="issuedMonitoringDepartmentFilter">Department</label>
+            <select id="issuedMonitoringDepartmentFilter" class="form-select">
+              <option value="">All Departments</option>
+              @foreach($departments as $department)<option value="{{ $department->id }}">{{ $department->name }}</option>@endforeach
+            </select>
+          </div>
+          <div class="col-lg-2 col-md-6 d-flex align-items-end">
+            <button type="button" class="btn btn-outline-secondary hrmis-filter-reset" id="issuedMonitoringResetFilters">Reset Filters</button>
           </div>
         </div>
       </div>
@@ -229,9 +247,11 @@ window.pageConfig = {
     monitoringLoad: @json(route('report.company-issued-items.monitoring.load')),
     employees: @json(route('transaction.company-issued-items.employees')),
     items: @json(route('transaction.company-issued-items.items'))
-  }
+  },
+  filterState: { userId: @json(auth()->id()), context: 'backoffice', pageKey: 'utilities.employee.issued_items' }
 };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/shared/filter_state.js') }}?v={{ filemtime(public_path('js/shared/filter_state.js')) }}"></script>
 <script src="{{ asset('js/transaction/company_issued_items_monitoring.js') }}?v={{ filemtime(public_path('js/transaction/company_issued_items_monitoring.js')) }}"></script>
 @endpush

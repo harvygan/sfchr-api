@@ -46,7 +46,13 @@
 
     #valeReportPage .vale-report-filter-grid {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 260px));
+        grid-template-columns:
+            minmax(145px, .85fr)
+            minmax(130px, .8fr)
+            minmax(130px, .8fr)
+            minmax(175px, 1.05fr)
+            minmax(195px, 1.2fr)
+            max-content;
         align-items: end;
         gap: .85rem 1rem;
         justify-content: start;
@@ -320,6 +326,12 @@
         background: #f8fafc;
     }
 
+    @media (max-width: 1399.98px) {
+        #valeReportPage .vale-report-filter-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+
     @media (max-width: 991.98px) {
         #valeReportPage .vale-report-filter-grid {
             grid-template-columns: repeat(2, minmax(0, 260px));
@@ -355,6 +367,7 @@
         }
     }
 </style>
+<link rel="stylesheet" href="{{ asset('assets/css/shared/utility_filter_grid.css') }}?v={{ filemtime(public_path('assets/css/shared/utility_filter_grid.css')) }}">
 @endpush
 
 @section('content')
@@ -377,7 +390,7 @@
 
         <div class="card-body p-3">
             <div class="vale-report-filters">
-                <div class="vale-report-filter-grid">
+                <div class="vale-report-filter-grid hrmis-utility-filter-grid hrmis-utility-filter-grid--6">
                     <div class="vale-report-filter-field">
                         <label class="form-label fw-semibold mb-1" for="valeReportStatus">Status</label>
                         <select class="form-select vale-report-filter-select2" id="valeReportStatus">
@@ -396,6 +409,23 @@
                     <div class="vale-report-filter-field">
                         <label class="form-label fw-semibold mb-1" for="valeReportTo">Date To</label>
                         <input type="date" class="form-control" id="valeReportTo">
+                    </div>
+                    <div class="vale-report-filter-field">
+                        <label class="form-label fw-semibold mb-1" for="valeReportBranch">Branch</label>
+                        <select class="form-select vale-report-filter-select2" id="valeReportBranch">
+                            <option value="">All Branches</option>
+                            @foreach($branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}</option>@endforeach
+                        </select>
+                    </div>
+                    <div class="vale-report-filter-field">
+                        <label class="form-label fw-semibold mb-1" for="valeReportDepartment">Department</label>
+                        <select class="form-select vale-report-filter-select2" id="valeReportDepartment">
+                            <option value="">All Departments</option>
+                            @foreach($departments as $department)<option value="{{ $department->id }}">{{ $department->name }}</option>@endforeach
+                        </select>
+                    </div>
+                    <div class="vale-report-filter-field d-flex align-items-end">
+                        <button type="button" class="btn btn-outline-secondary hrmis-filter-reset" id="valeReportResetFilters">Reset Filters</button>
                     </div>
                 </div>
             </div>
@@ -442,10 +472,12 @@ window.cashAdvancePrintConfig = {
         print: @json(auth()->user()?->can('cash advance print') ?? false),
         managePrintSettings: @json(auth()->user()?->can('cash advance print settings manage') ?? false)
     },
-    csrfToken: @json(csrf_token())
+    csrfToken: @json(csrf_token()),
+    filterState: { userId: @json(auth()->id()), context: 'backoffice', pageKey: 'utilities.employee.cash_advance' }
 };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/shared/filter_state.js') }}?v={{ filemtime(public_path('js/shared/filter_state.js')) }}"></script>
 <script src="{{ asset('js/report/cash_advance.js') }}"></script>
 <script src="{{ asset('js/cash_advance/cash_advance_print.js') }}"></script>
 @endpush

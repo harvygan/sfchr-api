@@ -24,8 +24,8 @@
 
     <div class="card-body p-3">
       <div class="page-filters mb-3">
-        <div class="row g-3 align-items-end">
-          <div class="col-lg-2 col-md-6">
+        <div class="sc-filter-row">
+          <div class="sc-filter-item">
             <label class="form-label fw-semibold mb-1" for="filterMonth">Month</label>
             <select id="filterMonth" class="form-select">
               @foreach([1=>'January',2=>'February',3=>'March',4=>'April',5=>'May',6=>'June',7=>'July',8=>'August',9=>'September',10=>'October',11=>'November',12=>'December'] as $id => $name)
@@ -33,7 +33,7 @@
               @endforeach
             </select>
           </div>
-          <div class="col-lg-2 col-md-6">
+          <div class="sc-filter-item">
             <label class="form-label fw-semibold mb-1" for="filterYear">Year</label>
             <select id="filterYear" class="form-select">
               @for($year = (int) date('Y'); $year >= (int) date('Y') - 10; $year--)
@@ -41,21 +41,21 @@
               @endfor
             </select>
           </div>
-          <div class="col-lg-2 col-md-6">
+          <div class="sc-filter-item">
             <label class="form-label fw-semibold mb-1" for="filterScheduleType">Schedule Type</label>
             <select id="filterScheduleType" class="form-select">
               <option value="regular" selected>Regular Cut-Off</option>
               <option value="weekly">Weekly</option>
             </select>
           </div>
-          <div class="col-lg-2 col-md-6">
+          <div class="sc-filter-item">
             <label class="form-label fw-semibold mb-1" for="filterPeriod">Post Period</label>
             <select id="filterPeriod" class="form-select"></select>
           </div>
-          <div class="col-lg-2 col-md-6">
+          <div class="sc-filter-item">
             <label class="form-label fw-semibold mb-1" for="filterStatus">Status</label>
             <select id="filterStatus" class="form-select">
-              <option value="all">All Status</option>
+              <option value="">All Status</option>
               <option value="pending">Pending</option>
               <option value="department_approved">Department Approved</option>
               <option value="approved">Approved</option>
@@ -63,7 +63,16 @@
               <option value="cancelled">Cancelled</option>
             </select>
           </div>
-          <div class="col-lg-2 col-md-6">
+          <div class="sc-filter-item">
+            <label class="form-label fw-semibold mb-1" for="filterBranch">Branch</label>
+            <select id="filterBranch" class="form-select">
+              <option value="">All Branch</option>
+              @foreach(($branches ?? []) as $branch)
+                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+              @endforeach
+            </select>
+          </div>
+          <div class="sc-filter-item sc-filter-item-reset">
             <label class="form-label fw-semibold mb-1" for="filterDepartment">Department</label>
             <select id="filterDepartment" class="form-select">
               <option value="">All Department</option>
@@ -71,6 +80,9 @@
                 <option value="{{ $department->id }}">{{ $department->name }}</option>
               @endforeach
             </select>
+          </div>
+          <div class="sc-filter-item sc-filter-item-reset">
+            <button type="button" class="btn btn-outline-secondary w-100" id="scResetFilters">Reset Filters</button>
           </div>
         </div>
       </div>
@@ -236,10 +248,12 @@ window.pageConfig = {
   permissions: {
     create: @json(auth()->user()?->can('transaction service charge filing create') ?? false),
     approve: @json(auth()->user()?->can('transaction service charge filing approve') ?? false),
-    disapprove: @json(auth()->user()?->can('transaction service charge filing disapprove') ?? false)
+    disapprove: @json(auth()->user()?->can('transaction service charge filing disapprove') ?? false),
+    filterState: { userId: @json(auth()->id()), context: 'backoffice', pageKey: 'dtr.service_charge' }
   }
 };
 </script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
+<script src="{{ asset('js/shared/filter_state.js') }}?v={{ filemtime(public_path('js/shared/filter_state.js')) }}"></script>
 <script src="{{ asset('js/transaction/dtr_filling/service_charge.js') }}?v={{ filemtime(public_path('js/transaction/dtr_filling/service_charge.js')) }}"></script>
 @endpush

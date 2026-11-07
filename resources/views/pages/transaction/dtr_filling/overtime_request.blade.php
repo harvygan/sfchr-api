@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Approved Overtime Requested')
+@section('title', 'Overtime Request')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
@@ -14,8 +14,8 @@
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
-                <h5 class="mb-0 fw-semibold">Approved Overtime Requested</h5>
-                <small class="text-muted">Process approved overtime requests and mark them ready for claim.</small>
+                <h5 class="mb-0 fw-semibold">Overtime Request</h5>
+                <small class="text-muted">Review overtime approval state and process eligible requests.</small>
             </div>
 
             <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end otreq-toolbar">
@@ -36,104 +36,76 @@
             <div class="otreq-filters">
                 <div class="otreq-row">
                     <div class="filter-item">
-                        <label class="form-label mb-1" for="otrFrom">Filing Date (From)</label>
+                        <label class="form-label mb-1" for="otrFrom">From</label>
                         <input type="date" id="otrFrom" class="form-control" value="{{ $today }}">
                     </div>
 
                     <div class="filter-item">
-                        <label class="form-label mb-1" for="otrTo">Filing Date (To)</label>
+                        <label class="form-label mb-1" for="otrTo">To</label>
                         <input type="date" id="otrTo" class="form-control" value="{{ $today }}">
                     </div>
 
                     <div class="filter-item">
+                        <label class="form-label mb-1" for="otrStatus">Status</label>
+                        <select id="otrStatus" class="form-select">
+                            <option value="">All Status</option>
+                            <option value="department_approver">For approval of Department Approver</option>
+                            <option value="selected_approver">For approval of selected approver</option>
+                            <option value="approved">Approved</option>
+                            <option value="deleted">Deleted</option>
+                        </select>
+                    </div>
+
+                    <div class="filter-item">
+                        <label class="form-label mb-1" for="otrBranch">Branch</label>
+                        <select id="otrBranch" class="form-select">
+                            <option value="">All Branches</option>
+                            @foreach(($branches ?? []) as $branch)
+                                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="filter-item">
+                        <label class="form-label mb-1" for="otrDepartment">Department</label>
+                        <select id="otrDepartment" class="form-select">
+                            <option value="">All Departments</option>
+                            @foreach(($departments ?? []) as $department)
+                                <option value="{{ $department->id }}">{{ $department->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="filter-item filter-item-reset">
                         <label class="form-label mb-1 d-none d-lg-block">&nbsp;</label>
-                        <div class="small text-muted otreq-filter-note">
-                            Auto-loads on date change.
-                        </div>
+                        <button type="button" class="btn btn-outline-secondary w-100" id="otrResetFilters">Reset Filters</button>
                     </div>
                 </div>
             </div>
-
-            <ul class="nav nav-tabs otreq-tabs" id="otReqTabs" role="tablist">
-                <li class="nav-item" role="presentation">
-                    <button
-                        class="nav-link active"
-                        id="tab-otr-req"
-                        data-bs-toggle="tab"
-                        data-bs-target="#pane-otr-req"
-                        type="button"
-                        role="tab"
-                    >
-                        Approved Overtime Requested
-                    </button>
-                </li>
-
-                <li class="nav-item" role="presentation">
-                    <button
-                        class="nav-link"
-                        id="tab-otr-approved"
-                        data-bs-toggle="tab"
-                        data-bs-target="#pane-otr-approved"
-                        type="button"
-                        role="tab"
-                    >
-                        List of Approved
-                    </button>
-                </li>
-            </ul>
-
-            <div class="tab-content pt-2">
-                <div class="tab-pane fade show active" id="pane-otr-req" role="tabpanel">
-                    <div class="table-shell">
-                        <div class="table-responsive">
-                            <div class="table-scroll">
-                                <table class="table table-hover align-middle mb-0 otReqTable dtr-data-table" id="otrTableReq">
-                                    <thead>
-                                        <tr>
-                                            <th class="col-no">No.</th>
-                                            <th class="col-name">Name</th>
-                                            <th class="col-filing-date">Filing Date</th>
-                                            <th class="col-inclusive-date">Inclusive Date</th>
-                                            <th class="col-inclusive-hrs">Inclusive Hrs</th>
-                                            <th class="col-purpose">Purpose</th>
-                                            <th class="col-target">Target</th>
-                                            <th class="col-approver">Approver</th>
-                                            <th class="col-action text-end">Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody></tbody>
-                                </table>
-                            </div>
-                        </div>
-                        <div class="dt-bottom-host" data-table-host="otrTableReq" data-page-window="adjacent"></div>
+            <div class="table-shell">
+                <div class="table-responsive">
+                    <div class="table-scroll">
+                        <table class="table table-hover align-middle mb-0 otReqTable dtr-data-table" id="otrTableReq">
+                            <thead>
+                                <tr>
+                                    <th class="col-no">No.</th>
+                                    <th class="col-name">Name</th>
+                                    <th class="col-filing-date">Filing Date</th>
+                                    <th class="col-inclusive-date">Inclusive Date</th>
+                                    <th class="col-inclusive-hrs">Inclusive Hrs</th>
+                                    <th class="col-purpose">Purpose</th>
+                                    <th class="col-target">Target</th>
+                                    <th class="col-approver">Approver</th>
+                                    <th class="col-status">Status</th>
+                                    <th class="col-processing">Processing</th>
+                                    <th class="col-action text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
                     </div>
                 </div>
-
-                <div class="tab-pane fade" id="pane-otr-approved" role="tabpanel">
-                    <div class="table-shell">
-                        <div class="table-responsive">
-                            <div class="table-scroll">
-                                <table class="table table-hover align-middle mb-0 otReqTable dtr-data-table" id="otrTableApproved">
-                                    <thead>
-                                        <tr>
-                                            <th class="col-no">No.</th>
-                                            <th class="col-name">Name</th>
-                                            <th class="col-filing-date">Filing Date</th>
-                                            <th class="col-inclusive-date">Inclusive Date</th>
-                                            <th class="col-inclusive-hrs">Inclusive Hrs</th>
-                                            <th class="col-purpose">Purpose</th>
-                                            <th class="col-target">Target</th>
-                                            <th class="col-approver">Approver</th>
-                                            <th class="col-action text-end">Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody></tbody>
-                                </table>
-                            </div>
-                        </div>
-                        <div class="dt-bottom-host" data-table-host="otrTableApproved" data-page-window="adjacent"></div>
-                    </div>
-                </div>
+                <div class="dt-bottom-host" data-table-host="otrTableReq" data-page-window="adjacent"></div>
             </div>
         </div>
     </div>
@@ -270,7 +242,8 @@ window.pageConfig = {
         view: @json(auth()->user()?->can('view overtime request transaction') ?? false),
         download: false,
         process: @json(auth()->user()?->can('process overtime request transaction') ?? false),
-        print: @json(auth()->user()?->can('transaction overtime request print') ?? false)
+        print: @json(auth()->user()?->can('transaction overtime request print') ?? false),
+        filterState: { userId: @json(auth()->id()), context: 'backoffice', pageKey: 'dtr.overtime_request' }
     }
 };
 window.overtimePrintSettingsConfig = {
@@ -278,6 +251,7 @@ window.overtimePrintSettingsConfig = {
     save: @json(route('transaction.dtr_filling.overtime_request.settings.save'))
 };
 </script>
+<script src="{{ asset('js/shared/filter_state.js') }}?v={{ filemtime(public_path('js/shared/filter_state.js')) }}"></script>
 <script src="{{ asset('js/setup/leave_credit_datatable_footer.js') }}?v={{ filemtime(public_path('js/setup/leave_credit_datatable_footer.js')) }}"></script>
 <script src="{{ asset('js/transaction/dtr_filling/overtime_request.js') }}?v={{ filemtime(public_path('js/transaction/dtr_filling/overtime_request.js')) }}"></script>
 <script src="{{ asset('js/overtime/overtime_print_settings.js') }}"></script>

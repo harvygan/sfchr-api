@@ -1,5 +1,6 @@
 const MONITORING_CFG = window.pageConfig || {};
 const MONITORING_ROUTES = MONITORING_CFG.routes || {};
+const monitoringFilterState = window.HrmisFilterState?.create(MONITORING_CFG.filterState || {});
 
 let activeIssuedDT = null;
 let employeeIssuedDT = null;
@@ -71,8 +72,31 @@ function monitoringFilters() {
         employee_id: $('#issuedMonitoringEmployeeFilter').val(),
         company_item_id: $('#issuedMonitoringItemFilter').val(),
         date_from: $('#issuedMonitoringDateFrom').val(),
-        date_to: $('#issuedMonitoringDateTo').val()
+        date_to: $('#issuedMonitoringDateTo').val(),
+        branch_id: $('#issuedMonitoringBranchFilter').val(),
+        department_id: $('#issuedMonitoringDepartmentFilter').val()
     };
+}
+
+function saveMonitoringFilterState() {
+    const activeTarget = $('.issued-monitoring-tabs .nav-link.active').data('bsTarget') || '#active-holdings-pane';
+    monitoringFilterState?.save({ ...monitoringFilters(), active_tab: activeTarget });
+}
+
+function restoreMonitoringFilterState() {
+    const saved = monitoringFilterState?.load() || {};
+    if (!saved || typeof saved !== 'object') return;
+    window.HrmisFilterState?.restoreSelectValue('#issuedMonitoringEmployeeFilter', saved.employee_id || '');
+    window.HrmisFilterState?.restoreSelectValue('#issuedMonitoringItemFilter', saved.company_item_id || '');
+    window.HrmisFilterState?.restoreSelectValue('#issuedMonitoringBranchFilter', saved.branch_id || '');
+    window.HrmisFilterState?.restoreSelectValue('#issuedMonitoringDepartmentFilter', saved.department_id || '');
+    $('#issuedMonitoringDateFrom').val(saved.date_from || '');
+    $('#issuedMonitoringDateTo').val(saved.date_to || '');
+    $('#issuedMonitoringEmployeeFilter, #issuedMonitoringItemFilter, #issuedMonitoringBranchFilter, #issuedMonitoringDepartmentFilter').trigger('change.select2');
+    if (saved.active_tab && $(saved.active_tab).length) {
+        const tab = document.querySelector(`[data-bs-target="${saved.active_tab}"]`);
+        if (tab && window.bootstrap?.Tab) window.bootstrap.Tab.getOrCreateInstance(tab).show();
+    }
 }
 
 function initMonitoringTables() {
@@ -127,9 +151,15 @@ function initMonitoringSelect2() {
         placeholder: 'All Item',
         allowClear: true
     });
+
+    $('#issuedMonitoringBranchFilter, #issuedMonitoringDepartmentFilter').select2({
+        ...s2Base,
+        placeholder: function () { return $(this).find('option:first').text(); },
+        allowClear: true
+    });
 }
 
-function loadMonitoringEmployees() {
+function loadMonitoringEmployees(onDone) {
     monitoringAjax({
         method: 'GET',
         url: MONITORING_ROUTES.employees,
@@ -141,11 +171,13 @@ function loadMonitoringEmployees() {
                 .join('');
 
             $('#issuedMonitoringEmployeeFilter').html(options).trigger('change.select2');
-        }
+            onDone?.();
+        },
+        errorCallback: function () { onDone?.(); }
     });
 }
 
-function loadMonitoringItems() {
+function loadMonitoringItems(onDone) {
     monitoringAjax({
         method: 'GET',
         url: MONITORING_ROUTES.items,
@@ -156,7 +188,9 @@ function loadMonitoringItems() {
                 .join('');
 
             $('#issuedMonitoringItemFilter').html(options).trigger('change.select2');
-        }
+            onDone?.();
+        },
+        errorCallback: function () { onDone?.(); }
     });
 }
 
@@ -255,7 +289,18 @@ function bindMonitoringEvents() {
         activeMonitoringTable().search(this.value).draw();
     });
 
-    $('#issuedMonitoringEmployeeFilter, #issuedMonitoringItemFilter, #issuedMonitoringDateFrom, #issuedMonitoringDateTo').on('change', function () {
+    $('#issuedMonitoringEmployeeFilter, #issuedMonitoringItemFilter, #issuedMonitoringDateFrom, #issuedMonitoringDateTo, #issuedMonitoringBranchFilter, #issuedMonitoringDepartmentFilter').on('change', function () {
+        saveMonitoringFilterState();
+        scheduleMonitoringLoad();
+    });
+    $('#issuedMonitoringEmployeeFilter, #issuedMonitoringItemFilter, #issuedMonitoringBranchFilter, #issuedMonitoringDepartmentFilter').on('select2:clear', function () {
+        saveMonitoringFilterState();
+        scheduleMonitoringLoad();
+    });
+    $('#issuedMonitoringResetFilters').on('click', function () {
+        monitoringFilterState?.clear();
+        $('#issuedMonitoringEmployeeFilter, #issuedMonitoringItemFilter, #issuedMonitoringBranchFilter, #issuedMonitoringDepartmentFilter').val('').trigger('change.select2');
+        $('#issuedMonitoringDateFrom, #issuedMonitoringDateTo').val('');
         scheduleMonitoringLoad();
     });
 
@@ -270,6 +315,7 @@ function bindMonitoringEvents() {
             table.search(value).draw();
         }
         table.columns.adjust().draw(false);
+        saveMonitoringFilterState();
     });
 }
 
@@ -277,7 +323,13 @@ $(document).ready(function () {
     initMonitoringTables();
     initMonitoringSelect2();
     bindMonitoringEvents();
-    loadMonitoringEmployees();
-    loadMonitoringItems();
-    loadMonitoringPage();
+    let loadedOptions = 0;
+    const afterOptions = function () {
+        loadedOptions += 1;
+        if (loadedOptions < 2) return;
+        restoreMonitoringFilterState();
+        loadMonitoringPage();
+    };
+    loadMonitoringEmployees(afterOptions);
+    loadMonitoringItems(afterOptions);
 });

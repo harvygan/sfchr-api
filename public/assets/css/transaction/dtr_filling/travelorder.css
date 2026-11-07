@@ -77,6 +77,30 @@
   line-height:1.15;
 }
 
+#travelorder .travel-filters{
+  background:#f8fafc;
+  border:1px solid rgba(15,23,42,.08);
+  border-radius:12px;
+  padding:12px;
+}
+
+#travelorder .travel-filters .form-control,
+#travelorder .travel-filters .form-select,
+#travelorder .travel-filters .btn{
+  height:38px;
+}
+
+#travelorder .travel-filters .form-label{
+  margin:0;
+  font-size:.85rem;
+  font-weight:600;
+  color:#475569;
+}
+
+#travelorder .travel-filters .select2-container{
+  width:100% !important;
+}
+
 /* =========================================
    TABLE SHELL - MAIN TABLE ONLY
 ========================================= */

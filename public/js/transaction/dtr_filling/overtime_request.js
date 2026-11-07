@@ -2,9 +2,12 @@ const CFG = window.pageConfig || {};
 const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
+const OT_FILTER_STATE = window.HrmisFilterState?.create(CFG.permissions?.filterState || {});
+const scheduleOtFilterReload = window.HrmisFilterState?.createReloadScheduler
+    ? window.HrmisFilterState.createReloadScheduler(() => loadOtrReq())
+    : () => loadOtrReq();
 
 let dtOtrReq = null;
-let dtOtrApproved = null;
 let processModalInstance = null;
 let selectedBenefitRate = '';
 let holidayRateState = {
@@ -13,7 +16,7 @@ let holidayRateState = {
     canUse: false
 };
 
-const TABLE_IDS = ['otrTableReq', 'otrTableApproved'];
+const TABLE_IDS = ['otrTableReq'];
 const stickySyncFrames = {};
 
 $(document).ready(function () {
@@ -21,11 +24,22 @@ $(document).ready(function () {
     initModal();
     bindEvents();
     bindResizeEvents();
+    initFilterSelects();
+    restoreFilterState();
 
     if (PERMISSIONS.view) {
-        loadActiveOtrTab();
+        loadOtrReq();
     }
 });
+
+function initFilterSelects() {
+    if (!$.fn.select2) return;
+
+    const pageS2 = { width: '100%', dropdownParent: $('#otrequest'), allowClear: true };
+    $('#otrStatus').select2({ ...pageS2, placeholder: 'All Status' });
+    $('#otrBranch').select2({ ...pageS2, placeholder: 'All Branches' });
+    $('#otrDepartment').select2({ ...pageS2, placeholder: 'All Departments' });
+}
 
 function initTables() {
     dtOtrReq = $('#otrTableReq').DataTable({
@@ -41,7 +55,7 @@ function initTables() {
         dom: dtDom(),
         pageLength: 10,
         columnDefs: [
-            { targets: [8], orderable: false, searchable: false, className: 'text-end' }
+            { targets: [10], orderable: false, searchable: false, className: 'text-end' }
         ],
         language: {
             emptyTable: 'No overtime requests ready for processing.'
@@ -54,31 +68,7 @@ function initTables() {
         }
     });
 
-    dtOtrApproved = $('#otrTableApproved').DataTable({
-        deferRender: true,
-        processing: true,
-        paging: true,
-        searching: true,
-        ordering: false,
-        lengthChange: true,
-        autoWidth: false,
-        responsive: false,
-        scrollX: false,
-        dom: dtDom(),
-        pageLength: 10,
-        language: {
-            emptyTable: 'No processed overtime requests found.'
-        },
-        drawCallback: function () {
-            queueTableSync('otrTableApproved');
-        },
-        initComplete: function () {
-            queueTableSync('otrTableApproved');
-        }
-    });
-    [dtOtrReq, dtOtrApproved].forEach(function (table) {
-        window.LeaveCreditDataTableFooter?.bind(table);
-    });
+    window.LeaveCreditDataTableFooter?.bind(dtOtrReq);
 
     adjustVisibleTables();
     queueAllTableSync();
@@ -105,14 +95,23 @@ function bindEvents() {
         }
     });
 
-    $('#otrFrom, #otrTo').on('change', function () {
-        loadActiveOtrTab();
+    $('#otrFrom, #otrTo').on('change.otrFilters', function () {
+        saveFilterState();
+        loadOtrReq();
     });
 
-    $('#otReqTabs [data-bs-toggle="tab"]').on('shown.bs.tab', function () {
-        adjustVisibleTables();
-        applyTableSearch();
-        loadActiveOtrTab();
+    $('#otrStatus, #otrBranch, #otrDepartment').on('change.otrFilters select2:clear.otrFilters', function () {
+        saveFilterState();
+        scheduleOtFilterReload();
+    });
+
+    $('#otrResetFilters').on('click', function () {
+        OT_FILTER_STATE?.clear();
+        const today = new Date().toISOString().slice(0, 10);
+        $('#otrFrom, #otrTo').val(today);
+        $('#otrStatus, #otrBranch, #otrDepartment').val('').trigger('change.select2');
+        saveFilterState();
+        scheduleOtFilterReload();
     });
 
     $('#otrTableReq tbody').on('click', '.btn-process-otr', function () {
@@ -197,22 +196,40 @@ function applyTableSearch() {
 function otrFilters() {
     return {
         from: $('#otrFrom').val(),
-        to: $('#otrTo').val()
+        to: $('#otrTo').val(),
+        status: $('#otrStatus').val() || '',
+        branch: $('#otrBranch').val() || '',
+        department: $('#otrDepartment').val() || ''
     };
 }
 
-function activeOtrKey() {
-    const active = document.querySelector('#otReqTabs .nav-link.active');
-    return active && active.id === 'tab-otr-approved' ? 'approved' : 'req';
+function restoreFilterState() {
+    const saved = OT_FILTER_STATE?.load() || {};
+    if (saved.from) $('#otrFrom').val(saved.from);
+    if (saved.to) $('#otrTo').val(saved.to);
+    window.HrmisFilterState?.restoreSelectValue('#otrStatus', saved.status);
+    window.HrmisFilterState?.restoreSelectValue('#otrBranch', saved.branch);
+    window.HrmisFilterState?.restoreSelectValue('#otrDepartment', saved.department);
+    $('#otrStatus, #otrBranch, #otrDepartment').trigger('change.select2');
+    if (saved && Object.keys(saved).length) saveFilterState();
+}
+
+function saveFilterState() {
+    OT_FILTER_STATE?.save({
+        from: $('#otrFrom').val() || '',
+        to: $('#otrTo').val() || '',
+        status: $('#otrStatus').val() || '',
+        branch: $('#otrBranch').val() || '',
+        department: $('#otrDepartment').val() || ''
+    });
 }
 
 function getActiveOtrDT() {
-    return activeOtrKey() === 'approved' ? dtOtrApproved : dtOtrReq;
+    return dtOtrReq;
 }
 
 function getTableApiById(tableId) {
     if (tableId === 'otrTableReq') return dtOtrReq;
-    if (tableId === 'otrTableApproved') return dtOtrApproved;
     return null;
 }
 
@@ -389,17 +406,9 @@ function syncStickyHeader(selector) {
 }
 
 function syncVisibleStickyHeaders() {
-    $('.tab-pane.show.active table').each(function () {
+    $('.otReqTable').each(function () {
         queueTableSync(this.id);
     });
-}
-
-function loadActiveOtrTab() {
-    if (activeOtrKey() === 'approved') {
-        return loadOtrApproved();
-    }
-
-    return loadOtrReq();
 }
 
 function loadOtrReq() {
@@ -425,6 +434,8 @@ function loadOtrReq() {
                     escapeHtml(row.purpose ?? ''),
                     escapeHtml(row.target ?? ''),
                     escapeHtml(row.approver ?? ''),
+                    renderStatusBadge(row.status ?? ''),
+                    escapeHtml(row.processing_status ?? ''),
                     renderReqAction(row)
                 ];
             });
@@ -438,46 +449,6 @@ function loadOtrReq() {
             dtOtrReq.clear().draw(false);
             renderFooter('#otrTableReq');
             Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load overtime requests.', 'error');
-        }
-    });
-}
-
-function loadOtrApproved() {
-    if (!PERMISSIONS.view) {
-        dtOtrApproved.clear().draw(false);
-        renderFooter('#otrTableApproved');
-        return;
-    }
-
-    requestAjax({
-        method: 'GET',
-        url: ROUTES.approved,
-        data: otrFilters(),
-        successCallback: function (res) {
-            const list = res.data?.list || [];
-            const rows = list.map(function (row, index) {
-                return [
-                    index + 1,
-                    escapeHtml(row.name ?? ''),
-                    escapeHtml(row.filing_date ?? ''),
-                    escapeHtml(row.inclusive_date ?? ''),
-                    escapeHtml(row.inclusive_hrs ?? ''),
-                    escapeHtml(row.purpose ?? ''),
-                    escapeHtml(row.target ?? ''),
-                    escapeHtml(row.approver ?? ''),
-                    renderPrintAction(row)
-                ];
-            });
-
-            dtOtrApproved.clear().rows.add(rows).draw(false);
-            dtOtrApproved.columns.adjust().draw(false);
-            applyTableSearch();
-            queueTableSync('otrTableApproved');
-        },
-        errorCallback: function (xhr) {
-            dtOtrApproved.clear().draw(false);
-            renderFooter('#otrTableApproved');
-            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load approved overtime requests.', 'error');
         }
     });
 }
@@ -700,7 +671,6 @@ function submitProcessForm() {
                 });
 
                 loadOtrReq();
-                loadOtrApproved();
                 return;
             }
 
@@ -745,6 +715,14 @@ function renderReqAction(row) {
             </button>
         </div>
     `;
+}
+
+function renderStatusBadge(status) {
+    const value = String(status || '').toLowerCase();
+    const color = value === 'approved'
+        ? 'success'
+        : (value === 'deleted' ? 'secondary' : 'warning text-dark');
+    return `<span class="badge bg-${color}">${escapeHtml(status || 'Pending')}</span>`;
 }
 
 function renderPrintAction(row) {

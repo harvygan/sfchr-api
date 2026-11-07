@@ -235,6 +235,40 @@
   flex:0 0 auto;
 }
 
+#serviceChargePage .sc-filter-row{
+  display:grid;
+  grid-template-columns:repeat(8, minmax(0, 1fr));
+  gap:.75rem;
+  align-items:end;
+}
+
+#serviceChargePage .sc-filter-item{
+  min-width:0;
+}
+
+#serviceChargePage .sc-filter-item .form-select,
+#serviceChargePage .sc-filter-item .btn{
+  width:100%;
+  min-width:0;
+  height:38px;
+}
+
+#serviceChargePage .sc-filter-item .select2-container{
+  width:100% !important;
+}
+
+@media (max-width: 1399.98px){
+  #serviceChargePage .sc-filter-row{
+    grid-template-columns:repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767.98px){
+  #serviceChargePage .sc-filter-row{
+    grid-template-columns:1fr;
+  }
+}
+
 #serviceChargePage .sc-table-viewport{
   display:flex;
   flex-direction:column;

@@ -66,6 +66,10 @@
   color:#475569;
 }
 
+.otreq-filters .select2-container{
+  width:100% !important;
+}
+
 .otreq-row{
   display:flex;
   align-items:flex-end;
