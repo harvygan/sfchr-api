@@ -1567,6 +1567,7 @@ function openDtrAll(dtrid, name) {
                 const salaryAllocated = Number(r.salary_allocated_minutes || 0);
                 const remaining = Number(r.remaining_unallocated_minutes || 0);
                 const allocationStatus = String(r.allocation_status || (lateMinutes > 0 ? 'unposted' : 'no_late'));
+                const isMissingDtr = allocationStatus === 'missing_dtr';
                 const leaveBreakdown = Array.isArray(r.leave_allocation_breakdown) ? r.leave_allocation_breakdown : [];
                 const bucketSummary = leaveBreakdown.reduce(function (map, item) {
                     const bucket = String(item.bucket || '').toUpperCase();
@@ -1583,7 +1584,9 @@ function openDtrAll(dtrid, name) {
                     salaryAllocated > 0 ? `Salary: ${salaryAllocated}` : ''
                 ].filter(Boolean).join(' · ');
                 const remainingText = lateMinutes > 0 ? `Remaining: ${remaining}` : '';
-                const stateLabel = allocationStatus === 'fully_allocated'
+                const stateLabel = isMissingDtr
+                    ? 'No Evaluated DTR'
+                    : allocationStatus === 'fully_allocated'
                     ? 'Posted / Fully Allocated'
                     : allocationStatus === 'partially_posted'
                         ? 'Partially Allocated'

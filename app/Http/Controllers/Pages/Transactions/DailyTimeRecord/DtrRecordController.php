@@ -629,6 +629,7 @@ class DtrRecordController extends Controller
                 'otdtr' => '',
                 'dtr_record_id' => '',
                 'late_minutes' => 0,
+                'is_missing_dtr' => true,
             ]);
         }
 
@@ -671,7 +672,9 @@ class DtrRecordController extends Controller
                 $row->leave_allocation_breakdown = $source['leave_allocation_breakdown'] ?? [];
                 $row->salary_allocation_breakdown = $source['salary_allocation_breakdown'] ?? [];
             } else {
-                $row->allocation_status = $lateMinutes > 0 ? 'unposted' : 'no_late';
+                $row->allocation_status = ! empty($row->is_missing_dtr)
+                    ? 'missing_dtr'
+                    : ($lateMinutes > 0 ? 'unposted' : 'no_late');
                 $row->leave_allocated_minutes = 0;
                 $row->salary_allocated_minutes = 0;
                 $row->remaining_unallocated_minutes = max(0, $lateMinutes);
@@ -4252,7 +4255,9 @@ class DtrRecordController extends Controller
             $otColumn = $this->firstExistingColumn('evaltime', ['otime', 'otmin', 'otmins']);
 
             if ($dateColumn && $employeeColumn) {
-                $evalRows = DB::table('evaltime')
+                $evalRows = EvalTime::query()
+                    ->backedByFinalDtr()
+                    ->latestPerEmployeeDate()
                     ->selectRaw("
                         {$dateColumn} as ddate,
                         COALESCE(nlateam,0) as nlateam,
@@ -4263,6 +4268,7 @@ class DtrRecordController extends Controller
                     ")
                     ->where($employeeColumn, $employee->dtrid)
                     ->whereBetween($dateColumn, [$from, $to])
+                    ->orderBy('id')
                     ->get();
 
                 foreach ($evalRows as $row) {
@@ -4553,6 +4559,7 @@ class DtrRecordController extends Controller
 
         return EvalTime::query()
             ->backedByFinalDtr()
+            ->latestPerEmployeeDate()
             ->selectRaw("{$employeeColumn} as emdtrid, COALESCE(SUM(nlateam),0) + COALESCE(SUM(nlateoutam),0) + COALESCE(SUM(nlatepm),0) + COALESCE(SUM(nlateoutpm),0) AS nolate")
             ->whereIn($employeeColumn, $dtrIds)
             ->whereBetween($dateColumn, [$from, $to])
@@ -4569,6 +4576,7 @@ class DtrRecordController extends Controller
 
         return EvalTime::query()
             ->backedByFinalDtr()
+            ->latestPerEmployeeDate()
             ->where('emdtrid', $dtrid)
             ->whereBetween('ddate', [$from, $to])
             ->get(['ddate', 'nlateam', 'nlateoutam', 'nlatepm', 'nlateoutpm'])

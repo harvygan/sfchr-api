@@ -59,6 +59,28 @@ class EvalTime extends Model
         });
     }
 
+    /**
+     * Select one authoritative evaluation row for each employee/date pair.
+     * Legacy databases can contain duplicates; only a newer row still backed
+     * by a final DTR should supersede the current evaluation.
+     */
+    public function scopeLatestPerEmployeeDate(Builder $query): Builder
+    {
+        return $query->whereNotExists(function ($newer) {
+            $newer->selectRaw('1')
+                ->from('evaltime as newer_eval')
+                ->whereColumn('newer_eval.emdtrid', 'evaltime.emdtrid')
+                ->whereColumn('newer_eval.ddate', 'evaltime.ddate')
+                ->whereColumn('newer_eval.id', '>', 'evaltime.id')
+                ->whereExists(function ($finalDtr) {
+                    $finalDtr->selectRaw('1')
+                        ->from('dtrrec as newer_dtr')
+                        ->whereColumn('newer_dtr.emid', 'newer_eval.emdtrid')
+                        ->whereColumn('newer_dtr.dtrdate', 'newer_eval.ddate');
+                });
+        });
+    }
+
     public function getAmLateMinutesAttribute(): int
     {
         return (int) ($this->nlateam ?? 0) + (int) ($this->nlateoutam ?? 0);

@@ -71,8 +71,11 @@ final class DtrLeaveCreditSourceService
     {
         $sourceDate = CarbonImmutable::parse((string) $record->dtrdate)->toDateString();
         $evaluation = EvalTime::query()
+            ->backedByFinalDtr()
+            ->latestPerEmployeeDate()
             ->where('emdtrid', (string) $employee->dtrid)
             ->whereDate('ddate', $sourceDate)
+            ->orderByDesc('id')
             ->first();
 
         $lateMinutes = $evaluation
