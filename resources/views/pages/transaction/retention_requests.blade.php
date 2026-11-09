@@ -1400,15 +1400,12 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body" id="retentionRequestDetailsBody"></div>
-            <div class="modal-footer justify-content-between">
+            <div class="modal-footer justify-content-end">
                 @can('transaction retention direct stop')
                 <button type="button" class="btn btn-outline-danger d-none" id="retentionRequestDetailsStopButton">
                     <i class="fas fa-ban me-1" aria-hidden="true"></i>Stop Retention
                 </button>
                 @endcan
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
-                    <i class="fas fa-times me-1" aria-hidden="true"></i>Close
-                </button>
             </div>
         </div>
     </div>

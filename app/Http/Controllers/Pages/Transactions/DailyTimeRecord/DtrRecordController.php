@@ -4272,7 +4272,10 @@ class DtrRecordController extends Controller
                     ->get();
 
                 foreach ($evalRows as $row) {
-                    $evalMap[$row->ddate] = $row;
+                    $evalDate = $row->ddate instanceof \DateTimeInterface
+                        ? $row->ddate->format('Y-m-d')
+                        : date('Y-m-d', strtotime((string) $row->ddate));
+                    $evalMap[$evalDate] = $row;
                 }
             }
         }

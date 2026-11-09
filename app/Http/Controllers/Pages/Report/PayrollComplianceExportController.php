@@ -9,6 +9,7 @@ use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\EvalTime;
+use App\Models\Ovtimerec;
 use App\Models\PayrollComplianceSetting;
 use App\Services\Payroll\PayrollSalaryGenerationService;
 use App\Services\Report\PayrollComplianceWorkbookService;
@@ -359,6 +360,7 @@ class PayrollComplianceExportController extends Controller
         $employeeIds = $employees->pluck('employee_id')->all();
         $amounts = $this->amountMap($filters, $employeeIds);
         $attendance = $this->attendanceSummary($employees, $coverageStart, $coverageEnd);
+        $overtimeUnits = $this->postedOvertimeSummary($employees, $coverageStart, $coverageEnd);
         $leaveSummaries = $this->leaveSummaries($employees, $coverageStart, $coverageEnd, $filters['year']);
         $rows = [];
 
@@ -366,6 +368,18 @@ class PayrollComplianceExportController extends Controller
             $employeeId = (int) $employee->employee_id;
             $amount = $amounts[$employeeId] ?? $this->emptyAmountBuckets();
             $att = $attendance[(int) ($employee->dtrid ?? 0)] ?? $this->emptyAttendance();
+            $postedOt = $overtimeUnits[(int) ($employee->dtrid ?? 0)] ?? $this->emptyOvertimeUnits();
+
+            // Legacy releases may have a regular OT amount without a linked
+            // Ovtimerec posting. In that case, the evaluated DTR total is the
+            // only available unit value and is safe only for regular OT.
+            if (
+                $postedOt['regular_overtime_hours'] === null
+                && (float) $amount['regular_overtime'] > 0
+                && $att['overtime_hours'] !== null
+            ) {
+                $postedOt['regular_overtime_hours'] = $att['overtime_hours'];
+            }
             $leave = $leaveSummaries[$employeeId] ?? [
                 'paid_days' => 0.0,
                 'total_credit' => null,
@@ -452,7 +466,7 @@ class PayrollComplianceExportController extends Controller
                 // The deduction amounts below come from released payrelease rows.
                 'late_minutes' => $att['late_minutes'],
                 'undertime_minutes' => $att['undertime_minutes'],
-                'overtime_hours' => $att['overtime_hours'],
+                'overtime_hours' => $postedOt['regular_overtime_hours'],
                 'holiday_hours' => '',
                 'rest_day_hours' => '',
                 'paid_leave_days' => $leave['paid_days'],
@@ -463,19 +477,20 @@ class PayrollComplianceExportController extends Controller
                 'leave_balance_source' => $leave['source_display'] ?? $leave['source_label'],
                 'leave_balance_as_of' => $leave['as_of_date'],
                 'leave_balance_deficit' => $leave['deficit'],
-                // These breakdowns are not persisted in released payroll rows yet.
-                // Keep them null so the preview and workbook show a dash instead of a false zero.
+                // Unit values come from the posted Ovtimerec row that produced
+                // each released OT amount. Unsupported units stay null so the
+                // preview and workbook show a dash instead of a false zero.
                 'days_worked_adjustment' => null,
                 'days_worked_adjustment_amount' => null,
-                'rest_day_overtime_hours' => null,
+                'rest_day_overtime_hours' => $postedOt['rest_day_overtime_hours'],
                 'regular_holiday_days' => null,
-                'regular_holiday_overtime_hours' => null,
+                'regular_holiday_overtime_hours' => $postedOt['regular_holiday_overtime_hours'],
                 'special_holiday_days' => null,
-                'special_holiday_overtime_hours' => null,
-                'regular_holiday_rest_day_days' => null,
-                'special_holiday_rest_day_days' => null,
+                'special_holiday_overtime_hours' => $postedOt['special_holiday_overtime_hours'],
+                'regular_holiday_rest_day_days' => $postedOt['regular_holiday_rest_day_hours'],
+                'special_holiday_rest_day_days' => $postedOt['special_holiday_rest_day_hours'],
                 'night_shift_hours' => null,
-                'night_shift_overtime_hours' => null,
+                'night_shift_overtime_hours' => $postedOt['night_shift_overtime_hours'],
                 'travel_allowance' => 0,
                 'special_vale' => 0,
             ], $amount, [
@@ -712,23 +727,34 @@ class PayrollComplianceExportController extends Controller
         $dtrIds = $employees->pluck('dtrid')->filter()->map(fn ($id) => (int) $id)->values()->all();
         $summary = [];
 
-        if (empty($dtrIds) || ! Schema::hasTable('evaltime')) {
+        if (empty($dtrIds)) {
             return $summary;
         }
 
-        $rows = EvalTime::query()
-            ->backedByFinalDtr()
-            ->whereIn('emdtrid', $dtrIds)
-            ->whereDate('ddate', '>=', $from)
-            ->whereDate('ddate', '<=', $to)
-            ->get(['emdtrid', 'ddate', 'nlateam', 'nlateoutam', 'nlatepm', 'nlateoutpm', 'otime']);
+        foreach ($dtrIds as $dtrId) {
+            $summary[$dtrId] = $this->emptyAttendance();
+        }
+
+        $rows = collect();
+        if (Schema::hasTable('evaltime') && Schema::hasTable('dtrrec')) {
+            $rows = EvalTime::query()
+                ->backedByFinalDtr()
+                ->latestPerEmployeeDate()
+                ->whereIn('emdtrid', $dtrIds)
+                ->whereDate('ddate', '>=', $from)
+                ->whereDate('ddate', '<=', $to)
+                ->get(['emdtrid', 'ddate', 'nlateam', 'nlateoutam', 'nlatepm', 'nlateoutpm', 'otime']);
+        }
 
         foreach ($rows as $row) {
             $dtrId = (int) $row->emdtrid;
             $summary[$dtrId] ??= $this->emptyAttendance();
-            $summary[$dtrId]['late_minutes'] += (int) ($row->nlateam ?? 0) + (int) ($row->nlatepm ?? 0);
-            $summary[$dtrId]['undertime_minutes'] += (int) ($row->nlateoutam ?? 0) + (int) ($row->nlateoutpm ?? 0);
-            $summary[$dtrId]['overtime_hours'] += round(((int) ($row->otime ?? 0)) / 60, 2);
+            $summary[$dtrId]['late_minutes'] = (int) ($summary[$dtrId]['late_minutes'] ?? 0)
+                + (int) ($row->nlateam ?? 0) + (int) ($row->nlatepm ?? 0);
+            $summary[$dtrId]['undertime_minutes'] = (int) ($summary[$dtrId]['undertime_minutes'] ?? 0)
+                + (int) ($row->nlateoutam ?? 0) + (int) ($row->nlateoutpm ?? 0);
+            $summary[$dtrId]['overtime_hours'] = (float) ($summary[$dtrId]['overtime_hours'] ?? 0)
+                + (((int) ($row->otime ?? 0)) / 60);
         }
 
         $attendanceService = $this->payrollSalaryGenerationService
@@ -746,7 +772,93 @@ class PayrollComplianceExportController extends Controller
 
         foreach ($summary as $dtrId => $row) {
             $summary[$dtrId]['days_present'] = round((float) $row['days_present'], 2);
-            $summary[$dtrId]['overtime_hours'] = round((float) $row['overtime_hours'], 2);
+            $summary[$dtrId]['overtime_hours'] = $row['overtime_hours'] === null
+                ? null
+                : round((float) $row['overtime_hours'], 2);
+        }
+
+        return $summary;
+    }
+
+    private function postedOvertimeSummary(Collection $employees, string $from, string $to): array
+    {
+        $dtrIds = $employees->pluck('dtrid')
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        if (empty($dtrIds) || ! Schema::hasTable('ovtimerec')) {
+            return [];
+        }
+
+        $query = Ovtimerec::query()
+            ->with('benefit:id,code,name')
+            ->whereIn('dtremid', $dtrIds)
+            ->whereBetween('ddate', [$from, $to]);
+
+        // When row keys are available, include only OT rows that were actually
+        // posted for this payroll coverage. This keeps the hours aligned with
+        // the released amount instead of counting pending OT records.
+        if (Schema::hasTable('emotadd') && Schema::hasColumn('emotadd', 'ot_row_key')) {
+            $query->whereExists(function ($posted) use ($from, $to): void {
+                $posted->selectRaw('1')
+                    ->from('emotadd as posted_ot')
+                    ->whereRaw("posted_ot.ot_row_key = CONCAT('ovtimerec-', ovtimerec.id)");
+
+                if (Schema::hasColumn('emotadd', 'basedatefr')) {
+                    $posted->whereDate('posted_ot.basedatefr', $from);
+                }
+                if (Schema::hasColumn('emotadd', 'basedateto')) {
+                    $posted->whereDate('posted_ot.basedateto', $to);
+                }
+            });
+        }
+
+        $summary = [];
+        foreach ($query->get(['id', 'dtremid', 'ddate', 'benifid', 'nohrs']) as $record) {
+            $hours = max(0.0, (float) ($record->nohrs ?? 0));
+            if ($hours <= 0) {
+                continue;
+            }
+
+            $dtrId = (int) $record->dtremid;
+            $summary[$dtrId] ??= $this->emptyOvertimeUnits();
+
+            $benefit = $record->benefit;
+            $text = strtolower(trim(($benefit->code ?? '') . ' ' . ($benefit->name ?? '')));
+            $isRestDay = str_contains($text, 'rest day')
+                || str_contains($text, 'rd-')
+                || str_contains($text, 'rd ');
+            $isRegularHoliday = str_contains($text, 'regular holiday')
+                || str_contains($text, 'rh-')
+                || str_contains($text, 'rh ');
+            $isSpecialHoliday = str_contains($text, 'special holiday')
+                || str_contains($text, 'snw')
+                || str_contains($text, 'sh-')
+                || str_contains($text, 'sh ');
+            $isNightShift = str_contains($text, 'night') || str_contains($text, 'nsd');
+
+            $key = match (true) {
+                $isRegularHoliday && $isRestDay => 'regular_holiday_rest_day_hours',
+                $isSpecialHoliday && $isRestDay => 'special_holiday_rest_day_hours',
+                $isRegularHoliday => 'regular_holiday_overtime_hours',
+                $isSpecialHoliday => 'special_holiday_overtime_hours',
+                $isNightShift => 'night_shift_overtime_hours',
+                $isRestDay => 'rest_day_overtime_hours',
+                default => 'regular_overtime_hours',
+            };
+
+            $summary[$dtrId][$key] = (float) ($summary[$dtrId][$key] ?? 0) + $hours;
+        }
+
+        foreach ($summary as $dtrId => $units) {
+            foreach ($units as $key => $hours) {
+                if ($hours !== null) {
+                    $summary[$dtrId][$key] = round((float) $hours, 2);
+                }
+            }
         }
 
         return $summary;
@@ -799,9 +911,22 @@ class PayrollComplianceExportController extends Controller
         return [
             'days_present' => 0.0,
             'days_absent' => 0,
-            'late_minutes' => 0,
-            'undertime_minutes' => 0,
-            'overtime_hours' => 0.0,
+            'late_minutes' => null,
+            'undertime_minutes' => null,
+            'overtime_hours' => null,
+        ];
+    }
+
+    private function emptyOvertimeUnits(): array
+    {
+        return [
+            'regular_overtime_hours' => null,
+            'rest_day_overtime_hours' => null,
+            'regular_holiday_overtime_hours' => null,
+            'special_holiday_overtime_hours' => null,
+            'regular_holiday_rest_day_hours' => null,
+            'special_holiday_rest_day_hours' => null,
+            'night_shift_overtime_hours' => null,
         ];
     }
 

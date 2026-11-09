@@ -38,7 +38,10 @@ const DETAILED_COLUMN_GROUPS = [
 const DETAILED_GROUP_STARTS = new Set([0, 6, 22, 46, 58]);
 const UNRECORDED_UNIT_COLUMNS = new Set([
     'expected_days',
+    'late_minutes',
+    'undertime_minutes',
     'days_worked_adjustment',
+    'overtime_hours',
     'rest_day_overtime_hours',
     'regular_holiday_days',
     'regular_holiday_overtime_hours',

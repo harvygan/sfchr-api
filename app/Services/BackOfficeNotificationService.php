@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Models\BackOfficeNotificationRead;
 use App\Models\CashAdvance;
 use App\Models\CashAdvanceAdditionalDeductionRequest;
 use App\Models\CompanyLoanRequest;
@@ -18,9 +17,7 @@ use App\Models\LeaveFile;
 use App\Models\OBTime;
 use App\Models\Ovtimereq;
 use App\Models\ServiceChargeFiling;
-use App\Models\TravelPass;
 use App\Models\UserManagement\UserModel;
-use Illuminate\Support\Facades\Schema;
 
 final class BackOfficeNotificationService
 {
@@ -133,17 +130,14 @@ final class BackOfficeNotificationService
     ];
 
     /**
-     * Return notification metadata for the authenticated back-office user.
-     * Item keys include the current workflow state so a newly reached HR
-     * stage is treated as a new notification even when the record ID is old.
+     * Return pending-work metadata for the authenticated back-office user.
+     *
+     * Back-office dots are workflow indicators, not read receipts. Opening a
+     * page must therefore never clear a dot while actionable records remain.
      */
     public function state(UserModel $user): array
     {
         $categories = [];
-
-        if (!Schema::hasTable('backoffice_notification_reads')) {
-            return $this->emptyState();
-        }
 
         foreach (self::CATEGORIES as $key => $definition) {
             if (!$user->can($definition['permission'])) {
@@ -151,15 +145,16 @@ final class BackOfficeNotificationService
             }
 
             $itemKeys = $this->itemKeys($key);
-            $readKeys = $this->readKeys($user, $key);
-            $unreadCount = count(array_diff($itemKeys, $readKeys));
+            $pendingCount = count($itemKeys);
 
             $categories[$key] = [
                 'label' => $definition['label'],
                 'path' => $definition['path'],
-                'count' => count($itemKeys),
-                'unread_count' => $unreadCount,
-                'has_unread' => $unreadCount > 0,
+                'count' => $pendingCount,
+                // Retain the existing response names for ribbon JavaScript
+                // compatibility. They now represent unresolved HR work.
+                'unread_count' => $pendingCount,
+                'has_unread' => $pendingCount > 0,
             ];
         }
 
@@ -176,41 +171,12 @@ final class BackOfficeNotificationService
     }
 
     /**
-     * Mark the current items in one notification category as read for this
-     * HR account. The list is intentionally replaced so the read state stays
-     * small and new records can naturally become unread later.
+     * Kept for compatibility with existing endpoints. Back-office workflow
+     * indicators can only be cleared by processing the underlying records.
      */
     public function markRead(UserModel $user, string $category): void
     {
-        if (!Schema::hasTable('backoffice_notification_reads')
-            || !isset(self::CATEGORIES[$category])
-            || !$user->can(self::CATEGORIES[$category]['permission'])) {
-            return;
-        }
-
-        BackOfficeNotificationRead::query()->updateOrCreate(
-            [
-                'user_id' => (int) $user->id,
-                'notification_key' => $category,
-            ],
-            [
-                'read_item_keys' => array_values(array_unique($this->itemKeys($category))),
-                'read_at' => now(),
-            ]
-        );
-    }
-
-    private function readKeys(UserModel $user, string $category): array
-    {
-        $read = BackOfficeNotificationRead::query()
-            ->where('user_id', (int) $user->id)
-            ->where('notification_key', $category)
-            ->first();
-
-        return array_values(array_filter(
-            $read?->read_item_keys ?? [],
-            static fn ($key): bool => is_string($key) && $key !== ''
-        ));
+        // Intentionally empty. Viewing/acknowledging is not completion.
     }
 
     private function itemKeys(string $category): array
@@ -257,22 +223,12 @@ final class BackOfficeNotificationService
                 ->map(fn (Ovtimereq $row): string => $this->key($category, $row->id, $row->hrrec))
                 ->all(),
 
-            self::CATEGORY_TRAVEL_ORDER => OBTime::query()
-                ->travelOrder()
-                ->where('emreq', 1)
-                ->whereIn('saplv', [1, 2])
-                ->get(['id', 'emreq', 'saplv'])
-                ->map(fn (OBTime $row): string => $this->key($category, $row->id, $row->emreq, $row->saplv))
-                ->all(),
-
-            self::CATEGORY_TRAVEL_PASS => TravelPass::query()
-                // HR receives the Travel Pass after Department approval.
-                // The approver changes this workflow status from pending to
-                // approved, so pending records are not yet HR notifications.
-                ->where('status', 'approved')
-                ->get(['id', 'status'])
-                ->map(fn (TravelPass $row): string => $this->key($category, $row->id, $row->status))
-                ->all(),
+            // These HR pages are reports/record-management screens and do not
+            // currently expose an HR process/approve action. Department-level
+            // approvals belong to the employee approval ribbon. Counting them
+            // here would create HR dots that HR can never clear by processing.
+            self::CATEGORY_TRAVEL_ORDER => [],
+            self::CATEGORY_TRAVEL_PASS => [],
 
             self::CATEGORY_SERVICE_CHARGE => ServiceChargeFiling::query()
                 ->where('status', ServiceChargeFiling::STATUS_DEPARTMENT_APPROVED)
@@ -347,14 +303,10 @@ final class BackOfficeNotificationService
                 ->all(),
 
             self::CATEGORY_GENERAL_CHARGE_ATD => EmployeeChargeAuthorizationRequest::query()
-                ->whereNotNull('employee_decided_at')
-                ->whereIn('status', [
-                    EmployeeChargeAuthorizationRequest::STATUS_AUTHORIZED,
-                    EmployeeChargeAuthorizationRequest::STATUS_DECLINED,
-                    EmployeeChargeAuthorizationRequest::STATUS_COMPLETED,
-                ])
-                ->get(['id', 'status', 'employee_decided_at'])
-                ->map(fn (EmployeeChargeAuthorizationRequest $row): string => $this->key($category, $row->id, $row->status, optional($row->employee_decided_at)->toDateTimeString()))
+                ->where('status', EmployeeChargeAuthorizationRequest::STATUS_AUTHORIZED)
+                ->where('workflow_stage', EmployeeChargeAuthorizationRequest::STAGE_PAYROLL_OBLIGATION)
+                ->get(['id', 'status', 'workflow_stage'])
+                ->map(fn (EmployeeChargeAuthorizationRequest $row): string => $this->key($category, $row->id, $row->status, $row->workflow_stage))
                 ->all(),
 
             default => [],
@@ -369,13 +321,4 @@ final class BackOfficeNotificationService
         )));
     }
 
-    private function emptyState(): array
-    {
-        return [
-            'has_unread' => false,
-            'transactions_has_unread' => false,
-            'utilities_has_unread' => false,
-            'categories' => [],
-        ];
-    }
 }
