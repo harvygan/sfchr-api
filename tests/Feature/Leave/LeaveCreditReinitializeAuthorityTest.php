@@ -134,6 +134,69 @@ final class LeaveCreditReinitializeAuthorityTest extends AuthorizationContextTes
         parent::tearDown();
     }
 
+    public function test_recoverable_legacy_credit_row_uses_existing_initialization_reconciliation_path(): void
+    {
+        $employee = EmployeeModel::query()->create([
+            'ecode' => 'PARTIAL'.random_int(1000, 9999),
+            'dtrid' => random_int(10000, 99999),
+            'fname' => 'Partial',
+            'lname' => 'Initialization Fixture',
+            'entrydate' => '2020-01-01',
+            'emrem' => 1,
+        ]);
+        $policy = $this->policy('Partial Recovery', 2.000);
+        DB::table('leave_credit_policy_settings')->insert([
+            'id' => 1,
+            'default_policy_id' => $policy->id,
+            'updated_by' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $creditId = DB::table('emleaverec')->insertGetId([
+            'emid' => $employee->dtrid,
+            'yrleave' => 2026,
+            'vacleave' => '0.000',
+            'sickleave' => '0.000',
+            'silleave' => '0.000',
+            'remvleave' => '0.000',
+            'remsleave' => '0.000',
+            'remsilleave' => '0.000',
+            'montheffect' => 1,
+        ]);
+        $leaveId = DB::table('leavefile')->insertGetId($this->leaveRow($employee->id, 1.000, '2026-10-01'));
+        DB::table('leaveconsume')->insert([
+            'leavefile' => $leaveId,
+            'emid' => $employee->id,
+            'dateeffect' => '2026-10-01',
+            'vl' => '1.000',
+            'sl' => '0.000',
+            'sil' => '0.000',
+        ]);
+        $actor = $this->account(UserModel::CONTEXT_BACK_OFFICE, null, 'partial-initializer-'.random_int(1000, 9999));
+
+        $initialization = app(LeaveCreditYearInitializationService::class);
+        $preview = $initialization->preview($employee);
+
+        self::assertSame('ready', $preview['status']);
+        self::assertSame('partial_state', $preview['recovery_mode']);
+        self::assertStringContainsString('historical leave consumption', strtolower((string) $preview['recovery_message']));
+
+        $initialization->initialize($employee->id, $preview['fingerprint'], (int) $actor->id);
+
+        $snapshot = DB::table('leave_credit_year_snapshots')->where('employee_id', $employee->id)->where('credit_year', 2026)->first();
+        self::assertNotNull($snapshot);
+        self::assertSame($creditId, (int) $snapshot->emleaverec_id);
+        self::assertSame(1, DB::table('emleaverec')->where('id', $creditId)->count());
+        self::assertSame(1, DB::table('employee_leave_credit_authority_revisions')->where('employee_id', $employee->id)->where('credit_year', 2026)->where('is_current', true)->count());
+        self::assertSame(1, DB::table('leaveconsume')->where('leavefile', $leaveId)->where('vl', '1.000')->count());
+
+        $balance = app(LeaveCreditReconciliationService::class)->balance($employee->fresh(), 2026, CarbonImmutable::today());
+        self::assertSame('2.000', number_format((float) $balance['earned_total'], 3, '.', ''));
+        self::assertSame('1.000', number_format((float) $balance['consumed_total'], 3, '.', ''));
+        self::assertSame('1.000', number_format((float) $balance['funded_total'], 3, '.', ''));
+        self::assertSame('1.000', number_format((float) $balance['available_to_file'], 3, '.', ''));
+    }
+
     public function test_transaction_leave_credit_list_loads_authority_states_and_optional_payroll_impacts(): void
     {
         Schema::table('employee', function (Blueprint $table): void {

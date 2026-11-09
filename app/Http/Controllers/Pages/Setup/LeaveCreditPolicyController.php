@@ -63,6 +63,17 @@ final class LeaveCreditPolicyController extends Controller
         ]);
     }
 
+    public function destroy(Request $request, LeaveCreditPolicy $policy): JsonResponse
+    {
+        $actorId = $this->actorId($request);
+        $this->management->delete($policy, $actorId);
+        $this->logger->write('leave_credit_policy', 'delete', sprintf('Deleted leave-credit policy id=%d.', $policy->id), null, $actorId);
+
+        return response()->json([
+            'message' => 'Leave-credit policy deleted.',
+        ]);
+    }
+
     public function previewRevision(Request $request, LeaveCreditPolicy $policy): JsonResponse
     {
         $data = $request->validate([
