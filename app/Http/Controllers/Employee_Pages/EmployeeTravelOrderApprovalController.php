@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Employee_Pages;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\OBTime;
+use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -19,7 +20,10 @@ class EmployeeTravelOrderApprovalController extends Controller
 {
     private const MODULE_KEY = 'travel_order_approval';
 
-    public function __construct(private readonly ActivityLogger $activityLogger)
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly DepartmentApproverResolver $departmentApproverResolver
+    )
     {
         $this->middleware('permission:employee approval travel order')->only([
             'index',
@@ -83,9 +87,15 @@ class EmployeeTravelOrderApprovalController extends Controller
 
         if ($status === 'pending') {
             $query->where(function ($query) use ($approver) {
-                $query->where(function ($q) use ($approver) {
-                    $q->where('saplv', 1)
-                        ->where('noteid', $approver->id);
+                $query->where(function ($department) use ($approver) {
+                    $department->where('saplv', 1)->where(function ($scope) use ($approver) {
+                        $scope->where('noteid', $approver->id)
+                            ->orWhere(fn ($configured) => $this->departmentApproverResolver->constrainForConfiguredApprover(
+                                $configured,
+                                $approver,
+                                'travel_order'
+                            ));
+                    });
                 })->orWhere(function ($q) use ($approver) {
                     $q->where('saplv', 2)
                         ->where('approvid', $approver->id);
@@ -93,7 +103,12 @@ class EmployeeTravelOrderApprovalController extends Controller
             });
         } else {
             $query->where(function ($query) use ($approver) {
-                $query->where('noteid', $approver->id)
+                $query->where(fn ($department) => $this->departmentApproverResolver->constrainForApprover(
+                    $department,
+                    $approver,
+                    'noteid',
+                    'travel_order'
+                ))
                     ->orWhere('approvid', $approver->id)
                     ->orWhere('suppapp', $approver->id);
             });
@@ -153,7 +168,12 @@ class EmployeeTravelOrderApprovalController extends Controller
             ])
             ->where('id', $id)
             ->where(function ($query) use ($approver) {
-                $query->where('noteid', $approver->id)
+                $query->where(fn ($department) => $this->departmentApproverResolver->constrainForApprover(
+                    $department,
+                    $approver,
+                    'noteid',
+                    'travel_order'
+                ))
                     ->orWhere('approvid', $approver->id)
                     ->orWhere('suppapp', $approver->id);
             })
@@ -244,48 +264,66 @@ class EmployeeTravelOrderApprovalController extends Controller
         $previousStatus = $this->resolveStatus($travelOrder);
         $approvalStage = $this->approvalStageLabel($travelOrder, $approver);
 
-        DB::transaction(function () use ($travelOrder, $approver, $validated) {
-            if ((int) $travelOrder->saplv === 1 && (int) $travelOrder->noteid === (int) $approver->id) {
-                $travelOrder->suppapp = $approver->id;
-                $travelOrder->noteapp = 0;
-                $travelOrder->aplv = 1;
-                $travelOrder->saplv = 2;
-                $travelOrder->obtype = 0;
-                $travelOrder->save();
+        $travelOrder = DB::transaction(function () use ($travelOrder, $approver, $validated) {
+            $lockedOrder = OBTime::query()
+                ->travelOrder()
+                ->with([
+                    'employee:id,dtrid,ecode,fname,mname,lname',
+                    'notedEmployee:id,fname,mname,lname',
+                    'approvedBy:id,fname,mname,lname',
+                ])
+                ->whereKey($travelOrder->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            abort_if(!$this->canApprove($lockedOrder, $approver), 422, 'This travel order is no longer pending for your approval.');
+
+            if ((int) $lockedOrder->saplv === 1) {
+                // The resolver has already confirmed that this is either the
+                // selected primary approver or an active configured backup.
+                // Record the person who actually reviewed the filing.
+                $lockedOrder->suppapp = $approver->id;
+                $lockedOrder->noteapp = 0;
+                $lockedOrder->aplv = 1;
+                $lockedOrder->saplv = 2;
+                $lockedOrder->obtype = 0;
+                $lockedOrder->save();
 
                 DB::table('obtimerec')
-                    ->where('obtimeid', $travelOrder->id)
+                    ->where('obtimeid', $lockedOrder->id)
                     ->update([
                         'obtype' => 0,
                     ]);
 
-                return;
+                return $lockedOrder;
             }
 
-            if ((int) $travelOrder->saplv === 2 && (int) $travelOrder->approvid === (int) $approver->id) {
-                $travelOrder->suppapp = $approver->id;
-                $travelOrder->noteapp = 0;
-                $travelOrder->aplv = 0;
-                $travelOrder->saplv = 0;
-                $travelOrder->obtype = 1;
+            if ((int) $lockedOrder->saplv === 2 && (int) $lockedOrder->approvid === (int) $approver->id) {
+                $lockedOrder->suppapp = $approver->id;
+                $lockedOrder->noteapp = 0;
+                $lockedOrder->aplv = 0;
+                $lockedOrder->saplv = 0;
+                $lockedOrder->obtype = 1;
 
-                if ((bool) ($travelOrder->is_payrollable ?? false)) {
-                    $travelOrder->approved_allowance_amount = array_key_exists('approved_allowance_amount', $validated) && $validated['approved_allowance_amount'] !== null && $validated['approved_allowance_amount'] !== ''
+                if ((bool) ($lockedOrder->is_payrollable ?? false)) {
+                    $lockedOrder->approved_allowance_amount = array_key_exists('approved_allowance_amount', $validated) && $validated['approved_allowance_amount'] !== null && $validated['approved_allowance_amount'] !== ''
                         ? round((float) $validated['approved_allowance_amount'], 2)
-                        : round((float) ($travelOrder->allowance_amount ?? 0), 2);
-                    $travelOrder->allowance_approval_remarks = $validated['allowance_approval_remarks'] ?? $travelOrder->allowance_remarks;
-                    $travelOrder->allowance_approved_by = $approver->id;
-                    $travelOrder->allowance_approved_at = now();
+                        : round((float) ($lockedOrder->allowance_amount ?? 0), 2);
+                    $lockedOrder->allowance_approval_remarks = $validated['allowance_approval_remarks'] ?? $lockedOrder->allowance_remarks;
+                    $lockedOrder->allowance_approved_by = $approver->id;
+                    $lockedOrder->allowance_approved_at = now();
                 }
 
-                $travelOrder->save();
+                $lockedOrder->save();
 
                 DB::table('obtimerec')
-                    ->where('obtimeid', $travelOrder->id)
+                    ->where('obtimeid', $lockedOrder->id)
                     ->update([
                         'obtype' => 1,
                     ]);
             }
+
+            return $lockedOrder;
         });
 
         $this->writeActivityLog(
@@ -379,7 +417,14 @@ class EmployeeTravelOrderApprovalController extends Controller
     {
         $saplv = (int) ($row->saplv ?? 0);
 
-        return ($saplv === 1 && (int) $row->noteid === (int) $approver->id)
+        $isConfiguredDepartmentApprover = $row->department_approver_source !== null
+            && $this->departmentApproverResolver->isConfiguredApproverForEmployee(
+                $approver,
+                (int) ($row->employee?->id ?? 0),
+                'travel_order'
+            );
+
+        return ($saplv === 1 && ((int) $row->noteid === (int) $approver->id || $isConfiguredDepartmentApprover))
             || ($saplv === 2 && (int) $row->approvid === (int) $approver->id);
     }
 
@@ -451,7 +496,7 @@ class EmployeeTravelOrderApprovalController extends Controller
 
     private function approvalStageLabel(OBTime $travelOrder, EmployeeModel $approver): string
     {
-        if ((int) ($travelOrder->saplv ?? 0) === 1 && (int) $travelOrder->noteid === (int) $approver->id) {
+        if ((int) ($travelOrder->saplv ?? 0) === 1 && $this->canApprove($travelOrder, $approver)) {
             return 'Department Approver';
         }
 
