@@ -4139,6 +4139,17 @@ class DtrRecordController extends Controller
 
         $printTable = $this->resolveDtrPrintTable();
         $printMap = [];
+        $dtrRecordDates = [];
+
+        if (Schema::hasTable('dtrrec')) {
+            $recordDates = DB::table('dtrrec')
+                ->where('emid', (string) $employee->dtrid)
+                ->whereBetween('dtrdate', [$from, $to])
+                ->pluck('dtrdate');
+            foreach ($recordDates as $recordDate) {
+                $dtrRecordDates[date('Y-m-d', strtotime((string) $recordDate))] = true;
+            }
+        }
 
         if ($printTable) {
             $dateColumn = $this->firstExistingColumn($printTable, ['dtrdate', 'ddate', 'datefile']);
@@ -4486,7 +4497,8 @@ class DtrRecordController extends Controller
                     $amOut,
                     $pmIn,
                     $pmOut,
-                    $schedule
+                    $schedule,
+                    isset($dtrRecordDates[$date])
                 );
             }
 
@@ -5902,9 +5914,14 @@ class DtrRecordController extends Controller
         string $amOut,
         string $pmIn,
         string $pmOut,
-        ?array $schedule = null
+        ?array $schedule = null,
+        bool $hasDtrRecord = true
     ): array
     {
+        if (!$hasDtrRecord) {
+            return [$amIn, $amOut, $pmIn, $pmOut];
+        }
+
         $specialLabels = ['OB', 'LEAVE', 'TO', 'TP', 'HOLIDAY', 'HALF DAY'];
         $hasAmIn = $this->isActualDtrPunch($amIn, $specialLabels);
         $hasAmOut = $this->isActualDtrPunch($amOut, $specialLabels);

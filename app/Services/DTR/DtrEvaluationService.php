@@ -1143,15 +1143,17 @@ class DtrEvaluationService
             ];
         }
 
-        // A completely absent half-day must not be reported as both late and
-        // undertime. For example, a PM-only attendance has no AM punches, so
-        // the AM side is an absence/missing half-day, not a 2-hour late and a
-        // 2-hour undertime penalty. Keep the existing missing-punch treatment
-        // for a half that has only one punch.
-        $amInTime = $this->normalizeNullableTime($row?->amin ?? null);
-        $amOutTime = $this->normalizeNullableTime($row?->amout ?? null);
-        $pmInTime = $this->normalizeNullableTime($row?->pmin ?? null);
-        $pmOutTime = $this->normalizeNullableTime($row?->pmout ?? null);
+        $amInTime = $this->isActualPunch($row?->amin ?? null)
+            ? $this->normalizeNullableTime($row?->amin ?? null) : null;
+        $amOutTime = $this->isActualPunch($row?->amout ?? null)
+            ? $this->normalizeNullableTime($row?->amout ?? null) : null;
+        $pmInTime = $this->isActualPunch($row?->pmin ?? null)
+            ? $this->normalizeNullableTime($row?->pmin ?? null) : null;
+        $pmOutTime = $this->isActualPunch($row?->pmout ?? null)
+            ? $this->normalizeNullableTime($row?->pmout ?? null) : null;
+        $amHasBiometric = $amInTime !== null || $amOutTime !== null;
+        $pmHasBiometric = $pmInTime !== null || $pmOutTime !== null;
+        $hasAnyBiometric = $amHasBiometric || $pmHasBiometric;
 
         // AM IN and PM OUT establish a full day even when the two middle
         // punches are missing. In that pattern only the day's first arrival
@@ -1174,6 +1176,18 @@ class DtrEvaluationService
         $amOut = $amOutTime !== null ? $this->lateFromOut($amOutTime, $schedule['am_out']) : 0;
         $pmIn = $pmInTime !== null ? $this->lateFromIn($pmInTime, $schedule['pm_in']) : 0;
         $pmOut = $pmOutTime !== null ? $this->lateFromOut($pmOutTime, $schedule['pm_out']) : 0;
+
+        // When a recorded day has attendance in only one half, charge the
+        // scheduled duration of the completely unpunched half as undertime.
+        // A missing DTR row (for example, a future date) remains untouched.
+        if ($row !== null && $hasAnyBiometric) {
+            if (!$amHasBiometric) {
+                $amOut = $this->scheduledHalfMinutes($schedule['am_in'], $schedule['am_out']);
+            }
+            if (!$pmHasBiometric) {
+                $pmOut = $this->scheduledHalfMinutes($schedule['pm_in'], $schedule['pm_out']);
+            }
+        }
 
         if ($pmOut === 240 && $row && $this->approvedOtCoversMissingPmOut($employee, $date, $row)) {
             $pmOut = 0;
@@ -1992,5 +2006,25 @@ class DtrEvaluationService
         }
 
         return (int) floor((strtotime($to) - strtotime($from)) / 60);
+    }
+
+    private function scheduledHalfMinutes(?string $start, ?string $end): int
+    {
+        $start = $this->normalizeNullableTime($start);
+        $end = $this->normalizeNullableTime($end);
+        if ($start === null || $end === null) {
+            return 0;
+        }
+
+        $startTimestamp = strtotime($start);
+        $endTimestamp = strtotime($end);
+        if ($startTimestamp === false || $endTimestamp === false) {
+            return 0;
+        }
+        if ($endTimestamp <= $startTimestamp) {
+            $endTimestamp += 86400;
+        }
+
+        return max(0, (int) floor(($endTimestamp - $startTimestamp) / 60));
     }
 }
