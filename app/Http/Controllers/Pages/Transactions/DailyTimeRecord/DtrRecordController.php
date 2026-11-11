@@ -5924,24 +5924,14 @@ class DtrRecordController extends Controller
             || $this->hasScheduledTime($schedule['pm_in'] ?? null)
             || $this->hasScheduledTime($schedule['pm_out'] ?? null);
 
-        if ($amScheduled && $hasAmIn && !$hasAmOut && trim($amOut) === '') {
-            $amOut = 'Half Day';
-        } elseif ($amScheduled && !$hasAmIn && $hasAmOut && trim($amIn) === '') {
+        // Any biometric makes its scheduled half worked. Mark only halves
+        // with no biometrics as Half Day, leaving a missing partner punch blank.
+        if ($amScheduled && !$hasAmIn && !$hasAmOut && trim($amIn) === '' && trim($amOut) === '') {
             $amIn = 'Half Day';
         }
 
-        if ($pmScheduled && $hasPmIn && !$hasPmOut && trim($pmOut) === '') {
-            $pmOut = 'Half Day';
-        } elseif ($pmScheduled && !$hasPmIn && $hasPmOut && trim($pmIn) === '') {
+        if ($pmScheduled && !$hasPmIn && !$hasPmOut && trim($pmIn) === '' && trim($pmOut) === '') {
             $pmIn = 'Half Day';
-        }
-
-        // A complete half-day attendance with no punches in the other half
-        // is also shown explicitly instead of leaving the missing half blank.
-        if ($amScheduled && $hasAmIn && $hasAmOut && $pmScheduled && !$hasPmIn && !$hasPmOut) {
-            $pmIn = 'Half Day';
-        } elseif ($amScheduled && !$hasAmIn && !$hasAmOut && $pmScheduled && $hasPmIn && $hasPmOut) {
-            $amIn = 'Half Day';
         }
 
         return [$amIn, $amOut, $pmIn, $pmOut];

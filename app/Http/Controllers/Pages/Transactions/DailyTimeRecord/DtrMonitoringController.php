@@ -517,29 +517,27 @@ class DtrMonitoringController extends Controller
 
     private function lateMinutesForDay(EmployeeModel $employee, array $punches, array $schedule): array
     {
-        $amHasPair = ! $this->isBlankPunch($punches['amin'] ?? null)
-            && ! $this->isBlankPunch($punches['amout'] ?? null);
-        $pmHasPair = ! $this->isBlankPunch($punches['pmin'] ?? null)
-            && ! $this->isBlankPunch($punches['pmout'] ?? null);
+        $hasAmIn = ! $this->isBlankPunch($punches['amin'] ?? null);
+        $hasPmIn = ! $this->isBlankPunch($punches['pmin'] ?? null);
         $hasFullDayEndpoints = ! $this->isBlankPunch($punches['amin'] ?? null)
             && ! $this->isBlankPunch($punches['pmout'] ?? null);
 
         $resolver = $this->departmentApproverResolver ?? app(DepartmentApproverResolver::class);
         if (! $resolver->isApprover($employee)) {
             return [
-                ($hasFullDayEndpoints || $amHasPair)
+                $hasAmIn
                     ? $this->lateFromIn($punches['amin'] ?? null, $schedule['am_in'] ?? null)
                     : 0,
-                ! $hasFullDayEndpoints && $pmHasPair
+                ! $hasFullDayEndpoints && $hasPmIn
                     ? $this->lateFromIn($punches['pmin'] ?? null, $schedule['pm_in'] ?? null)
                     : 0,
             ];
         }
 
-        $amRaw = ($hasFullDayEndpoints || $amHasPair)
+        $amRaw = $hasAmIn
             ? $this->rawLateMinutesFromIn($punches['amin'] ?? null, $schedule['am_in'] ?? null)
             : 0;
-        $pmRaw = $pmHasPair && ! $hasFullDayEndpoints
+        $pmRaw = $hasPmIn && ! $hasFullDayEndpoints
             ? $this->rawLateMinutesFromIn($punches['pmin'] ?? null, $schedule['pm_in'] ?? null)
             : 0;
         $grace = Schema::hasTable('attendance_settings')
@@ -592,29 +590,27 @@ class DtrMonitoringController extends Controller
 
     private function undertimeMinutesForDay(EmployeeModel $employee, array $punches, array $schedule): array
     {
-        $amHasPair = ! $this->isBlankPunch($punches['amin'] ?? null)
-            && ! $this->isBlankPunch($punches['amout'] ?? null);
-        $pmHasPair = ! $this->isBlankPunch($punches['pmin'] ?? null)
-            && ! $this->isBlankPunch($punches['pmout'] ?? null);
+        $hasAmOut = ! $this->isBlankPunch($punches['amout'] ?? null);
+        $hasPmOut = ! $this->isBlankPunch($punches['pmout'] ?? null);
         $hasFullDayEndpoints = ! $this->isBlankPunch($punches['amin'] ?? null)
             && ! $this->isBlankPunch($punches['pmout'] ?? null);
 
         $resolver = $this->departmentApproverResolver ?? app(DepartmentApproverResolver::class);
         if (! $resolver->isApprover($employee)) {
             return [
-                ! $hasFullDayEndpoints && $amHasPair
+                ! $hasFullDayEndpoints && $hasAmOut
                     ? $this->undertimeMinutes($punches['amout'] ?? null, $schedule['am_out'] ?? null)
                     : 0,
-                ($hasFullDayEndpoints || $pmHasPair)
+                $hasPmOut
                     ? $this->undertimeMinutes($punches['pmout'] ?? null, $schedule['pm_out'] ?? null)
                     : 0,
             ];
         }
 
-        $amMinutes = $amHasPair && ! $hasFullDayEndpoints
+        $amMinutes = $hasAmOut && ! $hasFullDayEndpoints
             ? $this->rawUndertimeMinutes($punches['amout'] ?? null, $schedule['am_out'] ?? null)
             : 0;
-        $pmMinutes = ($hasFullDayEndpoints || $pmHasPair)
+        $pmMinutes = $hasPmOut
             ? $this->rawUndertimeMinutes($punches['pmout'] ?? null, $schedule['pm_out'] ?? null)
             : 0;
         $grace = Schema::hasTable('attendance_settings')
