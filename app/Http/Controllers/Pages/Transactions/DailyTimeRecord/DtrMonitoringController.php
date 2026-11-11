@@ -517,22 +517,37 @@ class DtrMonitoringController extends Controller
 
     private function lateMinutesForDay(EmployeeModel $employee, array $punches, array $schedule): array
     {
+        $amHasPair = ! $this->isBlankPunch($punches['amin'] ?? null)
+            && ! $this->isBlankPunch($punches['amout'] ?? null);
+        $pmHasPair = ! $this->isBlankPunch($punches['pmin'] ?? null)
+            && ! $this->isBlankPunch($punches['pmout'] ?? null);
+        $hasFullDayEndpoints = ! $this->isBlankPunch($punches['amin'] ?? null)
+            && ! $this->isBlankPunch($punches['pmout'] ?? null);
+
         $resolver = $this->departmentApproverResolver ?? app(DepartmentApproverResolver::class);
         if (! $resolver->isApprover($employee)) {
             return [
-                $this->lateFromIn($punches['amin'] ?? null, $schedule['am_in'] ?? null),
-                $this->lateFromIn($punches['pmin'] ?? null, $schedule['pm_in'] ?? null),
+                ($hasFullDayEndpoints || $amHasPair)
+                    ? $this->lateFromIn($punches['amin'] ?? null, $schedule['am_in'] ?? null)
+                    : 0,
+                ! $hasFullDayEndpoints && $pmHasPair
+                    ? $this->lateFromIn($punches['pmin'] ?? null, $schedule['pm_in'] ?? null)
+                    : 0,
             ];
         }
 
-        $amRaw = $this->rawLateMinutesFromIn($punches['amin'] ?? null, $schedule['am_in'] ?? null);
-        $pmRaw = $this->rawLateMinutesFromIn($punches['pmin'] ?? null, $schedule['pm_in'] ?? null);
+        $amRaw = ($hasFullDayEndpoints || $amHasPair)
+            ? $this->rawLateMinutesFromIn($punches['amin'] ?? null, $schedule['am_in'] ?? null)
+            : 0;
+        $pmRaw = $pmHasPair && ! $hasFullDayEndpoints
+            ? $this->rawLateMinutesFromIn($punches['pmin'] ?? null, $schedule['pm_in'] ?? null)
+            : 0;
         $grace = Schema::hasTable('attendance_settings')
             ? max(0, min(120, AttendanceSetting::getInt('dtr_approver_late_grace_minutes', 30)))
             : 30;
-        $amLate = $amRaw === null ? 240 : max(0, $amRaw - $grace);
-        $remainingGrace = max(0, $grace - ($amRaw ?? 0));
-        $pmLate = $pmRaw === null ? 240 : max(0, $pmRaw - $remainingGrace);
+        $amLate = max(0, (int) ($amRaw ?? 0) - $grace);
+        $remainingGrace = max(0, $grace - (int) ($amRaw ?? 0));
+        $pmLate = max(0, (int) ($pmRaw ?? 0) - $remainingGrace);
 
         return [$amLate, $pmLate];
     }
@@ -577,16 +592,31 @@ class DtrMonitoringController extends Controller
 
     private function undertimeMinutesForDay(EmployeeModel $employee, array $punches, array $schedule): array
     {
+        $amHasPair = ! $this->isBlankPunch($punches['amin'] ?? null)
+            && ! $this->isBlankPunch($punches['amout'] ?? null);
+        $pmHasPair = ! $this->isBlankPunch($punches['pmin'] ?? null)
+            && ! $this->isBlankPunch($punches['pmout'] ?? null);
+        $hasFullDayEndpoints = ! $this->isBlankPunch($punches['amin'] ?? null)
+            && ! $this->isBlankPunch($punches['pmout'] ?? null);
+
         $resolver = $this->departmentApproverResolver ?? app(DepartmentApproverResolver::class);
         if (! $resolver->isApprover($employee)) {
             return [
-                $this->undertimeMinutes($punches['amout'] ?? null, $schedule['am_out'] ?? null),
-                $this->undertimeMinutes($punches['pmout'] ?? null, $schedule['pm_out'] ?? null),
+                ! $hasFullDayEndpoints && $amHasPair
+                    ? $this->undertimeMinutes($punches['amout'] ?? null, $schedule['am_out'] ?? null)
+                    : 0,
+                ($hasFullDayEndpoints || $pmHasPair)
+                    ? $this->undertimeMinutes($punches['pmout'] ?? null, $schedule['pm_out'] ?? null)
+                    : 0,
             ];
         }
 
-        $amMinutes = $this->rawUndertimeMinutes($punches['amout'] ?? null, $schedule['am_out'] ?? null);
-        $pmMinutes = $this->rawUndertimeMinutes($punches['pmout'] ?? null, $schedule['pm_out'] ?? null);
+        $amMinutes = $amHasPair && ! $hasFullDayEndpoints
+            ? $this->rawUndertimeMinutes($punches['amout'] ?? null, $schedule['am_out'] ?? null)
+            : 0;
+        $pmMinutes = ($hasFullDayEndpoints || $pmHasPair)
+            ? $this->rawUndertimeMinutes($punches['pmout'] ?? null, $schedule['pm_out'] ?? null)
+            : 0;
         $grace = Schema::hasTable('attendance_settings')
             ? max(0, min(120, AttendanceSetting::getInt('dtr_approver_undertime_grace_minutes', 3)))
             : 3;

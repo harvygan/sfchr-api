@@ -1986,10 +1986,13 @@ class PayrollSalaryGenerationService
             $row = $dtrRows->get($date);
             $workedHalves = 0;
 
-            if ($row && $this->isActualPunchPair($row->amin ?? null, $row->amout ?? null)) {
+            if ($row
+                && $this->isActualPunch($row->amin ?? null)
+                && $this->isActualPunch($row->pmout ?? null)) {
+                $workedHalves = 2;
+            } elseif ($row && $this->isActualPunchPair($row->amin ?? null, $row->amout ?? null)) {
                 $workedHalves++;
-            }
-            if ($row && $this->isActualPunchPair($row->pmin ?? null, $row->pmout ?? null)) {
+            } elseif ($row && $this->isActualPunchPair($row->pmin ?? null, $row->pmout ?? null)) {
                 $workedHalves++;
             }
             if ($this->isOvernightPunchPair($row->pmin ?? null, $row->pmout ?? null)) {
@@ -2362,22 +2365,20 @@ class PayrollSalaryGenerationService
     }
 
     private function attendanceHalfWasWorked(
-        mixed $lateMinutes,
-        mixed $undertimeMinutes,
         ?object $dtrRow,
         string $inColumn,
         string $outColumn
     ): bool {
-        // A half is payable only when both biometrics are present. An
-        // incomplete half is printed as Half Day and must not be treated as
-        // worked merely because its missing-punch penalties were cleared.
+        // A completed same-half punch pair establishes half-day attendance.
+        // Late and undertime deductions are posted separately; they do not
+        // erase the half-day attendance credit.
         if (! $dtrRow
             || ! $this->isActualPunch($dtrRow->{$inColumn} ?? null)
             || ! $this->isActualPunch($dtrRow->{$outColumn} ?? null)) {
             return false;
         }
 
-        return $this->attendanceCalculator->halfDayWasWorked($lateMinutes, $undertimeMinutes);
+        return true;
     }
 
     private function scheduledPaidDays(int $employeeId, string $dateFrom, string $dateTo): float
@@ -2528,8 +2529,8 @@ class PayrollSalaryGenerationService
 
                 if (in_array($durationType, [LeaveDurationService::FIRST_HALF, LeaveDurationService::SECOND_HALF], true)) {
                     $workedOppositeHalf = $durationType === LeaveDurationService::FIRST_HALF
-                        ? $this->attendanceHalfWasWorked($row->nlatepm ?? 0, $row->nlateoutpm ?? 0, $dtrRow, 'pmin', 'pmout')
-                        : $this->attendanceHalfWasWorked($row->nlateam ?? 0, $row->nlateoutam ?? 0, $dtrRow, 'amin', 'amout');
+                        ? $this->attendanceHalfWasWorked($dtrRow, 'pmin', 'pmout')
+                        : $this->attendanceHalfWasWorked($dtrRow, 'amin', 'amout');
                     $daysWorked += min(1.0, (float) ($leaveAllocation['paid_days'] ?? 0) + ($workedOppositeHalf ? 0.5 : 0.0));
                     continue;
                 }
@@ -2544,9 +2545,17 @@ class PayrollSalaryGenerationService
                         $workedHalves += $this->isActualPunchPair($dtrRow?->amin ?? null, $dtrRow?->amout ?? null) ? 1 : 0;
                     }
                 } else {
-                    $workedHalves = 0;
-                    $workedHalves += $this->attendanceHalfWasWorked($row->nlateam ?? 0, $row->nlateoutam ?? 0, $dtrRow, 'amin', 'amout') ? 1 : 0;
-                    $workedHalves += $this->attendanceHalfWasWorked($row->nlatepm ?? 0, $row->nlateoutpm ?? 0, $dtrRow, 'pmin', 'pmout') ? 1 : 0;
+                    if ($this->isActualPunch($dtrRow?->amin ?? null)
+                        && $this->isActualPunch($dtrRow?->pmout ?? null)) {
+                        // The first arrival and final departure establish a
+                        // full day. The middle punches are optional for day
+                        // credit; the evaluator only assesses AM IN and PM OUT.
+                        $workedHalves = 2;
+                    } else {
+                        $workedHalves = 0;
+                        $workedHalves += $this->attendanceHalfWasWorked($dtrRow, 'amin', 'amout') ? 1 : 0;
+                        $workedHalves += $this->attendanceHalfWasWorked($dtrRow, 'pmin', 'pmout') ? 1 : 0;
+                    }
                 }
                 if ($this->isOvernightPunchPair($dtrRow?->pmin ?? null, $dtrRow?->pmout ?? null)) {
                     $workedHalves = 2;

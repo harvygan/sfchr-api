@@ -1390,20 +1390,14 @@ class PayslipController extends Controller
                 ->whereBetween('ddate', [$dateFrom, $dateTo])
                 ->get(['nlateam', 'nlateoutam', 'nlatepm', 'nlateoutpm', 'otime']);
 
-            // Keep the payslip's Days Worked value aligned with the payroll
-            // engine: count actual punch pairs, exclude scheduled rest days,
-            // and include worked holiday halves.
+            // Keep Days Worked aligned with payroll's punch-pattern
+            // calculation, including full-day endpoint punches, paid leave,
+            // holidays, and scheduled rest days.
             $daysWorked = $this->payrollSalaryGenerationService->attendanceDays(
                 (int) ($employee->dtrid ?? 0),
                 $dateFrom,
                 $dateTo
             );
-            // Keep a legacy fallback for installations where the payroll
-            // attendance tables are unavailable, without using it when the
-            // schedule-aware calculation returns a valid value.
-            if ($daysWorked <= 0.0 && $evaluationRows->isNotEmpty()) {
-                $daysWorked = $this->attendanceCalculator->daysWorked($evaluationRows);
-            }
 
             foreach ($evaluationRows as $row) {
                 $lateMinutes += (int) ($row->nlateam ?? 0) + (int) ($row->nlatepm ?? 0);

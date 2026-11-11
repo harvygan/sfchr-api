@@ -1156,6 +1156,20 @@ class DtrEvaluationService
         $amHasCompletePair = $amInTime !== null && $amOutTime !== null;
         $pmHasCompletePair = $pmInTime !== null && $pmOutTime !== null;
 
+        // AM IN and PM OUT establish a full day even when the two middle
+        // punches are missing. In that pattern only the day's first arrival
+        // and final departure affect late and undertime.
+        if ($amInTime !== null && $pmOutTime !== null) {
+            return [
+                'nlateam' => $this->lateFromIn($amInTime, $schedule['am_in']),
+                'nlateoutam' => 0,
+                'nlatepm' => 0,
+                'nlateoutpm' => $this->lateFromOut($pmOutTime, $schedule['pm_out']),
+                'otime' => $this->computeApprovedOtMinutes($employee, $date, $row, $holiday),
+                'nday' => $dayCode,
+            ];
+        }
+
         // The print format represents a single biometric punch as a half-day
         // record. There is no missing arrival/departure pair to penalize in
         // that case; otherwise one punch becomes a false late + undertime
@@ -1179,15 +1193,6 @@ class DtrEvaluationService
         $amOut = $amHasCompletePair ? $this->lateFromOut($amOutTime, $schedule['am_out']) : 0;
         $pmIn = $pmHasCompletePair ? $this->lateFromIn($pmInTime, $schedule['pm_in']) : 0;
         $pmOut = $pmHasCompletePair ? $this->lateFromOut($pmOutTime, $schedule['pm_out']) : 0;
-
-        if ($this->isContinuousSingleInOutRow($row)) {
-            $amOut = 0;
-            $pmIn = 0;
-            // The two-punch continuous row is printed with Half Day markers
-            // for the missing AM OUT and PM IN. Do not turn the PM OUT into
-            // undertime while that row is being treated as half-day data.
-            $pmOut = 0;
-        }
 
         if ($pmOut === 240 && $row && $this->approvedOtCoversMissingPmOut($employee, $date, $row)) {
             $pmOut = 0;
@@ -1573,18 +1578,6 @@ class DtrEvaluationService
             date('H:i:s', strtotime((string) $request->approved_payable_start_at)),
             date('H:i:s', strtotime((string) $request->approved_payable_end_at)),
         ];
-    }
-
-    private function isContinuousSingleInOutRow(?DtrRec $row): bool
-    {
-        if (! $row) {
-            return false;
-        }
-
-        return ! empty($this->normalizeNullableTime($row->amin ?? null))
-            && empty($this->normalizeNullableTime($row->amout ?? null))
-            && empty($this->normalizeNullableTime($row->pmin ?? null))
-            && ! empty($this->normalizeNullableTime($row->pmout ?? null));
     }
 
     private function isSinglePunchHalfDayRow(?DtrRec $row): bool

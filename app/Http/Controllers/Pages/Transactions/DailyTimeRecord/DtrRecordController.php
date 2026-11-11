@@ -5910,6 +5910,13 @@ class DtrRecordController extends Controller
         $hasAmOut = $this->isActualDtrPunch($amOut, $specialLabels);
         $hasPmIn = $this->isActualDtrPunch($pmIn, $specialLabels);
         $hasPmOut = $this->isActualDtrPunch($pmOut, $specialLabels);
+
+        // AM IN plus PM OUT is a complete attendance day under the DTR rule.
+        // Leave any missing middle punches blank instead of labelling a half day.
+        if ($hasAmIn && $hasPmOut) {
+            return [$amIn, $amOut, $pmIn, $pmOut];
+        }
+
         $amScheduled = $schedule === null
             || $this->hasScheduledTime($schedule['am_in'] ?? null)
             || $this->hasScheduledTime($schedule['am_out'] ?? null);
