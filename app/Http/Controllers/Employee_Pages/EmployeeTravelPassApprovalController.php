@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Employee_Pages;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\TravelPass;
-use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\TravelPassDtrSyncService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -13,10 +12,7 @@ use Illuminate\Support\Facades\DB;
 
 class EmployeeTravelPassApprovalController extends Controller
 {
-    public function __construct(
-        private TravelPassDtrSyncService $dtrSyncService,
-        private DepartmentApproverResolver $departmentApproverResolver
-    )
+    public function __construct(private TravelPassDtrSyncService $dtrSyncService)
     {
     }
 
@@ -30,19 +26,13 @@ class EmployeeTravelPassApprovalController extends Controller
 
     private function query()
     {
-        $employee = $this->employee();
-
         return TravelPass::with(['employee.position', 'employee.branchDetail', 'passengers'])
-            ->where(function ($query) use ($employee) {
-                $this->departmentApproverResolver->constrainForApprover(
-                    $query,
-                    $employee,
-                    'department_approver_employee_id',
-                    'travel_pass'
-                )->orWhere(function ($legacy) use ($employee) {
-                    $legacy->whereNull('department_approver_employee_id')
-                        ->where('operations_manager_employee_id', $employee->id);
-                });
+            ->where(function ($query) {
+                $query->where('department_approver_employee_id', $this->employee()->id)
+                    ->orWhere(function ($legacy) {
+                        $legacy->whereNull('department_approver_employee_id')
+                            ->where('operations_manager_employee_id', $this->employee()->id);
+                    });
             });
     }
 

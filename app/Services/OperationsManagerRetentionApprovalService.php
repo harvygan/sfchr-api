@@ -6,7 +6,6 @@ namespace App\Services;
 
 use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
-use App\Services\Approval\DepartmentApproverResolver;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -15,8 +14,7 @@ class OperationsManagerRetentionApprovalService
 {
     public function __construct(
         private readonly RetentionRequestService $requestService,
-        private readonly RetentionPayrollSyncService $payrollSyncService,
-        private readonly DepartmentApproverResolver $departmentApproverResolver
+        private readonly RetentionPayrollSyncService $payrollSyncService
     ) {
     }
 
@@ -137,16 +135,9 @@ class OperationsManagerRetentionApprovalService
 
     private function assertAssignedOperationsManager(EmployeeRetentionRequest $request, EmployeeModel $operationsManager): void
     {
-        $isSavedApprover = (int) $request->operations_manager_employee_id === (int) $operationsManager->id
-            || (int) $request->department_approver_employee_id === (int) $operationsManager->id;
-        $isConfiguredApprover = $request->department_approver_source !== null
-            && $this->departmentApproverResolver->isConfiguredApproverForEmployee(
-                $operationsManager,
-                (int) $request->employee_id,
-                'retention'
-            );
-
-        if (! $isSavedApprover && ! $isConfiguredApprover) {
+        if (
+            (int) $request->operations_manager_employee_id !== (int) $operationsManager->id
+        ) {
             throw ValidationException::withMessages([
                 'authorization' => 'You are not allowed to approve or disapprove this retention request.',
             ]);
