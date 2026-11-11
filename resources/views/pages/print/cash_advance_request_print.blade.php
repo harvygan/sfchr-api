@@ -69,7 +69,7 @@
                     <h3>APPROVED BY:</h3>
                     <strong>{{ $approved_by }}</strong>
                     <span class="vale-signature-line"></span>
-                    <p>{{ $settings->approved_by_label ?: 'OPERATIONS MANAGER' }}</p>
+                    <p>{{ $approved_by_position ?: ($settings->approved_by_label ?: 'OPERATIONS MANAGER') }}</p>
                     <p>{{ $settings->approved_by_signature_label ?: 'Signature Over Printed Name' }}</p>
                 </div>
                 <div>
