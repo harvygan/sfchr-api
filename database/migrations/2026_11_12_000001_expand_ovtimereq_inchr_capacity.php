@@ -34,8 +34,29 @@ return new class extends Migration
                     : DB::connection()->getPdo()->quote((string) $column->column_default));
             $comment = (string) $column->column_comment;
             $commentSql = $comment === '' ? '' : ' COMMENT '.DB::connection()->getPdo()->quote($comment);
+            $alterColumn = "ALTER TABLE `ovtimereq` MODIFY COLUMN `inchr` DECIMAL(10,3){$unsigned} {$nullable}{$default}{$commentSql}";
 
-            DB::statement("ALTER TABLE `ovtimereq` MODIFY COLUMN `inchr` DECIMAL(10,3){$unsigned} {$nullable}{$default}{$commentSql}");
+            // Legacy ovtimereq tables may have a zero-date default on reqfiling.
+            // MariaDB validates that unrelated default while rebuilding this
+            // table, so temporarily relax only the SQL modes that reject it.
+            $connection = DB::connection();
+            $originalSqlMode = $connection->selectOne('SELECT @@SESSION.sql_mode AS sql_mode')?->sql_mode;
+            $modesToRelax = ['STRICT_TRANS_TABLES', 'STRICT_ALL_TABLES', 'NO_ZERO_DATE', 'NO_ZERO_IN_DATE'];
+            $relaxedSqlMode = implode(',', array_filter(
+                explode(',', (string) $originalSqlMode),
+                static fn (string $mode): bool => ! in_array(strtoupper(trim($mode)), $modesToRelax, true)
+            ));
+
+            if ($relaxedSqlMode !== (string) $originalSqlMode) {
+                $connection->statement('SET SESSION sql_mode = '.$connection->getPdo()->quote($relaxedSqlMode));
+                try {
+                    $connection->statement($alterColumn);
+                } finally {
+                    $connection->statement('SET SESSION sql_mode = '.$connection->getPdo()->quote((string) $originalSqlMode));
+                }
+            } else {
+                $connection->statement($alterColumn);
+            }
 
             return;
         }
