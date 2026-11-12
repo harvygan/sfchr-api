@@ -12,7 +12,7 @@
         @include('pages.print.partials.overtime_header')
         <div class="ot-a-info">
             <div><b>NAME:</b><span>{{ $employee->full_name }}</span></div>
-            <div><b>DATE:</b><span>{{ $request->datefiling ? \Carbon\Carbon::parse($request->datefiling)->format('m/d/Y') : '' }}</span></div>
+            <div><b>DATE:</b><span>{{ $rows[0]['date'] ?? ($request->dincfdate ? \Carbon\Carbon::parse($request->dincfdate)->format('m/d/Y') : '') }}</span></div>
             <div class="wide"><b>COMPANY &amp; POSITION:</b><span>{{ $employee->branchDetail?->name }} / {{ $employee->position?->title }}</span></div>
         </div>
         <h2>OVERTIME FORM<small>(Gas Group)</small></h2>
