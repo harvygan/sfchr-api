@@ -25,15 +25,31 @@ class EnsureBackOfficeContext
         $user = $request->user();
 
         try {
-            if (! $user instanceof UserModel || ! $this->accountContext->isBackOffice($user)) {
+            if (! $user instanceof UserModel) {
                 return $this->errorResponse($request, 403, self::INVALID_ACCOUNT_MESSAGE, 'errors.authorization-context');
+            }
+
+            $context = $this->accountContext->validate($user);
+            if ($context !== AccountContextService::BACK_OFFICE) {
+                return $this->wrongAreaResponse($request, 'employee_page.dashboard');
             }
         } catch (AuthorizationContextNotReadyException $exception) {
             report($exception);
             return $this->errorResponse($request, 503, self::NOT_READY_MESSAGE, 'errors.authorization-unavailable');
+        } catch (\Throwable) {
+            return $this->errorResponse($request, 403, self::INVALID_ACCOUNT_MESSAGE, 'errors.authorization-context');
         }
 
         return $next($request);
+    }
+
+    private function wrongAreaResponse(Request $request, string $routeName): Response
+    {
+        if ($request->isMethod('GET') && ! $request->expectsJson()) {
+            return redirect()->route($routeName);
+        }
+
+        return $this->errorResponse($request, 403, self::INVALID_ACCOUNT_MESSAGE, 'errors.authorization-context');
     }
 
     private function errorResponse(Request $request, int $status, string $message, string $view): Response
