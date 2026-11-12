@@ -33,7 +33,7 @@ class EmployeeTravelPassApprovalController extends Controller
             $this->employee(),
             'employee_id',
             'id',
-            'COALESCE(travel_pass.travel_date, travel_pass.created_at)',
+            'COALESCE(travel_passes.travel_date, travel_passes.created_at)',
             ['department_approver_employee_id', 'operations_manager_employee_id'],
         );
     }

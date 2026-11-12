@@ -658,7 +658,7 @@ class ApprovalNotificationService
     private function pendingTravelPassApprovalItemKeys(EmployeeModel $employee): array
     {
         $query = TravelPass::query()->where('status', 'pending');
-        DepartmentApproverVisibility::constrain($query, $employee, 'employee_id', 'id', 'COALESCE(travel_pass.travel_date, travel_pass.created_at)', ['department_approver_employee_id', 'operations_manager_employee_id']);
+        DepartmentApproverVisibility::constrain($query, $employee, 'employee_id', 'id', 'COALESCE(travel_passes.travel_date, travel_passes.created_at)', ['department_approver_employee_id', 'operations_manager_employee_id']);
         return $query->pluck('id')
             ->map(fn ($id): string => self::TRAVEL_PASS_APPROVAL_NOTIFICATION_KEY . ':' . (string) $id)
             ->values()
