@@ -9,6 +9,7 @@ use App\Models\CashAdvance;
 use App\Models\EmployeeModel;
 use App\Services\CashAdvanceAttachmentService;
 use App\Services\OperationsManagerCashAdvanceApprovalService;
+use App\Services\Approval\DepartmentApproverVisibility;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -40,8 +41,8 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
             ->with(['employee', 'operationsManager', 'approvedByEmployee', 'departmentApprover'])
             ->where(function ($query) use ($manager) {
                 $query->where(function ($new) use ($manager) {
-                    $new->whereIn('workflow_version', [CashAdvance::WORKFLOW_DEPARTMENT_HEAD_SUBSTITUTE_V1, CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2])
-                        ->where('department_approver_employee_id', (int) $manager->id);
+                    $new->whereIn('workflow_version', [CashAdvance::WORKFLOW_DEPARTMENT_HEAD_SUBSTITUTE_V1, CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2]);
+                    DepartmentApproverVisibility::constrain($new, $manager, 'employee_id', 'id', 'COALESCE(cash_advances.requested_at, cash_advances.created_at)', ['department_approver_employee_id']);
                 })->orWhere(function ($legacy) use ($manager) {
                     $legacy->whereNull('workflow_version')
                         ->where('requires_manager_approval', true)
@@ -101,8 +102,8 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
             ->with(['employee', 'operationsManager', 'approvedByEmployee', 'departmentApprover'])
             ->where(function ($query) {
                 $query->where(function ($new) {
-                    $new->whereIn('workflow_version', [CashAdvance::WORKFLOW_DEPARTMENT_HEAD_SUBSTITUTE_V1, CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2])
-                        ->where('department_approver_employee_id', (int) $this->currentEmployee()->id);
+                    $new->whereIn('workflow_version', [CashAdvance::WORKFLOW_DEPARTMENT_HEAD_SUBSTITUTE_V1, CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2]);
+                    DepartmentApproverVisibility::constrain($new, $this->currentEmployee(), 'employee_id', 'id', 'COALESCE(cash_advances.requested_at, cash_advances.created_at)', ['department_approver_employee_id']);
                 })->orWhere(function ($legacy) {
                     $legacy->whereNull('workflow_version')
                         ->where('requires_manager_approval', true)

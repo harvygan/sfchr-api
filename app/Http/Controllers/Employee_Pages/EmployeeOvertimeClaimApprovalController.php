@@ -405,7 +405,7 @@ class EmployeeOvertimeClaimApprovalController extends Controller
 
     private function resolveApproverRole(Ovtimereq $row, EmployeeModel $approver): string
     {
-        if ($row->department_approver_source !== null && (int) ($row->notedby ?? 0) === (int) $approver->id) {
+        if ($row->department_approver_source !== null) {
             return 'Department Approver';
         }
 
@@ -418,15 +418,7 @@ class EmployeeOvertimeClaimApprovalController extends Controller
 
     private function forApprover($query, EmployeeModel $approver)
     {
-        return $query->where(function ($owner) use ($approver) {
-            $owner->where(function ($newWorkflow) use ($approver) {
-                $newWorkflow->whereNotNull('department_approver_source')
-                    ->where('notedby', (string) $approver->id);
-            })->orWhere(function ($legacyWorkflow) use ($approver) {
-                $legacyWorkflow->whereNull('department_approver_source')
-                    ->where('appro', (string) $approver->id);
-            });
-        });
+        return $query->visibleToDepartmentApprover($approver);
     }
 
     private function resolveEmployeeId(Ovtimereq $row): ?int

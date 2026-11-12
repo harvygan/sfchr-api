@@ -13,6 +13,7 @@ use App\Models\EmployeeChargeAuthorizationRequest;
 use App\Models\EmployeeChargeCategory;
 use App\Models\EmployeeModel;
 use App\Services\Approval\DepartmentApproverResolver;
+use App\Services\Approval\DepartmentApproverVisibility;
 use App\Support\MoneyCents;
 use App\ValueObjects\PayrollCutoff;
 use App\ValueObjects\WeeklyPayrollPeriod;
@@ -680,7 +681,16 @@ final class GeneralChargeAuthorizationService
 
     private function assertDepartmentActionable(EmployeeChargeAuthorizationRequest $request, int $approverEmployeeId): void
     {
-        if ((int) $request->department_approver_employee_id !== $approverEmployeeId) abort(404);
+        $approver = EmployeeModel::query()->find($approverEmployeeId);
+        $visible = $approver && DepartmentApproverVisibility::constrain(
+            EmployeeChargeAuthorizationRequest::query()->whereKey($request->getKey()),
+            $approver,
+            'employee_id',
+            'id',
+            'employee_charge_authorization_requests.filed_at',
+            ['department_approver_employee_id'],
+        )->exists();
+        if (! $visible) abort(404);
         if (! $request->isDepartmentActionable()) throw ValidationException::withMessages(['request' => 'This Account Charge is no longer awaiting Department Approval.']);
     }
 

@@ -11,6 +11,7 @@ use App\Models\GovernmentLoanAttachment;
 use App\Services\GovernmentLoanApprovalService;
 use App\Services\GovernmentLoanAttachmentService;
 use App\Services\GovernmentLoanQueryService;
+use App\Services\Approval\DepartmentApproverVisibility;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,9 +29,10 @@ final class EmployeeGovernmentLoanApprovalController extends Controller
             'status' => ['nullable', 'in:pending,all,approved,rejected'],
         ])['status'] ?? 'pending';
 
-        $rows = GovernmentLoan::query()
-            ->with(['agency', 'loanType', 'employee'])
-            ->where('department_approver_employee_id', $employee->id)
+        $query = GovernmentLoan::query()
+            ->with(['agency', 'loanType', 'employee']);
+        DepartmentApproverVisibility::constrain($query, $employee, 'employee_id', 'id', 'COALESCE(government_loans.application_date, government_loans.filed_at)', ['department_approver_employee_id']);
+        $rows = $query
             ->when($status === 'pending', fn ($query) => $query->where('status', GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL))
             ->when($status === 'approved', fn ($query) => $query->where('status', GovernmentLoan::STATUS_PENDING_ADMIN))
             ->when($status === 'rejected', fn ($query) => $query->where('status', GovernmentLoan::STATUS_REJECTED))
@@ -51,7 +53,12 @@ final class EmployeeGovernmentLoanApprovalController extends Controller
         $reason = $request->validate(['rejection_reason' => ['required', 'string', 'max:2000']])['rejection_reason'];
         return response()->json(['status' => true, 'message' => 'Government Loan request disapproved.', 'data' => $this->query->payload($this->approval->reject($id, $this->currentEmployee(), $reason))]);
     }
-    private function owned(int $id): GovernmentLoan { return GovernmentLoan::query()->where('department_approver_employee_id', $this->currentEmployee()->id)->findOrFail($id); }
+    private function owned(int $id): GovernmentLoan
+    {
+        $query = GovernmentLoan::query();
+        DepartmentApproverVisibility::constrain($query, $this->currentEmployee(), 'employee_id', 'id', 'COALESCE(government_loans.application_date, government_loans.filed_at)', ['department_approver_employee_id']);
+        return $query->findOrFail($id);
+    }
     private function currentEmployee(): EmployeeModel
     {
         $user = Auth::user(); abort_unless($user, 401);

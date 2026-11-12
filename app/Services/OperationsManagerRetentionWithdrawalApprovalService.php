@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionWithdrawalRequest;
+use App\Services\Approval\DepartmentApproverVisibility;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -68,10 +69,18 @@ class OperationsManagerRetentionWithdrawalApprovalService
 
     private function assertCanAct(EmployeeRetentionWithdrawalRequest $withdrawal, EmployeeModel $operationsManager): void
     {
+        $visible = DepartmentApproverVisibility::constrain(
+            EmployeeRetentionWithdrawalRequest::query()->whereKey($withdrawal->getKey()),
+            $operationsManager,
+            'employee_id',
+            'id',
+            'COALESCE(employee_retention_withdrawal_requests.created_at)',
+            ['department_approver_employee_id', 'operations_manager_employee_id'],
+        )->exists();
         if (
             $withdrawal->status !== EmployeeRetentionWithdrawalRequest::STATUS_PENDING
             || $withdrawal->operations_manager_status !== EmployeeRetentionWithdrawalRequest::MANAGER_STATUS_PENDING
-            || (int) $withdrawal->operations_manager_employee_id !== (int) $operationsManager->id
+            || ! $visible
         ) {
             throw ValidationException::withMessages([
                 'authorization' => 'This retention withdrawal request is no longer available for your action.',

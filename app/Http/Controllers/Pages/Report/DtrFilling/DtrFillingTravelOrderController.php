@@ -120,6 +120,7 @@ class DtrFillingTravelOrderController extends Controller
             ->with([
                 'employee:id,dtrid,fname,mname,lname,branch,dept',
                 'notedEmployee:id,fname,mname,lname',
+                'departmentApprovedBy:id,fname,mname,lname',
             ])
             ->where('typerec', 3)
             ->where('obtype', 1)

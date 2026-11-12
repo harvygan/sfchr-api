@@ -10,6 +10,7 @@ use App\Models\EmployeeRetentionRequest;
 use App\Services\OperationsManagerRetentionApprovalService;
 use App\Services\RetentionStopService;
 use App\Services\RetentionScheduleCalculator;
+use App\Services\Approval\DepartmentApproverVisibility;
 use App\Models\EmployeeRetentionStopRequest;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -45,8 +46,8 @@ class OperationsManagerRetentionApprovalController extends Controller
         // selected. Approval changes operations_manager_status from pending
         // to approved, so filtering that column here hides the request right
         // after it has been approved.
-        $baseQuery = EmployeeRetentionRequest::query()
-            ->where('operations_manager_employee_id', (int) $manager->id);
+        $baseQuery = EmployeeRetentionRequest::query();
+        $this->constrainRetentionVisibility($baseQuery, $manager);
 
         $rows = (clone $baseQuery)
             ->when(filled($validated['status'] ?? null) && $validated['status'] !== 'all', fn ($query) => $query->where('status', $validated['status']))
@@ -103,25 +104,27 @@ class OperationsManagerRetentionApprovalController extends Controller
     public function stopList(): JsonResponse
     {
         $manager = $this->currentEmployee();
-        $rows = EmployeeRetentionStopRequest::query()->with(['setting.retentionRequest','employee'])->where('operations_manager_employee_id',$manager->id)->where('status',EmployeeRetentionStopRequest::STATUS_PENDING_MANAGER)->latest('id')->get();
+        $query = EmployeeRetentionStopRequest::query()->with(['setting.retentionRequest','employee'])->where('status',EmployeeRetentionStopRequest::STATUS_PENDING_MANAGER);
+        DepartmentApproverVisibility::constrain($query, $manager, 'employee_id', 'id', 'employee_retention_stop_requests.created_at', ['operations_manager_employee_id']);
+        $rows = $query->latest('id')->get();
         return response()->json(['status'=>true,'data'=>$rows->map(fn($row)=>$this->stopPayload($row))->values(),'pending_count'=>$rows->count()]);
     }
 
     public function stopShow(int $id): JsonResponse
     {
-        $manager=$this->currentEmployee(); $row=EmployeeRetentionStopRequest::query()->with(['setting.retentionRequest','employee'])->where('operations_manager_employee_id',$manager->id)->whereKey($id)->firstOrFail();
+        $manager=$this->currentEmployee(); $query=EmployeeRetentionStopRequest::query()->with(['setting.retentionRequest','employee'])->whereKey($id); DepartmentApproverVisibility::constrain($query, $manager, 'employee_id', 'id', 'employee_retention_stop_requests.created_at', ['operations_manager_employee_id']); $row=$query->firstOrFail();
         return response()->json(['status'=>true,'data'=>$this->stopPayload($row)]);
     }
 
     public function stopApprove(int $id): JsonResponse
     {
-        $manager=$this->currentEmployee(); $row=EmployeeRetentionStopRequest::query()->where('operations_manager_employee_id',$manager->id)->whereKey($id)->firstOrFail();
+        $manager=$this->currentEmployee(); $query=EmployeeRetentionStopRequest::query()->whereKey($id); DepartmentApproverVisibility::constrain($query, $manager, 'employee_id', 'id', 'employee_retention_stop_requests.created_at', ['operations_manager_employee_id']); $row=$query->firstOrFail();
         return response()->json(['status'=>true,'message'=>'Stop request approved for HR review.','data'=>$this->stopPayload($this->stopService->managerApprove($row,(int)$manager->id,Auth::id()))]);
     }
 
     public function stopReject(Request $request, int $id): JsonResponse
     {
-        $manager=$this->currentEmployee(); $validated=$request->validate(['rejection_reason'=>['required','string','max:2000']]); $row=EmployeeRetentionStopRequest::query()->where('operations_manager_employee_id',$manager->id)->whereKey($id)->firstOrFail();
+        $manager=$this->currentEmployee(); $validated=$request->validate(['rejection_reason'=>['required','string','max:2000']]); $query=EmployeeRetentionStopRequest::query()->whereKey($id); DepartmentApproverVisibility::constrain($query, $manager, 'employee_id', 'id', 'employee_retention_stop_requests.created_at', ['operations_manager_employee_id']); $row=$query->firstOrFail();
         return response()->json(['status'=>true,'message'=>'Stop request disapproved.','data'=>$this->stopPayload($this->stopService->managerReject($row,(int)$manager->id,$validated['rejection_reason'],Auth::id()))]);
     }
 
@@ -132,12 +135,20 @@ class OperationsManagerRetentionApprovalController extends Controller
 
     private function assignedRequest(EmployeeModel $manager, int $id, bool $pendingOnly = true): EmployeeRetentionRequest
     {
-        return EmployeeRetentionRequest::query()
+        $query = EmployeeRetentionRequest::query()
             ->with(['periodSelections', 'approvedSetting.periodSelections', 'departmentApprover', 'operationsManager', 'requestedBy'])
-            ->where('operations_manager_employee_id', (int) $manager->id)
             ->when($pendingOnly, fn ($query) => $query->where('operations_manager_status', 'pending'))
-            ->whereKey($id)
-            ->firstOrFail();
+            ->whereKey($id);
+        $this->constrainRetentionVisibility($query, $manager);
+        return $query->firstOrFail();
+    }
+
+    private function constrainRetentionVisibility($query, EmployeeModel $manager)
+    {
+        return DepartmentApproverVisibility::constrain(
+            $query, $manager, 'employee_id', 'id', 'employee_retention_requests.created_at',
+            ['department_approver_employee_id', 'operations_manager_employee_id'],
+        );
     }
 
     private function payload(EmployeeRetentionRequest $request, bool $withDetails = false): array

@@ -10,6 +10,7 @@ use App\Models\EmployeeModel;
 use App\Services\CompanyLoanAttachmentService;
 use App\Services\CompanyLoanHistoryService;
 use App\Services\System\ActivityLogger;
+use App\Services\Approval\DepartmentApproverVisibility;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -40,9 +41,10 @@ final class EmployeeCompanyLoanApprovalController extends Controller
         $employee = $this->currentEmployee();
         $status = $request->validate(['status' => ['nullable', 'in:all,pending,approved,rejected']])['status'] ?? 'pending';
 
-        $rows = CompanyLoanRequest::query()
-            ->with(['employee.department'])
-            ->where('department_approver_employee_id', (int) $employee->id)
+        $query = CompanyLoanRequest::query()
+            ->with(['employee.department']);
+        DepartmentApproverVisibility::constrain($query, $employee, 'employee_id', 'id', 'company_loan_requests.created_at', ['department_approver_employee_id']);
+        $rows = $query
             ->when($status === 'pending', fn ($query) => $query->where('status', 'pending')->where('department_approval_status', 'pending'))
             ->when($status === 'approved', fn ($query) => $query->where('status', 'pending')->where('department_approval_status', 'approved'))
             ->when($status === 'rejected', fn ($query) => $query->where('status', 'rejected')->where('department_approval_status', 'rejected'))
@@ -145,10 +147,10 @@ final class EmployeeCompanyLoanApprovalController extends Controller
     private function assignedPendingRequest(int $id, int $approverEmployeeId, bool $lock): CompanyLoanRequest
     {
         $query = CompanyLoanRequest::query()
-            ->where('department_approver_employee_id', $approverEmployeeId)
             ->where('status', 'pending')
             ->where('department_approval_status', 'pending')
             ->whereKey($id);
+        DepartmentApproverVisibility::constrain($query, $this->currentEmployee(), 'employee_id', 'id', 'company_loan_requests.created_at', ['department_approver_employee_id']);
 
         if ($lock) {
             $query->lockForUpdate();
@@ -160,18 +162,18 @@ final class EmployeeCompanyLoanApprovalController extends Controller
     public function letter(int $id)
     {
         $employee = $this->currentEmployee();
-        $loan = CompanyLoanRequest::query()
-            ->where('department_approver_employee_id', (int) $employee->id)
-            ->findOrFail($id);
+        $query = CompanyLoanRequest::query();
+        DepartmentApproverVisibility::constrain($query, $employee, 'employee_id', 'id', 'company_loan_requests.created_at', ['department_approver_employee_id']);
+        $loan = $query->findOrFail($id);
         return $this->attachmentService->download($loan);
     }
 
     public function histories(int $id): JsonResponse
     {
         $employee = $this->currentEmployee();
-        $loan = CompanyLoanRequest::query()
-            ->where('department_approver_employee_id', (int) $employee->id)
-            ->findOrFail($id);
+        $query = CompanyLoanRequest::query();
+        DepartmentApproverVisibility::constrain($query, $employee, 'employee_id', 'id', 'company_loan_requests.created_at', ['department_approver_employee_id']);
+        $loan = $query->findOrFail($id);
         $rows = $loan->histories()->with('actorUser:id,fullname,username,uname')->orderByDesc('created_at')->get()
             ->map(fn ($history) => [
                 'action' => $history->action,

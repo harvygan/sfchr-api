@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\TravelPass;
 use App\Services\TravelPassDtrSyncService;
+use App\Services\Approval\DepartmentApproverVisibility;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -26,14 +27,15 @@ class EmployeeTravelPassApprovalController extends Controller
 
     private function query()
     {
-        return TravelPass::with(['employee.position', 'employee.branchDetail', 'passengers'])
-            ->where(function ($query) {
-                $query->where('department_approver_employee_id', $this->employee()->id)
-                    ->orWhere(function ($legacy) {
-                        $legacy->whereNull('department_approver_employee_id')
-                            ->where('operations_manager_employee_id', $this->employee()->id);
-                    });
-            });
+        $query = TravelPass::with(['employee.position', 'employee.branchDetail', 'passengers']);
+        return DepartmentApproverVisibility::constrain(
+            $query,
+            $this->employee(),
+            'employee_id',
+            'id',
+            'COALESCE(travel_pass.travel_date, travel_pass.created_at)',
+            ['department_approver_employee_id', 'operations_manager_employee_id'],
+        );
     }
 
     private function applyTravelDateBoundary($query, string $operator, string $date): void

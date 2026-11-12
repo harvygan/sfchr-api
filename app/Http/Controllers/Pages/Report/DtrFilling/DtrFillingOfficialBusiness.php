@@ -64,7 +64,7 @@ class DtrFillingOfficialBusiness extends Controller
 
         $data = $rows->map(function (OBTime $row) {
             $emp = $row->employee;
-            $sup = $row->notedEmployee;
+            $sup = $row->departmentApprovedBy ?: $row->notedEmployee;
 
             $employeeName = $emp
                 ? trim(
@@ -119,6 +119,7 @@ class DtrFillingOfficialBusiness extends Controller
                 'employee.position',
                 'employee.branchDetail',
                 'notedEmployee',
+                'departmentApprovedBy',
             ])
             ->findOrFail($id);
 
@@ -145,6 +146,7 @@ class DtrFillingOfficialBusiness extends Controller
                 'employee.position',
                 'employee.branchDetail',
                 'notedEmployee',
+                'departmentApprovedBy',
             ])
             ->findOrFail($id);
 
@@ -163,7 +165,7 @@ class DtrFillingOfficialBusiness extends Controller
                 'effectivity' => $this->buildEffectivity($row->dfdate, $row->dtdate),
                 'purpose' => (string) ($row->lpurpos ?? ''),
                 'employee' => $payload['employee'],
-                'department_approver' => $row->notedEmployee?->full_name ?? '',
+                'department_approver' => ($row->departmentApprovedBy ?: $row->notedEmployee)?->full_name ?? '',
                 'rows' => $payload['rows'],
             ],
         ]);
@@ -221,6 +223,7 @@ class DtrFillingOfficialBusiness extends Controller
             ->with([
                 'employee:id,dtrid,lname,fname,mname,branch,dept',
                 'notedEmployee:id,lname,fname,mname',
+                'departmentApprovedBy:id,lname,fname,mname',
             ])
             ->where('typerec', 1)
             ->where('obtype', 1)

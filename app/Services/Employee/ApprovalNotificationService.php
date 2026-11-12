@@ -12,11 +12,13 @@ use App\Models\EmployeeChargeAuthorizationRequest;
 use App\Models\CashAdvance;
 use App\Models\CompanyLoanRequest;
 use App\Models\EmployeeRetentionWithdrawalRequest;
+use App\Models\EmployeeRetentionStopRequest;
 use App\Models\TravelPass;
 use App\Models\ServiceChargeFiling;
 use App\Models\GovernmentLoan;
 use App\Models\UserManagement\UserModel;
 use App\Services\Authorization\AccountContextService;
+use App\Services\Approval\DepartmentApproverVisibility;
 use Illuminate\Support\Facades\Schema;
 
 class ApprovalNotificationService
@@ -24,6 +26,7 @@ class ApprovalNotificationService
     private const LEAVE_APPROVAL_NOTIFICATION_KEY = 'employee_approval_leave';
     private const TRAVEL_PASS_APPROVAL_NOTIFICATION_KEY = 'employee_approval_travel_pass';
     private const OFFICIAL_BUSINESS_APPROVAL_NOTIFICATION_KEY = 'employee_approval_official_business';
+    private const TRAVEL_ORDER_APPROVAL_NOTIFICATION_KEY = 'employee_approval_travel_order';
     private const OVERTIME_REQUEST_NOTIFICATION_KEY = 'employee_approval_overtime_request';
     private const OVERTIME_CLAIM_APPROVAL_NOTIFICATION_KEY = 'employee_approval_overtime_claim';
     private const ATD_AUTHORIZATION_NOTIFICATION_KEY = 'employee_approval_atd_authorization';
@@ -56,6 +59,7 @@ class ApprovalNotificationService
             'leave' => $this->pendingLeaveApprovalsCount($user, $employee),
             'travel_pass' => $this->pendingTravelPassApprovalsCount($user, $employee),
             'official_business' => $this->pendingOfficialBusinessApprovalsCount($user, $employee),
+            'travel_order' => $this->pendingTravelOrderApprovalsCount($user, $employee),
             'overtime_request' => $this->pendingOvertimeRequestApprovalsCount($user, $employee),
             'overtime_claim' => $this->pendingOvertimeClaimApprovalsCount($user, $employee),
             'atd_authorization' => $this->pendingAtdAuthorizationCount($user),
@@ -138,6 +142,11 @@ class ApprovalNotificationService
                 'permission' => 'employee approval official business',
                 'notification_key' => self::OFFICIAL_BUSINESS_APPROVAL_NOTIFICATION_KEY,
                 'item_keys' => fn (EmployeeModel $employee): array => $this->pendingOfficialBusinessApprovalItemKeys($employee),
+            ],
+            'travel_order' => [
+                'permission' => 'employee approval travel order',
+                'notification_key' => self::TRAVEL_ORDER_APPROVAL_NOTIFICATION_KEY,
+                'item_keys' => fn (EmployeeModel $employee): array => $this->pendingTravelOrderApprovalItemKeys($employee),
             ],
             'overtime_request' => [
                 'permission' => 'employee approval overtime request',
@@ -249,12 +258,11 @@ class ApprovalNotificationService
 
     private function pendingLeaveApprovalItemKeys(EmployeeModel $employee): array
     {
-        return LeaveFile::query()
-            ->where('headapp', $employee->id)
-            ->where(function ($query) {
+        $query = LeaveFile::query()->where(function ($query) {
                 $query->whereNull('apprec')->orWhere('apprec', 0)->orWhere('apprec', '0');
-            })
-            ->pluck('id')
+            });
+        DepartmentApproverVisibility::constrain($query, $employee, 'emid', 'id', 'COALESCE(leavefile.dincfdate, leavefile.filingdate)', ['headapp']);
+        return $query->pluck('id')
             ->map(fn ($id): string => self::LEAVE_APPROVAL_NOTIFICATION_KEY . ':' . (string) $id)
             ->values()
             ->all();
@@ -275,12 +283,43 @@ class ApprovalNotificationService
 
     private function pendingOfficialBusinessApprovalItemKeys(EmployeeModel $employee): array
     {
-        return OBTime::query()
-            ->officialBusiness()
-            ->where('noteid', $employee->id)
+        $query = OBTime::query()->officialBusiness();
+        DepartmentApproverVisibility::constrain($query, $employee, 'dtremid', 'dtrid', 'COALESCE(obtime.dfdate, obtime.filingdate)', ['noteid']);
+        return $query
             ->get(['id', 'noteapp'])
             ->filter(fn ($row) => in_array((int) ($row->noteapp ?? 0), [1, 2], true))
             ->map(fn ($row): string => self::OFFICIAL_BUSINESS_APPROVAL_NOTIFICATION_KEY . ':' . (string) $row->id)
+            ->values()
+            ->all();
+    }
+
+    private function pendingTravelOrderApprovalsCount(UserModel $user, EmployeeModel $employee): int
+    {
+        if (! $user->can('employee approval travel order')) {
+            return 0;
+        }
+
+        return $this->unreadApprovalItemCount(
+            $user,
+            self::TRAVEL_ORDER_APPROVAL_NOTIFICATION_KEY,
+            $this->pendingTravelOrderApprovalItemKeys($employee)
+        );
+    }
+
+    private function pendingTravelOrderApprovalItemKeys(EmployeeModel $employee): array
+    {
+        $query = OBTime::query()->travelOrder()->whereIn('saplv', [1, 2]);
+        DepartmentApproverVisibility::constrain(
+            $query,
+            $employee,
+            'dtremid',
+            'dtrid',
+            'COALESCE(obtime.dfdate, obtime.filingdate)',
+            ['noteid', 'approvid'],
+        );
+
+        return $query->pluck('id')
+            ->map(fn ($id): string => self::TRAVEL_ORDER_APPROVAL_NOTIFICATION_KEY . ':' . (string) $id)
             ->values()
             ->all();
     }
@@ -323,15 +362,7 @@ class ApprovalNotificationService
     private function pendingOvertimeRequestItemKeys(EmployeeModel $employee): array
     {
         return Ovtimereq::query()
-            ->where(function ($owner) use ($employee) {
-                $owner->where(function ($newWorkflow) use ($employee) {
-                    $newWorkflow->whereNotNull('department_approver_source')
-                        ->where('notedby', (string) $employee->id);
-                })->orWhere(function ($legacyWorkflow) use ($employee) {
-                    $legacyWorkflow->whereNull('department_approver_source')
-                        ->where('appro', (string) $employee->id);
-                });
-            })
+            ->visibleToDepartmentApprover($employee)
             ->where(function ($query) {
                 $query->whereNull('delclaim')->orWhere('delclaim', '0');
             })
@@ -360,15 +391,7 @@ class ApprovalNotificationService
     private function pendingOvertimeClaimApprovalItemKeys(EmployeeModel $employee): array
     {
         return Ovtimereq::query()
-            ->where(function ($owner) use ($employee) {
-                $owner->where(function ($newWorkflow) use ($employee) {
-                    $newWorkflow->whereNotNull('department_approver_source')
-                        ->where('notedby', (string) $employee->id);
-                })->orWhere(function ($legacyWorkflow) use ($employee) {
-                    $legacyWorkflow->whereNull('department_approver_source')
-                        ->where('appro', (string) $employee->id);
-                });
-            })
+            ->visibleToDepartmentApprover($employee)
             ->get(['id', 'notedby', 'hrhead', 'appro', 'delclaim', 'hrrecclaim', 'appnoted', 'apphead', 'appreq', 'reqclaim', 'appreqclaim'])
             ->filter(fn ($row) => $this->overtimeClaimCanApprove($row))
             ->map(fn ($row): string => self::OVERTIME_CLAIM_APPROVAL_NOTIFICATION_KEY . ':' . (string) $row->id)
@@ -455,12 +478,12 @@ class ApprovalNotificationService
     {
         if (! Schema::hasTable('employee_charge_authorization_requests')) return [];
 
-        return EmployeeChargeAuthorizationRequest::query()
-            ->where('department_approver_employee_id', (int) $employee->id)
+        $query = EmployeeChargeAuthorizationRequest::query()
             ->where('status', EmployeeChargeAuthorizationRequest::STATUS_PENDING_DEPARTMENT)
             ->where('workflow_stage', EmployeeChargeAuthorizationRequest::STAGE_DEPARTMENT_APPROVAL)
-            ->where('department_approval_status', 'pending')
-            ->pluck('id')
+            ->where('department_approval_status', 'pending');
+        DepartmentApproverVisibility::constrain($query, $employee, 'employee_id', 'id', 'employee_charge_authorization_requests.filed_at', ['department_approver_employee_id']);
+        return $query->pluck('id')
             ->map(fn ($id): string => self::GENERAL_CHARGE_REQUESTS_NOTIFICATION_KEY . ':' . (string) $id)
             ->values()
             ->all();
@@ -468,9 +491,7 @@ class ApprovalNotificationService
 
     private function pendingEmployeeRetentionRequestItemKeys(EmployeeModel $employee): array
     {
-        return EmployeeRetentionRequest::query()
-            ->where('operations_manager_employee_id', $employee->id)
-            ->where(function ($query) {
+        $query = EmployeeRetentionRequest::query()->where(function ($query) {
                 $query
                     ->where(function ($employeeFiled) {
                         $employeeFiled->where('request_origin', EmployeeRetentionRequest::ORIGIN_EMPLOYEE_FILED)
@@ -487,12 +508,33 @@ class ApprovalNotificationService
                             ->where('retention_type', EmployeeRetentionRequest::RETENTION_TYPE_DISCRETIONARY)
                             ->where('operations_manager_status', 'pending');
                     });
-            })
-            ->where('status', EmployeeRetentionRequest::STATUS_PENDING)
-            ->pluck('id')
+            })->where('status', EmployeeRetentionRequest::STATUS_PENDING);
+        DepartmentApproverVisibility::constrain($query, $employee, 'employee_id', 'id', 'employee_retention_requests.created_at', ['department_approver_employee_id', 'operations_manager_employee_id']);
+        $retentionKeys = $query->pluck('id')
             ->map(fn ($id): string => self::EMPLOYEE_RETENTION_REQUESTS_NOTIFICATION_KEY . ':' . (string) $id)
             ->values()
             ->all();
+
+        $stopKeys = [];
+        if (Schema::hasTable('employee_retention_stop_requests')) {
+            $stopQuery = EmployeeRetentionStopRequest::query()
+                ->where('status', EmployeeRetentionStopRequest::STATUS_PENDING_MANAGER);
+            DepartmentApproverVisibility::constrain(
+                $stopQuery,
+                $employee,
+                'employee_id',
+                'id',
+                'employee_retention_stop_requests.created_at',
+                ['operations_manager_employee_id'],
+            );
+
+            $stopKeys = $stopQuery->pluck('id')
+                ->map(fn ($id): string => self::EMPLOYEE_RETENTION_REQUESTS_NOTIFICATION_KEY . ':stop:' . (string) $id)
+                ->values()
+                ->all();
+        }
+
+        return [...$retentionKeys, ...$stopKeys];
     }
 
     private function emptyCounts(): array
@@ -501,6 +543,7 @@ class ApprovalNotificationService
             'leave' => 0,
             'travel_pass' => 0,
             'official_business' => 0,
+            'travel_order' => 0,
             'overtime_request' => 0,
             'overtime_claim' => 0,
             'atd_authorization' => 0,
@@ -530,12 +573,12 @@ class ApprovalNotificationService
 
     private function pendingCashAdvanceRequestItemKeys(EmployeeModel $employee): array
     {
-        return CashAdvance::query()
+        $query = CashAdvance::query()
             ->actionable()
             ->where(function ($query) use ($employee) {
                 $query->where(function ($new) use ($employee) {
-                    $new->whereIn('workflow_version', [CashAdvance::WORKFLOW_DEPARTMENT_HEAD_SUBSTITUTE_V1, CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2])
-                        ->where('department_approver_employee_id', $employee->id);
+                    $new->whereIn('workflow_version', [CashAdvance::WORKFLOW_DEPARTMENT_HEAD_SUBSTITUTE_V1, CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2]);
+                    DepartmentApproverVisibility::constrain($new, $employee, 'employee_id', 'id', 'COALESCE(cash_advances.requested_at, cash_advances.created_at)', ['department_approver_employee_id']);
                 })->orWhere(function ($legacy) use ($employee) {
                     $legacy->whereNull('workflow_version')
                         ->where('requires_manager_approval', true)
@@ -543,8 +586,8 @@ class ApprovalNotificationService
                 });
             })
             ->where('operations_manager_status', CashAdvance::MANAGER_STATUS_PENDING)
-            ->where('status', CashAdvance::STATUS_PENDING)
-            ->pluck('id')
+            ->where('status', CashAdvance::STATUS_PENDING);
+        return $query->pluck('id')
             ->map(fn ($id): string => self::CASH_ADVANCE_REQUESTS_NOTIFICATION_KEY . ':' . (string) $id)
             ->values()
             ->all();
@@ -565,10 +608,11 @@ class ApprovalNotificationService
 
     private function pendingCompanyLoanRequestItemKeys(EmployeeModel $employee): array
     {
-        return CompanyLoanRequest::query()
+        $query = CompanyLoanRequest::query()
             ->where('status', 'pending')
-            ->where('department_approver_employee_id', (int) $employee->id)
-            ->where('department_approval_status', 'pending')
+            ->where('department_approval_status', 'pending');
+        DepartmentApproverVisibility::constrain($query, $employee, 'employee_id', 'id', 'company_loan_requests.created_at', ['department_approver_employee_id']);
+        return $query
             ->get(['id', 'department_approver_employee_id', 'department_approval_status'])
             ->map(fn (CompanyLoanRequest $row): string => self::COMPANY_LOAN_REQUESTS_NOTIFICATION_KEY . ':' . (string) $row->id . ':' . (string) $row->department_approver_employee_id . ':' . (string) $row->department_approval_status)
             ->values()
@@ -590,10 +634,9 @@ class ApprovalNotificationService
 
     private function pendingGovernmentLoanRequestItemKeys(EmployeeModel $employee): array
     {
-        return GovernmentLoan::query()
-            ->where('department_approver_employee_id', $employee->id)
-            ->where('status', GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL)
-            ->pluck('id')
+        $query = GovernmentLoan::query()->where('status', GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL);
+        DepartmentApproverVisibility::constrain($query, $employee, 'employee_id', 'id', 'COALESCE(government_loans.application_date, government_loans.filed_at)', ['department_approver_employee_id']);
+        return $query->pluck('id')
             ->map(fn ($id): string => self::GOVERNMENT_LOAN_REQUESTS_NOTIFICATION_KEY . ':' . (string) $id)
             ->values()
             ->all();
@@ -614,16 +657,9 @@ class ApprovalNotificationService
 
     private function pendingTravelPassApprovalItemKeys(EmployeeModel $employee): array
     {
-        return TravelPass::query()
-            ->where(function ($owner) use ($employee) {
-                $owner->where('department_approver_employee_id', $employee->id)
-                    ->orWhere(function ($legacy) use ($employee) {
-                        $legacy->whereNull('department_approver_employee_id')
-                            ->where('operations_manager_employee_id', $employee->id);
-                    });
-            })
-            ->where('status', 'pending')
-            ->pluck('id')
+        $query = TravelPass::query()->where('status', 'pending');
+        DepartmentApproverVisibility::constrain($query, $employee, 'employee_id', 'id', 'COALESCE(travel_pass.travel_date, travel_pass.created_at)', ['department_approver_employee_id', 'operations_manager_employee_id']);
+        return $query->pluck('id')
             ->map(fn ($id): string => self::TRAVEL_PASS_APPROVAL_NOTIFICATION_KEY . ':' . (string) $id)
             ->values()
             ->all();
@@ -644,24 +680,15 @@ class ApprovalNotificationService
 
     private function pendingServiceChargeApprovalItemKeys(EmployeeModel $employee): array
     {
-        return ServiceChargeFiling::query()
+        $query = ServiceChargeFiling::query()
             ->where('status', ServiceChargeFiling::STATUS_PENDING)
             ->where(function ($query) {
                 $query->whereNull('applied_to_payroll')
                     ->orWhere('applied_to_payroll', false)
                     ->orWhere('applied_to_payroll', 0);
-            })
-            ->where(function ($owner) use ($employee) {
-                $owner->where('department_approver_employee_id', $employee->id)
-                    ->orWhere(function ($legacy) use ($employee) {
-                        $legacy->whereNull('department_approver_employee_id')
-                            ->where(function ($approved) use ($employee) {
-                                $approved->where('approved_by', $employee->id)
-                                    ->orWhereNull('approved_by');
-                            });
-                    });
-            })
-            ->pluck('id')
+            });
+        DepartmentApproverVisibility::constrain($query, $employee, 'employee_id', 'id', 'COALESCE(service_charge_filings.filing_date, service_charge_filings.created_at)', ['department_approver_employee_id']);
+        return $query->pluck('id')
             ->map(fn ($id): string => self::SERVICE_CHARGE_APPROVAL_NOTIFICATION_KEY . ':' . (string) $id)
             ->values()
             ->all();
@@ -682,11 +709,11 @@ class ApprovalNotificationService
 
     private function pendingRetentionWithdrawalRequestItemKeys(EmployeeModel $employee): array
     {
-        return EmployeeRetentionWithdrawalRequest::query()
-            ->where('operations_manager_employee_id', $employee->id)
+        $query = EmployeeRetentionWithdrawalRequest::query()
             ->where('operations_manager_status', EmployeeRetentionWithdrawalRequest::MANAGER_STATUS_PENDING)
-            ->where('status', EmployeeRetentionWithdrawalRequest::STATUS_PENDING)
-            ->pluck('id')
+            ->where('status', EmployeeRetentionWithdrawalRequest::STATUS_PENDING);
+        DepartmentApproverVisibility::constrain($query, $employee, 'employee_id', 'id', 'employee_retention_withdrawal_requests.created_at', ['department_approver_employee_id', 'operations_manager_employee_id']);
+        return $query->pluck('id')
             ->map(fn ($id): string => self::RETENTION_WITHDRAWAL_REQUESTS_NOTIFICATION_KEY . ':' . (string) $id)
             ->values()
             ->all();

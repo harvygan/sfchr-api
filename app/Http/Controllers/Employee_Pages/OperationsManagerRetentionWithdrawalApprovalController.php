@@ -10,6 +10,7 @@ use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Services\OperationsManagerRetentionWithdrawalApprovalService;
 use App\Services\RetentionScheduleCalculator;
+use App\Services\Approval\DepartmentApproverVisibility;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,12 +35,13 @@ class OperationsManagerRetentionWithdrawalApprovalController extends Controller
     public function list(Request $request): JsonResponse
     {
         $validated = $request->validate(['status' => ['nullable', 'string', 'max:30']]);
-        $rows = EmployeeRetentionWithdrawalRequest::query()
+        $manager = $this->currentEmployee();
+        $query = EmployeeRetentionWithdrawalRequest::query()
             ->with(['employee.department', 'departmentApprover'])
-            ->where('operations_manager_employee_id', (int) $this->currentEmployee()->id)
             ->when(filled($validated['status'] ?? null) && $validated['status'] !== 'all', fn ($query) => $query->where('operations_manager_status', $validated['status']))
-            ->orderByDesc('id')
-            ->get()
+            ->orderByDesc('id');
+        $this->constrainWithdrawalVisibility($query, $manager);
+        $rows = $query->get()
             ->map(fn (EmployeeRetentionWithdrawalRequest $withdrawal) => $this->payload($withdrawal));
 
         return response()->json(['status' => true, 'data' => $rows]);
@@ -80,7 +82,7 @@ class OperationsManagerRetentionWithdrawalApprovalController extends Controller
 
     private function assignedRequest(int $id): EmployeeRetentionWithdrawalRequest
     {
-        return EmployeeRetentionWithdrawalRequest::query()
+        $query = EmployeeRetentionWithdrawalRequest::query()
             ->with([
                 'employee.department',
                 'departmentApprover',
@@ -88,9 +90,17 @@ class OperationsManagerRetentionWithdrawalApprovalController extends Controller
                 'retentionSetting.periodSelections',
                 'retentionSetting.schedules',
             ])
-            ->where('operations_manager_employee_id', (int) $this->currentEmployee()->id)
-            ->whereKey($id)
-            ->firstOrFail();
+            ->whereKey($id);
+        $this->constrainWithdrawalVisibility($query, $this->currentEmployee());
+        return $query->firstOrFail();
+    }
+
+    private function constrainWithdrawalVisibility($query, EmployeeModel $approver)
+    {
+        return DepartmentApproverVisibility::constrain(
+            $query, $approver, 'employee_id', 'id', 'employee_retention_withdrawal_requests.created_at',
+            ['department_approver_employee_id', 'operations_manager_employee_id'],
+        );
     }
 
     private function payload(EmployeeRetentionWithdrawalRequest $withdrawal, bool $withDetails = false): array

@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use App\Models\EmployeeModel;
 use App\Models\Ovtimereqapp;
 use App\Models\OvtimereqSegment;
 use App\Models\Ovtime;
 use App\Models\Ovtimerec;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 class Ovtimereq extends Model
 {
@@ -101,6 +102,42 @@ class Ovtimereq extends Model
     public function approvedBy()
     {
         return $this->belongsTo(EmployeeModel::class, 'appro', 'id');
+    }
+
+    public function scopeVisibleToDepartmentApprover(Builder $query, EmployeeModel $approver): Builder
+    {
+        $approverId = (int) $approver->id;
+
+        return $query->where(function (Builder $owner) use ($approverId): void {
+            $owner->where(function (Builder $newWorkflow) use ($approverId): void {
+                $newWorkflow->whereNotNull('ovtimereq.department_approver_source')
+                    ->where(function (Builder $assigned) use ($approverId): void {
+                        $assigned->where('ovtimereq.notedby', (string) $approverId)
+                            ->orWhereExists(function ($assignment) use ($approverId): void {
+                                $assignment->selectRaw('1')
+                                    ->from('department_approver_assignments as daa')
+                                    ->join('employee as filing_employee', function ($join): void {
+                                        $join->on('filing_employee.branch', '=', 'daa.branch_id')
+                                            ->on('filing_employee.dept', '=', 'daa.department_id');
+                                    })
+                                    ->where(function ($filer): void {
+                                        $filer->whereColumn('filing_employee.id', 'ovtimereq.emid')
+                                            ->orWhereColumn('filing_employee.dtrid', 'ovtimereq.emdtrid');
+                                    })
+                                    ->where('daa.approver_employee_id', $approverId)
+                                    ->whereNull('daa.deactivated_at')
+                                    ->whereRaw('daa.effective_from <= COALESCE(DATE(ovtimereq.dincfdate), DATE(ovtimereq.datefiling))')
+                                    ->where(function ($effective): void {
+                                        $effective->whereNull('daa.effective_to')
+                                            ->orWhereRaw('daa.effective_to >= COALESCE(DATE(ovtimereq.dincfdate), DATE(ovtimereq.datefiling))');
+                                    });
+                            });
+                    });
+            })->orWhere(function (Builder $legacyWorkflow) use ($approverId): void {
+                $legacyWorkflow->whereNull('ovtimereq.department_approver_source')
+                    ->where('ovtimereq.appro', (string) $approverId);
+            });
+        });
     }
 
     public function isDeleted(): bool

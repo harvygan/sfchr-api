@@ -233,6 +233,9 @@ class EmployeeOvertimeRequestApprovalController extends Controller
         $row->appnoted = '1';
         $row->apphead = '1';
         $row->appreq = '1';
+        if ($row->department_approver_source !== null) {
+            $row->appro = (string) $approver->id;
+        }
 
         $row->save();
 
@@ -316,9 +319,14 @@ class EmployeeOvertimeRequestApprovalController extends Controller
             return false;
         }
 
-        $owner = $row->department_approver_source !== null ? $row->notedby : $row->appro;
+        if ($row->department_approver_source !== null) {
+            return Ovtimereq::query()
+                ->visibleToDepartmentApprover($approver)
+                ->whereKey($row->id)
+                ->exists();
+        }
 
-        return (string) $owner === (string) $approver->id;
+        return (string) $row->appro === (string) $approver->id;
     }
 
     private function applyPayableAdjustment(Ovtimereq $row, EmployeeModel $approver, array $validated): void
@@ -515,15 +523,7 @@ class EmployeeOvertimeRequestApprovalController extends Controller
 
     private function forApprover($query, EmployeeModel $approver)
     {
-        return $query->where(function ($owner) use ($approver) {
-            $owner->where(function ($newWorkflow) use ($approver) {
-                $newWorkflow->whereNotNull('department_approver_source')
-                    ->where('notedby', (string) $approver->id);
-            })->orWhere(function ($legacyWorkflow) use ($approver) {
-                $legacyWorkflow->whereNull('department_approver_source')
-                    ->where('appro', (string) $approver->id);
-            });
-        });
+        return $query->visibleToDepartmentApprover($approver);
     }
 
     private function overtimeRequestAuditSummary(Ovtimereq $row): string

@@ -91,6 +91,29 @@ final class DepartmentApproverResolver
         throw ValidationException::withMessages(['department_approver_employee_id' => $message]);
     }
 
+    public function isConfiguredApproverForEmployee(
+        EmployeeModel $approver,
+        int $filingEmployeeId,
+        string $filingType,
+        CarbonInterface|string|null $routingDate = null,
+    ): bool {
+        $filingEmployee = EmployeeModel::query()->find($filingEmployeeId);
+        if (! $filingEmployee || ! isset(self::PERMISSIONS[$filingType])) {
+            return false;
+        }
+
+        $date = $routingDate instanceof CarbonInterface
+            ? Carbon::instance($routingDate)->setTimezone(config('app.timezone', 'Asia/Manila'))->toDateString()
+            : Carbon::parse((string) ($routingDate ?: now()), config('app.timezone', 'Asia/Manila'))->toDateString();
+
+        return DepartmentApproverAssignment::query()
+            ->effectiveAt($date)
+            ->where('branch_id', (int) $filingEmployee->branch)
+            ->where('department_id', (int) $filingEmployee->dept)
+            ->where('approver_employee_id', (int) $approver->id)
+            ->exists();
+    }
+
     public function hasUsableEmployeeApprover(?EmployeeModel $employee, ?string $_filingType = null): bool
     {
         if (! $employee || (int) $employee->emrem !== 1 || $employee->inactive_date !== null) return false;

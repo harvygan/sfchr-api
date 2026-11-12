@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\OBTime;
 use App\Services\System\ActivityLogger;
+use App\Services\Approval\DepartmentApproverVisibility;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -65,11 +66,13 @@ class EmployeeTravelOrderApprovalController extends Controller
                 'employee.branchDetail:id,name',
                 'notedEmployee:id,fname,mname,lname,empos',
                 'notedEmployee.position:id,title',
+                'departmentApprovedBy:id,fname,mname,lname,empos',
                 'approvedBy:id,fname,mname,lname,empos',
                 'approvedBy.position:id,title',
                 'allowanceApprovedBy:id,fname,mname,lname',
             ])
             ->orderByDesc('id');
+        $this->constrainTravelOrderVisibility($query, $approver);
 
         if (!empty($validated['from'])) {
             $query->whereDate('filingdate', '>=', $validated['from']);
@@ -84,20 +87,13 @@ class EmployeeTravelOrderApprovalController extends Controller
         if ($status === 'pending') {
             $query->where(function ($query) use ($approver) {
                 $query->where(function ($q) use ($approver) {
-                    $q->where('saplv', 1)
-                        ->where('noteid', $approver->id);
+                    $q->where('saplv', 1);
                 })->orWhere(function ($q) use ($approver) {
                     $q->where('saplv', 2)
                         ->where('approvid', $approver->id);
                 });
             });
         } else {
-            $query->where(function ($query) use ($approver) {
-                $query->where('noteid', $approver->id)
-                    ->orWhere('approvid', $approver->id)
-                    ->orWhere('suppapp', $approver->id);
-            });
-
             if ($status === 'approved') {
                 $query->where('saplv', 0);
             } elseif ($status === 'disapproved') {
@@ -136,7 +132,7 @@ class EmployeeTravelOrderApprovalController extends Controller
 
         $approver = $this->currentEmployee();
 
-        $travelOrder = OBTime::query()
+        $travelOrderQuery = OBTime::query()
             ->travelOrder()
             ->with([
                 'employee:id,dtrid,ecode,fname,mname,lname,designation,empos,dept,branch',
@@ -145,19 +141,16 @@ class EmployeeTravelOrderApprovalController extends Controller
                 'employee.branchDetail:id,name',
                 'notedEmployee:id,fname,mname,lname,empos',
                 'notedEmployee.position:id,title',
+                'departmentApprovedBy:id,fname,mname,lname,empos',
                 'approvedBy:id,fname,mname,lname,empos',
                 'approvedBy.position:id,title',
                 'allowanceApprovedBy:id,fname,mname,lname',
                 'travelItineraries',
                 'dailyRecords',
             ])
-            ->where('id', $id)
-            ->where(function ($query) use ($approver) {
-                $query->where('noteid', $approver->id)
-                    ->orWhere('approvid', $approver->id)
-                    ->orWhere('suppapp', $approver->id);
-            })
-            ->first();
+            ->where('id', $id);
+        $this->constrainTravelOrderVisibility($travelOrderQuery, $approver);
+        $travelOrder = $travelOrderQuery->first();
 
         if (!$travelOrder) {
             return response()->json([
@@ -228,15 +221,17 @@ class EmployeeTravelOrderApprovalController extends Controller
 
         $approver = $this->currentEmployee();
 
-        $travelOrder = OBTime::query()
+        $travelOrderQuery = OBTime::query()
             ->travelOrder()
             ->with([
                 'employee:id,dtrid,ecode,fname,mname,lname',
                 'notedEmployee:id,fname,mname,lname',
+                'departmentApprovedBy:id,fname,mname,lname',
                 'approvedBy:id,fname,mname,lname',
             ])
-            ->where('id', $id)
-            ->first();
+            ->where('id', $id);
+        $this->constrainTravelOrderVisibility($travelOrderQuery, $approver);
+        $travelOrder = $travelOrderQuery->first();
 
         abort_if(!$travelOrder, 404, 'Travel order not found.');
         abort_if(!$this->canApprove($travelOrder, $approver), 422, 'You are not allowed to approve this record.');
@@ -245,8 +240,9 @@ class EmployeeTravelOrderApprovalController extends Controller
         $approvalStage = $this->approvalStageLabel($travelOrder, $approver);
 
         DB::transaction(function () use ($travelOrder, $approver, $validated) {
-            if ((int) $travelOrder->saplv === 1 && (int) $travelOrder->noteid === (int) $approver->id) {
+            if ((int) $travelOrder->saplv === 1 && $this->isConfiguredDepartmentApprover($travelOrder, $approver)) {
                 $travelOrder->suppapp = $approver->id;
+                $travelOrder->noteid = $approver->id;
                 $travelOrder->noteapp = 0;
                 $travelOrder->aplv = 1;
                 $travelOrder->saplv = 2;
@@ -309,15 +305,16 @@ class EmployeeTravelOrderApprovalController extends Controller
 
         $approver = $this->currentEmployee();
 
-        $travelOrder = OBTime::query()
+        $travelOrderQuery = OBTime::query()
             ->travelOrder()
             ->with([
                 'employee:id,dtrid,ecode,fname,mname,lname',
                 'notedEmployee:id,fname,mname,lname',
                 'approvedBy:id,fname,mname,lname',
             ])
-            ->where('id', $id)
-            ->first();
+            ->where('id', $id);
+        $this->constrainTravelOrderVisibility($travelOrderQuery, $approver);
+        $travelOrder = $travelOrderQuery->first();
 
         abort_if(!$travelOrder, 404, 'Travel order not found.');
         abort_if(!$this->canApprove($travelOrder, $approver), 422, 'You are not allowed to disapprove this record.');
@@ -379,8 +376,27 @@ class EmployeeTravelOrderApprovalController extends Controller
     {
         $saplv = (int) ($row->saplv ?? 0);
 
-        return ($saplv === 1 && (int) $row->noteid === (int) $approver->id)
+        return ($saplv === 1 && $this->isConfiguredDepartmentApprover($row, $approver))
             || ($saplv === 2 && (int) $row->approvid === (int) $approver->id);
+    }
+
+    private function constrainTravelOrderVisibility($query, EmployeeModel $approver)
+    {
+        return DepartmentApproverVisibility::constrain(
+            $query, $approver, 'dtremid', 'dtrid', 'COALESCE(obtime.dfdate, obtime.filingdate)', ['noteid', 'suppapp', 'approvid'],
+        );
+    }
+
+    private function isConfiguredDepartmentApprover(OBTime $row, EmployeeModel $approver): bool
+    {
+        return DepartmentApproverVisibility::constrain(
+            OBTime::query()->travelOrder()->whereKey($row->getKey()),
+            $approver,
+            'dtremid',
+            'dtrid',
+            'COALESCE(obtime.dfdate, obtime.filingdate)',
+            ['noteid'],
+        )->exists();
     }
 
     private function normalizeTime($value): ?string

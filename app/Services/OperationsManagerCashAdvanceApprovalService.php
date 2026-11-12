@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\CashAdvance;
 use App\Models\EmployeeModel;
+use App\Services\Approval\DepartmentApproverVisibility;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -111,11 +112,20 @@ class OperationsManagerCashAdvanceApprovalService
 
     private function assertActionAllowed(CashAdvance $cashAdvance, EmployeeModel $operationsManager): void
     {
+        $configuredWorkflow = $cashAdvance->usesDepartmentApproverWorkflow();
+        $visibleToDepartmentApprover = $configuredWorkflow && DepartmentApproverVisibility::constrain(
+            CashAdvance::query()->whereKey($cashAdvance->getKey()),
+            $operationsManager,
+            'employee_id',
+            'id',
+            'COALESCE(cash_advances.requested_at, cash_advances.created_at)',
+            ['department_approver_employee_id'],
+        )->exists();
+        $legacyOwner = ! $configuredWorkflow
+            && (int) $cashAdvance->operations_manager_employee_id === (int) $operationsManager->id;
         if (
             !$cashAdvance->requires_manager_approval
-            || (int) ($cashAdvance->usesDepartmentApproverWorkflow()
-                ? $cashAdvance->department_approver_employee_id
-                : $cashAdvance->operations_manager_employee_id) !== (int) $operationsManager->id
+            || (! $visibleToDepartmentApprover && ! $legacyOwner)
         ) {
             throw ValidationException::withMessages([
                 'authorization' => 'You are not allowed to approve or disapprove this vale request.',

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\EmployeeModel;
+use App\Services\Approval\DepartmentApproverVisibility;
 use App\Models\EmployeeRetentionRequest;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -135,9 +136,15 @@ class OperationsManagerRetentionApprovalService
 
     private function assertAssignedOperationsManager(EmployeeRetentionRequest $request, EmployeeModel $operationsManager): void
     {
-        if (
-            (int) $request->operations_manager_employee_id !== (int) $operationsManager->id
-        ) {
+        $visible = DepartmentApproverVisibility::constrain(
+            EmployeeRetentionRequest::query()->whereKey($request->getKey()),
+            $operationsManager,
+            'employee_id',
+            'id',
+            'COALESCE(employee_retention_requests.created_at)',
+            ['department_approver_employee_id', 'operations_manager_employee_id'],
+        )->exists();
+        if (! $visible) {
             throw ValidationException::withMessages([
                 'authorization' => 'You are not allowed to approve or disapprove this retention request.',
             ]);

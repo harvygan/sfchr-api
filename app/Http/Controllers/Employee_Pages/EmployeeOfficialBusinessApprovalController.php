@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\OBTime;
 use App\Services\DTR\DtrEvaluationService;
+use App\Services\Approval\DepartmentApproverVisibility;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
@@ -72,8 +73,8 @@ class EmployeeOfficialBusinessApprovalController extends Controller
                 'employee.branchDetail',
                 'notedEmployee',
             ])
-            ->where('noteid', $approver->id)
             ->orderByDesc('id');
+        $this->constrainOfficialBusinessVisibility($query, $approver);
 
         if (!empty($validated['from'])) {
             $query->whereDate('filingdate', '>=', $validated['from']);
@@ -140,8 +141,9 @@ class EmployeeOfficialBusinessApprovalController extends Controller
                 'dailyRecords',
                 'officialBusinessItineraries',
             ])
-            ->where('id', $id)
-            ->where('noteid', $approver->id)
+            ->where('id', $id);
+        $this->constrainOfficialBusinessVisibility($row, $approver);
+        $row = $row
             ->first();
 
         if (!$row) {
@@ -206,8 +208,9 @@ class EmployeeOfficialBusinessApprovalController extends Controller
                 'employee',
                 'notedEmployee',
             ])
-            ->where('id', $id)
-            ->where('noteid', $approver->id)
+            ->where('id', $id);
+        $this->constrainOfficialBusinessVisibility($row, $approver);
+        $row = $row
             ->first();
 
         abort_if(!$row, 404, 'Official business record not found.');
@@ -306,8 +309,9 @@ class EmployeeOfficialBusinessApprovalController extends Controller
                 'employee',
                 'notedEmployee',
             ])
-            ->where('id', $id)
-            ->where('noteid', $approver->id)
+            ->where('id', $id);
+        $this->constrainOfficialBusinessVisibility($row, $approver);
+        $row = $row
             ->first();
 
         abort_if(!$row, 404, 'Official business record not found.');
@@ -349,6 +353,18 @@ class EmployeeOfficialBusinessApprovalController extends Controller
             'status'  => true,
             'message' => 'Official business disapproved successfully.',
         ]);
+    }
+
+    private function constrainOfficialBusinessVisibility($query, EmployeeModel $approver)
+    {
+        return DepartmentApproverVisibility::constrain(
+            $query,
+            $approver,
+            'dtremid',
+            'dtrid',
+            'COALESCE(obtime.dfdate, obtime.filingdate)',
+            ['noteid'],
+        );
     }
 
     private function currentEmployee(): EmployeeModel

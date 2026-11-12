@@ -347,7 +347,12 @@ class RetentionStopService
         $isConfiguredApprover = $manager
             && $retentionRequest
             && $retentionRequest->department_approver_source !== null
-            && $this->departmentApproverResolver->isConfiguredApproverForEmployee($manager, (int) $retentionRequest->employee_id, 'retention');
+            && $this->departmentApproverResolver->isConfiguredApproverForEmployee(
+                $manager,
+                (int) $retentionRequest->employee_id,
+                'retention',
+                $stopRequest->created_at,
+            );
 
         if (! $manager || $stopRequest->status !== EmployeeRetentionStopRequest::STATUS_PENDING_MANAGER || (! $isSavedApprover && ! $isConfiguredApprover)) {
             throw ValidationException::withMessages(['authorization' => 'You cannot act on this stop request.']);

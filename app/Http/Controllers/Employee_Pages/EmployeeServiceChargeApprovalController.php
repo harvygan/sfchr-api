@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\ServiceChargeFiling;
 use App\Services\System\ActivityLogger;
+use App\Services\Approval\DepartmentApproverVisibility;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -40,18 +41,10 @@ class EmployeeServiceChargeApprovalController extends Controller
             'status' => ['nullable', Rule::in(['pending', 'department_approved', 'approved', 'disapproved', 'cancelled', 'all'])],
         ]);
 
-        $rows = ServiceChargeFiling::query()
-            ->with(['employee:id,ecode,fname,mname,lname,dept', 'employee.department:id,name', 'departmentApprover:id,fname,mname,lname'])
-            ->where(function ($query) use ($approver) {
-                $query->where('department_approver_employee_id', (int) $approver->id)
-                    ->orWhere(function ($legacy) use ($approver) {
-                        $legacy->whereNull('department_approver_employee_id')
-                            ->where(function ($owner) use ($approver) {
-                                $owner->where('approved_by', (int) $approver->id)
-                                    ->orWhereNull('approved_by');
-                            });
-                    });
-            })
+        $query = ServiceChargeFiling::query()
+            ->with(['employee:id,ecode,fname,mname,lname,dept', 'employee.department:id,name', 'departmentApprover:id,fname,mname,lname', 'checkedByEmployee:id,fname,mname,lname']);
+        DepartmentApproverVisibility::constrain($query, $approver, 'employee_id', 'id', 'COALESCE(service_charge_filings.filing_date, service_charge_filings.created_at)', ['department_approver_employee_id']);
+        $rows = $query
             ->when(($validated['status'] ?? 'pending') !== 'all', fn ($query) => $query->where('status', $validated['status'] ?? 'pending'))
             ->orderByDesc('id')
             ->get()
@@ -63,7 +56,8 @@ class EmployeeServiceChargeApprovalController extends Controller
 
     public function show(ServiceChargeFiling $serviceCharge): JsonResponse
     {
-        $serviceCharge->loadMissing(['employee.department', 'filedByEmployee', 'approvedByEmployee', 'departmentApprover']);
+        abort_unless($this->canSee($serviceCharge, $this->currentEmployee()), 404);
+        $serviceCharge->loadMissing(['employee.department', 'filedByEmployee', 'approvedByEmployee', 'departmentApprover', 'checkedByEmployee']);
         return response()->json(['status' => true, 'data' => $this->payload($serviceCharge, true)]);
     }
 
@@ -125,12 +119,19 @@ class EmployeeServiceChargeApprovalController extends Controller
             return false;
         }
 
-        if (!empty($filing->department_approver_employee_id)) {
-            return (int) $filing->department_approver_employee_id === (int) $approver->id;
-        }
+        return $this->canSee($filing, $approver);
+    }
 
-        // Legacy rows did not have a separate routing-owner column.
-        return empty($filing->approved_by) || (int) $filing->approved_by === (int) $approver->id;
+    private function canSee(ServiceChargeFiling $filing, EmployeeModel $approver): bool
+    {
+        return DepartmentApproverVisibility::constrain(
+            ServiceChargeFiling::query()->whereKey($filing->getKey()),
+            $approver,
+            'employee_id',
+            'id',
+            'COALESCE(service_charge_filings.filing_date, service_charge_filings.created_at)',
+            ['department_approver_employee_id'],
+        )->exists();
     }
 
     private function validatedPeriod(Request $request): array
@@ -188,7 +189,7 @@ class EmployeeServiceChargeApprovalController extends Controller
             'reason' => $filing->reason ?? '',
             'disapproval_reason' => $filing->disapproval_reason ?? '',
             'status' => $filing->status,
-            'department_approver' => $filing->departmentApprover?->full_name ?? '',
+            'department_approver' => $filing->checkedByEmployee?->full_name ?: ($filing->departmentApprover?->full_name ?? ''),
             'action_label' => 'View',
             'can_approve' => $filing->status === ServiceChargeFiling::STATUS_PENDING,
             'can_disapprove' => $filing->status === ServiceChargeFiling::STATUS_PENDING,

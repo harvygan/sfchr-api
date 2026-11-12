@@ -81,7 +81,7 @@ class EmployeeServiceChargeFilingController extends Controller
             'service_charge_amount' => $validated['service_charge_amount'],
             'reason' => $validated['reason'] ?? null,
         ];
-        $resolution = $this->departmentApproverResolver->resolve($employee, 'service_charge', now()->toDateString());
+        $resolution = $this->departmentApproverResolver->resolve($employee, 'service_charge', $validated['filing_date']);
 
         if (!$resolution->approver) {
             throw ValidationException::withMessages([

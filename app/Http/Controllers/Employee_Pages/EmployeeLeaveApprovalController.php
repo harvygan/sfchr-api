@@ -14,6 +14,7 @@ use App\Services\Leave\LeaveScheduleReviewService;
 use App\Services\Leave\LeaveCreditBalanceService;
 use App\Services\Leave\LeaveDurationService;
 use App\Services\System\ActivityLogger;
+use App\Services\Approval\DepartmentApproverVisibility;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -67,8 +68,9 @@ class EmployeeLeaveApprovalController extends Controller
                 'employee.branchDetail',
                 'supervisorApprovalRecord',
             ])
-            ->where('headapp', $approver->id)
             ->orderByDesc('id');
+
+        $this->constrainLeaveVisibility($query, $approver);
 
         if (!empty($validated['from'])) {
             $query->whereDate('filingdate', '>=', $validated['from']);
@@ -119,7 +121,8 @@ class EmployeeLeaveApprovalController extends Controller
     {
         $approver = $this->currentEmployee();
 
-        abort_if((int) $leave->headapp !== (int) $approver->id, 403, 'You are not allowed to view this leave application.');
+        abort_if(! $this->constrainLeaveVisibility(LeaveFile::query(), $approver)
+            ->whereKey($leave->getKey())->exists(), 403, 'You are not allowed to view this leave application.');
 
         $leave->load([
             'employee.department',
@@ -216,13 +219,12 @@ class EmployeeLeaveApprovalController extends Controller
         $approver = $this->currentEmployee();
 
         $response = DB::transaction(function () use ($leave, $approver, $validated) {
-            $lockedLeave = LeaveFile::query()
+            $lockedLeaveQuery = LeaveFile::query()
                 ->with('employee:id,ecode,fname,mname,lname')
-                ->whereKey($leave->getKey())
-                ->lockForUpdate()
-                ->firstOrFail();
+                ->whereKey($leave->getKey());
+            $lockedLeave = $this->constrainLeaveVisibility($lockedLeaveQuery, $approver)
+                ->lockForUpdate()->firstOrFail();
 
-            abort_if((int) $lockedLeave->headapp !== (int) $approver->id, 403, 'You are not allowed to approve this leave.');
             abort_if(!$this->isPending($lockedLeave), 422, 'Only pending leave applications can be approved.');
 
             $expectedVersion = array_key_exists('funding_version', $validated) ? (int) $validated['funding_version'] : null;
@@ -232,6 +234,7 @@ class EmployeeLeaveApprovalController extends Controller
             }
 
             $lockedLeave->update([
+                'headapp' => (int) $approver->id,
                 'apprec'     => 1,
                 'apprecname' => $validated['recommendation_remark'] ?? '',
             ]);
@@ -274,16 +277,16 @@ class EmployeeLeaveApprovalController extends Controller
         $approver = $this->currentEmployee();
 
         $response = DB::transaction(function () use ($leave, $approver, $validated) {
-            $lockedLeave = LeaveFile::query()
+            $lockedLeaveQuery = LeaveFile::query()
                 ->with('employee:id,ecode,fname,mname,lname')
-                ->whereKey($leave->getKey())
-                ->lockForUpdate()
-                ->firstOrFail();
+                ->whereKey($leave->getKey());
+            $lockedLeave = $this->constrainLeaveVisibility($lockedLeaveQuery, $approver)
+                ->lockForUpdate()->firstOrFail();
 
-            abort_if((int) $lockedLeave->headapp !== (int) $approver->id, 403, 'You are not allowed to disapprove this leave.');
             abort_if(!$this->isPending($lockedLeave), 422, 'Only pending leave applications can be disapproved.');
 
             $lockedLeave->update([
+                'headapp' => (int) $approver->id,
                 'apprec'     => 2,
                 'apprecname' => $validated['reason'],
             ]);
@@ -390,6 +393,18 @@ class EmployeeLeaveApprovalController extends Controller
     private function durationPayload(LeaveFile $leave): array
     {
         return app(LeaveDurationService::class)->displayForLeave($leave);
+    }
+
+    private function constrainLeaveVisibility($query, EmployeeModel $approver)
+    {
+        return DepartmentApproverVisibility::constrain(
+            $query,
+            $approver,
+            'emid',
+            'id',
+            'COALESCE(leavefile.dincfdate, leavefile.filingdate)',
+            ['headapp'],
+        );
     }
 
     private function buildLeaveApprovalActivity(
