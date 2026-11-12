@@ -1169,7 +1169,11 @@ class DtrEvaluationService
         // Evaluate only punch events that exist, so a missing partner does
         // not create a fabricated arrival or departure penalty.
         $amIn = $amInTime !== null ? $this->lateFromIn($amInTime, $schedule['am_in']) : 0;
-        $amOut = $amOutTime !== null ? $this->lateFromOut($amOutTime, $schedule['am_out']) : 0;
+        // A PM OUT confirms the employee reached the end of the workday, so
+        // an earlier AM OUT must not add a second undertime incident.
+        $amOut = $amOutTime !== null && $pmOutTime === null
+            ? $this->lateFromOut($amOutTime, $schedule['am_out'])
+            : 0;
         $pmIn = $pmInTime !== null ? $this->lateFromIn($pmInTime, $schedule['pm_in']) : 0;
         $pmOut = $pmOutTime !== null ? $this->lateFromOut($pmOutTime, $schedule['pm_out']) : 0;
 

@@ -2542,9 +2542,22 @@ class PayrollSalaryGenerationService
                         $workedHalves += $this->hasBiometricInHalf($dtrRow?->amin ?? null, $dtrRow?->amout ?? null) ? 1 : 0;
                     }
                 } else {
-                    $workedHalves = 0;
-                    $workedHalves += $this->attendanceHalfWasWorked($dtrRow, 'amin', 'amout') ? 1 : 0;
-                    $workedHalves += $this->attendanceHalfWasWorked($dtrRow, 'pmin', 'pmout') ? 1 : 0;
+                    // A regular day is full only when the first AM IN and
+                    // final PM OUT are both present. Other recorded punch
+                    // patterns earn one half-day at most, even if there is a
+                    // biometric in each half.
+                    $hasFullDayEndpoints = $dtrRow !== null
+                        && $this->isActualPunch($dtrRow->amin ?? null)
+                        && $this->isActualPunch($dtrRow->pmout ?? null);
+                    $hasAnyBiometric = $this->hasBiometricInHalf(
+                        $dtrRow?->amin ?? null,
+                        $dtrRow?->amout ?? null
+                    ) || $this->hasBiometricInHalf(
+                        $dtrRow?->pmin ?? null,
+                        $dtrRow?->pmout ?? null
+                    );
+
+                    $workedHalves = $hasFullDayEndpoints ? 2 : ($hasAnyBiometric ? 1 : 0);
                 }
                 if ($this->isOvernightPunchPair($dtrRow?->pmin ?? null, $dtrRow?->pmout ?? null)) {
                     $workedHalves = 2;
