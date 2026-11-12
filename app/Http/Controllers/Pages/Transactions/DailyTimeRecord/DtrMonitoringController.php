@@ -590,21 +590,10 @@ class DtrMonitoringController extends Controller
 
     private function undertimeMinutesForDay(EmployeeModel $employee, array $punches, array $schedule): array
     {
-        $hasAmBiometric = ! $this->isBlankPunch($punches['amin'] ?? null)
-            || ! $this->isBlankPunch($punches['amout'] ?? null);
-        $hasPmBiometric = ! $this->isBlankPunch($punches['pmin'] ?? null)
-            || ! $this->isBlankPunch($punches['pmout'] ?? null);
-        $hasAnyBiometric = $hasAmBiometric || $hasPmBiometric;
         $hasAmOut = ! $this->isBlankPunch($punches['amout'] ?? null);
         $hasPmOut = ! $this->isBlankPunch($punches['pmout'] ?? null);
         $hasFullDayEndpoints = ! $this->isBlankPunch($punches['amin'] ?? null)
             && ! $this->isBlankPunch($punches['pmout'] ?? null);
-        $amAbsentMinutes = $hasAnyBiometric && !$hasAmBiometric
-            ? $this->scheduledHalfMinutes($schedule['am_in'] ?? null, $schedule['am_out'] ?? null)
-            : 0;
-        $pmAbsentMinutes = $hasAnyBiometric && !$hasPmBiometric
-            ? $this->scheduledHalfMinutes($schedule['pm_in'] ?? null, $schedule['pm_out'] ?? null)
-            : 0;
 
         $resolver = $this->departmentApproverResolver ?? app(DepartmentApproverResolver::class);
         if (! $resolver->isApprover($employee)) {
@@ -615,15 +604,15 @@ class DtrMonitoringController extends Controller
                     ? $this->undertimeMinutes($punches['pmout'] ?? null, $schedule['pm_out'] ?? null)
                     : 0;
 
-            return [$amMinutes + $amAbsentMinutes, $pmMinutes + $pmAbsentMinutes];
+            return [$amMinutes, $pmMinutes];
         }
 
         $amMinutes = ($hasAmOut && ! $hasFullDayEndpoints
             ? $this->rawUndertimeMinutes($punches['amout'] ?? null, $schedule['am_out'] ?? null)
-            : 0) + $amAbsentMinutes;
+            : 0);
         $pmMinutes = ($hasPmOut
             ? $this->rawUndertimeMinutes($punches['pmout'] ?? null, $schedule['pm_out'] ?? null)
-            : 0) + $pmAbsentMinutes;
+            : 0);
         $grace = Schema::hasTable('attendance_settings')
             ? max(0, min(120, AttendanceSetting::getInt('dtr_approver_undertime_grace_minutes', 3)))
             : 3;
@@ -632,26 +621,6 @@ class DtrMonitoringController extends Controller
             $amMinutes > $grace ? $amMinutes : 0,
             $pmMinutes > max(0, $grace - $amMinutes) ? $pmMinutes : 0,
         ];
-    }
-
-    private function scheduledHalfMinutes(mixed $start, mixed $end): int
-    {
-        $start = $this->normalizeTime($start);
-        $end = $this->normalizeTime($end);
-        if (!$start || !$end || $start === '00:00:00' || $end === '00:00:00') {
-            return 0;
-        }
-
-        $startTimestamp = strtotime($start);
-        $endTimestamp = strtotime($end);
-        if ($startTimestamp === false || $endTimestamp === false) {
-            return 0;
-        }
-        if ($endTimestamp <= $startTimestamp) {
-            $endTimestamp += 86400;
-        }
-
-        return max(0, (int) floor(($endTimestamp - $startTimestamp) / 60));
     }
 
     private function rawUndertimeMinutes(?string $actualOut, ?string $scheduledOut): int

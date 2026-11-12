@@ -1151,10 +1151,6 @@ class DtrEvaluationService
             ? $this->normalizeNullableTime($row?->pmin ?? null) : null;
         $pmOutTime = $this->isActualPunch($row?->pmout ?? null)
             ? $this->normalizeNullableTime($row?->pmout ?? null) : null;
-        $amHasBiometric = $amInTime !== null || $amOutTime !== null;
-        $pmHasBiometric = $pmInTime !== null || $pmOutTime !== null;
-        $hasAnyBiometric = $amHasBiometric || $pmHasBiometric;
-
         // AM IN and PM OUT establish a full day even when the two middle
         // punches are missing. In that pattern only the day's first arrival
         // and final departure affect late and undertime.
@@ -1176,18 +1172,6 @@ class DtrEvaluationService
         $amOut = $amOutTime !== null ? $this->lateFromOut($amOutTime, $schedule['am_out']) : 0;
         $pmIn = $pmInTime !== null ? $this->lateFromIn($pmInTime, $schedule['pm_in']) : 0;
         $pmOut = $pmOutTime !== null ? $this->lateFromOut($pmOutTime, $schedule['pm_out']) : 0;
-
-        // When a recorded day has attendance in only one half, charge the
-        // scheduled duration of the completely unpunched half as undertime.
-        // A missing DTR row (for example, a future date) remains untouched.
-        if ($row !== null && $hasAnyBiometric) {
-            if (!$amHasBiometric) {
-                $amOut = $this->scheduledHalfMinutes($schedule['am_in'], $schedule['am_out']);
-            }
-            if (!$pmHasBiometric) {
-                $pmOut = $this->scheduledHalfMinutes($schedule['pm_in'], $schedule['pm_out']);
-            }
-        }
 
         if ($pmOut === 240 && $row && $this->approvedOtCoversMissingPmOut($employee, $date, $row)) {
             $pmOut = 0;
@@ -2008,23 +1992,4 @@ class DtrEvaluationService
         return (int) floor((strtotime($to) - strtotime($from)) / 60);
     }
 
-    private function scheduledHalfMinutes(?string $start, ?string $end): int
-    {
-        $start = $this->normalizeNullableTime($start);
-        $end = $this->normalizeNullableTime($end);
-        if ($start === null || $end === null) {
-            return 0;
-        }
-
-        $startTimestamp = strtotime($start);
-        $endTimestamp = strtotime($end);
-        if ($startTimestamp === false || $endTimestamp === false) {
-            return 0;
-        }
-        if ($endTimestamp <= $startTimestamp) {
-            $endTimestamp += 86400;
-        }
-
-        return max(0, (int) floor(($endTimestamp - $startTimestamp) / 60));
-    }
 }
