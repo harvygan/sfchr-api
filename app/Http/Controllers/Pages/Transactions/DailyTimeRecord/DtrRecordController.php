@@ -2576,6 +2576,11 @@ class DtrRecordController extends Controller
             'field' => ['required', 'in:amin,amout,pmin,pmout,otin,otout'],
             'value' => ['nullable', 'string', 'max:20'],
             'old_value' => ['nullable', 'string', 'max:20'],
+            'month' => ['nullable', 'integer', 'between:1,12'],
+            'year' => ['nullable', 'integer', 'between:2000,2100'],
+            'cutoff' => ['nullable', 'in:1,2,3'],
+            'base_from' => ['nullable', 'date'],
+            'base_to' => ['nullable', 'date', 'after_or_equal:base_from'],
         ]);
 
         $dtrid = (string) $validated['dtrid'];
@@ -2634,7 +2639,18 @@ class DtrRecordController extends Controller
             $print->{$field} = $normalizedNewValue === null ? '0' : $normalizedNewValue;
             $print->save();
 
-            $this->dtrEvaluationService->reevaluateStoredDay($dtrid, $date);
+            if (!empty($validated['month']) && !empty($validated['year']) && !empty($validated['cutoff'])) {
+                [$rangeFrom, $rangeTo] = $this->resolveRange(
+                    (int) $validated['month'],
+                    (int) $validated['year'],
+                    (string) $validated['cutoff'],
+                    $validated['base_from'] ?? null,
+                    $validated['base_to'] ?? null
+                );
+                $this->dtrEvaluationService->reevaluateStoredRange($dtrid, $rangeFrom, $rangeTo);
+            } else {
+                $this->dtrEvaluationService->reevaluateStoredDay($dtrid, $date);
+            }
 
             if ($oldValue !== '' && Schema::hasTable('dtrmac')) {
                 DtrMac::query()
@@ -5933,6 +5949,13 @@ class DtrRecordController extends Controller
         // AM IN plus PM OUT is a complete attendance day under the DTR rule.
         // Leave any missing middle punches blank instead of labelling a half day.
         if ($hasAmIn && $hasPmOut) {
+            if (strtoupper(trim($amOut)) === 'HALF DAY') {
+                $amOut = '';
+            }
+            if (strtoupper(trim($pmIn)) === 'HALF DAY') {
+                $pmIn = '';
+            }
+
             return [$amIn, $amOut, $pmIn, $pmOut];
         }
 

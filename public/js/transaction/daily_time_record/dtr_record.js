@@ -2594,6 +2594,7 @@ function saveAdjustment(el, recordId, dtrid, date, field) {
 
     const value = el.value;
     const oldValue = el.dataset.prev || '';
+    const f = getFilters();
 
     request({
         method: 'POST',
@@ -2605,7 +2606,12 @@ function saveAdjustment(el, recordId, dtrid, date, field) {
             date: date,
             field: field,
             value: value,
-            old_value: oldValue
+            old_value: oldValue,
+            month: f.month,
+            year: f.year,
+            cutoff: f.cutoff,
+            base_from: f.base_from,
+            base_to: f.base_to
         },
         success: function (res) {
             if (res.status) {
@@ -2654,6 +2660,7 @@ async function saveAllAdjustments() {
         });
     });
     const inputsToSave = Array.from(saveInputSet);
+    const f = getFilters();
 
     const $button = $('#btnSaveAdjustments');
     const originalHtml = $button.html();
@@ -2676,7 +2683,12 @@ async function saveAllAdjustments() {
                     date: el.dataset.date || '',
                     field: el.dataset.field || '',
                     value: value,
-                    old_value: el.dataset.prev || ''
+                    old_value: el.dataset.prev || '',
+                    month: f.month,
+                    year: f.year,
+                    cutoff: f.cutoff,
+                    base_from: f.base_from,
+                    base_to: f.base_to
                 }
             });
 

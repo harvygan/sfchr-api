@@ -433,6 +433,22 @@
         </div>
 
         <hr class="my-3">
+        <div class="mb-2">
+          <h6 class="fw-semibold mb-1">Re-evaluate saved DTR</h6>
+          <div class="form-text">Saving settings recalculates late and undertime for employees with saved DTRs in this date range. Select one payroll cutoff. Existing punches are preserved. Night differential settings apply when payroll is calculated.</div>
+        </div>
+        <div class="row g-3">
+          <div class="col-12 col-md-6">
+            <label class="form-label fw-semibold mb-1" for="settingsReevaluateFrom">Period From</label>
+            <input type="date" class="form-control" id="settingsReevaluateFrom" name="reevaluate_from" required>
+          </div>
+          <div class="col-12 col-md-6">
+            <label class="form-label fw-semibold mb-1" for="settingsReevaluateTo">Period To</label>
+            <input type="date" class="form-control" id="settingsReevaluateTo" name="reevaluate_to" required>
+          </div>
+        </div>
+
+        <hr class="my-3">
         <div class="form-check mb-2">
           <input class="form-check-input" type="checkbox" value="1" id="nightDiffEnabled" name="night_diff_enabled">
           <label class="form-check-label fw-semibold" for="nightDiffEnabled">Enable Night Shift Differential</label>

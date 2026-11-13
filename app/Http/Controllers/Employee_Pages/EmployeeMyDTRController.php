@@ -218,7 +218,8 @@ class EmployeeMyDTRController extends Controller
                     $amOut,
                     $pmIn,
                     $pmOut,
-                    $schedule
+                    $schedule,
+                    $record !== null
                 );
             }
 
@@ -494,8 +495,13 @@ class EmployeeMyDTRController extends Controller
         string $amOut,
         string $pmIn,
         string $pmOut,
-        array $schedule
+        array $schedule,
+        bool $hasDtrRecord = true
     ): array {
+        if (! $hasDtrRecord) {
+            return [$amIn, $amOut, $pmIn, $pmOut];
+        }
+
         $specialLabels = ['OB', 'LEAVE', 'TO', 'TP', 'HOLIDAY', 'HALF DAY'];
         $hasAmIn = $this->isActualDtrPunch($amIn, $specialLabels);
         $hasAmOut = $this->isActualDtrPunch($amOut, $specialLabels);
@@ -506,22 +512,27 @@ class EmployeeMyDTRController extends Controller
         $pmScheduled = $this->hasScheduledTime($schedule['pm_in'] ?? null)
             || $this->hasScheduledTime($schedule['pm_out'] ?? null);
 
-        if ($amScheduled && $hasAmIn && ! $hasAmOut && $amOut === '') {
-            $amOut = 'Half Day';
-        } elseif ($amScheduled && ! $hasAmIn && $hasAmOut && $amIn === '') {
+        // AM IN plus PM OUT is a complete day. Any old half-day marker in the
+        // missing middle slots is stale and should not appear in the print.
+        if ($hasAmIn && $hasPmOut) {
+            if (strtoupper(trim($amOut)) === 'HALF DAY') {
+                $amOut = '';
+            }
+            if (strtoupper(trim($pmIn)) === 'HALF DAY') {
+                $pmIn = '';
+            }
+
+            return [$amIn, $amOut, $pmIn, $pmOut];
+        }
+
+        // Mark only a scheduled half with no biometric punches. A missing
+        // partner punch in an attended half stays blank.
+        if ($amScheduled && ! $hasAmIn && ! $hasAmOut && trim($amIn) === '' && trim($amOut) === '') {
             $amIn = 'Half Day';
         }
 
-        if ($pmScheduled && $hasPmIn && ! $hasPmOut && $pmOut === '') {
-            $pmOut = 'Half Day';
-        } elseif ($pmScheduled && ! $hasPmIn && $hasPmOut && $pmIn === '') {
+        if ($pmScheduled && ! $hasPmIn && ! $hasPmOut && trim($pmIn) === '' && trim($pmOut) === '') {
             $pmIn = 'Half Day';
-        }
-
-        if ($amScheduled && $hasAmIn && $hasAmOut && $pmScheduled && ! $hasPmIn && ! $hasPmOut) {
-            $pmIn = 'Half Day';
-        } elseif ($amScheduled && ! $hasAmIn && ! $hasAmOut && $pmScheduled && $hasPmIn && $hasPmOut) {
-            $amIn = 'Half Day';
         }
 
         return [$amIn, $amOut, $pmIn, $pmOut];

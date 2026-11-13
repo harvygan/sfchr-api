@@ -728,6 +728,14 @@ class DtrScheduleController extends Controller
 
     public function settings(): JsonResponse
     {
+        $reevaluateTo = CarbonImmutable::today()->toDateString();
+        if (Schema::hasTable('dtrrec') && Schema::hasColumn('dtrrec', 'dtrdate')) {
+            $latestDtrDate = DB::table('dtrrec')->max('dtrdate');
+            if ($latestDtrDate !== null) {
+                $reevaluateTo = CarbonImmutable::parse($latestDtrDate)->toDateString();
+            }
+        }
+
         return response()->json([
             'status' => true,
             'data' => [
@@ -743,6 +751,8 @@ class DtrScheduleController extends Controller
                 'night_diff_start_time' => AttendanceSetting::getString('night_diff_start_time', '22:00'),
                 'night_diff_end_time' => AttendanceSetting::getString('night_diff_end_time', '05:00'),
                 'night_diff_rate_percent' => AttendanceSetting::getFloat('night_diff_rate_percent', 10.0),
+                'reevaluate_from' => CarbonImmutable::parse($reevaluateTo)->subDays(15)->toDateString(),
+                'reevaluate_to' => $reevaluateTo,
             ],
         ]);
     }
@@ -762,7 +772,30 @@ class DtrScheduleController extends Controller
             'night_diff_start_time' => ['required', 'date_format:H:i'],
             'night_diff_end_time' => ['required', 'date_format:H:i'],
             'night_diff_rate_percent' => ['required', 'numeric', 'min:0', 'max:100'],
+            'reevaluate_from' => ['required', 'date_format:Y-m-d'],
+            'reevaluate_to' => ['required', 'date_format:Y-m-d', 'after_or_equal:reevaluate_from'],
         ]);
+
+        $reevaluateFrom = CarbonImmutable::parse($validated['reevaluate_from']);
+        $reevaluateTo = CarbonImmutable::parse($validated['reevaluate_to']);
+        if ($reevaluateFrom->diffInDays($reevaluateTo) > 30) {
+            throw ValidationException::withMessages([
+                'reevaluate_to' => 'Choose one payroll cutoff of up to 31 calendar days.',
+            ]);
+        }
+
+        if (
+            ! Schema::hasTable('dtrrec')
+            || ! Schema::hasTable('evaltime')
+            || ! Schema::hasTable('employee')
+            || ! Schema::hasColumn('dtrrec', 'emid')
+            || ! Schema::hasColumn('dtrrec', 'dtrdate')
+            || ! Schema::hasColumn('employee', 'dtrid')
+        ) {
+            throw ValidationException::withMessages([
+                'reevaluate_from' => 'DTR tables are not available. Settings were not saved.',
+            ]);
+        }
 
         $oldValue = AttendanceSetting::getInt('dtr_late_grace_minutes', 0);
         $newValue = (int) $validated['dtr_late_grace_minutes'];
@@ -781,72 +814,110 @@ class DtrScheduleController extends Controller
         $oldApproverUndertimePerDay = AttendanceSetting::getInt('dtr_approver_undertime_grace_per_day', 1);
         $newApproverUndertimePerDay = (int) $validated['dtr_approver_undertime_grace_per_day'];
 
-        AttendanceSetting::setValue(
-            'dtr_late_grace_minutes',
+        $reevaluatedEmployees = DB::transaction(function () use (
+            $validated,
             $newValue,
-            'Global grace period in minutes before AM/PM time-in is counted as late.'
-        );
-        AttendanceSetting::setValue(
-            'dtr_late_grace_per_punch',
             $newPerPunch,
-            'Apply the late grace period separately to each AM/PM time-in when enabled; otherwise share it across the payroll period.'
-        );
-        AttendanceSetting::setValue(
-            'dtr_approver_late_grace_minutes',
             $newApproverValue,
-            'Late-grace allowance for employees with the Approval permission; scope is controlled by dtr_approver_late_grace_per_day.'
-        );
-        AttendanceSetting::setValue(
-            'dtr_approver_late_grace_per_day',
             $newApproverPerDay,
-            'Give the approver late-grace allowance once per day when enabled; otherwise share one allowance across the cutoff.'
-        );
-        AttendanceSetting::setValue(
-            'dtr_undertime_grace_minutes',
             $newUndertimeValue,
-            'Global grace period in minutes before AM/PM time-out is counted as undertime.'
-        );
-        AttendanceSetting::setValue(
-            'dtr_undertime_grace_per_punch',
             $newUndertimePerPunch,
-            'Apply the undertime grace period separately to each AM/PM time-out when enabled; otherwise share it across the payroll period.'
-        );
-        AttendanceSetting::setValue(
-            'dtr_approver_undertime_grace_minutes',
             $newApproverUndertimeValue,
-            'Undertime-grace allowance for employees with the Approval permission; scope is controlled by dtr_approver_undertime_grace_per_day.'
-        );
-        AttendanceSetting::setValue(
-            'dtr_approver_undertime_grace_per_day',
             $newApproverUndertimePerDay,
-            'Give the approver undertime-grace allowance once per day when enabled; otherwise share one allowance across the cutoff.'
-        );
+            $reevaluateFrom,
+            $reevaluateTo
+        ): int {
+            AttendanceSetting::setValue(
+                'dtr_late_grace_minutes',
+                $newValue,
+                'Global grace period in minutes before AM/PM time-in is counted as late.'
+            );
+            AttendanceSetting::setValue(
+                'dtr_late_grace_per_punch',
+                $newPerPunch,
+                'Apply the late grace period separately to each AM/PM time-in when enabled; otherwise share it across the payroll period.'
+            );
+            AttendanceSetting::setValue(
+                'dtr_approver_late_grace_minutes',
+                $newApproverValue,
+                'Late-grace allowance for employees with the Approval permission; scope is controlled by dtr_approver_late_grace_per_day.'
+            );
+            AttendanceSetting::setValue(
+                'dtr_approver_late_grace_per_day',
+                $newApproverPerDay,
+                'Give the approver late-grace allowance once per day when enabled; otherwise share one allowance across the cutoff.'
+            );
+            AttendanceSetting::setValue(
+                'dtr_undertime_grace_minutes',
+                $newUndertimeValue,
+                'Global grace period in minutes before AM/PM time-out is counted as undertime.'
+            );
+            AttendanceSetting::setValue(
+                'dtr_undertime_grace_per_punch',
+                $newUndertimePerPunch,
+                'Apply the undertime grace period separately to each AM/PM time-out when enabled; otherwise share it across the payroll period.'
+            );
+            AttendanceSetting::setValue(
+                'dtr_approver_undertime_grace_minutes',
+                $newApproverUndertimeValue,
+                'Undertime-grace allowance for employees with the Approval permission; scope is controlled by dtr_approver_undertime_grace_per_day.'
+            );
+            AttendanceSetting::setValue(
+                'dtr_approver_undertime_grace_per_day',
+                $newApproverUndertimePerDay,
+                'Give the approver undertime-grace allowance once per day when enabled; otherwise share one allowance across the cutoff.'
+            );
 
-        AttendanceSetting::setValue(
-            'night_diff_enabled',
-            (int) $validated['night_diff_enabled'],
-            'Enable automatic night shift differential calculation.'
-        );
-        AttendanceSetting::setValue(
-            'night_diff_start_time',
-            $validated['night_diff_start_time'],
-            'Night differential start time.'
-        );
-        AttendanceSetting::setValue(
-            'night_diff_end_time',
-            $validated['night_diff_end_time'],
-            'Night differential end time.'
-        );
-        AttendanceSetting::setValue(
-            'night_diff_rate_percent',
-            $validated['night_diff_rate_percent'],
-            'Night differential premium percentage.'
-        );
+            AttendanceSetting::setValue(
+                'night_diff_enabled',
+                (int) $validated['night_diff_enabled'],
+                'Enable automatic night shift differential calculation.'
+            );
+            AttendanceSetting::setValue(
+                'night_diff_start_time',
+                $validated['night_diff_start_time'],
+                'Night differential start time.'
+            );
+            AttendanceSetting::setValue(
+                'night_diff_end_time',
+                $validated['night_diff_end_time'],
+                'Night differential end time.'
+            );
+            AttendanceSetting::setValue(
+                'night_diff_rate_percent',
+                $validated['night_diff_rate_percent'],
+                'Night differential premium percentage.'
+            );
+
+            $dtrIds = DB::table('dtrrec as dr')
+                ->join('employee as e', 'e.dtrid', '=', 'dr.emid')
+                ->whereDate('dr.dtrdate', '>=', $reevaluateFrom->toDateString())
+                ->whereDate('dr.dtrdate', '<=', $reevaluateTo->toDateString())
+                ->whereNotNull('dr.emid')
+                ->where('dr.emid', '<>', '')
+                ->distinct()
+                ->orderBy('dr.emid')
+                ->pluck('dr.emid');
+
+            $evaluator = app(\App\Services\DTR\DtrEvaluationService::class);
+            foreach ($dtrIds as $dtrId) {
+                $evaluator->reevaluateStoredRange(
+                    (string) $dtrId,
+                    $reevaluateFrom->toDateString(),
+                    $reevaluateTo->toDateString()
+                );
+            }
+
+            return $dtrIds->count();
+        });
 
         $this->logActivity(
             actionKey: 'update',
             activity: sprintf(
-                'Updated DTR grace periods: employee late %d -> %d minutes (per time-in %d -> %d); approver late %d -> %d minutes (per day %d -> %d); employee undertime %d -> %d minutes (per time-out %d -> %d); approver undertime %d -> %d minutes (per day %d -> %d).',
+                'Updated DTR settings and reevaluated %d employees from %s to %s: employee late %d -> %d minutes (per time-in %d -> %d); approver late %d -> %d minutes (per day %d -> %d); employee undertime %d -> %d minutes (per time-out %d -> %d); approver undertime %d -> %d minutes (per day %d -> %d).',
+                $reevaluatedEmployees,
+                $reevaluateFrom->toDateString(),
+                $reevaluateTo->toDateString(),
                 $oldValue,
                 $newValue,
                 $oldPerPunch,
@@ -868,7 +939,12 @@ class DtrScheduleController extends Controller
 
         return response()->json([
             'status' => true,
-            'message' => 'DTR settings saved successfully.',
+            'message' => sprintf(
+                'DTR settings saved and %d employees reevaluated for %s to %s. Saved punches were preserved.',
+                $reevaluatedEmployees,
+                $reevaluateFrom->toDateString(),
+                $reevaluateTo->toDateString()
+            ),
             'data' => [
                 'dtr_late_grace_minutes' => $newValue,
                 'dtr_late_grace_per_punch' => $newPerPunch,
@@ -878,6 +954,9 @@ class DtrScheduleController extends Controller
                 'dtr_undertime_grace_per_punch' => $newUndertimePerPunch,
                 'dtr_approver_undertime_grace_minutes' => $newApproverUndertimeValue,
                 'dtr_approver_undertime_grace_per_day' => $newApproverUndertimePerDay,
+                'reevaluated_employees' => $reevaluatedEmployees,
+                'reevaluate_from' => $reevaluateFrom->toDateString(),
+                'reevaluate_to' => $reevaluateTo->toDateString(),
             ],
         ]);
     }
@@ -915,12 +994,17 @@ class DtrScheduleController extends Controller
             $query->whereDate('dtrdate', '<=', $toDate);
         }
 
-        $dates = $query->distinct()->orderBy('dtrdate')->pluck('dtrdate');
-        $evaluator = app(\App\Services\DTR\DtrEvaluationService::class);
-
-        foreach ($dates as $date) {
-            $evaluator->reevaluateStoredDay((string) $dtrid, substr((string) $date, 0, 10));
+        $lastDate = $query->max('dtrdate');
+        if ($lastDate === null) {
+            return;
         }
+
+        app(\App\Services\DTR\DtrEvaluationService::class)
+            ->reevaluateStoredRange(
+                (string) $dtrid,
+                $fromDate,
+                $toDate ?: substr((string) $lastDate, 0, 10),
+            );
     }
 
     private function employeeAuditLabel(?int $employeeId): string

@@ -753,6 +753,8 @@ function openDtrSettingsModal() {
             $('#nightDiffStartTime').val(res?.data?.night_diff_start_time ?? '22:00');
             $('#nightDiffEndTime').val(res?.data?.night_diff_end_time ?? '05:00');
             $('#nightDiffRatePercent').val(res?.data?.night_diff_rate_percent ?? 10);
+            $('#settingsReevaluateFrom').val(res?.data?.reevaluate_from ?? '');
+            $('#settingsReevaluateTo').val(res?.data?.reevaluate_to ?? '');
             if (dtrSettingsModal) {
                 dtrSettingsModal.show();
             }
@@ -784,7 +786,9 @@ function saveDtrSettings() {
             night_diff_enabled: $('#nightDiffEnabled').is(':checked') ? 1 : 0,
             night_diff_start_time: $('#nightDiffStartTime').val(),
             night_diff_end_time: $('#nightDiffEndTime').val(),
-            night_diff_rate_percent: $('#nightDiffRatePercent').val()
+            night_diff_rate_percent: $('#nightDiffRatePercent').val(),
+            reevaluate_from: $('#settingsReevaluateFrom').val(),
+            reevaluate_to: $('#settingsReevaluateTo').val()
         },
         successCallback: function (res) {
             if (dtrSettingsModal) {
@@ -794,7 +798,7 @@ function saveDtrSettings() {
             $button.prop('disabled', false).html(originalText);
         },
         errorCallback: function (xhr) {
-            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to save DTR settings.', 'error');
+            Swal.fire('Error', scheduleError(xhr, 'Unable to save DTR settings.'), 'error');
             $button.prop('disabled', false).html(originalText);
         }
     });

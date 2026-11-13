@@ -186,6 +186,66 @@ class DtrEvaluationService
         $this->persistEvalRow($dtrid, $date, $payload);
     }
 
+    /**
+     * Recalculate saved DTR evaluations in chronological order for a payroll
+     * range. This preserves the stored punches while applying shared grace
+     * allowances once across the range instead of restarting them per day.
+     */
+    public function reevaluateStoredRange(string $dtrid, string $from, ?string $to = null): void
+    {
+        if (!Schema::hasTable('dtrrec') || !Schema::hasTable('evaltime')) {
+            throw new \RuntimeException('DTR evaluation tables not found.');
+        }
+
+        $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
+        if (!$employee) {
+            return;
+        }
+
+        $endDate = $to ?: DtrRec::query()
+            ->where('emid', $dtrid)
+            ->whereDate('dtrdate', '>=', $from)
+            ->max('dtrdate');
+        if (!$endDate || $endDate < $from) {
+            return;
+        }
+
+        $this->currentEmployeeIsApprover = $this->isApproverEmployee($employee);
+        $this->lateGraceUsedMinutes = 0;
+        $this->undertimeGraceUsedMinutes = 0;
+        $this->approverLateGraceUsedMinutes = 0;
+        $this->approverUndertimeGraceUsedMinutes = 0;
+
+        foreach ($this->dateRange($from, (string) $endDate) as $date) {
+            if ($this->approverLateGracePerDay()) {
+                $this->approverLateGraceUsedMinutes = 0;
+            }
+            if ($this->approverUndertimeGracePerDay()) {
+                $this->approverUndertimeGraceUsedMinutes = 0;
+            }
+
+            $row = $this->resolveCurrentDtrRow($dtrid, $date);
+            if (!$row) {
+                continue;
+            }
+
+            $schedule = $this->scheduleResolver->resolve($employee, $date);
+            $special = $this->resolveApprovedSpecialRecord($dtrid, $date);
+            $payload = $this->buildEvalPayload(
+                $employee,
+                $date,
+                $row,
+                $schedule,
+                $special !== null ? (int) ($special['typerec'] ?? 0) : null,
+                $special['duration_type'] ?? null,
+                $special['ob_half'] ?? null,
+                (float) ($special['unpaid_leave_days'] ?? 0),
+            );
+
+            $this->persistEvalRow($dtrid, $date, $payload);
+        }
+    }
+
     private function resolveApprovedSpecialRecord(string $dtrid, string $date): ?array
     {
         if (!Schema::hasTable('obtimerec')) {
@@ -671,14 +731,11 @@ class DtrEvaluationService
             ? null
             : $this->classifyPunchesByType($typedLogs, $schedule);
         if ($typedRow !== null) {
-            // A machine's explicit IN/OUT direction is authoritative. Do not
-            // silently reverse valid directions just to fill more schedule
-            // slots; that can turn a late IN into a false OUT.
-            $hasDirectionalPunches = $typedLogs->contains(
-                fn ($log) => in_array($log['type'] ?? null, ['in', 'out'], true)
-            );
-
-            if ($hasDirectionalPunches || $this->classifiedPunchCount($typedRow) > 0) {
+            // Keep a recorded direction whenever it fits a scheduled slot.
+            // Recover an otherwise unmatched punch only when its time points
+            // to one unambiguous slot of the opposite direction.
+            $typedRow = $this->assignUnmatchedDirectionalPunches($typedRow, $typedLogs, $schedule);
+            if ($this->classifiedPunchCount($typedRow) > 0) {
                 return $typedRow;
             }
         }
@@ -775,6 +832,129 @@ class DtrEvaluationService
             ['amin', 'amout', 'pmin', 'pmout'],
             fn (string $field): bool => ! empty($row[$field] ?? null)
         ));
+    }
+
+    private function assignUnmatchedDirectionalPunches(array $row, Collection $logs, array $schedule): array
+    {
+        if (($schedule['is_rest_day'] ?? false) || ($schedule['is_overnight'] ?? false)) {
+            return $row;
+        }
+
+        $slots = [
+            'amin' => ['type' => 'in', 'schedule' => 'am_in', 'before' => 180, 'after' => 180, 'prefer' => 'earliest'],
+            'amout' => ['type' => 'out', 'schedule' => 'am_out', 'before' => 180, 'after' => 90, 'prefer' => 'latest'],
+            'pmin' => ['type' => 'in', 'schedule' => 'pm_in', 'before' => 90, 'after' => 180, 'prefer' => 'earliest'],
+            'pmout' => ['type' => 'out', 'schedule' => 'pm_out', 'before' => 180, 'after' => 300, 'prefer' => 'latest'],
+        ];
+
+        $occupiedTimes = array_fill_keys(array_filter(array_map(
+            fn (string $field): ?string => $this->normalizeNullableTime($row[$field] ?? null),
+            ['amin', 'amout', 'pmin', 'pmout']
+        )), true);
+        $candidatesBySlot = [];
+
+        foreach ($logs->values() as $logIndex => $log) {
+            $type = $log['type'] ?? null;
+            $time = $this->normalizeNullableTime($log['time'] ?? null);
+            if (! in_array($type, ['in', 'out'], true) || $time === null || isset($occupiedTimes[$time])) {
+                continue;
+            }
+
+            $minute = $this->minutesOfDay($time);
+            $matchingDirectionSlotExists = false;
+            foreach ($slots as $slot) {
+                if ($slot['type'] !== $type) {
+                    continue;
+                }
+
+                $scheduledTime = $schedule[$slot['schedule']] ?? null;
+                if ($this->minutesOfDay($scheduledTime) <= 0) {
+                    continue;
+                }
+
+                $window = $this->slotWindow($scheduledTime, $slot['before'], $slot['after']);
+                if ($minute >= $window[0] && $minute <= $window[1]) {
+                    $matchingDirectionSlotExists = true;
+                    break;
+                }
+            }
+
+            // It may be a second punch for a slot that is already filled. Do
+            // not reinterpret it just because another slot is still empty.
+            if ($matchingDirectionSlotExists) {
+                continue;
+            }
+
+            $oppositeCandidates = [];
+            foreach ($slots as $field => $slot) {
+                if ($slot['type'] === $type || ! empty($row[$field] ?? null)) {
+                    continue;
+                }
+
+                $scheduledTime = $schedule[$slot['schedule']] ?? null;
+                $scheduledMinute = $this->minutesOfDay($scheduledTime);
+                if ($scheduledMinute <= 0) {
+                    continue;
+                }
+
+                $window = $this->slotWindow($scheduledTime, $slot['before'], $slot['after']);
+                if ($minute < $window[0] || $minute > $window[1]) {
+                    continue;
+                }
+
+                $oppositeCandidates[] = [
+                    'field' => $field,
+                    'time' => $time,
+                    'index' => $logIndex,
+                    'distance' => abs($minute - $scheduledMinute),
+                ];
+            }
+
+            if ($oppositeCandidates === []) {
+                continue;
+            }
+
+            usort($oppositeCandidates, fn (array $a, array $b): int => $a['distance'] <=> $b['distance']);
+            if (
+                count($oppositeCandidates) > 1
+                && ($oppositeCandidates[1]['distance'] - $oppositeCandidates[0]['distance']) < 30
+            ) {
+                continue;
+            }
+
+            $candidate = $oppositeCandidates[0];
+            $candidatesBySlot[$candidate['field']][] = $candidate;
+        }
+
+        $assignedPunches = [];
+        foreach ($slots as $field => $slot) {
+            if (! empty($row[$field] ?? null) || empty($candidatesBySlot[$field])) {
+                continue;
+            }
+
+            $candidates = $candidatesBySlot[$field];
+            usort($candidates, function (array $a, array $b) use ($slot): int {
+                $timeCompare = $this->minutesOfDay($a['time']) <=> $this->minutesOfDay($b['time']);
+                if ($slot['prefer'] === 'latest') {
+                    $timeCompare *= -1;
+                }
+
+                return $timeCompare !== 0 ? $timeCompare : ($a['distance'] <=> $b['distance']);
+            });
+
+            foreach ($candidates as $candidate) {
+                if (isset($assignedPunches[$candidate['index']]) || isset($occupiedTimes[$candidate['time']])) {
+                    continue;
+                }
+
+                $row[$field] = $candidate['time'];
+                $occupiedTimes[$candidate['time']] = true;
+                $assignedPunches[$candidate['index']] = true;
+                break;
+            }
+        }
+
+        return $row;
     }
 
     private function classifyRestDayPunches(array $logs): array
@@ -1131,6 +1311,22 @@ class DtrEvaluationService
                 $schedule,
                 $officialBusinessHalf,
             );
+        }
+
+        // A full-day Official Business record has no half-specific attendance
+        // to evaluate. In stored-range reevaluations the DTR row still contains
+        // the original biometric punches, so skip it here just as the regular
+        // evaluation path does after replacing the printed row with OB labels.
+        // This also prevents an OB day's punches from consuming cutoff grace.
+        if ($specialType === 1) {
+            return [
+                'nlateam' => 0,
+                'nlateoutam' => 0,
+                'nlatepm' => 0,
+                'nlateoutpm' => 0,
+                'otime' => 0,
+                'nday' => $dayCode,
+            ];
         }
 
         $holiday = $this->isHolidayPayEligible($employee) && $this->isHoliday($date, (int) ($employee->branch ?? 0));
