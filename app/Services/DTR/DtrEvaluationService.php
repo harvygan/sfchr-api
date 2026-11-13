@@ -671,30 +671,14 @@ class DtrEvaluationService
             ? null
             : $this->classifyPunchesByType($typedLogs, $schedule);
         if ($typedRow !== null) {
-            // Some biometric terminals are configured with the opposite
-            // direction labels. Prefer the interpretation that matches more
-            // scheduled slots; if neither interpretation matches, continue to
-            // the chronological fallback below instead of returning an empty
-            // evaluated row.
-            $reversedTypedLogs = $typedLogs->map(function ($log) {
-                $log['type'] = match ($log['type'] ?? null) {
-                    'in' => 'out',
-                    'out' => 'in',
-                    default => null,
-                };
+            // A machine's explicit IN/OUT direction is authoritative. Do not
+            // silently reverse valid directions just to fill more schedule
+            // slots; that can turn a late IN into a false OUT.
+            $hasDirectionalPunches = $typedLogs->contains(
+                fn ($log) => in_array($log['type'] ?? null, ['in', 'out'], true)
+            );
 
-                return $log;
-            });
-            $reversedTypedRow = $this->classifyPunchesByType($reversedTypedLogs, $schedule);
-
-            if (
-                $reversedTypedRow !== null
-                && $this->classifiedPunchCount($reversedTypedRow) > $this->classifiedPunchCount($typedRow)
-            ) {
-                $typedRow = $reversedTypedRow;
-            }
-
-            if ($this->classifiedPunchCount($typedRow) > 0) {
+            if ($hasDirectionalPunches || $this->classifiedPunchCount($typedRow) > 0) {
                 return $typedRow;
             }
         }
@@ -870,6 +854,8 @@ class DtrEvaluationService
             $inLogs,
             $usedIn,
             $schedule['pm_in'],
+            // Keep PM IN matching within its scheduled tolerance. A punch
+            // outside this window must not be forced into the PM IN slot.
             $this->slotWindow($schedule['pm_in'], 90, 180),
             'earliest'
         );
@@ -887,6 +873,21 @@ class DtrEvaluationService
             $this->slotWindow($schedule['pm_out'], 180, 300),
             'latest'
         );
+
+        // Imported batches can contain opposite-direction records at the
+        // same timestamp. Do not print that single minute in both the AM OUT
+        // and PM IN cells; keep the slot nearest its scheduled time.
+        if ($row['amout'] !== null && $row['amout'] === $row['pmin']) {
+            $sharedMinute = $this->minutesOfDay($row['amout']);
+            $amOutDistance = abs($sharedMinute - $this->minutesOfDay($schedule['am_out']));
+            $pmInDistance = abs($sharedMinute - $this->minutesOfDay($schedule['pm_in']));
+
+            if ($amOutDistance < $pmInDistance) {
+                $row['pmin'] = null;
+            } elseif ($pmInDistance < $amOutDistance) {
+                $row['amout'] = null;
+            }
+        }
 
         // For a normal daytime schedule, the final OUT after PM IN is the
         // employee's actual departure. Do not discard a later biometric OUT

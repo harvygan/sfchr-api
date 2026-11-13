@@ -2831,9 +2831,11 @@ class DtrRecordController extends Controller
             if ($unmatchedCount > 0) {
                 $message .= " {$unmatchedCount} DTR ID(s) do not match an employee in HRMIS.";
             }
-            if ($inserted > 0 || $correctedCount > 0) {
-                $message .= ' Click Evaluate Raw Logs to update the employee DTR details.';
-            }
+            $message .= sprintf(
+                ' Raw logs are stored, but DTR and print rows are not recalculated by import. Run Evaluate Raw Logs for %s to %s before printing.',
+                min($dates),
+                max($dates)
+            );
 
             return response()->json([
                 'status'  => true,

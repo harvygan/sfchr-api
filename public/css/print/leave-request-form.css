@@ -12,7 +12,7 @@ body {
     background: #f4f4f4;
     color: var(--lrf-ink);
     font-family: Arial, Helvetica, sans-serif;
-    font-size: 12px;
+    font-size: 14px;
 }
 
 .lrf-toolbar {
@@ -44,7 +44,7 @@ body {
 
 .lrf-page {
     width: 8.5in;
-    min-height: 6.5in;
+    min-height: 13in;
     margin: 12px auto;
     padding: 5mm 6mm;
     background: #fff;
@@ -53,29 +53,29 @@ body {
 
 .lrf-form {
     border: 1px solid var(--lrf-border);
-    min-height: 0;
-    padding: 5mm 7mm 4mm;
+    min-height: 140mm;
+    padding: 7mm 9mm 5mm;
 }
 
 .lrf-header {
     display: flex;
     align-items: flex-start;
-    gap: 12px;
+    gap: 15px;
 }
 
 .lrf-logo {
-    width: 76px;
-    max-height: 46px;
+    width: 92px;
+    max-height: 58px;
     object-fit: contain;
 }
 
 .lrf-company {
-    font-size: 11px;
-    line-height: 1.12;
+    font-size: 13px;
+    line-height: 1.15;
 }
 
 .lrf-company-name {
-    font-size: 22px;
+    font-size: 26px;
     line-height: 1;
     font-weight: 800;
 }
@@ -85,9 +85,9 @@ body {
 }
 
 .lrf-title {
-    margin: 9px 0 16px;
+    margin: 14px 0 22px;
     text-align: center;
-    font-size: 15px;
+    font-size: 18px;
     font-weight: 800;
     line-height: 1;
 }
@@ -95,19 +95,19 @@ body {
 .lrf-details {
     display: grid;
     grid-template-columns: 1.2fr 1fr;
-    gap: 26px;
+    gap: 34px;
 }
 
 .lrf-details-left,
 .lrf-details-right {
     display: grid;
-    gap: 5px;
+    gap: 7px;
 }
 
 .lrf-field {
     display: grid;
     grid-template-columns: max-content 1fr;
-    gap: 7px;
+    gap: 9px;
     align-items: end;
 }
 
@@ -117,7 +117,7 @@ body {
 
 .lrf-field strong {
     display: block;
-    min-height: 15px;
+    min-height: 18px;
     border-bottom: 1px solid var(--lrf-border);
     font-weight: 400;
     overflow-wrap: anywhere;
@@ -129,24 +129,24 @@ body {
 
 .lrf-type-area {
     display: grid;
-    grid-template-columns: 1fr 190px;
-    gap: 28px;
-    margin-top: 14px;
+    grid-template-columns: 1fr 220px;
+    gap: 38px;
+    margin-top: 20px;
     align-items: start;
 }
 
 .lrf-type-left,
 .lrf-type-right {
     display: grid;
-    gap: 2px;
+    gap: 3px;
 }
 
 .lrf-type-left label,
 .lrf-type-right label {
     display: flex;
     align-items: center;
-    min-height: 20px;
-    gap: 8px;
+    min-height: 24px;
+    gap: 10px;
 }
 
 .lrf-type-right label {
@@ -159,10 +159,10 @@ body {
     align-items: center;
     justify-content: center;
     flex: 0 0 auto;
-    width: 24px;
-    height: 21px;
+    width: 27px;
+    height: 24px;
     border: 1px solid var(--lrf-border);
-    font-size: 15px;
+    font-size: 17px;
     font-weight: 800;
     line-height: 1;
 }
@@ -186,22 +186,22 @@ body {
 
 .lrf-midline {
     display: grid;
-    grid-template-columns: 1fr 215px;
-    gap: 26px;
-    margin-top: 14px;
+    grid-template-columns: 1fr 245px;
+    gap: 34px;
+    margin-top: 20px;
     align-items: start;
 }
 
 .lrf-employee-signature {
     display: grid;
     grid-template-columns: max-content 1fr;
-    gap: 7px;
+    gap: 9px;
     align-items: end;
 }
 
 .lrf-employee-signature strong {
     display: block;
-    min-height: 15px;
+    min-height: 18px;
     border-bottom: 1px solid var(--lrf-border);
     font-weight: 400;
     overflow-wrap: anywhere;
@@ -211,11 +211,11 @@ body {
     display: flex;
     justify-content: flex-end;
     align-items: flex-start;
-    gap: 8px;
+    gap: 10px;
 }
 
 .lrf-remaining-paid > span {
-    margin-top: 6px;
+    margin-top: 7px;
     white-space: nowrap;
 }
 
@@ -227,8 +227,8 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 25px;
-    height: 23px;
+    width: 29px;
+    height: 27px;
     border: 1px solid var(--lrf-border);
     font-size: 8px;
     font-weight: 400;
@@ -238,41 +238,41 @@ body {
 .lrf-rem-box small {
     display: block;
     margin-top: 2px;
-    font-size: 9px;
+    font-size: 10px;
 }
 
 .lrf-approved-title {
-    margin-top: 9px;
-    font-size: 13px;
+    margin-top: 12px;
+    font-size: 16px;
     font-weight: 800;
 }
 
 .lrf-signature-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 35px;
-    margin-top: 12px;
+    gap: 55px;
+    margin-top: 16px;
 }
 
 .lrf-signature-block {
     text-align: center;
-    font-size: 11px;
-    line-height: 1.2;
+    font-size: 13px;
+    line-height: 1.25;
 }
 
 .lrf-signature-block strong {
     display: block;
-    min-height: 15px;
+    min-height: 18px;
     margin-bottom: 2px;
     font-weight: 800;
-    text-decoration: underline;
+    text-decoration: none;
     overflow-wrap: anywhere;
 }
 
 .lrf-signature-line {
     border-bottom: 1px solid var(--lrf-border);
-    height: 7px;
-    margin: 0 auto 2px;
+    height: 8px;
+    margin: 0 auto 3px;
     width: 86%;
 }
 
@@ -281,13 +281,13 @@ body {
 }
 
 .lrf-footer {
-    margin-top: 6px;
+    margin-top: 8px;
     text-align: center;
-    font-size: 9px;
+    font-size: 10px;
 }
 
 @page {
-    size: 8.5in 6.5in;
+    size: 8.5in 13in;
     margin: 0;
 }
 
@@ -302,7 +302,7 @@ body {
 
     .lrf-page {
         width: 8.5in;
-        min-height: 6.5in;
+        min-height: 13in;
         margin: 0;
         padding: 5mm 6mm;
         box-shadow: none;
