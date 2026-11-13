@@ -5972,8 +5972,24 @@ class DtrRecordController extends Controller
 
     private function hasOfficialBusinessTimePair(mixed $in, mixed $out): bool
     {
-        return $this->normalizeNullableTime($in) !== null
-            && $this->normalizeNullableTime($out) !== null;
+        return $this->normalizeOfficialBusinessTime($in) !== null
+            && $this->normalizeOfficialBusinessTime($out) !== null;
+    }
+
+    private function normalizeOfficialBusinessTime(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $raw = trim((string) $value);
+        if ($raw === '' || $raw === '0') {
+            return null;
+        }
+
+        $normalized = $this->normalizeTime($raw);
+
+        return in_array($normalized, ['', '0'], true) ? null : $normalized;
     }
 
     private function isActualDtrPair(string $in, string $out): bool

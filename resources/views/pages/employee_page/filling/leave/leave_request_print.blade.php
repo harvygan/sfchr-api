@@ -34,7 +34,7 @@
 
             <div class="lrf-details">
                 <div class="lrf-details-left">
-                    <div class="lrf-field"><span>EMPLOYEE NAME:</span><strong>{{ $employee['name'] }}</strong></div>
+                    <div class="lrf-field lrf-field-employee-name"><span>EMPLOYEE NAME:</span><strong>{{ $employee['name'] }}</strong></div>
                     <div class="lrf-field"><span>COMPANY NAME:</span><strong>{{ $employee['company'] }}</strong></div>
                     <div class="lrf-field"><span>POSITION:</span><strong>{{ $employee['position'] }}</strong></div>
                 </div>

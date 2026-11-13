@@ -69,6 +69,11 @@ class LeavePrintService
         $employee = $leave->employee;
         $leaveType = $this->leaveTypeLabel($leave);
         $departmentApprover = $leave->headApprover;
+        $fundingDisplay = app(Leave\LeaveFundingProposalService::class)
+            ->displaySummary($leave);
+        $fundingForPrint = (int) ($leave->hrrev ?? 0) === 1
+            ? ($fundingDisplay['final'] ?? $fundingDisplay['requested'] ?? [])
+            : ($fundingDisplay['requested'] ?? []);
 
         if ((int) ($leave->apprec ?? 0) === 1) {
             $departmentApprover = app(FilingApproverAuditResolver::class)->latestActor(
@@ -106,9 +111,8 @@ class LeavePrintService
                 'vacation' => (int) ($leave->modleave ?? 0) === 1,
                 'others' => !in_array((int) ($leave->modleave ?? 0), [1, 2], true),
                 'other_text' => !in_array((int) ($leave->modleave ?? 0), [1, 2], true) ? $leaveType : '',
-                'paid' => (float) ($leave->appday ?? 0) > 0
-                    || ((float) ($leave->appwpay ?? 0) <= 0 && (float) ($leave->leavenoday ?? 0) > 0),
-                'unpaid' => (float) ($leave->appwpay ?? 0) > 0,
+                'paid' => (float) ($fundingForPrint['paid_total'] ?? 0) > 0,
+                'unpaid' => (float) ($fundingForPrint['unpaid'] ?? 0) > 0,
             ],
             'purpose' => $leave->purpose ?? '',
             'remaining' => [

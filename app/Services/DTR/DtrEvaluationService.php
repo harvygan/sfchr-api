@@ -244,6 +244,14 @@ class DtrEvaluationService
             return null;
         }
 
+        // OB schedules can legitimately start at midnight. Unlike raw DTR
+        // punch columns, these nullable filing fields use NULL for an empty
+        // slot, so 00:00:00 must remain a valid entered time here.
+        $obAmIn = $this->normalizeOfficialBusinessTime($row->tinam ?? null);
+        $obAmOut = $this->normalizeOfficialBusinessTime($row->toutam ?? null);
+        $obPmIn = $this->normalizeOfficialBusinessTime($row->tinpm ?? null);
+        $obPmOut = $this->normalizeOfficialBusinessTime($row->toutpm ?? null);
+
         $unpaidLeaveDays = (int) ($row->typerec ?? 0) === 2
             ? $this->approvedUnpaidLeaveDaysForDate($row, $date)
             : 0.0;
@@ -251,18 +259,18 @@ class DtrEvaluationService
         return [
             'typerec' => (int) ($row->typerec ?? 0),
             'label' => !empty($row->travel_pass_id) ? 'TP' : null,
-            'tinam' => $this->normalizeNullableTime($row->tinam ?? null),
-            'toutam' => $this->normalizeNullableTime($row->toutam ?? null),
-            'tinpm' => $this->normalizeNullableTime($row->tinpm ?? null),
-            'toutpm' => $this->normalizeNullableTime($row->toutpm ?? null),
+            'tinam' => $obAmIn,
+            'toutam' => $obAmOut,
+            'tinpm' => $obPmIn,
+            'toutpm' => $obPmOut,
             'duration_type' => $row->duration_type ?? null,
             'unpaid_leave_days' => $unpaidLeaveDays,
             'ob_half' => (int) ($row->typerec ?? 0) === 1
                 ? $this->resolveOfficialBusinessHalf(
-                    $this->normalizeNullableTime($row->tinam ?? null),
-                    $this->normalizeNullableTime($row->toutam ?? null),
-                    $this->normalizeNullableTime($row->tinpm ?? null),
-                    $this->normalizeNullableTime($row->toutpm ?? null),
+                    $obAmIn,
+                    $obAmOut,
+                    $obPmIn,
+                    $obPmOut,
                 )
                 : null,
         ];
@@ -1982,6 +1990,22 @@ class DtrEvaluationService
     {
         $normalized = $this->normalizeTime($value);
         return in_array($normalized, ['', '0', '00:00:00'], true) ? null : $normalized;
+    }
+
+    private function normalizeOfficialBusinessTime($value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $raw = trim((string) $value);
+        if ($raw === '' || $raw === '0') {
+            return null;
+        }
+
+        $normalized = $this->normalizeTime($raw);
+
+        return in_array($normalized, ['', '0'], true) ? null : $normalized;
     }
 
     private function timeDiffMinutes($from, $to): int
