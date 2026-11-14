@@ -1256,7 +1256,11 @@ class DtrRecordController extends Controller
         );
 
         if ($dtrIds === []) {
-            return response()->json(['data' => ['rows' => [], 'grand_total' => 0, 'grand_total_text' => '0.00']]);
+            return response()->json(['data' => [
+                'rows' => [],
+                'grand_total' => 0,
+                'grand_total_text' => '0.00',
+            ]]);
         }
 
         $employees = EmployeeModel::query()
@@ -2182,6 +2186,8 @@ class DtrRecordController extends Controller
         $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
         $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
         $dtrIds = $this->requestDtrIds($request);
+        $normalizeOtGrace = $request->boolean('normalize_ot_grace');
+        $undertimeGraceMinutes = max(0, min(120, AttendanceSetting::getInt('dtr_undertime_grace_minutes', 0)));
 
         [$from, $to] = $this->resolveRange(
             $month,
@@ -2192,7 +2198,12 @@ class DtrRecordController extends Controller
         );
 
         if ($dtrIds === []) {
-            return response()->json(['data' => ['rows' => [], 'grand_total' => 0, 'grand_total_text' => '0.00']]);
+            return response()->json(['data' => [
+                'rows' => [],
+                'grand_total' => 0,
+                'grand_total_text' => '0.00',
+                'undertime_grace_minutes' => $undertimeGraceMinutes,
+            ]]);
         }
 
         $employees = EmployeeModel::query()
@@ -2213,6 +2224,9 @@ class DtrRecordController extends Controller
 
             $hourlyRate = $this->resolveEmployeeRates((int) $employee->id)['hourly'];
             $posting = $this->buildOtPostingRows($dtrid, $from, $to, $hourlyRate);
+            if ($normalizeOtGrace) {
+                $posting = $this->normalizeOtPostingRows($posting, $undertimeGraceMinutes);
+            }
             if (($posting['rows'] ?? []) === []) {
                 continue;
             }
@@ -2239,6 +2253,7 @@ class DtrRecordController extends Controller
                 'grand_total' => round($grandTotal, 2),
                 'grand_total_text' => number_format($grandTotal, 2),
                 'default_benefit_id' => $defaultBenefitId,
+                'undertime_grace_minutes' => $undertimeGraceMinutes,
             ],
         ]);
     }
@@ -2256,6 +2271,7 @@ class DtrRecordController extends Controller
             'benefit_id' => ['required', 'integer', 'exists:benefit,id'],
             'base_from' => ['required'],
             'base_to' => ['required'],
+            'normalize_ot_grace' => ['nullable', 'boolean'],
         ]);
 
         $dtrIds = $this->requestDtrIds($request);
@@ -2273,6 +2289,8 @@ class DtrRecordController extends Controller
         $postMonth = str_pad((string) $validated['post_month'], 2, '0', STR_PAD_LEFT);
         $postYear = (string) $validated['post_year'];
         $postCutoff = (string) $validated['post_cutoff'];
+        $normalizeOtGrace = (bool) ($validated['normalize_ot_grace'] ?? false);
+        $undertimeGraceMinutes = max(0, min(120, AttendanceSetting::getInt('dtr_undertime_grace_minutes', 0)));
         $benefit = BenefitModel::query()->select('id', 'code', 'name')->findOrFail((int) $validated['benefit_id']);
 
         $employees = EmployeeModel::query()
@@ -2295,6 +2313,8 @@ class DtrRecordController extends Controller
             $postYear,
             $postCutoff,
             $validated,
+            $normalizeOtGrace,
+            $undertimeGraceMinutes,
             &$posted,
             &$totalAmount
         ) {
@@ -2306,6 +2326,9 @@ class DtrRecordController extends Controller
 
                 $hourlyRate = $this->resolveEmployeeRates((int) $employee->id)['hourly'];
                 $posting = $this->buildOtPostingRows($dtrid, $from, $to, $hourlyRate);
+                if ($normalizeOtGrace) {
+                    $posting = $this->normalizeOtPostingRows($posting, $undertimeGraceMinutes);
+                }
                 $rows = $posting['rows'] ?? [];
                 if ($rows === []) {
                     continue;
@@ -5331,6 +5354,40 @@ class DtrRecordController extends Controller
         return $minutesToNextHalfHour <= max(0, $graceMinutes)
             ? $minutes + $minutesToNextHalfHour
             : $minutes - $remainder;
+    }
+
+    private function normalizeOtPostingRows(array $posting, int $graceMinutes): array
+    {
+        $rows = [];
+        $grandTotal = 0.0;
+
+        foreach (($posting['rows'] ?? []) as $row) {
+            $minutes = is_numeric($row['minutes'] ?? null)
+                ? max(0, (int) round((float) $row['minutes']))
+                : max(0, (int) round((float) ($row['hours'] ?? 0) * 60));
+            $minutes = $this->normalizeOvertimeMinutes($minutes, $graceMinutes);
+            if ($minutes <= 0) {
+                continue;
+            }
+
+            $hours = $minutes / 60;
+            $row['minutes'] = $minutes;
+            $row['hours'] = number_format($hours, 2, '.', '');
+            $row['duration_text'] = sprintf('%d:%02d', intdiv($minutes, 60), $minutes % 60);
+            $row['total'] = round(
+                $hours * (float) ($row['rate_per_hour'] ?? 0) * ((float) ($row['rate_percent'] ?? 0) / 100),
+                2
+            );
+            $row['total_text'] = number_format($row['total'], 2);
+            $grandTotal += $row['total'];
+            $rows[] = $row;
+        }
+
+        $posting['rows'] = $rows;
+        $posting['grand_total'] = round($grandTotal, 2);
+        $posting['grand_total_text'] = number_format($posting['grand_total'], 2);
+
+        return $posting;
     }
 
     private function buildOtPostingRows(string $dtrid, string $from, string $to, float $hourlyRate): array

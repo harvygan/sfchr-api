@@ -3,6 +3,7 @@ const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
 const DTR_DATE_STATE_KEY = 'hrmis.dtr-record.date-state.v1';
+const OT_NORMALIZATION_STATE_KEY = 'hrmis.dtr-record.ot-normalization.v1';
 const DTR_EVALUATION_CHUNK_SIZE = 5;
 
 let dtrAutoTimer = null;
@@ -61,7 +62,11 @@ let otPostState = {
 let bulkPostState = {
     mode: '',
     dtrids: [],
-    payload: null
+    payload: null,
+    normalizeOvertime: false,
+    undertimeGraceMinutes: 0,
+    previewRequestId: 0,
+    loading: false
 };
 
 const DTR_POST_PERIOD_OPTIONS = {
@@ -403,6 +408,16 @@ function bindEvents() {
 
     $('#btnSubmitBulkPost').on('click', function () {
         submitBulkPost();
+    });
+
+    $('#bulkNormalizeOtPosting').on('change', function () {
+        if (bulkPostState.mode !== 'ot') {
+            return;
+        }
+
+        bulkPostState.normalizeOvertime = $(this).is(':checked');
+        saveOtNormalizationPreference(bulkPostState.normalizeOvertime);
+        loadBulkPostPreview();
     });
 
     $('#lateSalaryPostSchedule').on('change', function () {
@@ -1217,7 +1232,11 @@ function openBulkPost(mode) {
         dtrids: selectedRows.map(function (row) {
             return row.dtrid;
         }),
-        payload: null
+        payload: null,
+        normalizeOvertime: isLate ? false : loadOtNormalizationPreference(),
+        undertimeGraceMinutes: 0,
+        previewRequestId: 0,
+        loading: false
     };
 
     $('#bulkPostTitle').text(`Bulk ${isLate ? 'Late' : 'OT'} Posting`);
@@ -1229,6 +1248,10 @@ function openBulkPost(mode) {
     syncDtrPostPeriodOptions('#bulkPostSchedule', '#bulkPostCutoff', defaultPostCutoff);
     $('#bulkLateDeductionWrap').toggleClass('d-none', !isLate);
     $('#bulkOtBenefitWrap').toggleClass('d-none', isLate);
+    $('#bulkOtNormalizationWrap').toggleClass('d-none', isLate);
+    $('#bulkNormalizeOtPosting').prop('checked', bulkPostState.normalizeOvertime);
+    $('#bulkOtNormalizationGrace').text('0');
+    $('#bulkOtNormalizationExample').text(otNormalizationExample(0));
     $('#bulkPostGrandTotal').text('0.00');
     $('#btnSubmitBulkPost').prop('disabled', true);
 
@@ -1239,20 +1262,50 @@ function openBulkPost(mode) {
     $('#bulkPostTableFoot').empty();
 
     bulkPostModal.show();
+    loadBulkPostPreview();
+}
+
+function loadBulkPostPreview() {
+    if (!bulkPostState.mode || bulkPostState.dtrids.length === 0) {
+        return;
+    }
+
+    const isLate = bulkPostState.mode === 'late';
+    const requestId = ++bulkPostState.previewRequestId;
+    const f = getFilters();
+    bulkPostState.loading = true;
+    bulkPostState.payload = null;
+    $('#btnSubmitBulkPost').prop('disabled', true);
+    $('#bulkPostTableBody').html(`<tr><td colspan="${isLate ? 7 : 5}" class="text-center text-muted py-4">Loading...</td></tr>`);
 
     request({
         method: 'GET',
         url: isLate ? ROUTES.bulkLatePostForm : ROUTES.bulkOtPostForm,
         data: Object.assign({}, f, {
-            dtrids: JSON.stringify(bulkPostState.dtrids)
+            dtrids: JSON.stringify(bulkPostState.dtrids),
+            normalize_ot_grace: isLate ? undefined : (bulkPostState.normalizeOvertime ? 1 : 0)
         }),
         success: function (res) {
+            if (requestId !== bulkPostState.previewRequestId) {
+                return;
+            }
+
+            bulkPostState.loading = false;
             bulkPostState.payload = res.data || { rows: [] };
             fillBulkPostModal(bulkPostState.payload);
         },
         error: function (xhr) {
-            $('#bulkPostTableBody').html(`<tr><td colspan="${isLate ? 7 : 5}" class="text-center text-danger py-4">Unable to load selected records.</td></tr>`);
-            Swal.fire('Error', xhr?.responseJSON?.message || `Unable to load bulk ${isLate ? 'late' : 'OT'} posting.`, 'error');
+            if (requestId !== bulkPostState.previewRequestId) {
+                return;
+            }
+
+            bulkPostState.loading = false;
+            const message = xhr?.responseJSON?.message || xhr?.statusText || `Unable to load bulk ${isLate ? 'late' : 'OT'} posting.`;
+            $('#bulkPostTableBody').html(`<tr><td colspan="${isLate ? 7 : 5}" class="text-center text-danger py-4">${escapeHtml(message)}</td></tr>`);
+            $('#bulkPostTableFoot').empty();
+            $('#bulkPostGrandTotal').text('0.00');
+            $('#btnSubmitBulkPost').prop('disabled', true);
+            Swal.fire('Error', message, 'error');
         }
     });
 }
@@ -1261,6 +1314,13 @@ function fillBulkPostModal(data) {
     const rows = data.rows || [];
     const isLate = bulkPostState.mode === 'late';
     const colCount = isLate ? 7 : 5;
+
+    if (!isLate) {
+        bulkPostState.undertimeGraceMinutes = Math.max(0, Math.min(120, Number(data.undertime_grace_minutes ?? bulkPostState.undertimeGraceMinutes) || 0));
+        $('#bulkNormalizeOtPosting').prop('checked', bulkPostState.normalizeOvertime);
+        $('#bulkOtNormalizationGrace').text(String(bulkPostState.undertimeGraceMinutes));
+        $('#bulkOtNormalizationExample').text(otNormalizationExample(bulkPostState.undertimeGraceMinutes));
+    }
 
     if (rows.length === 0) {
         $('#bulkPostTableBody').html(`<tr><td colspan="${colCount}" class="text-center text-muted py-4">No unposted records found.</td></tr>`);
@@ -1330,6 +1390,11 @@ function submitBulkPost() {
         return;
     }
 
+    if (bulkPostState.loading || !bulkPostState.payload) {
+        Swal.fire('Please wait', 'The bulk posting preview is still loading.', 'info');
+        return;
+    }
+
     const f = getFilters();
     $('#btnSubmitBulkPost').prop('disabled', true);
 
@@ -1348,7 +1413,8 @@ function submitBulkPost() {
             post_year: $('#bulkPostYear').val(),
             post_cutoff: $('#bulkPostCutoff').val(),
             deduction_id: $('#bulkLateDeductionType').val(),
-            benefit_id: $('#bulkOtBenefitType').val()
+            benefit_id: $('#bulkOtBenefitType').val(),
+            normalize_ot_grace: isLate ? undefined : (bulkPostState.normalizeOvertime ? 1 : 0)
         },
         success: function (res) {
             if (res.status) {
@@ -2068,8 +2134,8 @@ function openOtPostModal(dtrid, name) {
     otPostState.employeeName = name;
     otPostState.payload = null;
     otPostState.undertimeGraceMinutes = 0;
-    otPostState.normalizeOvertime = false;
-    $('#normalizeOtPosting').prop('checked', false);
+    otPostState.normalizeOvertime = loadOtNormalizationPreference();
+    $('#normalizeOtPosting').prop('checked', otPostState.normalizeOvertime);
     $('#otNormalizationGrace').text('0');
     $('#otNormalizationExample').text(otNormalizationExample(0));
 
@@ -2255,10 +2321,27 @@ function applyOtPostingNormalization(row) {
 
 function setOtPostingNormalization(enabled) {
     otPostState.normalizeOvertime = Boolean(enabled);
+    saveOtNormalizationPreference(otPostState.normalizeOvertime);
     const rows = otPostState.payload?.rows || [];
 
     rows.forEach(applyOtPostingNormalization);
     fillOtPostModal(otPostState.payload || {});
+}
+
+function loadOtNormalizationPreference() {
+    try {
+        return window.localStorage.getItem(OT_NORMALIZATION_STATE_KEY) === '1';
+    } catch (error) {
+        return false;
+    }
+}
+
+function saveOtNormalizationPreference(enabled) {
+    try {
+        window.localStorage.setItem(OT_NORMALIZATION_STATE_KEY, enabled ? '1' : '0');
+    } catch (error) {
+        // Keep the current page usable when browser storage is unavailable.
+    }
 }
 
 function recalculateOtRow(row) {

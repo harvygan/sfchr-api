@@ -1428,6 +1428,13 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <div class="modal-body px-4 py-3">
+        <div class="form-check form-switch border rounded bg-light px-3 py-2 ps-5 mb-3" id="bulkOtNormalizationWrap">
+          <input class="form-check-input" type="checkbox" role="switch" id="bulkNormalizeOtPosting">
+          <label class="form-check-label fw-semibold" for="bulkNormalizeOtPosting">Normalize overtime to 30-minute increments</label>
+          <div class="form-text">
+            Uses the DTR undertime grace period (<span id="bulkOtNormalizationGrace">0</span> min). Rounds up only when within that many minutes of the next half-hour; otherwise it rounds down. <span id="bulkOtNormalizationExample"></span>
+          </div>
+        </div>
         <div class="table-responsive border rounded-3" id="bulkPostTableWrap">
           <table class="table table-bordered align-middle mb-0" id="bulkPostTable">
             <thead class="table-light" id="bulkPostTableHead"></thead>
