@@ -2924,14 +2924,37 @@ class DtrRecordController extends Controller
 
     public function deleteBatch(Request $request): JsonResponse
     {
+        $filters = $request->validate([
+            'branch' => ['nullable', 'integer', 'min:1'],
+            'department' => ['nullable', 'integer', 'min:1'],
+        ]);
+
         $month = is_numeric($request->month) ? (int) $request->month : (int) date('n');
         $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
         $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
         $periodMonth = str_pad((string) $month, 2, '0', STR_PAD_LEFT);
+        $branch = isset($filters['branch']) ? (int) $filters['branch'] : null;
+        $department = isset($filters['department']) ? (int) $filters['department'] : null;
+        $isScoped = $branch !== null || $department !== null;
 
         [$from, $to] = $this->resolveRange($month, $year, $cutoff, $request->input('base_from'), $request->input('base_to'));
 
-        $deleted = DB::transaction(function () use ($from, $to) {
+        $deleted = DB::transaction(function () use ($from, $to, $branch, $department, $isScoped) {
+            if ($isScoped) {
+                $employeeDtrIds = EmployeeModel::query()
+                    ->select('dtrid')
+                    ->where('emrem', 1)
+                    ->whereNotNull('dtrid')
+                    ->when($branch !== null, fn ($query) => $query->where('branch', $branch))
+                    ->when($department !== null, fn ($query) => $query->where('dept', $department));
+
+                return
+                    $this->deleteEmployeeScopeRange('dtrmac', ['emid', 'emdtrid'], ['ddate', 'dtrdate', 'datefile'], $employeeDtrIds, $from, $to)
+                    + $this->deleteEmployeeScopeRange('dtrrec', ['emid', 'emdtrid'], ['dtrdate', 'ddate', 'datefile'], $employeeDtrIds, $from, $to)
+                    + $this->deleteEmployeeScopeRange('dtrrecprint', ['emid', 'emdtrid'], ['dtrdate', 'ddate', 'datefile'], $employeeDtrIds, $from, $to)
+                    + $this->deleteEmployeeScopeRange('evaltime', ['emdtrid', 'emid'], ['ddate', 'dtrdate', 'datefile'], $employeeDtrIds, $from, $to);
+            }
+
             return
                 $this->deleteRangeByDate('dtrmac', ['ddate', 'dtrdate', 'datefile'], $from, $to)
                 + $this->deleteRangeByDate('dtrrec', ['dtrdate', 'ddate', 'datefile'], $from, $to)
@@ -2942,10 +2965,12 @@ class DtrRecordController extends Controller
         $this->logActivity(
             'delete',
             sprintf(
-                'Deleted DTR batch records: period=%s, range=%s to %s.',
+                'Deleted DTR batch records: period=%s, range=%s to %s, branch=%s, department=%s.',
                 $this->formatPeriodLabel($periodMonth, (string) $year, $cutoff),
                 $this->formatAuditValue($from),
-                $this->formatAuditValue($to)
+                $this->formatAuditValue($to),
+                $this->formatBranchReference($branch),
+                $this->formatDepartmentReference($department)
             )
         );
 
@@ -5666,6 +5691,25 @@ class DtrRecordController extends Controller
 
         return DB::table($table)
             ->whereBetween($dateColumn, [$from, $to])
+            ->delete();
+    }
+
+    private function deleteEmployeeScopeRange(string $table, array $employeeColumns, array $dateColumns, $employeeDtrIds, string $from, string $to): int
+    {
+        if (!Schema::hasTable($table)) {
+            return 0;
+        }
+
+        $employeeColumn = $this->firstExistingColumn($table, $employeeColumns);
+        $dateColumn = $this->firstExistingColumn($table, $dateColumns);
+
+        if (!$employeeColumn || !$dateColumn) {
+            return 0;
+        }
+
+        return DB::table($table)
+            ->whereBetween($dateColumn, [$from, $to])
+            ->whereIn($employeeColumn, clone $employeeDtrIds)
             ->delete();
     }
 

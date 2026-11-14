@@ -3155,10 +3155,16 @@ function deleteDtrBatch() {
         return;
     }
 
+    const branchLabel = ($('#branch option:selected').text() || 'All Branches').trim();
+    const departmentLabel = ($('#department option:selected').text() || 'All Departments').trim();
+    const dateRange = f.base_from && f.base_to
+        ? `${f.base_from} to ${f.base_to}`
+        : `the selected cutoff in ${f.month}/${f.year}`;
+
     Swal.fire({
         icon: 'warning',
         title: 'Delete DTR?',
-        text: 'This will delete DTR records for the selected period.',
+        text: `This will delete every DTR record from ${dateRange} for Branch: ${branchLabel} and Department: ${departmentLabel}, across all pages.`,
         showCancelButton: true,
         confirmButtonText: 'Yes, delete',
         cancelButtonText: 'Cancel'
