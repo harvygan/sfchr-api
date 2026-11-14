@@ -53,7 +53,9 @@ let lateLeaveCreditState = {
 let otPostState = {
     dtrid: '',
     employeeName: '',
-    payload: null
+    payload: null,
+    undertimeGraceMinutes: 0,
+    normalizeOvertime: false
 };
 
 let bulkPostState = {
@@ -393,6 +395,10 @@ function bindEvents() {
 
     $('#btnSubmitOtPost').on('click', function () {
         submitOtPost();
+    });
+
+    $('#normalizeOtPosting').on('change', function () {
+        setOtPostingNormalization($(this).is(':checked'));
     });
 
     $('#btnSubmitBulkPost').on('click', function () {
@@ -2061,6 +2067,11 @@ function openOtPostModal(dtrid, name) {
     otPostState.dtrid = dtrid;
     otPostState.employeeName = name;
     otPostState.payload = null;
+    otPostState.undertimeGraceMinutes = 0;
+    otPostState.normalizeOvertime = false;
+    $('#normalizeOtPosting').prop('checked', false);
+    $('#otNormalizationGrace').text('0');
+    $('#otNormalizationExample').text(otNormalizationExample(0));
 
     $('#otPostEmployeeName').text(name);
     if (window.bootstrap?.Tab) {
@@ -2100,6 +2111,9 @@ function loadOtPostForm() {
 
 function fillOtPostModal(data) {
     const rows = data.rows || [];
+    otPostState.undertimeGraceMinutes = Math.max(0, Math.min(120, Number(data.undertime_grace_minutes || 0)));
+    $('#otNormalizationGrace').text(String(otPostState.undertimeGraceMinutes));
+    $('#otNormalizationExample').text(otNormalizationExample(otPostState.undertimeGraceMinutes));
 
     const tableRows = rows.map(function (r, idx) {
         r.selected = r.posted ? false : r.selected !== false;
@@ -2118,6 +2132,7 @@ function fillOtPostModal(data) {
             r.rate_percent = selectedBenefit.rate_percent;
             recalculateOtRow(r);
         }
+        applyOtPostingNormalization(r);
         const benefitOptions = ['<option value="">Select Benefit</option>'].concat(
             otBenefitOptions.map(function (option) {
                 const selected = String(option.id) === String(selectedBenefitId) ? ' selected' : '';
@@ -2132,7 +2147,7 @@ function fillOtPostModal(data) {
             r.no ?? (idx + 1),
             escapeHtml(String(r.date ?? '').slice(0, 10)),
             escapeHtml(formatOtTimeRange(r.time_from, r.time_to)),
-            `<input type="number" min="0" step="0.01" class="form-control form-control-sm text-end" value="${escapeHtml(r.hours ?? 0)}" onchange="updateOtRow(${idx}, this.value)"><small class="text-muted d-block text-center">${escapeHtml(r.duration_text || formatOtDuration(r.minutes))}</small>`,
+            `<input type="number" min="0" step="0.01" class="form-control form-control-sm text-end" value="${escapeHtml(r.hours ?? 0)}" onchange="updateOtRow(${idx}, this.value)"${r.posted || otPostState.normalizeOvertime ? ' disabled' : ''}><small class="text-muted d-block text-center">${escapeHtml(r.duration_text || formatOtDuration(r.minutes))}${r.normalized_from_text ? ` <span class="text-primary">(from ${escapeHtml(r.normalized_from_text)})</span>` : ''}</small>`,
             escapeHtml(r.rate_percent_text ?? '130.00'),
             escapeHtml(r.rate_per_hour_text ?? '0.00'),
             `<select class="form-select form-select-sm ot-row-benefit" data-row-index="${idx}"${r.posted ? ' disabled' : ''}>${benefitOptions}</select>`,
@@ -2177,6 +2192,73 @@ function formatOtTimeRange(from, to) {
 function formatOtDuration(minutes) {
     const totalMinutes = Math.max(0, Math.round(Number(minutes || 0)));
     return `${Math.floor(totalMinutes / 60)}:${String(totalMinutes % 60).padStart(2, '0')}`;
+}
+
+function normalizeOtMinutes(minutes, graceMinutes) {
+    const totalMinutes = Math.max(0, Math.round(Number(minutes || 0)));
+    const remainder = totalMinutes % 30;
+    if (remainder === 0) {
+        return totalMinutes;
+    }
+
+    const minutesToNextBlock = 30 - remainder;
+    return minutesToNextBlock <= Math.max(0, Number(graceMinutes || 0))
+        ? totalMinutes + minutesToNextBlock
+        : totalMinutes - remainder;
+}
+
+function otNormalizationExample(graceMinutes) {
+    const grace = Math.max(0, Math.min(120, Number(graceMinutes || 0)));
+    if (grace === 0) {
+        return 'Example: 1:29 → 1:00; exact half-hours stay unchanged.';
+    }
+    if (grace >= 29) {
+        return 'Example: 1:01 → 1:30; exact half-hours stay unchanged.';
+    }
+
+    const downMinute = 29 - grace;
+    const upMinute = 30 - grace;
+    return `Example: 1:${String(downMinute).padStart(2, '0')} → 1:00, 1:${String(upMinute).padStart(2, '0')} → 1:30.`;
+}
+
+function otRowMinutes(row) {
+    if (row.minutes !== undefined && row.minutes !== null && row.minutes !== '') {
+        return Math.max(0, Math.round(Number(row.minutes) || 0));
+    }
+    return Math.max(0, Math.round((parseFloat(row.hours || 0) || 0) * 60));
+}
+
+function applyOtPostingNormalization(row) {
+    if (row.posted) {
+        return;
+    }
+
+    if (otPostState.normalizeOvertime) {
+        if (row._otNormalizationSourceMinutes === undefined) {
+            row._otNormalizationSourceMinutes = otRowMinutes(row);
+        }
+        const sourceMinutes = row._otNormalizationSourceMinutes;
+        row.normalized_from_text = formatOtDuration(sourceMinutes);
+        row.minutes = normalizeOtMinutes(sourceMinutes, otPostState.undertimeGraceMinutes);
+    } else if (row._otNormalizationSourceMinutes !== undefined) {
+        row.minutes = row._otNormalizationSourceMinutes;
+        delete row._otNormalizationSourceMinutes;
+        delete row.normalized_from_text;
+    } else {
+        return;
+    }
+
+    row.hours = (otRowMinutes(row) / 60).toFixed(2);
+    row.duration_text = formatOtDuration(row.minutes);
+    recalculateOtRow(row);
+}
+
+function setOtPostingNormalization(enabled) {
+    otPostState.normalizeOvertime = Boolean(enabled);
+    const rows = otPostState.payload?.rows || [];
+
+    rows.forEach(applyOtPostingNormalization);
+    fillOtPostModal(otPostState.payload || {});
 }
 
 function recalculateOtRow(row) {
@@ -2246,7 +2328,7 @@ function updateOtRowBenefit(index, benefitId) {
 }
 
 function updateOtRow(index, hoursValue) {
-    if (!PERMISSIONS.postOt) {
+    if (!PERMISSIONS.postOt || otPostState.normalizeOvertime) {
         return;
     }
 
@@ -2259,6 +2341,8 @@ function updateOtRow(index, hoursValue) {
     row.hours = hours;
     row.minutes = Math.round(hours * 60);
     row.duration_text = formatOtDuration(row.minutes);
+    delete row._otNormalizationSourceMinutes;
+    delete row.normalized_from_text;
     recalculateOtRow(row);
 
     otPostState.payload.rows[index] = row;
@@ -2306,6 +2390,7 @@ function submitOtPost() {
             post_month: selectedDtrPostMonth('#otPostMonth'),
             post_year: $('#otPostYear').val(),
             post_cutoff: $('#otPostCutoff').val(),
+            normalize_ot_grace: $('#normalizeOtPosting').is(':checked') ? 1 : 0,
             rows: JSON.stringify(rows)
         },
         success: function (res) {
