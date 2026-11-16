@@ -376,6 +376,7 @@ class EmployeeOfficialBusinessController extends Controller
             'message' => !empty($validated['id'])
                 ? 'Official business updated successfully.'
                 : 'Official business saved successfully.',
+            'data' => ['id' => (int) $ob->id],
         ]);
     }
 

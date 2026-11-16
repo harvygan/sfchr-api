@@ -20,6 +20,7 @@ use App\Services\Leave\LeaveWorkdayCalculator;
 use App\Services\Leave\LeaveScheduleReviewService;
 use App\Services\Leave\LeaveDtrEffectService;
 use App\Services\Leave\LeaveDurationService;
+use App\Services\Leave\EmployeeLeaveStatusProjection;
 use App\Services\LeavePrintService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
@@ -540,6 +541,13 @@ class EmployeeLeaveController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Leave application submitted successfully.',
+            // Additive confirmation fields let the mobile API prove that the
+            // same HRMIS filing transaction committed without changing the
+            // existing web form's success contract.
+            'data' => [
+                'id' => (int) $leave->id,
+                'persisted' => true,
+            ],
         ]);
     }
 
@@ -942,23 +950,7 @@ class EmployeeLeaveController extends Controller
 
     private function resolveStatus(LeaveFile $leave): string
     {
-        if ((int) ($leave->apprec ?? 0) === 2) {
-            return 'Disapproved by Department Approver';
-        }
-
-        if ((int) ($leave->hrrev ?? 0) === 2) {
-            return 'Disapproved';
-        }
-
-        if ((int) ($leave->hrrev ?? 0) === 1) {
-            return 'Approved';
-        }
-
-        if ((int) ($leave->apprec ?? 0) === 1) {
-            return 'Checked by Department Approver';
-        }
-
-        return 'For checking of Department Approver';
+        return app(EmployeeLeaveStatusProjection::class)->websiteLabel($leave);
     }
 
     private function isFinalApproved(LeaveFile $leave): bool

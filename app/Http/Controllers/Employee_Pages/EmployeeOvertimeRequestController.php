@@ -413,6 +413,7 @@ class EmployeeOvertimeRequestController extends Controller
         return response()->json([
             'status'  => true,
             'message' => 'Overtime request saved successfully.',
+            'data' => ['id' => (int) $row->id],
         ]);
     }
 
