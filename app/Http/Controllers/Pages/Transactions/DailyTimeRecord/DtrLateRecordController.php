@@ -1573,14 +1573,16 @@ class DtrLateRecordController extends Controller
             $row = DB::table('emsalary')
                 ->join('salarygrade', 'emsalary.salid', '=', 'salarygrade.id')
                 ->where('emsalary.emid', $employeeId)
-                ->first(['salarygrade.sgamount', 'salarygrade.dayamt', 'salarygrade.hramt', 'salarygrade.mnamt']);
+                ->first(['salarygrade.sgamount', 'salarygrade.dayamt', 'salarygrade.hramt']);
         }
+
+        $hourlyRate = round((float) ($row->hramt ?? 0), 2);
 
         return [
             'monthly' => round((float) ($row->sgamount ?? 0), 2),
             'daily' => round((float) ($row->dayamt ?? 0), 2),
-            'hourly' => round((float) ($row->hramt ?? 0), 2),
-            'per_minute' => round((float) ($row->mnamt ?? 0), 2),
+            'hourly' => $hourlyRate,
+            'per_minute' => floor((($hourlyRate / 60) * 10000) + 1e-8) / 10000,
         ];
     }
 

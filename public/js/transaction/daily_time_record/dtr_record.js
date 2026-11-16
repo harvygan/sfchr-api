@@ -1842,7 +1842,7 @@ function fillLatePostModal(data) {
     $('#lateSalaryLateMinutes').text(salary.minutes?.late ?? 0);
     $('#lateSalaryEqMinutes').text(salary.minutes?.equivalent ?? 0);
     $('#lateSalaryPostMinutes').val(salary.minutes?.late ?? 0);
-    $('#lateSalaryRateMinutes').val(salary.minutes?.rate ?? 0);
+    $('#lateSalaryRateMinutes').val(Number(salary.minutes?.rate ?? 0).toFixed(4));
     $('#lateSalaryTotalMinutes').text(formatMoney(salary.minutes?.total ?? 0));
     $('#lateSalaryGrandTotal').text(formatMoney(salary.grand_total ?? 0));
 
@@ -2681,6 +2681,8 @@ function adjustmentInput(row, field) {
     }
 
     const hasFiledOt = Boolean(row.has_filed_ot);
+    const printsAsOb = Array.isArray(row.ob_print_fields)
+        && row.ob_print_fields.includes(field);
 
     // OT fields are read-only if the employee has no filed OT for this date
     const isReadOnly = isOtField && !hasFiledOt;
@@ -2703,7 +2705,7 @@ function adjustmentInput(row, field) {
         `;
     }
 
-    return `
+    const inputHtml = `
         <input
             type="text"
             class="form-control form-control-sm adjust-input"
@@ -2718,6 +2720,10 @@ function adjustmentInput(row, field) {
             oninput="markAdjustmentChanged(this)"
         >
     `;
+
+    return printsAsOb
+        ? `<div>${inputHtml}<small class="d-block mt-1 text-primary fw-semibold" title="This biometric punch is retained for attendance calculations; the DTR print displays OB in this column.">OB on DTR print</small></div>`
+        : inputHtml;
 }
 
 function autoFillMissingSchedule() {

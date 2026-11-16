@@ -1131,7 +1131,7 @@
                     <td id="lateSalaryLateMinutes">0</td>
                     <td id="lateSalaryEqMinutes">0</td>
                     <td class="post-value-cell"><input type="number" min="0" step="0.0001" class="form-control form-control-sm post-mini-input" id="lateSalaryPostMinutes"></td>
-                    <td class="post-value-cell"><input type="number" min="0" step="any" class="form-control form-control-sm post-mini-input" id="lateSalaryRateMinutes"></td>
+                    <td class="post-value-cell"><input type="number" min="0" step="0.0001" class="form-control form-control-sm post-mini-input" id="lateSalaryRateMinutes"></td>
                     <td id="lateSalaryTotalMinutes">0.00</td>
                   </tr>
                   <tr>

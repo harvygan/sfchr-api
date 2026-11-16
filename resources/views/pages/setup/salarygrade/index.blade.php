@@ -184,7 +184,7 @@
                    class="form-control money-input"
                    name="mnamt"
                    id="mnamt"
-                   placeholder="0.00"
+                   placeholder="0.0000"
                    readonly>
           </div>
 

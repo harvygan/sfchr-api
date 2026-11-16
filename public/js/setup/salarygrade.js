@@ -14,7 +14,7 @@ function unformatNumber(val) {
   return String(val).replace(/,/g, '').trim();
 }
 
-function formatNumber(val) {
+function formatNumber(val, decimals = 2) {
   val = unformatNumber(val);
   if (val === '') return '';
   if (isNaN(val)) return '';
@@ -24,21 +24,22 @@ function formatNumber(val) {
   if (intRaw === '') return '';
 
   let dec = parts[1] !== undefined ? String(parts[1]).replace(/[^\d]/g, '') : '';
-  if (dec.length > 2) dec = dec.slice(0, 2);
+  if (dec.length > decimals) dec = dec.slice(0, decimals);
 
   const withComma = Number(intRaw).toLocaleString('en-US');
   return dec.length ? `${withComma}.${dec}` : withComma;
 }
 
 function liveFormatInput(el) {
+  const decimals = el.id === 'mnamt' ? 4 : 2;
   const start = el.selectionStart ?? el.value.length;
   const old = el.value;
 
   const rawBeforeCaret = unformatNumber(old.slice(0, start));
-  const formatted = formatNumber(old);
+  const formatted = formatNumber(old, decimals);
   el.value = formatted;
 
-  const formattedBeforeCaret = formatNumber(rawBeforeCaret);
+  const formattedBeforeCaret = formatNumber(rawBeforeCaret, decimals);
   const newPos = formattedBeforeCaret.length;
 
   try {
@@ -52,7 +53,7 @@ function bindLiveMoney() {
   });
 
   $(document).on('blur', '.money-input', function () {
-    this.value = formatNumber(this.value);
+    this.value = formatNumber(this.value, this.id === 'mnamt' ? 4 : 2);
   });
 }
 
@@ -64,20 +65,26 @@ function toMoney(num) {
   return formatNumber(num.toFixed(2));
 }
 
+function toMinuteRate(num) {
+  num = Number(num || 0);
+  const truncated = Math.floor((num * 10000) + 1e-8) / 10000;
+  return formatNumber(truncated.toFixed(4), 4);
+}
+
 function computeSalaryBreakdown() {
   const monthly = parseFloat(unformatNumber($('#sgamount').val())) || 0;
   const baseDaysInput = parseFloat(unformatNumber($('#base_days').val()));
   const baseDays = baseDaysInput > 0 && baseDaysInput <= 31 ? baseDaysInput : 22;
 
   const semiMonthly = monthly / 2;
-  const perDay = monthly / baseDays;
-  const perHour = perDay / 8;
+  const perDay = Number((monthly / baseDays).toFixed(2));
+  const perHour = Number((perDay / 8).toFixed(2));
   const perMinute = perHour / 60;
 
   $('#sghalf').val(toMoney(semiMonthly));
   $('#dayamt').val(toMoney(perDay));
   $('#hramt').val(toMoney(perHour));
-  $('#mnamt').val(toMoney(perMinute));
+  $('#mnamt').val(toMinuteRate(perMinute));
 }
 
 function bindSalaryAutoCompute() {
@@ -186,7 +193,7 @@ function renderSG(rows) {
       fmt(r.sghalf),
       fmt(r.dayamt),
       fmt(r.hramt),
-      fmt(r.mnamt),
+      fmtMinuteRate(r.mnamt),
       actions
     ];
   });
@@ -209,6 +216,13 @@ function fmt(v) {
   });
 }
 
+function fmtMinuteRate(v) {
+  return Number(v ?? 0).toLocaleString(undefined, {
+    minimumFractionDigits: 4,
+    maximumFractionDigits: 4
+  });
+}
+
 function openSGModal(row = null) {
   $('#sgForm')[0].reset();
   $('#sg_id').val('');
@@ -223,7 +237,7 @@ function openSGModal(row = null) {
     $('#sghalf').val(formatNumber(Number(row.sghalf ?? 0).toFixed(2)));
     $('#dayamt').val(formatNumber(Number(row.dayamt ?? 0).toFixed(2)));
     $('#hramt').val(formatNumber(Number(row.hramt ?? 0).toFixed(2)));
-    $('#mnamt').val(formatNumber(Number(row.mnamt ?? 0).toFixed(2)));
+    $('#mnamt').val(formatNumber(Number(row.mnamt ?? 0).toFixed(4), 4));
   } else {
     $('#sgModalTitle').text('Add New');
     $('#sgamount').val('');

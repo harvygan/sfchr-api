@@ -85,23 +85,29 @@ class DtrEvaluationService
             $special = $this->resolveApprovedSpecialRecord($dtrid, $date);
 
             if ($special !== null) {
-                if ((int) ($special['typerec'] ?? 0) === 1 && ($special['ob_half'] ?? null) !== null) {
-                    $this->persistPartialOfficialBusinessRow($employee, $dtrid, $date, $special);
+                if ($this->isOfficialBusinessAttendance($special)) {
+                    $existingRow = $this->resolveCurrentDtrRow($dtrid, $date);
+                    $attendance = $this->officialBusinessAttendanceFromStoredRow($existingRow);
+                    $this->persistOfficialBusinessAttendanceRow($dtrid, $date, $attendance);
+
+                    $dtrRow = $this->resolveCurrentDtrRow($dtrid, $date);
+                    $eval = $this->buildEvalPayload($employee, $date, $dtrRow, $schedule, null);
+                    $this->persistEvalRow($dtrid, $date, $eval);
                 } else {
                     $this->persistSpecialRow($dtrid, $date, $special);
+                    $dtrRow = $this->resolveCurrentDtrRow($dtrid, $date);
+                    $eval = $this->buildEvalPayload(
+                        $employee,
+                        $date,
+                        $dtrRow,
+                        $schedule,
+                        (int) $special['typerec'],
+                        $special['duration_type'] ?? null,
+                        $special['ob_half'] ?? null,
+                        (float) ($special['unpaid_leave_days'] ?? 0),
+                    );
+                    $this->persistEvalRow($dtrid, $date, $eval);
                 }
-                $dtrRow = $this->resolveCurrentDtrRow($dtrid, $date);
-                $eval = $this->buildEvalPayload(
-                    $employee,
-                    $date,
-                    $dtrRow,
-                    $schedule,
-                    (int) $special['typerec'],
-                    $special['duration_type'] ?? null,
-                    $special['ob_half'] ?? null,
-                    (float) ($special['unpaid_leave_days'] ?? 0),
-                );
-                $this->persistEvalRow($dtrid, $date, $eval);
                 continue;
             }
 
@@ -126,7 +132,7 @@ class DtrEvaluationService
             $approvedOtWindows = $this->hasProcessedOtRecord($employee, $date)
                 ? $this->approvedOtWindowsForDate($employee, $date)
                 : [];
-            $row = $this->normalizeRegularAndOtPunches($rawRow, $schedule, $approvedOtWindows);
+            $row = $this->normalizeRegularAndOtPunches($rawRow, $approvedOtWindows);
             $this->persistRegularRow($dtrid, $date, $row);
 
             $dtrRow = $this->resolveCurrentDtrRow($dtrid, $date);
@@ -171,7 +177,14 @@ class DtrEvaluationService
 
         $schedule = $this->scheduleResolver->resolve($employee, $date);
         $special = $this->resolveApprovedSpecialRecord($dtrid, $date);
-        $specialType = $special !== null ? (int) ($special['typerec'] ?? 0) : null;
+        if ($this->isOfficialBusinessAttendance($special)) {
+            $attendance = $this->officialBusinessAttendanceFromStoredRow($row);
+            $this->persistOfficialBusinessAttendanceRow($dtrid, $date, $attendance);
+            $row = $this->resolveCurrentDtrRow($dtrid, $date);
+        }
+        $specialType = $special !== null && ! $this->isOfficialBusinessAttendance($special)
+            ? (int) ($special['typerec'] ?? 0)
+            : null;
         $payload = $this->buildEvalPayload(
             $employee,
             $date,
@@ -231,12 +244,19 @@ class DtrEvaluationService
 
             $schedule = $this->scheduleResolver->resolve($employee, $date);
             $special = $this->resolveApprovedSpecialRecord($dtrid, $date);
+            if ($this->isOfficialBusinessAttendance($special)) {
+                $attendance = $this->officialBusinessAttendanceFromStoredRow($row);
+                $this->persistOfficialBusinessAttendanceRow($dtrid, $date, $attendance);
+                $row = $this->resolveCurrentDtrRow($dtrid, $date);
+            }
             $payload = $this->buildEvalPayload(
                 $employee,
                 $date,
                 $row,
                 $schedule,
-                $special !== null ? (int) ($special['typerec'] ?? 0) : null,
+                $special !== null && ! $this->isOfficialBusinessAttendance($special)
+                    ? (int) ($special['typerec'] ?? 0)
+                    : null,
                 $special['duration_type'] ?? null,
                 $special['ob_half'] ?? null,
                 (float) ($special['unpaid_leave_days'] ?? 0),
@@ -395,100 +415,60 @@ class DtrEvaluationService
         return null;
     }
 
-    private function persistPartialOfficialBusinessRow(
-        EmployeeModel $employee,
-        string $dtrid,
-        string $date,
-        array $special
-    ): void {
-        $existing = $this->resolveCurrentDtrRow($dtrid, $date);
-        $attendance = $this->resolvePartialObAttendance($employee, $date, $existing);
-        $obHalf = $special['ob_half'];
+    private function isOfficialBusinessAttendance(?array $special): bool
+    {
+        return $special !== null
+            && (int) ($special['typerec'] ?? 0) === 1
+            && strtoupper((string) ($special['label'] ?? 'OB')) !== 'TP';
+    }
 
-        $dtr = $existing ?? new DtrRec(['emid' => $dtrid, 'dtrdate' => $date]);
-        if ($obHalf === 'am') {
-            $dtr->amin = $special['tinam'];
-            $dtr->amout = $special['toutam'];
-            $dtr->pmin = $attendance['pmin'] ?? null;
-            $dtr->pmout = $attendance['pmout'] ?? null;
-        } else {
-            $dtr->amin = $attendance['amin'] ?? null;
-            $dtr->amout = $attendance['amout'] ?? null;
-            $dtr->pmin = $special['tinpm'];
-            $dtr->pmout = $special['toutpm'];
+    /**
+     * Keep biometric punches in the saved DTR tables. The print view applies
+     * approved OB labels separately so editable punch values remain times.
+     */
+    private function persistOfficialBusinessAttendanceRow(string $dtrid, string $date, array $attendance): void
+    {
+        $punches = [];
+        foreach (['amin', 'amout', 'pmin', 'pmout'] as $field) {
+            $value = $attendance[$field] ?? null;
+            $punches[$field] = $this->isActualPunch($value)
+                ? $this->normalizeNullableTime($value)
+                : null;
         }
-        $dtr->otin = null;
-        $dtr->otout = null;
-        $dtr->olev = 0;
-        $dtr->cntprob = 1;
-        $dtr->otdtr = 0;
+
+        $dtr = DtrRec::query()->firstOrNew([
+            'emid' => $dtrid,
+            'dtrdate' => $date,
+        ]);
+        $dtr->amin = $punches['amin'];
+        $dtr->amout = $punches['amout'];
+        $dtr->pmin = $punches['pmin'];
+        $dtr->pmout = $punches['pmout'];
         $dtr->save();
 
         $print = DtrRecPrint::query()->firstOrNew([
             'emid' => $dtrid,
             'dtrdate' => $date,
         ]);
-        if ($obHalf === 'am') {
-            $print->amin = 'OB';
-            $print->amout = 'OB';
-            $print->pmin = $attendance['pmin'] ?? 'Half Day';
-            $print->pmout = $attendance['pmout'] ?? 'Half Day';
-        } else {
-            $print->amin = $attendance['amin'] ?? 'Half Day';
-            $print->amout = $attendance['amout'] ?? 'Half Day';
-            $print->pmin = 'OB';
-            $print->pmout = 'OB';
-        }
-        $print->otin = '0';
-        $print->otout = '0';
-        $print->olev = 0;
-        $print->cntprob = 1;
+
+        $print->amin = $punches['amin'] ?? '0';
+        $print->amout = $punches['amout'] ?? '0';
+        $print->pmin = $punches['pmin'] ?? '0';
+        $print->pmout = $punches['pmout'] ?? '0';
         $print->save();
     }
 
-    private function resolvePartialObAttendance(
-        EmployeeModel $employee,
-        string $date,
-        ?DtrRec $existing
-    ): array {
-        $existingPrint = DtrRecPrint::query()
-            ->where('emid', $employee->dtrid)
-            ->where('dtrdate', $date)
-            ->first();
-        $attendance = [
-            'amin' => $this->isUsableExistingDtrPunch($existing?->amin ?? null, $existingPrint?->amin ?? null)
-                ? $this->normalizeNullableTime($existing?->amin) : null,
-            'amout' => $this->isUsableExistingDtrPunch($existing?->amout ?? null, $existingPrint?->amout ?? null)
-                ? $this->normalizeNullableTime($existing?->amout) : null,
-            'pmin' => $this->isUsableExistingDtrPunch($existing?->pmin ?? null, $existingPrint?->pmin ?? null)
-                ? $this->normalizeNullableTime($existing?->pmin) : null,
-            'pmout' => $this->isUsableExistingDtrPunch($existing?->pmout ?? null, $existingPrint?->pmout ?? null)
-                ? $this->normalizeNullableTime($existing?->pmout) : null,
-        ];
-
-        $schedule = $this->scheduleResolver->resolve($employee, $date);
-        $logs = $this->resolveMachineLogsForDate($employee, $date, $schedule);
-        if ($logs->isNotEmpty()) {
-            $machineRow = $this->buildRegularRowFromLogs($logs, $schedule);
-            foreach (array_keys($attendance) as $field) {
-                if ($attendance[$field] === null && $this->isActualPunch($machineRow[$field] ?? null)) {
-                    $attendance[$field] = $this->normalizeNullableTime($machineRow[$field]);
-                }
-            }
+    private function officialBusinessAttendanceFromStoredRow(?DtrRec $row): array
+    {
+        $attendance = [];
+        foreach (['amin', 'amout', 'pmin', 'pmout'] as $field) {
+            $value = $row?->{$field} ?? null;
+            $attendance[$field] = $this->isActualPunch($value)
+                ? $this->normalizeNullableTime($value)
+                : null;
         }
 
         return $attendance;
-    }
-
-    private function isUsableExistingDtrPunch(mixed $dtrValue, mixed $printValue): bool
-    {
-        if (!$this->isActualPunch($dtrValue)) {
-            return false;
-        }
-
-        $print = strtoupper(trim((string) $printValue));
-
-        return !in_array($print, ['OB', 'LEAVE', 'TO', 'TP', 'HOLIDAY', 'HALF DAY', '0', '00:00', '00:00:00'], true);
     }
 
     private function persistSpecialRow(string $dtrid, string $date, array $special): void
@@ -651,26 +631,15 @@ class DtrEvaluationService
         return $this->classifyPunchesBySchedule($logs, $schedule);
     }
 
-    private function normalizeRegularAndOtPunches(array $row, array $schedule, array $approvedWindows): array
+    private function normalizeRegularAndOtPunches(array $row, array $approvedWindows): array
     {
         $row['otin'] = null;
         $row['otout'] = null;
-
         $actualPmOut = $this->normalizeNullableTime($row['pmout'] ?? null);
-        $scheduledPmOut = $this->normalizeNullableTime($schedule['pm_out'] ?? null);
 
-        // An approved OT request separates regular time from OT in the DTR:
-        // the regular PM OUT is the scheduled departure, while the filed or
-        // HR-adjusted OT window is reflected as OT. If there is no approved
-        // OT, preserve the actual PM OUT and do not create payable OT fields.
-        if (
-            $approvedWindows !== []
-            && $actualPmOut !== null
-            && $scheduledPmOut !== null
-            && $this->minutesOfDay($actualPmOut) > $this->minutesOfDay($scheduledPmOut)
-        ) {
-            $row['pmout'] = $scheduledPmOut;
-        }
+        // Keep PM OUT as the employee's actual punch. The approved OT window
+        // is recorded separately and its payable duration is capped against
+        // actual worked punches during evaluation and posting.
 
         foreach ($approvedWindows as $window) {
             [$start, $end] = $window;
@@ -678,6 +647,25 @@ class DtrEvaluationService
             $end = $this->normalizeNullableTime($end);
             if ($start === null || $end === null || $this->minutesOfDay($end) <= $this->minutesOfDay($start)) {
                 continue;
+            }
+
+            if ($actualPmOut !== null) {
+                $startMinute = $this->minutesOfDay($start);
+                $endMinute = $this->minutesOfDay($end);
+                $actualOutMinute = $this->minutesOfDay($actualPmOut);
+                if ($endMinute <= $startMinute) {
+                    $endMinute += 1440;
+                }
+                if ($actualOutMinute <= $startMinute && $endMinute > 1440) {
+                    $actualOutMinute += 1440;
+                }
+
+                if ($actualOutMinute <= $startMinute) {
+                    continue;
+                }
+                if ($actualOutMinute < $endMinute) {
+                    $end = $actualPmOut;
+                }
             }
 
             $row['otin'] = $start;
@@ -1213,6 +1201,20 @@ class DtrEvaluationService
         return ((int) substr($time, 0, 2) * 60) + (int) substr($time, 3, 2);
     }
 
+    private function isNoonHourAfternoonPair($pmIn, $pmOut): bool
+    {
+        $pmIn = $this->normalizeNullableTime($pmIn);
+        $pmOut = $this->normalizeNullableTime($pmOut);
+        if ($pmIn === null || $pmOut === null) {
+            return false;
+        }
+
+        return $this->minutesOfDay($pmIn) >= 12 * 60
+            && $this->minutesOfDay($pmIn) < 13 * 60
+            && $this->minutesOfDay($pmOut) >= 12 * 60
+            && $this->minutesOfDay($pmOut) < 13 * 60;
+    }
+
     private function normalizePunchType($value): ?string
     {
         $value = strtoupper(trim((string) $value));
@@ -1313,11 +1315,9 @@ class DtrEvaluationService
             );
         }
 
-        // A full-day Official Business record has no half-specific attendance
-        // to evaluate. In stored-range reevaluations the DTR row still contains
-        // the original biometric punches, so skip it here just as the regular
-        // evaluation path does after replacing the printed row with OB labels.
-        // This also prevents an OB day's punches from consuming cutoff grace.
+        // A full-day travel pass marker has no half-specific attendance to
+        // evaluate. Approved OB rows are handled separately so their actual
+        // biometric punches still contribute late and undertime values.
         if ($specialType === 1) {
             return [
                 'nlateam' => 0,
@@ -1356,6 +1356,12 @@ class DtrEvaluationService
             ? $this->normalizeNullableTime($row?->pmin ?? null) : null;
         $pmOutTime = $this->isActualPunch($row?->pmout ?? null)
             ? $this->normalizeNullableTime($row?->pmout ?? null) : null;
+        if ($this->isNoonHourAfternoonPair($pmInTime, $pmOutTime)) {
+            // A pair of punches in the 12:00 hour is a half-day pattern, not
+            // attendance for the scheduled PM shift.
+            $pmInTime = null;
+            $pmOutTime = null;
+        }
         // AM IN and PM OUT establish a full day even when the two middle
         // punches are missing. In that pattern only the day's first arrival
         // and final departure affect late and undertime.
@@ -1595,10 +1601,16 @@ class DtrEvaluationService
         }
 
         $total = 0;
+        $noonHourHalfDay = $row && $this->isNoonHourAfternoonPair($row->pmin, $row->pmout);
         foreach ($approvedWindows as $window) {
             $windowTotal = 0;
 
-            if (
+            if ($noonHourHalfDay) {
+                // The noon-hour PM pair is ignored for regular attendance,
+                // but a processed and approved OT window remains payable.
+                [$payableStart, $payableEnd] = $window;
+                $windowTotal = $this->windowMinutes($payableStart, $payableEnd);
+            } elseif (
                 $row
                 && $this->normalizeNullableTime($row->otin ?? null) !== null
                 && $this->normalizeNullableTime($row->otout ?? null) !== null
@@ -1610,7 +1622,11 @@ class DtrEvaluationService
                 $windowTotal += $this->overlapMinutes($row->amin, $row->amout, $payableStart, $payableEnd);
                 $windowTotal += $this->overlapMinutes($row->pmin, $row->pmout, $payableStart, $payableEnd);
 
-                if ($windowTotal === 0 && $this->canUseApprovedOtWindowWithoutOut($row, $payableStart)) {
+                if (
+                    $windowTotal === 0
+                    && $this->normalizeNullableTime($row->pmout ?? null) === null
+                    && $this->hasActualAttendancePunch($row)
+                ) {
                     $windowTotal = $this->windowMinutes($payableStart, $payableEnd);
                 }
             }
@@ -1636,8 +1652,8 @@ class DtrEvaluationService
     }
 
     /**
-     * A complete OT pair in the final DTR is an HR adjustment and therefore
-     * owns the payable duration. Generated rows still use approved windows.
+     * A final DTR OT pair defines the approved payable window, capped to the
+     * employee's actual punch overlap when an OUT punch is available.
      */
     private function finalDtrOtMinutes(?DtrRec $row): ?int
     {
@@ -1651,7 +1667,34 @@ class DtrEvaluationService
             return null;
         }
 
-        return $this->windowMinutes($start, $end);
+        $approvedMinutes = $this->windowMinutes($start, $end);
+        if ($this->isNoonHourAfternoonPair($row->pmin, $row->pmout)) {
+            return $approvedMinutes;
+        }
+
+        $actualMinutes = $this->overlapMinutes($row->amin, $row->amout, $start, $end)
+            + $this->overlapMinutes($row->pmin, $row->pmout, $start, $end);
+
+        if ($actualMinutes > 0) {
+            return min($approvedMinutes, $actualMinutes);
+        }
+
+        if ($this->normalizeNullableTime($row->pmout ?? null) !== null) {
+            return 0;
+        }
+
+        return $this->hasActualAttendancePunch($row) ? $approvedMinutes : 0;
+    }
+
+    private function hasActualAttendancePunch(DtrRec $row): bool
+    {
+        foreach (['amin', 'amout', 'pmin', 'pmout'] as $field) {
+            if ($this->isActualPunch($row->{$field} ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function canUseApprovedOtWindowWithoutOut(DtrRec $row, string $payableStart): bool

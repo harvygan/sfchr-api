@@ -645,7 +645,7 @@ function fillLatePostModal(payload) {
 
     $('#lateSalaryRateDays').val(salary?.days?.rate ?? 0);
     $('#lateSalaryRateHours').val(salary?.hours?.rate ?? 0);
-    $('#lateSalaryRateMinutes').val(salary?.minutes?.rate ?? 0);
+    $('#lateSalaryRateMinutes').val(Number(salary?.minutes?.rate ?? 0).toFixed(4));
 
     const silAware = Boolean(leaveCredit?.is_sil_aware);
     const sourceMinutes = Math.max(0, Math.floor(num(leaveCredit?.source_late_minutes ?? payload?.raw_acc_minutes)));

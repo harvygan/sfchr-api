@@ -2364,6 +2364,25 @@ class PayrollSalaryGenerationService
             && ! in_array($normalized, ['0', '00:00', '00:00:00', 'OB', 'LEAVE', 'TO', 'TP', 'HOLIDAY', 'HALF DAY'], true);
     }
 
+    private function isNoonHourAfternoonPair(mixed $pmIn, mixed $pmOut): bool
+    {
+        if (! $this->isActualPunch($pmIn) || ! $this->isActualPunch($pmOut)) {
+            return false;
+        }
+
+        $pmInTimestamp = strtotime((string) $pmIn);
+        $pmOutTimestamp = strtotime((string) $pmOut);
+        if ($pmInTimestamp === false || $pmOutTimestamp === false) {
+            return false;
+        }
+
+        $pmInMinute = ((int) date('G', $pmInTimestamp) * 60) + (int) date('i', $pmInTimestamp);
+        $pmOutMinute = ((int) date('G', $pmOutTimestamp) * 60) + (int) date('i', $pmOutTimestamp);
+
+        return $pmInMinute >= 12 * 60 && $pmInMinute < 13 * 60
+            && $pmOutMinute >= 12 * 60 && $pmOutMinute < 13 * 60;
+    }
+
     private function attendanceHalfWasWorked(
         ?object $dtrRow,
         string $inColumn,
@@ -2542,24 +2561,35 @@ class PayrollSalaryGenerationService
                         $workedHalves += $this->hasBiometricInHalf($dtrRow?->amin ?? null, $dtrRow?->amout ?? null) ? 1 : 0;
                     }
                 } else {
+                    $noonHourHalfDay = $dtrRow !== null
+                        && $this->isNoonHourAfternoonPair(
+                            $dtrRow->pmin ?? null,
+                            $dtrRow->pmout ?? null
+                        );
+
                     // A regular day is full only when the first AM IN and
-                    // final PM OUT are both present. Other recorded punch
-                    // patterns earn one half-day at most, even if there is a
-                    // biometric in each half.
+                    // final PM OUT are both present. A pair of PM punches in
+                    // the 12:00 hour is treated as a half-day pattern, not as
+                    // a full-day endpoint. Other punch patterns earn one
+                    // half-day at most, even if there is a biometric in each half.
                     $hasFullDayEndpoints = $dtrRow !== null
                         && $this->isActualPunch($dtrRow->amin ?? null)
+                        && ! $noonHourHalfDay
                         && $this->isActualPunch($dtrRow->pmout ?? null);
                     $hasAnyBiometric = $this->hasBiometricInHalf(
                         $dtrRow?->amin ?? null,
                         $dtrRow?->amout ?? null
-                    ) || $this->hasBiometricInHalf(
+                    ) || (! $noonHourHalfDay && $this->hasBiometricInHalf(
                         $dtrRow?->pmin ?? null,
                         $dtrRow?->pmout ?? null
-                    );
+                    ));
 
                     $workedHalves = $hasFullDayEndpoints ? 2 : ($hasAnyBiometric ? 1 : 0);
                 }
-                if ($this->isOvernightPunchPair($dtrRow?->pmin ?? null, $dtrRow?->pmout ?? null)) {
+                if (
+                    ! ($noonHourHalfDay ?? false)
+                    && $this->isOvernightPunchPair($dtrRow?->pmin ?? null, $dtrRow?->pmout ?? null)
+                ) {
                     $workedHalves = 2;
                 }
             }

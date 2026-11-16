@@ -2468,6 +2468,44 @@ class DtrRecordController extends Controller
             }
         }
 
+        $approvedObMap = [];
+        if (Schema::hasTable('obtimerec')) {
+            $obQuery = DB::table('obtimerec as obr')
+                ->where('obr.emdtrid', $dtrid)
+                ->where('obr.typerec', 1)
+                ->whereBetween('obr.ddate', [$rangeStart->format('Y-m-d'), $rangeEnd->format('Y-m-d')]);
+
+            if (Schema::hasTable('obtime')) {
+                $obQuery->leftJoin('obtime as ob', 'ob.id', '=', 'obr.obtimeid')
+                    ->where(function ($query) {
+                        $query->where('obr.obtype', 1)->orWhere('ob.obtype', 1);
+                    });
+
+                if (Schema::hasColumn('obtime', 'travel_pass_id')) {
+                    $obQuery->whereNull('ob.travel_pass_id');
+                }
+            } else {
+                $obQuery->where('obr.obtype', 1);
+            }
+
+            foreach ($obQuery->get(['obr.ddate', 'obr.tinam', 'obr.toutam', 'obr.tinpm', 'obr.toutpm']) as $obRow) {
+                $obDate = date('Y-m-d', strtotime((string) $obRow->ddate));
+                $hasAm = $this->hasOfficialBusinessTimePair($obRow->tinam ?? null, $obRow->toutam ?? null);
+                $hasPm = $this->hasOfficialBusinessTimePair($obRow->tinpm ?? null, $obRow->toutpm ?? null);
+                $coverage = $approvedObMap[$obDate] ?? ['full' => false, 'am' => false, 'pm' => false];
+
+                if (! $hasAm && ! $hasPm) {
+                    $coverage['full'] = true;
+                } else {
+                    $coverage['am'] = $coverage['am'] || $hasAm;
+                    $coverage['pm'] = $coverage['pm'] || $hasPm;
+                    $coverage['full'] = $coverage['full'] || ($coverage['am'] && $coverage['pm']);
+                }
+
+                $approvedObMap[$obDate] = $coverage;
+            }
+        }
+
         $processedOtRows = $this->loadProcessedOtDetailRows($dtrid, $from, $to);
 
         $rows = [];
@@ -2527,6 +2565,44 @@ class DtrRecordController extends Controller
                 || $recordHasRealOtIn
                 || $recordHasRealOtOut;
 
+            $specialLabels = ['OB', 'LEAVE', 'TO', 'TP', 'HOLIDAY', 'HALF DAY'];
+
+            $obPrintFields = [];
+            $obCoverage = $approvedObMap[$date] ?? null;
+            if ($obCoverage) {
+                foreach ([
+                    'am' => ['amin', 'amout'],
+                    'pm' => ['pmin', 'pmout'],
+                ] as $half => $fields) {
+                    if (! $obCoverage['full'] && ! $obCoverage[$half]) {
+                        continue;
+                    }
+
+                    $halfHasPunch = false;
+                    foreach ($fields as $punchField) {
+                        $punchValue = trim((string) ($record->{$punchField} ?? ''));
+                        if (
+                            $this->isActualDtrPunch($punchValue, $specialLabels)
+                            && ! $this->isBlankDtrTime($punchValue)
+                        ) {
+                            $halfHasPunch = true;
+                            break;
+                        }
+                    }
+
+                    foreach ($fields as $punchField) {
+                        $punchValue = trim((string) ($record->{$punchField} ?? ''));
+                        if (
+                            ! $halfHasPunch
+                            || ! $this->isActualDtrPunch($punchValue, $specialLabels)
+                            || $this->isBlankDtrTime($punchValue)
+                        ) {
+                            $obPrintFields[] = $punchField;
+                        }
+                    }
+                }
+            }
+
             $mainDayNo = $day++;
             $rows[] = [
                 'day_no' => $mainDayNo,
@@ -2545,6 +2621,7 @@ class DtrRecordController extends Controller
                 'sched_pmout' => $schedPmout,
                 'is_subrow' => false,
                 'has_filed_ot' => $hasFiledOt,
+                'ob_print_fields' => array_values(array_unique($obPrintFields)),
             ];
 
             if ($sortedOtRows->count() > 1) {
@@ -4299,10 +4376,6 @@ class DtrRecordController extends Controller
                     $current['full'] = $current['full'] || ($current['am'] && $current['pm']);
                 }
 
-                if ($current['full']) {
-                    $current['am'] = false;
-                    $current['pm'] = false;
-                }
                 $approvedObMap[$date] = $current;
             }
         }
@@ -4415,9 +4488,8 @@ class DtrRecordController extends Controller
         foreach ($evalMap as $evalDate => $evalRow) {
             $normalizedEvalDate = date('Y-m-d', strtotime((string) $evalDate));
 
-            // Official business is treated as authorized time. A holiday with
-            // actual attendance still follows the employee's effective
-            // schedule for late and undertime.
+            // Approved OB is a DTR notation; biometric punches still determine
+            // late and undertime. Travel Pass remains an authorized absence.
             if (isset($approvedTravelPassDates[$normalizedEvalDate])) {
                 continue;
             }
@@ -4426,16 +4498,17 @@ class DtrRecordController extends Controller
             $evalLateOutAm = (int) ($evalRow->nlateoutam ?? 0);
             $evalLatePm = (int) ($evalRow->nlatepm ?? 0);
             $evalLateOutPm = (int) ($evalRow->nlateoutpm ?? 0);
-            $ob = $approvedObMap[$normalizedEvalDate] ?? null;
 
-            if ($ob && $ob['full']) {
-                continue;
-            }
-            if ($ob && $ob['am']) {
-                $evalLateAm = 0;
-                $evalLateOutAm = 0;
-            }
-            if ($ob && $ob['pm']) {
+            $printRow = $printMap[$normalizedEvalDate] ?? null;
+            $obCoverage = $approvedObMap[$normalizedEvalDate] ?? null;
+            $noonHourHalfDay = $this->isNoonHourAfternoonPair(
+                $printRow->pmin ?? null,
+                $printRow->pmout ?? null
+            )
+                && ! isset($approvedTravelPassDates[$normalizedEvalDate])
+                && ! ($obCoverage && ($obCoverage['full'] || $obCoverage['am'] || $obCoverage['pm']))
+                && ! isset($holidayMap[$normalizedEvalDate]);
+            if ($noonHourHalfDay) {
                 $evalLatePm = 0;
                 $evalLateOutPm = 0;
             }
@@ -4479,34 +4552,37 @@ class DtrRecordController extends Controller
             $undertimeMinutes = $undertimeAm + $undertimePm;
 
             $ob = $approvedObMap[$date] ?? null;
-
-            if (isset($approvedTravelPassDates[$date]) || ($ob && $ob['full'])) {
-                $lateAm = 0;
-                $latePm = 0;
-                $undertimeAm = 0;
-                $undertimePm = 0;
-                $lateMinutes = 0;
-                $undertimeMinutes = 0;
-            } elseif ($ob && $ob['am']) {
-                $lateAm = 0;
-                $undertimeAm = 0;
-                $lateMinutes = 0;
-                $undertimeMinutes = $undertimePm;
-            } elseif ($ob && $ob['pm']) {
+            $noonHourHalfDay = $this->isNoonHourAfternoonPair(
+                $printRow->pmin ?? null,
+                $printRow->pmout ?? null
+            )
+                && ! isset($approvedTravelPassDates[$date])
+                && ! ($ob && ($ob['full'] || $ob['am'] || $ob['pm']))
+                && ! isset($holidayMap[$date]);
+            if ($noonHourHalfDay) {
                 $latePm = 0;
                 $undertimePm = 0;
                 $lateMinutes = $lateAm;
                 $undertimeMinutes = $undertimeAm;
             }
 
+            if (isset($approvedTravelPassDates[$date])) {
+                $lateAm = 0;
+                $latePm = 0;
+                $undertimeAm = 0;
+                $undertimePm = 0;
+                $lateMinutes = 0;
+                $undertimeMinutes = 0;
+            }
+
             $otMinutes = 0;
             if (isset($processedOtDates[$date])) {
                 $finalDtrOtMinutes = $this->finalDtrOtMinutes($printRow);
                 $otMinutes = $finalDtrOtMinutes ?? (int) ($evalRow->otime ?? 0);
-                if ($otMinutes <= 0 && isset($approvedOtDetailMap[$date])) {
+                if ($finalDtrOtMinutes === null && $otMinutes <= 0 && isset($approvedOtDetailMap[$date])) {
                     $otMinutes = (int) ($approvedOtDetailMap[$date]['minutes'] ?? 0);
                 }
-                if ($otMinutes <= 0 && $printRow && ! empty($printRow->otdtr)) {
+                if ($finalDtrOtMinutes === null && $otMinutes <= 0 && $printRow && ! empty($printRow->otdtr)) {
                     $otMinutes = $this->parseDurationMinutes($printRow->otdtr);
                 }
             }
@@ -4539,32 +4615,24 @@ class DtrRecordController extends Controller
                 $amOut = 'TP';
                 $pmIn = 'TP';
                 $pmOut = 'TP';
-            } elseif ($ob && $ob['full']) {
-                $amIn = 'OB';
-                $amOut = 'OB';
-                $pmIn = 'OB';
-                $pmOut = 'OB';
-            } elseif ($ob && $ob['am']) {
-                $amIn = 'OB';
-                $amOut = 'OB';
-                if (!$this->isActualDtrPair($pmIn, $pmOut)) {
-                    if (!$this->isActualDtrPunch($pmIn, $specialLabels) && !$this->isActualDtrPunch($pmOut, $specialLabels)) {
-                        $pmIn = 'Half Day';
-                        $pmOut = 'Half Day';
-                    } else {
-                        [, , $pmIn, $pmOut] = $this->applyMissingDtrHalfDayLabels('', '', $pmIn, $pmOut, $schedule);
-                    }
+            } elseif ($ob && ($ob['full'] || $ob['am'] || $ob['pm'])) {
+                [$amIn, $amOut, $pmIn, $pmOut] = $this->applyMissingDtrHalfDayLabels(
+                    $amIn,
+                    $amOut,
+                    $pmIn,
+                    $pmOut,
+                    $schedule,
+                    isset($dtrRecordDates[$date])
+                );
+
+                // Keep each saved punch in its own slot. OB fills only missing
+                // slots in the filed half; full-day OB applies this to both
+                // halves (for example, AM punches + OB/OB in the PM).
+                if ($ob['full'] || $ob['am']) {
+                    [$amIn, $amOut] = $this->applyObToMissingDtrPunches($amIn, $amOut, $specialLabels);
                 }
-            } elseif ($ob && $ob['pm']) {
-                $pmIn = 'OB';
-                $pmOut = 'OB';
-                if (!$this->isActualDtrPair($amIn, $amOut)) {
-                    if (!$this->isActualDtrPunch($amIn, $specialLabels) && !$this->isActualDtrPunch($amOut, $specialLabels)) {
-                        $amIn = 'Half Day';
-                        $amOut = 'Half Day';
-                    } else {
-                        [$amIn, $amOut, , ] = $this->applyMissingDtrHalfDayLabels($amIn, $amOut, '', '', $schedule);
-                    }
+                if ($ob['full'] || $ob['pm']) {
+                    [$pmIn, $pmOut] = $this->applyObToMissingDtrPunches($pmIn, $pmOut, $specialLabels);
                 }
             } elseif (isset($holidayMap[$date])) {
                 // On a holiday, keep real biometric punches visible. Any
@@ -4575,6 +4643,12 @@ class DtrRecordController extends Controller
                 $pmIn = $pmIn !== '' ? $pmIn : 'Holiday';
                 $pmOut = $pmOut !== '' ? $pmOut : 'Holiday';
             } else {
+                if ($noonHourHalfDay) {
+                    // Show the PM period as a half day, not as a short PM shift.
+                    $pmIn = '';
+                    $pmOut = '';
+                }
+
                 [$amIn, $amOut, $pmIn, $pmOut] = $this->applyMissingDtrHalfDayLabels(
                     $amIn,
                     $amOut,
@@ -5058,16 +5132,16 @@ class DtrRecordController extends Controller
             }
         }
 
-        // A complete pair in Final DTR replaces an existing processed duration.
-        // It must not add an approved-but-not-yet-processed date to payroll.
+        // A Final DTR OT pair replaces processed minutes after capping them to
+        // actual punch overlap. It must not add an approved-only date to payroll.
         if (Schema::hasTable('dtrrec')) {
             DtrRec::query()
                 ->whereIn('emid', $dtrIds)
                 ->whereBetween('dtrdate', [$from, $to])
-                ->get(['emid', 'dtrdate', 'otin', 'otout'])
+                ->get(['emid', 'dtrdate', 'amin', 'amout', 'pmin', 'pmout', 'otin', 'otout'])
                 ->each(function (DtrRec $row) use (&$minutesByEmployeeDate): void {
                     $minutes = $this->finalDtrOtMinutes($row);
-                    if ($minutes === null || $minutes <= 0) {
+                    if ($minutes === null) {
                         return;
                     }
 
@@ -5201,6 +5275,38 @@ class DtrRecordController extends Controller
         return max(0, (int) floor(($endTs - $startTs) / 60));
     }
 
+    private function dtrOverlapMinutes($actualStart, $actualEnd, $windowStart, $windowEnd): int
+    {
+        $actualStart = $this->normalizeNullableTime($actualStart);
+        $actualEnd = $this->normalizeNullableTime($actualEnd);
+        $windowStart = $this->normalizeNullableTime($windowStart);
+        $windowEnd = $this->normalizeNullableTime($windowEnd);
+
+        if ($actualStart === null || $actualEnd === null || $windowStart === null || $windowEnd === null) {
+            return 0;
+        }
+
+        $actualStartTs = strtotime($actualStart);
+        $actualEndTs = strtotime($actualEnd);
+        $windowStartTs = strtotime($windowStart);
+        $windowEndTs = strtotime($windowEnd);
+        if ($actualStartTs === false || $actualEndTs === false || $windowStartTs === false || $windowEndTs === false) {
+            return 0;
+        }
+
+        if ($actualEndTs <= $actualStartTs) {
+            $actualEndTs = strtotime('+1 day', $actualEndTs);
+        }
+        if ($windowEndTs <= $windowStartTs) {
+            $windowEndTs = strtotime('+1 day', $windowEndTs);
+        }
+
+        $start = max($actualStartTs, $windowStartTs);
+        $end = min($actualEndTs, $windowEndTs);
+
+        return $end > $start ? (int) floor(($end - $start) / 60) : 0;
+    }
+
     private function finalDtrOtMinutes($row): ?int
     {
         if (! $row) {
@@ -5213,7 +5319,30 @@ class DtrRecordController extends Controller
             return null;
         }
 
-        return $this->windowMinutes($start, $end);
+        $approvedMinutes = $this->windowMinutes($start, $end);
+        if ($this->isNoonHourAfternoonPair($row->pmin ?? null, $row->pmout ?? null)) {
+            return $approvedMinutes;
+        }
+
+        $workedMinutes = $this->dtrOverlapMinutes($row->amin ?? null, $row->amout ?? null, $start, $end)
+            + $this->dtrOverlapMinutes($row->pmin ?? null, $row->pmout ?? null, $start, $end);
+
+        if ($workedMinutes > 0) {
+            return min($approvedMinutes, $workedMinutes);
+        }
+
+        if ($this->isActualDtrPunch((string) ($row->pmout ?? ''), ['OB', 'LEAVE', 'TO', 'TP', 'HOLIDAY', 'HALF DAY'])) {
+            return 0;
+        }
+
+        $hasAttendancePunch = collect(['amin', 'amout', 'pmin', 'pmout'])->contains(
+            fn (string $field): bool => $this->isActualDtrPunch(
+                (string) ($row->{$field} ?? ''),
+                ['OB', 'LEAVE', 'TO', 'TP', 'HOLIDAY', 'HALF DAY']
+            )
+        );
+
+        return $hasAttendancePunch ? $approvedMinutes : 0;
     }
 
     private function getRemainingLateMinutesForPeriod(string $dtrid, int $month, int $year, string $cutoff, string $from, string $to): int
@@ -5258,15 +5387,16 @@ class DtrRecordController extends Controller
                 'sg.sghalf',
                 'sg.dayamt',
                 'sg.hramt',
-                'sg.mnamt',
             ]);
+
+        $hourlyRate = round((float) ($row->hramt ?? 0), 2);
 
         return [
             'monthly' => round((float) ($row->sgamount ?? 0), 2),
             'half' => round((float) ($row->sghalf ?? 0), 2),
             'daily' => round((float) ($row->dayamt ?? 0), 2),
-            'hourly' => round((float) ($row->hramt ?? 0), 2),
-            'minute' => round((float) ($row->mnamt ?? 0), 2),
+            'hourly' => $hourlyRate,
+            'minute' => floor((($hourlyRate / 60) * 10000) + 1e-8) / 10000,
         ];
     }
 
@@ -5426,7 +5556,7 @@ class DtrRecordController extends Controller
             ? DtrRec::query()
                 ->where('emid', $dtrid)
                 ->whereBetween('dtrdate', [$from, $to])
-                ->get(['emid', 'dtrdate', 'otin', 'otout'])
+                ->get(['emid', 'dtrdate', 'amin', 'amout', 'pmin', 'pmout', 'otin', 'otout'])
                 ->keyBy(fn (DtrRec $row) => $row->dtrdate->format('Y-m-d'))
             : collect();
         $representedDates = [];
@@ -5483,6 +5613,9 @@ class DtrRecordController extends Controller
                 }
 
                 $finalOtRow = $finalOtRows->get($displayDate);
+                $noonHourHalfDay = $finalOtRow
+                    && $this->isNoonHourAfternoonPair($finalOtRow->pmin, $finalOtRow->pmout);
+
                 $finalOtMinutes = $this->finalDtrOtMinutes($finalOtRow);
                 $useFinalDtr = $finalOtMinutes !== null
                     && (int) ($processedCountsByDate[$displayDate] ?? 0) === 1;
@@ -5496,6 +5629,34 @@ class DtrRecordController extends Controller
                     : (int) round(((float) ($processedRow->nohrs ?? 0)) * 60);
                 if (! $useFinalDtr && $minutes <= 0 && $start !== null && $end !== null) {
                     $minutes = $this->windowMinutes($start, $end);
+                }
+
+                if (! $useFinalDtr && $finalOtRow && $start !== null && $end !== null) {
+                    $workedMinutes = $this->dtrOverlapMinutes($finalOtRow->amin ?? null, $finalOtRow->amout ?? null, $start, $end)
+                        + $this->dtrOverlapMinutes($finalOtRow->pmin ?? null, $finalOtRow->pmout ?? null, $start, $end);
+                    $hasAttendancePunch = collect(['amin', 'amout', 'pmin', 'pmout'])->contains(
+                        fn (string $field): bool => $this->isActualDtrPunch(
+                            (string) ($finalOtRow->{$field} ?? ''),
+                            ['OB', 'LEAVE', 'TO', 'TP', 'HOLIDAY', 'HALF DAY']
+                        )
+                    );
+
+                    $hasActualPmOut = $this->isActualDtrPunch(
+                        (string) ($finalOtRow->pmout ?? ''),
+                        ['OB', 'LEAVE', 'TO', 'TP', 'HOLIDAY', 'HALF DAY']
+                    );
+
+                    if ($noonHourHalfDay) {
+                        // Half-day handling only suppresses regular PM
+                        // attendance penalties; approved OT remains payable.
+                        $minutes = min($minutes, $this->windowMinutes($start, $end));
+                    } elseif ($workedMinutes > 0) {
+                        $minutes = min($minutes, $workedMinutes);
+                    } elseif ($hasAttendancePunch && $hasActualPmOut) {
+                        $minutes = 0;
+                    } elseif ($hasAttendancePunch) {
+                        $minutes = min($minutes, $this->windowMinutes($start, $end));
+                    }
                 }
 
                 if ($minutes <= 0) {
@@ -5845,7 +6006,7 @@ class DtrRecordController extends Controller
     {
         $value = trim((string) $value);
 
-        if ($value === '' || $value === '0') {
+        if (in_array($value, ['', '0', '00:00', '00:00:00'], true)) {
             return '';
         }
 
@@ -6169,8 +6330,45 @@ class DtrRecordController extends Controller
         $normalized = strtoupper(trim($value));
 
         return $normalized !== ''
-            && $normalized !== '0'
+            && !in_array($normalized, ['0', '00:00', '00:00:00'], true)
             && !in_array($normalized, $specialLabels, true);
+    }
+
+    private function isNoonHourAfternoonPair($pmIn, $pmOut): bool
+    {
+        $specialLabels = ['OB', 'LEAVE', 'TO', 'TP', 'HOLIDAY', 'HALF DAY'];
+        if (
+            ! $this->isActualDtrPunch((string) ($pmIn ?? ''), $specialLabels)
+            || ! $this->isActualDtrPunch((string) ($pmOut ?? ''), $specialLabels)
+        ) {
+            return false;
+        }
+
+        $pmIn = $this->normalizeNullableTime($pmIn);
+        $pmOut = $this->normalizeNullableTime($pmOut);
+        if ($pmIn === null || $pmOut === null) {
+            return false;
+        }
+
+        $pmInMinute = ((int) substr($pmIn, 0, 2) * 60) + (int) substr($pmIn, 3, 2);
+        $pmOutMinute = ((int) substr($pmOut, 0, 2) * 60) + (int) substr($pmOut, 3, 2);
+
+        return $pmInMinute >= 12 * 60 && $pmInMinute < 13 * 60
+            && $pmOutMinute >= 12 * 60 && $pmOutMinute < 13 * 60;
+    }
+
+    /**
+     * Apply OB without replacing an actual punch in either DTR slot.
+     * Empty time sentinels and existing special labels are treated as missing.
+     *
+     * @return array{0:string, 1:string}
+     */
+    private function applyObToMissingDtrPunches(string $timeIn, string $timeOut, array $specialLabels): array
+    {
+        return [
+            $this->isActualDtrPunch($timeIn, $specialLabels) ? $timeIn : 'OB',
+            $this->isActualDtrPunch($timeOut, $specialLabels) ? $timeOut : 'OB',
+        ];
     }
 
     private function parseDurationMinutes($value): int

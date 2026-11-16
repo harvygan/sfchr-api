@@ -94,14 +94,30 @@ class DtrOtEvaluationService
         }
 
         $total = 0;
+        $noonHourHalfDay = $row && $this->isNoonHourAfternoonPair($row->pmin, $row->pmout);
         foreach ($approvedWindows as $window) {
             $windowTotal = 0;
 
             if ($row) {
-                // The DTR reflects the complete filed or HR-adjusted OT
-                // window. HR verifies or edits that window before payroll
-                // processing; do not shorten it using the raw PM OUT here.
-                $windowTotal = $this->windowMinutes($window[0], $window[1]);
+                if ($noonHourHalfDay) {
+                    // Do not let the noon-hour half-day pattern block an
+                    // otherwise approved and processed OT request.
+                    $windowTotal = $this->windowMinutes($window[0], $window[1]);
+                } else {
+                    // Approved OT is a maximum window. Credit only time covered
+                    // by actual punch pairs, so an early OUT shortens the result.
+                    $windowTotal = $this->overlapMinutes($row->amin, $row->amout, $window[0], $window[1])
+                        + $this->overlapMinutes($row->pmin, $row->pmout, $window[0], $window[1]);
+                }
+
+                if (
+                    ! $noonHourHalfDay
+                    && $windowTotal === 0
+                    && ! $this->isActualPunch($row->pmout ?? null)
+                    && $this->hasActualAttendancePunch($row)
+                ) {
+                    $windowTotal = $this->windowMinutes($window[0], $window[1]);
+                }
             }
 
             if ($windowTotal > 0) {
@@ -112,20 +128,42 @@ class DtrOtEvaluationService
         return max(0, (int) $total);
     }
 
-    private function canUseApprovedOtWindowWithoutOut(DtrRec $row, string $payableStart): bool
+    private function hasActualAttendancePunch(DtrRec $row): bool
     {
-        $pmOut = $this->normalizeNullableTime($row->pmout);
-        if ($pmOut !== null) {
+        foreach (['amin', 'amout', 'pmin', 'pmout'] as $field) {
+            if ($this->isActualPunch($row->{$field} ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function isNoonHourAfternoonPair($pmIn, $pmOut): bool
+    {
+        if (! $this->isActualPunch($pmIn) || ! $this->isActualPunch($pmOut)) {
             return false;
         }
 
-        $pmIn = $this->normalizeNullableTime($row->pmin);
-        if ($pmIn !== null && $this->timeDiffMinutes($pmIn, $payableStart) >= 0) {
-            return true;
+        $pmIn = $this->normalizeNullableTime($pmIn);
+        $pmOut = $this->normalizeNullableTime($pmOut);
+        if ($pmIn === null || $pmOut === null) {
+            return false;
         }
 
-        $amIn = $this->normalizeNullableTime($row->amin);
-        return $amIn !== null && $this->timeDiffMinutes($amIn, $payableStart) >= 0;
+        $pmInMinute = ((int) substr($pmIn, 0, 2) * 60) + (int) substr($pmIn, 3, 2);
+        $pmOutMinute = ((int) substr($pmOut, 0, 2) * 60) + (int) substr($pmOut, 3, 2);
+
+        return $pmInMinute >= 12 * 60 && $pmInMinute < 13 * 60
+            && $pmOutMinute >= 12 * 60 && $pmOutMinute < 13 * 60;
+    }
+
+    private function isActualPunch(mixed $value): bool
+    {
+        $normalized = strtoupper(trim((string) $value));
+
+        return $normalized !== ''
+            && ! in_array($normalized, ['0', '00:00', '00:00:00', 'OB', 'LEAVE', 'TO', 'TP', 'HOLIDAY', 'HALF DAY'], true);
     }
 
     private function approvedOtWindowsForDate(EmployeeModel $employee, string $date): array
@@ -384,22 +422,4 @@ class DtrOtEvaluationService
         return $normalized === '' ? null : $normalized;
     }
 
-    private function timeDiffMinutes($from, $to): int
-    {
-        $from = $this->normalizeNullableTime($from);
-        $to = $this->normalizeNullableTime($to);
-
-        if ($from === null || $to === null) {
-            return 0;
-        }
-
-        $f = strtotime($from);
-        $t = strtotime($to);
-
-        if ($f === false || $t === false) {
-            return 0;
-        }
-
-        return (int) floor(($t - $f) / 60);
-    }
 }

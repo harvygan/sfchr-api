@@ -40,6 +40,11 @@ class SalaryGradeController extends Controller
         abort_unless(auth()->user()?->can('view salarygrade'), 403);
 
         $rows = SalaryGrade::orderBy('id', 'asc')->get();
+        $rows->each(function (SalaryGrade $row): void {
+            // mnamt may still contain a legacy two-decimal value. Return the
+            // four-decimal rate derived from the saved hourly rate instead.
+            $row->setAttribute('mnamt', $this->truncatePerMinuteRate((float) ($row->hramt ?? 0)));
+        });
 
         return response()->json([
             'success' => true,
@@ -383,17 +388,22 @@ class SalaryGradeController extends Controller
         $monthly = round((float) ($request->input('sgamount') ?? 0), 2);
         $baseDays = $this->normalizeBaseDays($request->input('base_days'));
 
-        $dayAmount = $monthly / $baseDays;
-        $hourAmount = $dayAmount / 8;
+        $dayAmount = round($monthly / $baseDays, 2);
+        $hourAmount = round($dayAmount / 8, 2);
 
         return [
             'sgamount' => $monthly,
             'base_days' => round($baseDays, 2),
             'sghalf' => round($monthly / 2, 2),
-            'dayamt' => round($dayAmount, 2),
-            'hramt' => round($hourAmount, 2),
-            'mnamt' => round($hourAmount / 60, 2),
+            'dayamt' => $dayAmount,
+            'hramt' => $hourAmount,
+            'mnamt' => $this->truncatePerMinuteRate($hourAmount),
         ];
+    }
+
+    private function truncatePerMinuteRate(float $hourlyRate): float
+    {
+        return floor((($hourlyRate / 60) * 10000) + 1e-8) / 10000;
     }
 
     private function normalizeBaseDays(mixed $value): float
