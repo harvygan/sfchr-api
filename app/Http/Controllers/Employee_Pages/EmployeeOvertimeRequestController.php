@@ -18,6 +18,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class EmployeeOvertimeRequestController extends Controller
@@ -375,8 +376,12 @@ class EmployeeOvertimeRequestController extends Controller
             'reqrem'      => '0',
         ]);
 
-        $row = DB::transaction(function () use ($payload, $segments): Ovtimereq {
+        $row = DB::transaction(function () use ($payload, $segments, $employee): Ovtimereq {
             $row = Ovtimereq::query()->create($payload);
+            if (Schema::hasColumn('ovtimereq', 'branch_id_at_filing')) {
+                $row->branch_id_at_filing = $employee->branch === null ? null : (int) $employee->branch;
+                $row->save();
+            }
             $this->syncSegments($row, $segments);
 
             return $row;

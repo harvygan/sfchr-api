@@ -25,6 +25,7 @@ class LeaveFile extends Model
         'id',
         'emid',
         'emdtrid',
+        'branch_id_at_filing',
         'filingdate',
         'modleave',
         'modname',
@@ -57,6 +58,7 @@ class LeaveFile extends Model
         'id' => 'integer',
         'emid' => 'integer',
         'emdtrid' => 'integer',
+        'branch_id_at_filing' => 'integer',
         'modleave' => 'integer',
         'spentleave' => 'integer',
         'noworkday' => 'float',
@@ -85,6 +87,11 @@ class LeaveFile extends Model
     public function employee()
     {
         return $this->belongsTo(EmployeeModel::class, 'emid', 'id');
+    }
+
+    public function branchAtFiling()
+    {
+        return $this->belongsTo(ComBranch::class, 'branch_id_at_filing', 'id');
     }
 
     public function employeeByDtr()

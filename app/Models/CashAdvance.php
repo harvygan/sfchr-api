@@ -29,6 +29,7 @@ class CashAdvance extends Model
 
     protected $fillable = [
         'employee_id',
+        'branch_id_at_filing',
         'requested_amount',
         'approved_amount',
         'purpose',
@@ -78,6 +79,7 @@ class CashAdvance extends Model
 
     protected $casts = [
         'employee_id' => 'integer',
+        'branch_id_at_filing' => 'integer',
         'requested_amount' => 'float',
         'approved_amount' => 'float',
         'requested_at' => 'datetime',
@@ -116,6 +118,11 @@ class CashAdvance extends Model
     public function employee()
     {
         return $this->belongsTo(EmployeeModel::class, 'employee_id', 'id');
+    }
+
+    public function branchAtFiling()
+    {
+        return $this->belongsTo(ComBranch::class, 'branch_id_at_filing', 'id');
     }
 
     public function scopeActionable(Builder $query): Builder

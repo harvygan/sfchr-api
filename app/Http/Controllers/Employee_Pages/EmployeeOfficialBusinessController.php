@@ -17,6 +17,7 @@ use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -281,6 +282,10 @@ class EmployeeOfficialBusinessController extends Controller
                 $ob = new OBTime();
                 $ob->typerec = self::TYPE_OFFICIAL_BUSINESS;
                 $ob->dtremid = $employee->dtrid;
+                if (Schema::hasColumn('obtime', 'branch_id_at_filing')) {
+                    $branchIdAtFiling = $employee->branchDetail?->getKey();
+                    $ob->branch_id_at_filing = $branchIdAtFiling === null ? null : (int) $branchIdAtFiling;
+                }
                 $ob->aplv = 2;
                 $ob->klev = 0;
                 $ob->obtype = 0;

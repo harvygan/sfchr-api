@@ -8,7 +8,9 @@ use App\Http\Mobile\Services\MobileApiService;
 use App\Models\EmployeeModel;
 use App\Models\UserManagement\UserModel;
 use App\Services\Authorization\AccountContextService;
+use App\Services\FaceBiometrics\FaceBiometricException;
 use App\Services\MobileAttendanceIngestionService;
+use App\Services\MobileAttendanceEligibilityService;
 use App\Services\MobileAttendanceValidationException;
 use App\Services\System\ActivityLogger;
 use Illuminate\Database\QueryException;
@@ -25,6 +27,7 @@ final class MobileApiController
     public function __construct(
         private readonly MobileApiService $mobile,
         private readonly MobileAttendanceIngestionService $attendance,
+        private readonly MobileAttendanceEligibilityService $attendanceEligibility,
         private readonly AccountContextService $accountContext,
         private readonly ActivityLogger $activityLogger,
     ) {}
@@ -45,7 +48,8 @@ final class MobileApiController
             return response()->json([
                 'ok' => true,
                 'status' => 'ok',
-                'service' => 'gtechlogs',
+                'service' => 'sfchr',
+                'backend' => 'sfchr',
                 'version' => (string) config('app.version', '1.0.0'),
             ]);
         } catch (Throwable $exception) {
@@ -54,7 +58,8 @@ final class MobileApiController
             return response()->json([
                 'ok' => false,
                 'status' => 'unavailable',
-                'service' => 'gtechlogs',
+                'service' => 'sfchr',
+                'backend' => 'sfchr',
                 'version' => (string) config('app.version', '1.0.0'),
             ], 503);
         }
@@ -115,7 +120,13 @@ final class MobileApiController
             'user' => ['id' => (int) $user->id, 'username' => $user->username],
             'employee' => $employee === null
                 ? null
-                : ['id' => (int) $employee->id, 'ecode' => $employee->ecode],
+                : [
+                    'id' => (int) $employee->id,
+                    'ecode' => $employee->ecode,
+                    'fname' => $employee->fname,
+                    'mname' => $employee->mname,
+                    'lname' => $employee->lname,
+                ],
         ]);
     }
 
@@ -132,17 +143,60 @@ final class MobileApiController
     public function profile(Request $request): JsonResponse
     {
         if ($error = $this->input($request, ['emid'])) return $error;
-        $e = $this->mobile->employee((int) $request->emid);
-        if (!$e) return $this->fail('Employee not found', 404);
-        return $this->ok(['row' => ['emid' => (int) $e->id, 'ecode' => $e->ecode, 'fullName' => $this->mobile->name($e), 'fname' => $e->fname, 'mname' => $e->mname, 'lname' => $e->lname]]);
+        $e = $request->attributes->get('mobile_employee');
+        if (!$e instanceof EmployeeModel) return $this->fail('Employee not found', 404);
+
+        $e->loadMissing(['eminfo.sexDetail', 'eminfo.civilStatus', 'department', 'branchDetail', 'position']);
+        $info = $e->eminfo;
+        $legacyAddress = collect([
+            $info?->street,
+            $info?->barangay,
+            $info?->municipality,
+            $info?->province,
+            $info?->zipcode,
+        ])->map(fn ($part) => trim((string) $part))->filter()->implode(', ');
+
+        return $this->ok(['row' => [
+            'emid' => (int) $e->id,
+            'ecode' => $e->ecode,
+            'fullName' => $this->mobile->name($e),
+            'fname' => $e->fname,
+            'mname' => $e->mname,
+            'lname' => $e->lname,
+            'department' => $e->department?->name,
+            'position' => EmployeeModel::displayPositionValue($e->position?->title, $e->designation),
+            'branch' => $e->branchDetail?->name,
+            'date_hired' => $e->entrydate,
+            'birth_date' => $info?->bdate ?: $e->bday,
+            'age' => $info?->age,
+            'sex' => $info?->sexDetail?->name,
+            'civil_status' => $info?->civilStatus?->name,
+            'citizenship' => $info?->citizenship,
+            'place_of_birth' => $info?->place_of_birth,
+            'religion' => $info?->religion,
+            'contact_number' => $info?->contactno,
+            'personal_email' => $info?->emailadd,
+            'company_email' => $info?->company_email,
+            'current_address' => $info?->current_address ?: $legacyAddress,
+            'permanent_address' => $info?->permanent_address,
+            'spouse_name' => $info?->spousename,
+            'emergency_contact_name' => $info?->contactpemer,
+            'emergency_contact_number' => $info?->contactnoemer,
+            'emergency_contact_relationship' => $info?->emergency_contact_relationship,
+            'emergency_contact_address' => $info?->emergency_contact_address,
+        ]]);
     }
 
     public function location(Request $request): JsonResponse
     {
-        if ($error = $this->input($request, ['emid'])) return $error;
-        $b = $this->mobile->branchForEmployee((int) $request->emid);
+        $employee = $request->attributes->get('mobile_employee');
+        if (! $employee instanceof EmployeeModel) return $this->fail('Mobile employee context is unavailable.', 401);
+        $b = $this->mobile->branchForEmployee((int) $employee->getKey());
         if (!$b?->id) return $this->fail('Assigned branch not found', 404);
-        return $this->ok(['row' => ['emid' => (int) $request->emid, 'headid' => $b->headid, 'branch_id' => $b->id, 'code' => trim((string) $b->code), 'name' => trim((string) $b->name), 'address' => $this->mobile->cleanLocation($b->address), 'lat' => $b->emplat !== null ? (float) $b->emplat : null, 'lng' => $b->emplng !== null ? (float) $b->emplng : null, 'radius_meters' => (float) env('MOBILE_LOCATION_RADIUS_METERS', 100), 'radius_unit' => 'meters']]);
+        $range = $b->geofence_radius !== null ? (float) $b->geofence_radius : null;
+        $unit = strtolower((string) ($b->geofence_unit ?? ''));
+        $radiusMeters = $range === null ? null : $range * ($unit === 'kilometers' ? 1000 : ($unit === 'meters' ? 1 : 0));
+        return $this->ok(['row' => ['emid' => (int) $employee->getKey(), 'headid' => $b->headid, 'branch_id' => $b->id, 'code' => trim((string) $b->code), 'name' => trim((string) $b->name), 'address' => $this->mobile->cleanLocation($b->address), 'lat' => $b->emplat !== null ? (float) $b->emplat : null, 'lng' => $b->emplng !== null ? (float) $b->emplng : null, 'radius' => $range, 'radius_meters' => $radiusMeters, 'radius_unit' => $unit, 'geofence_shape' => $b->geofence_shape, 'geofence_polygon' => is_string($b->geofence_polygon) ? json_decode($b->geofence_polygon, true) : $b->geofence_polygon]]);
     }
 
     public function registerDevice(Request $request): JsonResponse
@@ -151,24 +205,42 @@ final class MobileApiController
         $e = $this->mobile->employee(null, (string) $request->ecode);
         if (!$e) return $this->fail('Employee code not found', 404);
         $device = trim((string) $request->device_id);
-        $owner = DB::table('empdev')->where('device_id', $device)->first();
-        if ($owner && (int) $owner->emid !== (int) $e->id) return $this->fail('This device is already registered to another employee.', 409);
+        // Device metadata is scoped to an employee/device pair. A physical
+        // device may be shared by family or staff accounts, and each employee
+        // may also use several devices.
         DB::table('empdev')->updateOrInsert(['emid' => $e->id, 'device_id' => $device], ['platform' => (string) ($request->platform ?? 'unknown'), 'device_name' => $request->device_name, 'biometric_enabled' => 0, 'biometric_type' => 'unknown', 'registered_at' => now(), 'last_seen_at' => now()]);
         return $this->ok(['emid' => (int) $e->id, 'fname' => $e->fname, 'mname' => $e->mname, 'lname' => $e->lname, 'ecode' => $e->ecode]);
     }
 
     public function checkDevice(Request $request): JsonResponse
     {
-        if (!$request->filled('device_id') && !$request->filled('emid')) return $this->fail('device_id or emid required');
-        $q = DB::table('empdev as d')->join('employee as e', 'e.id', '=', 'd.emid');
-        $row = $q->where('d.emid', (int) $request->emid)
-            ->when($request->filled('device_id'), fn ($query) => $query->where('d.device_id', trim((string) $request->device_id)))
-            ->orderBy('d.id')
-            ->first(['d.*', 'e.fname', 'e.mname', 'e.lname']);
-        if (!$row) return $this->ok(['registered' => false]);
-        DB::table('empdev')->where('emid', $row->emid)->where('device_id', $row->device_id)->update(['last_seen_at' => now()]);
+        // The bearer token already authenticates and scopes this request to
+        // its employee. Device registration is optional metadata, never an
+        // authentication/session requirement.
+        $employee = $request->attributes->get('mobile_employee');
+        if (!$employee instanceof EmployeeModel) return $this->fail('An employee-linked mobile account is required.', 403);
+
+        $deviceId = trim((string) $request->input('device_id', ''));
+        $row = $deviceId === '' ? null : DB::table('empdev')
+            ->where('emid', (int) $employee->getKey())
+            ->where('device_id', $deviceId)
+            ->first();
+        if ($row) DB::table('empdev')->where('id', $row->id)->update(['last_seen_at' => now()]);
+
         $type = strtolower((string) ($row->biometric_type ?? 'unknown'));
-        return $this->ok(['registered' => true, 'emid' => (int) $row->emid, 'device_id' => $row->device_id, 'fname' => $row->fname, 'mname' => $row->mname, 'lname' => $row->lname, 'biometric_enabled' => (int) ($row->biometric_enabled ?? 0), 'biometric_type' => $type, 'security_registered' => (int) ($row->biometric_enabled ?? 0) === 1 || $type === 'lockscreen', 'location_registered' => true]);
+        return $this->ok([
+            'registered' => true,
+            'emid' => (int) $employee->getKey(),
+            'ecode' => (string) $employee->ecode,
+            'device_id' => $deviceId !== '' ? $deviceId : null,
+            'fname' => $employee->fname,
+            'mname' => $employee->mname,
+            'lname' => $employee->lname,
+            'biometric_enabled' => (int) ($row->biometric_enabled ?? 0),
+            'biometric_type' => $type,
+            'security_registered' => (int) ($row->biometric_enabled ?? 0) === 1 || $type === 'lockscreen',
+            'location_registered' => true,
+        ]);
     }
 
     public function deviceBiometrics(Request $request): JsonResponse
@@ -183,16 +255,28 @@ final class MobileApiController
     public function fcm(Request $request): JsonResponse
     {
         if ($error = $this->input($request, ['device_id', 'fcm_token'])) return $error;
-        $r = $this->mobile->resolve($request->all()); if (!$r['emid']) return $this->fail('emid or ecode is required');
-        $device = DB::table('empdev')->where('emid', $r['emid'])->where('device_id', trim((string) $request->device_id));
-        if (!$device->exists()) return $this->fail('Device not registered for this employee', 404);
-        $device->update([
+        $employee = $request->attributes->get('mobile_employee');
+        if (!$employee instanceof EmployeeModel) return $this->fail('An employee-linked mobile account is required.', 403);
+        $identity = ['emid' => (int) $employee->getKey(), 'device_id' => trim((string) $request->device_id)];
+        $device = DB::table('empdev')->where($identity);
+        $values = [
             'fcm_token' => trim((string) $request->fcm_token),
             'fcm_token_updated_at' => now(),
             'fcm_updated_at' => now(),
             'last_seen_at' => now(),
-        ]);
-        return $this->ok(['emid' => $r['emid'], 'device_id' => $request->device_id]);
+        ];
+        if ($device->exists()) {
+            $device->update($values);
+        } else {
+            DB::table('empdev')->insert($identity + $values + [
+                'platform' => in_array((string) $request->platform, ['android', 'ios'], true) ? $request->platform : 'android',
+                'device_name' => $request->device_name,
+                'biometric_enabled' => 0,
+                'biometric_type' => 'unknown',
+                'registered_at' => now(),
+            ]);
+        }
+        return $this->ok(['emid' => (int) $employee->getKey(), 'device_id' => $request->device_id]);
     }
 
     public function removeFcmToken(Request $request): JsonResponse
@@ -214,14 +298,29 @@ final class MobileApiController
     public function attendanceToday(Request $request): JsonResponse { if ($error = $this->input($request, ['dtrdate'])) return $error; $r = $this->resolvedDtr($request); if (!$r['dtrid']) return $this->fail('Employee not found', 404); return $this->ok(['row' => $this->mobile->dtrRow($r['dtrid'], substr((string) $request->dtrdate, 0, 10)), 'resolved_identity' => ['employee_id' => $r['emid'], 'dtr_emid' => $r['dtrid'], 'ecode' => $r['ecode']]]); }
     public function attendanceLatest(Request $request): JsonResponse { $r = $this->resolvedDtr($request); if (!$r['dtrid']) return $this->fail('Employee not found', 404); return $this->ok(['row' => $this->mobile->dtrRow($r['dtrid']), 'resolved_identity' => ['employee_id' => $r['emid'], 'dtr_emid' => $r['dtrid'], 'ecode' => $r['ecode']]]); }
 
+    public function attendanceEligibility(Request $request): JsonResponse
+    {
+        $employee = $request->attributes->get('mobile_employee');
+        if (! $employee instanceof EmployeeModel) {
+            return $this->fail('Mobile employee context is unavailable.', 401);
+        }
+
+        return $this->ok($this->attendanceEligibility->snapshot($employee));
+    }
+
     public function attendanceRecord(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'device_id' => ['required', 'string', 'max:191'],
-            'field' => ['required', 'string', 'in:amin,amout,pmin,pmout,otin,otout'],
+            // New clients send a generic action. The legacy field is accepted
+            // during rollout, but the server ignores its period and resolves
+            // the actual DTR field from the employee schedule.
+            'action' => ['nullable', 'string', 'in:in,out', 'required_without:field'],
+            'field' => ['nullable', 'string', 'in:amin,amout,pmin,pmout', 'required_without:action'],
             'lat' => ['required', 'numeric', 'between:-90,90'],
             'lng' => ['required', 'numeric', 'between:-180,180'],
             'accuracy' => ['nullable', 'numeric', 'between:0,10000'],
+            'verification_id' => ['required', 'string', 'max:128'],
             'idempotency_key' => ['nullable', 'string', 'max:128'],
             'request_id' => ['nullable', 'string', 'max:128'],
         ]);
@@ -229,12 +328,21 @@ final class MobileApiController
         if (! $employee instanceof \App\Models\EmployeeModel) {
             return $this->fail('Mobile employee context is unavailable.', 401);
         }
+        $validated['action'] ??= in_array($validated['field'] ?? null, ['amin', 'pmin'], true)
+            ? 'in'
+            : 'out';
         $request->merge($validated);
 
         try {
             $result = $this->attendance->record($employee, $request);
+        } catch (FaceBiometricException $exception) {
+            return $this->fail($exception->getMessage(), $exception->httpStatus, [
+                'error_code' => $exception->errorCode,
+            ]);
         } catch (MobileAttendanceValidationException $exception) {
-            return $this->fail($exception->getMessage(), 422);
+            return $this->fail($exception->getMessage(), 422, [
+                'error_code' => $exception->errorCode,
+            ]);
         } catch (QueryException $exception) {
             report($exception);
             return $this->fail('Unable to record attendance at this time.', 500);
@@ -248,9 +356,80 @@ final class MobileApiController
 
     public function history(Request $request, bool $mine = true): JsonResponse
     {
-        if ($error = $this->input($request, ['fromDate', 'toDate'])) return $error;
-        $r = $mine ? $this->resolvedDtr($request) : ['dtrid' => null]; if ($mine && !$r['dtrid']) return $this->fail('Employee not found', 404);
-        $q = DB::table('dtrrec as d')->join('employee as e', 'e.dtrid', '=', 'd.emid')->leftJoin('combranch as b', 'b.code', '=', 'd.location')->whereBetween('d.dtrdate', [substr((string) $request->fromDate, 0, 10), substr((string) $request->toDate, 0, 10)]); if ($mine) $q->where('d.emid', $r['dtrid']); $rows = $q->orderByDesc('d.dtrdate')->limit(min((int) ($request->limit ?? 200), 1000))->get(); $out = []; foreach ($rows as $row) foreach (['amin','amout','pmin','pmout','otin','otout'] as $field) if (!empty($row->{$field}) && $row->{$field} !== '00:00:00') $out[] = ['emid' => (int) $row->emid, 'employeeName' => $this->mobile->name($row), 'dtrdate' => substr((string) $row->dtrdate, 0, 10), 'field' => $field, 'time' => $row->{$field}, 'location' => $row->location, 'branch_code' => $row->code ?? null, 'branch_name' => $row->name ?? null, 'branch_address' => $this->mobile->cleanLocation($row->address ?? null)]; return $this->ok(['rows' => $out]);
+        $validated = $request->validate([
+            'fromDate' => ['required', 'date_format:Y-m-d'],
+            'toDate' => ['required', 'date_format:Y-m-d', 'after_or_equal:fromDate'],
+            'limit' => ['nullable', 'integer', 'between:1,1000'],
+            'page' => ['nullable', 'integer', 'between:1,100000'],
+        ]);
+
+        // The token middleware validates and injects the employee identity.
+        // Client-supplied identity values are only accepted when they match it.
+        $identity = $mine ? $this->resolvedDtr($request) : ['dtrid' => null];
+        if ($mine && ! $identity['dtrid']) {
+            return $this->fail('Employee not found', 404);
+        }
+
+        $query = DB::table('dtrrec as d')
+            ->join('employee as e', 'e.dtrid', '=', 'd.emid')
+            ->leftJoin('combranch as b', 'b.code', '=', 'd.location')
+            ->whereBetween('d.dtrdate', [$validated['fromDate'], $validated['toDate']]);
+
+        if ($mine) {
+            $query->where('d.emid', (int) $identity['dtrid']);
+        }
+
+        $limit = (int) ($validated['limit'] ?? 200);
+        $page = (int) ($validated['page'] ?? 1);
+        $totalRecords = (clone $query)->count('d.id');
+        $rows = $query
+            ->orderByDesc('d.dtrdate')
+            ->orderBy('d.id')
+            ->forPage($page, $limit)
+            ->get([
+                'd.id as dtr_record_id', 'd.emid', 'd.dtrdate', 'd.amin', 'd.amout',
+                'd.pmin', 'd.pmout', 'd.otin', 'd.otout', 'd.location',
+                'e.fname', 'e.mname', 'e.lname', 'b.code', 'b.name', 'b.address',
+            ]);
+
+        $out = [];
+        foreach ($rows as $row) {
+            foreach (['amin', 'amout', 'pmin', 'pmout', 'otin', 'otout'] as $field) {
+                if (! empty($row->{$field}) && $row->{$field} !== '00:00:00' && $row->{$field} !== '0') {
+                    $out[] = [
+                        'dtr_record_id' => (int) $row->dtr_record_id,
+                        'emid' => (int) $row->emid,
+                        'employeeName' => $this->mobile->name($row),
+                        'dtrdate' => substr((string) $row->dtrdate, 0, 10),
+                        'field' => $field,
+                        'time' => $row->{$field},
+                        'location' => $row->location,
+                        'branch_code' => $row->code ?? null,
+                        'branch_name' => $row->name ?? null,
+                        'branch_address' => $this->mobile->cleanLocation($row->address ?? null),
+                    ];
+                }
+            }
+        }
+
+        $response = [
+            'rows' => $out,
+            'pagination' => [
+                'page' => $page,
+                'limit' => $limit,
+                'total_records' => $totalRecords,
+                'has_more' => ($page * $limit) < $totalRecords,
+            ],
+        ];
+        if ($mine) {
+            $branchId = isset($identity['employee']->branch)
+                ? (int) $identity['employee']->branch
+                : null;
+            $response['evaluation'] = app(\App\Http\Mobile\Services\EmployeeAttendanceHistoryReadService::class)
+                ->summary((int) $identity['dtrid'], $branchId, $validated['fromDate'], $validated['toDate']);
+        }
+
+        return $this->ok($response);
     }
 
     public function statusToday(Request $request): JsonResponse
@@ -345,7 +524,8 @@ final class MobileApiController
             ]);
 
         if (!$event) return $this->fail('Event not found', 404);
-        if ($request->filled('device_id') && !DB::table('empdev')->where('emid', $r['emid'])->where('device_id', (string) $request->device_id)->exists()) return $this->fail('Device is not registered for this employee.', 403);
+        $authenticatedDeviceId = trim((string) $request->attributes->get('mobile_device_id', ''));
+        if ($request->filled('device_id') && ($authenticatedDeviceId === '' || !hash_equals($authenticatedDeviceId, trim((string) $request->device_id)))) return $this->fail('Attendance device does not match the authenticated session. Sign in again.', 403);
         [$today, $serverTime] = $this->mobile->now();
         if ((string) $event->event_date !== $today) return $this->fail('This event is not available today.', 403, ['event_date' => $event->event_date, 'server_date' => $today]);
         $lat = is_numeric($request->lat) ? (float) $request->lat : null; $lng = is_numeric($request->lng) ? (float) $request->lng : null;

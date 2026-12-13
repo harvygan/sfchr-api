@@ -79,7 +79,7 @@ final class LeaveCreditYearInitializationService
             $assignment = EmployeeLeaveCreditPolicyAssignment::query()
                 ->where('employee_id', $employeeId)->lockForUpdate()->first();
             $setting = LeaveCreditPolicySetting::query()->whereKey(1)->lockForUpdate()->first();
-            $policyIds = collect([$assignment?->policy_id, $setting?->default_policy_id])
+            $policyIds = collect([$assignment?->policy_id, $setting?->default_policy_id, $hint['policy_id']])
                 ->filter()->map(fn ($id): int => (int) $id)->unique()->sort()->values();
             $lockedPolicies = LeaveCreditPolicy::query()
                 ->whereIn('id', $policyIds->all())->orderBy('id')->lockForUpdate()->get()->keyBy('id');
@@ -99,7 +99,7 @@ final class LeaveCreditYearInitializationService
                     throw new LeaveCreditYearInitializationException('already_initialized', 'Leave credits are already initialized for this employee and year.', 409);
                 }
             }
-            $actualPolicyId = $this->resolvedPolicyId($assignment, $setting, $targetYear);
+            $actualPolicyId = $this->resolvedPolicyId($employee, $assignment, $setting, $targetYear);
             if ($actualPolicyId !== $hint['policy_id'] || ($actualPolicyId !== null && $lockedPolicy === null)) {
                 throw $this->stale();
             }
@@ -451,9 +451,7 @@ final class LeaveCreditYearInitializationService
         }
 
         try {
-            $resolved = $assignment !== null || $setting !== null
-                ? $this->resolver->resolveLoaded($assignment, $setting, $targetYear)
-                : $this->resolver->resolve($employee, $targetYear);
+            $resolved = $this->resolver->resolveLoaded($assignment, $setting, $targetYear, $employee);
         } catch (InvalidLeaveCreditPolicyAssignment $exception) {
             $annualUpfront = str_contains($exception->getMessage(), 'strategy');
             return array_merge($base, $this->blocked(
@@ -465,7 +463,7 @@ final class LeaveCreditYearInitializationService
         /** @var LeaveCreditPolicy|null $policy */
         $policy = $resolved['policy'];
         if ($policy === null) {
-            return array_merge($base, $this->blocked('no_policy', 'Assign an employee override or configure a company default before initialization.'));
+            return array_merge($base, $this->blocked('no_policy', 'Assign an employee override or activate a policy for this Department Category, or configure an applicable company default.'));
         }
         try {
             $effectivityMonth = $this->effectivityMonth($policy, $employee, $targetYear);
@@ -473,7 +471,7 @@ final class LeaveCreditYearInitializationService
         } catch (LeaveCreditYearInitializationException $exception) {
             return array_merge($base, $this->blocked($exception->category, $exception->getMessage()), [
                 'resolution_source' => $resolved['source'],
-                'resolution_source_label' => $this->sourceLabel($resolved['source']),
+                'resolution_source_label' => $this->sourceLabel($resolved['source'], $employee),
                 'policy' => $this->policyPresentation($policy),
             ]);
         }
@@ -581,7 +579,7 @@ final class LeaveCreditYearInitializationService
                 ? 'An existing legacy credit row will be completed under the current applicable policy; historical leave consumption will be reconciled.'
                 : null,
             'resolution_source' => $resolved['source'],
-            'resolution_source_label' => $this->sourceLabel($resolved['source']),
+            'resolution_source_label' => $this->sourceLabel($resolved['source'], $employee),
             'policy' => $this->policyPresentation($policy),
             'accrual_method' => $policy->accrual_method,
             'vl_credit_amount' => $vlRate,
@@ -881,15 +879,20 @@ final class LeaveCreditYearInitializationService
     /** @return array{policy_id: ?int, assignment_id: ?int} */
     private function resolutionHint(int $employeeId, int $year): array
     {
+        $employee = EmployeeModel::query()->find($employeeId);
+        if ($employee === null) return ['policy_id' => null, 'assignment_id' => null];
         $assignment = EmployeeLeaveCreditPolicyAssignment::query()->where('employee_id', $employeeId)->first();
-        $setting = LeaveCreditPolicySetting::query()->find(1);
-        return ['policy_id' => $this->resolvedPolicyId($assignment, $setting, $year), 'assignment_id' => $assignment?->id];
+        $setting = LeaveCreditPolicySetting::query()->with('defaultPolicy')->find(1);
+        return ['policy_id' => $this->resolvedPolicyId($employee, $assignment, $setting, $year), 'assignment_id' => $assignment?->id];
     }
 
-    private function resolvedPolicyId(?EmployeeLeaveCreditPolicyAssignment $assignment, ?LeaveCreditPolicySetting $setting, int $year): ?int
+    private function resolvedPolicyId(EmployeeModel $employee, ?EmployeeLeaveCreditPolicyAssignment $assignment, ?LeaveCreditPolicySetting $setting, int $year): ?int
     {
         if ($assignment !== null && $year >= (int) $assignment->effective_from_year) return (int) $assignment->policy_id;
-        return $setting?->default_policy_id === null ? null : (int) $setting->default_policy_id;
+        $categoryId = $this->resolver->categoryPolicyId($employee);
+        if ($categoryId !== null) return $categoryId;
+        if ($setting?->defaultPolicy === null || ! $this->resolver->appliesTo($setting->defaultPolicy, $employee)) return null;
+        return (int) $setting->default_policy_id;
     }
 
     private function lockBalanceInputs(EmployeeModel $employee, int $targetYear): void
@@ -1537,9 +1540,17 @@ final class LeaveCreditYearInitializationService
         return str_replace(["\r", "\n"], ' ', trim((string) ($value ?? '')));
     }
 
-    private function sourceLabel(string $source): string
+    private function sourceLabel(string $source, ?EmployeeModel $employee = null): string
     {
-        return $source === 'employee_override' ? 'Employee Override' : 'Company Default';
+        return match ($source) {
+            'employee_override' => 'Employee Override',
+            'department_category' => match ((string) ($employee?->department?->category ?? '')) {
+                LeaveCreditPolicy::CATEGORY_ACADEMIC => 'Academic Default',
+                LeaveCreditPolicy::CATEGORY_NON_ACADEMIC => 'Non-Academic Default',
+                default => 'Department Category',
+            },
+            default => 'Fallback Default',
+        };
     }
 
     private function effectivityLabel(string $basis): string

@@ -16,6 +16,7 @@ class CompanyLoanRequest extends Model
 
     protected $fillable = [
         'employee_id',
+        'branch_id_at_filing',
         'requested_amount',
         'requested_term_months',
         'purpose',
@@ -61,6 +62,7 @@ class CompanyLoanRequest extends Model
 
     protected $casts = [
         'employee_id' => 'integer',
+        'branch_id_at_filing' => 'integer',
         'requested_amount' => 'decimal:2',
         'requested_term_months' => 'integer',
         'authorized_for_deduction' => 'boolean',
@@ -90,6 +92,11 @@ class CompanyLoanRequest extends Model
     public function employee()
     {
         return $this->belongsTo(EmployeeModel::class, 'employee_id', 'id');
+    }
+
+    public function branchAtFiling()
+    {
+        return $this->belongsTo(ComBranch::class, 'branch_id_at_filing', 'id');
     }
 
     public function deduction()

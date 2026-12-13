@@ -31,6 +31,10 @@ class ComBranch extends Model
         'headid',
         'emplat',
         'emplng',
+        'geofence_radius',
+        'geofence_unit',
+        'geofence_shape',
+        'geofence_polygon',
         'account_filter_enabled',
     ];
 
@@ -38,6 +42,8 @@ class ComBranch extends Model
         'id' => 'integer',
         'headid' => 'integer',
         'account_filter_enabled' => 'boolean',
+        'geofence_radius' => 'decimal:3',
+        'geofence_polygon' => 'array',
     ];
 
     public function head()
@@ -159,6 +165,11 @@ class ComBranch extends Model
     public function travelPassPrintSetting()
     {
         return $this->hasOne(TravelPassPrintSetting::class, 'branch_id', 'id');
+    }
+
+    public function branding()
+    {
+        return $this->hasOne(BranchBranding::class, 'branch_id', 'id');
     }
 
     public function payReleases()

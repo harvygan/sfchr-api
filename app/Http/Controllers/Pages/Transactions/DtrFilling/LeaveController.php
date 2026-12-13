@@ -16,6 +16,7 @@ use App\Services\Leave\LeaveCreditBalanceService;
 use App\Services\Leave\LeaveDtrEffectService;
 use App\Services\Leave\LeaveDurationService;
 use App\Services\Leave\LeaveFundingProposalService;
+use App\Services\Leave\LeavePaidPlacementService;
 use App\Services\Leave\LeaveCreditReconciliationService;
 use App\Services\Leave\LeaveScheduleReviewService;
 use App\Services\LeavePrintService;
@@ -36,6 +37,7 @@ class LeaveController extends Controller
         private readonly LeavePrintService $printService,
         private readonly LeaveCreditBalanceService $leaveCreditBalanceService,
         private readonly LeaveFundingProposalService $leaveFundingProposalService,
+        private readonly LeavePaidPlacementService $leavePaidPlacementService,
         private readonly LeaveDtrEffectService $leaveDtrEffectService,
         private readonly LeaveScheduleReviewService $leaveScheduleReviewService
     ) {
@@ -370,6 +372,21 @@ class LeaveController extends Controller
             } else {
                 $this->assertFinalLeaveCreditAvailability($lockedLeave, $balance);
             }
+
+            $placementFunding = $finalFunding ?? [
+                'paid_total' => $approvedWithPay,
+                'unpaid' => $approvedWithoutPay,
+                'other' => $approvedOthers,
+                'total' => (float) $lockedLeave->noworkday,
+            ];
+            $this->leavePaidPlacementService->approveFinal(
+                $lockedLeave,
+                $placementFunding,
+                (int) $fundingSummary['requested_version'],
+                (int) $fundingSummary['final_version'] + 1,
+                auth()->id() ? (int) auth()->id() : null,
+                (int) $employee->id,
+            );
 
             $lockedLeave->update([
                 'appday'     => $hasNormalizedFunding ? $finalFunding['paid_total'] : $approvedWithPay,

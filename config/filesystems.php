@@ -47,6 +47,20 @@ return [
             'report' => false,
         ],
 
+        // The API and SFCHR web app run as separate projects locally, while
+        // announcement uploads are stored by SFCHR. Override this path in
+        // deployments where the two apps do not share the standard sibling
+        // directory layout.
+        'sfchr_source_public' => [
+            'driver' => 'local',
+            'root' => env(
+                'SFCHR_PUBLIC_STORAGE_ROOT',
+                dirname(base_path()) . DIRECTORY_SEPARATOR . 'SFCHR' . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'public',
+            ),
+            'throw' => false,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

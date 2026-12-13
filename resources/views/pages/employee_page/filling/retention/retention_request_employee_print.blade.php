@@ -6,7 +6,7 @@
     <link rel="stylesheet" href="{{ asset('css/print/retention-request-form.css') }}?v={{ filemtime(public_path('css/print/retention-request-form.css')) }}">
 </head>
 <body>
-    @unless(request()->boolean('preview'))
+    @unless(($pdf_mode ?? false) || request()->boolean('preview'))
         <div class="rrf-toolbar">
             <button type="button" onclick="window.close()">Close</button>
             <button type="button" onclick="window.print()">Print</button>
@@ -15,8 +15,8 @@
     <main class="rrf-sheet">
         <section class="rrf-form">
             <header class="rrf-header">
-                @if($settings->show_logo && $logo_exists)
-                    <img class="rrf-logo" src="{{ asset('images/company-logo/dgi logo.png') }}" alt="Company Logo">
+                @if($settings->show_logo && $logo_exists && !empty($logo_data_uri))
+                    <img class="rrf-logo" src="{{ $logo_data_uri }}" alt="Company Logo">
                 @endif
                 <div>
                     <div class="rrf-company-name">{{ $company['name'] }}</div>
@@ -55,7 +55,10 @@
 
             <section class="rrf-signatures">
                 <div>
-                    <h2>APPROVED BY:</h2>
+                    <h2>{{ $retention['approval_heading'] ?? 'APPROVED BY:' }}</h2>
+                    @if(!empty($retention['approval_status_label']))
+                        <div style="font-size:8pt;font-weight:600;text-align:center;margin:0 0 3px;">{{ $retention['approval_status_label'] }}</div>
+                    @endif
                     <div class="rrf-signature-block">
                         <strong>{{ $signatories['approved_by'] }}</strong>
                         @if($settings->show_signature_lines)<div class="rrf-line"></div>@endif

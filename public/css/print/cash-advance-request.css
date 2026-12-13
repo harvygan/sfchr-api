@@ -69,12 +69,18 @@ body {
 
 .vale-details {
     display: grid;
-    grid-template-columns: 1.16fr .84fr;
-    gap: 9px 24px;
+    grid-template-columns: 1fr;
+    gap: 9px;
     font-size: 14px;
 }
 
-.vale-details div,
+.vale-detail-row {
+    display: grid;
+    grid-template-columns: 1.16fr .84fr;
+    gap: 24px;
+}
+
+.vale-detail-field,
 .vale-employee-signature {
     display: grid;
     grid-template-columns: max-content 1fr;

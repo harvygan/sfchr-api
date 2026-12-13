@@ -6,7 +6,7 @@
     <link rel="stylesheet" href="{{ asset('css/print/retention-withdrawal-form.css') }}">
 </head>
 <body>
-    @unless(request()->boolean('preview'))
+    @unless(($pdf_mode ?? false) || request()->boolean('preview'))
         <div class="withdrawal-toolbar">
             <button type="button" onclick="window.close()">Close</button>
             <button type="button" onclick="window.print()">Print Retention Withdrawal Form</button>
@@ -15,8 +15,8 @@
     <main class="withdrawal-page">
         <section class="withdrawal-form">
             <header class="withdrawal-header">
-                @if($settings->show_logo && $logo_exists)
-                    <img src="{{ asset('images/company-logo/dgi logo.png') }}" alt="Company Logo">
+                @if($settings->show_logo && $logo_exists && !empty($logo_data_uri))
+                    <img src="{{ $logo_data_uri }}" alt="Company Logo">
                 @endif
                 <div>
                     <h1>{{ $company['name'] }}</h1>
@@ -46,7 +46,7 @@
             <div class="employee-signature"><label>EMPLOYEE SIGNATURE:</label><span></span></div>
             <section class="withdrawal-signatories">
                 <div><h3>VERIFIED BY:</h3><strong>{{ $verified_by }}</strong><span></span><p>HR/PAYROLL-TEAM LEAD</p><p>Signature Over Printed Name</p></div>
-                <div><h3>APPROVED BY:</h3><strong>{{ $operations_manager }}</strong><span></span><p>{{ $operations_manager_position }}</p><p>Signature Over Printed Name</p></div>
+                <div><h3>{{ $approval_heading ?? 'APPROVED BY:' }}</h3>@if(!empty($approval_status_label))<small style="display:block;font-size:8pt;font-weight:600;margin:2px 0;">{{ $approval_status_label }}</small>@endif<strong>{{ $operations_manager }}</strong><span></span><p>{{ $operations_manager_position }}</p><p>Signature Over Printed Name</p></div>
                 <div><h3>NOTED BY:</h3><strong>{{ $noted_by }}</strong><span></span><p>PRESIDENT/VICE PRESIDENT</p><p>Signature Over Printed Name</p></div>
             </section>
             @if($settings->footer_notes)<footer>{{ $settings->footer_notes }}</footer>@endif

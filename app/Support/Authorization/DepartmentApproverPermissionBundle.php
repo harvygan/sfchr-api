@@ -7,6 +7,7 @@ final class DepartmentApproverPermissionBundle
     public const WORKFLOWS = [
         'leave' => ['employee approval leave', 'view approval leave'],
         'official_business' => ['employee approval official business', 'view approval official business'],
+        'locator_slip' => ['employee approval locator slip', 'view approval locator slip'],
         'travel_pass' => ['employee travel pass approvals approve', 'employee travel pass approvals view'],
         'travel_order' => ['employee approval travel order', 'view approval travel order'],
         'overtime_request' => ['employee approval overtime request', 'view approval overtime request'],
@@ -26,6 +27,8 @@ final class DepartmentApproverPermissionBundle
     public const DERIVED_ACTION_ABILITIES = [
         'employee approval overtime claim',
         'employee travel pass approvals reject',
+        'employee locator slip approvals approve',
+        'employee locator slip approvals reject',
         'operations manager retention approvals reject',
         'operations manager retention withdrawal approvals reject',
         'operations manager retention stop approvals view',

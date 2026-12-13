@@ -13,6 +13,7 @@ use App\Models\GovernmentLoanType;
 // use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 final class GovernmentLoanFilingService
@@ -32,6 +33,8 @@ final class GovernmentLoanFilingService
             throw ValidationException::withMessages(['government_loan_type_id' => 'The selected loan type is inactive or does not belong to the agency.']);
         }
         $applicationDate = $data['application_date'];
+        $employee->loadMissing('branchDetail');
+        $branchIdAtFiling = $employee->branchDetail?->getKey();
 
         /*
          * Legacy department-approval filing flow intentionally disabled.
@@ -60,8 +63,8 @@ final class GovernmentLoanFilingService
          * });
          */
 
-        return DB::transaction(function () use ($employee, $agency, $type, $data, $attachment, $actorUserId, $applicationDate) {
-            $loan = GovernmentLoan::query()->create([
+        return DB::transaction(function () use ($employee, $branchIdAtFiling, $agency, $type, $data, $attachment, $actorUserId, $applicationDate) {
+            $loanAttributes = [
                 'employee_id' => $employee->id, 'government_loan_agency_id' => $agency->id, 'government_loan_type_id' => $type->id,
                 'application_reference' => null, 'application_date' => $applicationDate,
                 'requested_principal' => $data['requested_principal'], 'employee_remarks' => null,
@@ -70,7 +73,13 @@ final class GovernmentLoanFilingService
                 'department_approver_source' => null, 'department_approved_at' => null,
                 'employee_name_snapshot' => $employee->full_name,
                 'department_snapshot' => $employee->department?->name,
-            ]);
+            ];
+            if (Schema::hasColumn('government_loans', 'branch_id_at_filing')) {
+                $loanAttributes['branch_id_at_filing'] = $branchIdAtFiling === null
+                    ? null
+                    : (int) $branchIdAtFiling;
+            }
+            $loan = GovernmentLoan::query()->create($loanAttributes);
             if ($attachment) { $this->attachments->store($loan, $attachment, 'employee_application', $actorUserId); }
             return $loan->load(['agency', 'loanType', 'departmentApprover', 'attachments']);
         });

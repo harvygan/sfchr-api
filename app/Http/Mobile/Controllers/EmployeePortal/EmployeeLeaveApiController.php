@@ -23,9 +23,8 @@ use Throwable;
 /**
  * Employee-owned Leave read adapter.
  *
- * The controller relies on attributes installed by mobile.auth and also
- * applies the employee permission/restriction policy directly so internal
- * invocation cannot skip the authorization boundary.
+ * The controller relies on attributes installed by mobile.auth and applies
+ * the same Leave permission and employee-link checks as the SFCHR web page.
  */
 class EmployeeLeaveApiController
 {
@@ -123,7 +122,6 @@ class EmployeeLeaveApiController
             // Keep both predicates in the database query; never load by ID
             // first and check ownership afterward.
             $leave = $this->leaveQuery()
-                ->select(self::LEAVE_COLUMNS)
                 ->where('id', $id)
                 ->where('emid', $employee->getKey())
                 ->first();
@@ -132,16 +130,94 @@ class EmployeeLeaveApiController
                 return $this->jsonResponder->error('', 404);
             }
 
-            return $this->jsonResponder->success(
+            // Reuse the SFCHR employee details action for authoritative
+            // funding, status, schedule, and approver projections.
+            $user = $this->contextResolver->requireUser($request);
+            $guard = \Illuminate\Support\Facades\Auth::guard();
+            $previousUser = $guard->user();
+            $previousResolver = $request->getUserResolver();
+            $guard->setUser($user);
+            $request->setUserResolver(static fn () => $user);
+            try {
+                $source = app(\App\Http\Controllers\Employee_Pages\EmployeeLeaveController::class)->details($leave);
+            } finally {
+                $request->setUserResolver($previousResolver);
+                if ($previousUser) $guard->setUser($previousUser);
+                elseif (method_exists($guard, 'forgetUser')) $guard->forgetUser();
+            }
+            if (! $source instanceof \Illuminate\Http\JsonResponse || $source->getStatusCode() >= 300) {
+                return $this->jsonResponder->error('', $source instanceof Response ? $source->getStatusCode() : 503);
+            }
+
+            $sourceData = $source->getData(true)['data'] ?? [];
+            if (! is_array($sourceData)) return $this->jsonResponder->error('', 503);
+            $apprec = (int) ($leave->apprec ?? 0);
+            $hrrev = (int) ($leave->hrrev ?? 0);
+            $departmentApprover = trim((string) ($sourceData['department_approver'] ?? ''));
+            $hrApprover = trim((string) ($sourceData['hr_approver'] ?? ''));
+            $approvalPath = [
+                [
+                    'label' => 'Department Approver',
+                    'approver' => $departmentApprover !== '' ? $departmentApprover : null,
+                    'state' => $apprec === 1 ? 'completed' : ($apprec === 2 ? 'rejected' : 'current'),
+                ],
+                [
+                    'label' => 'HR/Payroll',
+                    'approver' => $hrApprover !== '' ? $hrApprover : null,
+                    'state' => $hrrev === 1
+                        ? 'completed'
+                        : ($hrrev === 2
+                            ? 'rejected'
+                            : ($apprec === 2 ? 'skipped' : ($apprec === 1 ? 'current' : 'upcoming'))),
+                ],
+            ];
+            $approvalHistory = [];
+            if (in_array($apprec, [1, 2], true)) {
+                $approvalHistory[] = [
+                    'stage' => 'Department Approver',
+                    'action' => $apprec === 1 ? 'Reviewed' : 'Rejected',
+                    'actor_name' => $departmentApprover !== '' ? $departmentApprover : null,
+                    'acted_at_display' => null,
+                ];
+            }
+            if (in_array($hrrev, [1, 2], true)) {
+                $approvalHistory[] = [
+                    'stage' => 'HR/Payroll',
+                    'action' => $hrrev === 1 ? 'Approved' : 'Rejected',
+                    'actor_name' => $hrApprover !== '' ? $hrApprover : null,
+                    'acted_at_display' => null,
+                ];
+            }
+
+            return $this->jsonResponder->success(array_merge(
                 $this->presenter->present($leave),
-            );
+                [
+                    'leave_type' => $sourceData['leave_type'] ?? null,
+                    'leave_type_other' => $sourceData['leave_type_other'] ?? null,
+                    'status' => $sourceData['status'] ?? null,
+                    'status_code' => $sourceData['status_code'] ?? null,
+                    'approval_status' => $sourceData['approval_status'] ?? null,
+                    'inclusive_from' => $sourceData['inclusive_from'] ?? null,
+                    'inclusive_to' => $sourceData['inclusive_to'] ?? null,
+                    'number_of_working_days' => $sourceData['number_of_working_days'] ?? null,
+                    'duration_label' => $sourceData['duration_label'] ?? null,
+                    'purpose' => $sourceData['purpose'] ?? null,
+                    'funding' => $sourceData['primary_funding'] ?? $sourceData['funding_display']['requested'] ?? [],
+                    'funding_display' => $sourceData['funding_display'] ?? [],
+                    'approval_path' => $approvalPath,
+                    'approval_history' => $approvalHistory,
+                    'documents' => [],
+                    'approval_history_message' => $approvalHistory === [] ? 'Awaiting first review' : null,
+                    'documents_message' => 'None submitted',
+                ],
+            ));
         } catch (Throwable) {
             return $this->jsonResponder->error('', 500);
         }
     }
 
     /**
-     * Return only the employee-facing status already shown by the HRMIS
+     * Return only the employee-facing status already shown by the SFCHR
      * employee Leave page. The base History DTO remains unchanged.
      * GET /api/me/leave/statuses?ids=12,13
      */
@@ -199,7 +275,7 @@ class EmployeeLeaveApiController
 
     /**
      * Return the current employee-visible status and the approver display
-     * names already included by the HRMIS employee Leave Details action.
+     * names already included by the SFCHR employee Leave Details action.
      * GET /api/me/leave/{id}/status
      */
     public function statusDetail(Request $request, int $id): Response
@@ -243,18 +319,11 @@ class EmployeeLeaveApiController
         }
     }
 
-    /**
-     * Return the B2-bound employee only after the fixed server-side permission
-     * and standard restriction policy pass.
-     */
+    /** Return the employee linked to the authenticated token after SFCHR policy and Leave permission checks. */
     private function authorizedEmployee(Request $request): EmployeeModel|Response
     {
         try {
-            $this->accessPolicy->assertEmployeeAccess(
-                $request,
-                self::READ_PERMISSION,
-            );
-
+            $this->accessPolicy->assertEmployeeAccess($request, self::READ_PERMISSION);
             return $this->contextResolver->requireEmployee($request);
         } catch (AuthenticationException) {
             return $this->jsonResponder->error('', 401);

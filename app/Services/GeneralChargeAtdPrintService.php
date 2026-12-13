@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\EmployeeChargeAuthorizationRequest;
 use App\Models\EmployeeModel;
+use App\Models\RetentionPrintSetting;
 use Carbon\Carbon;
 
 final class GeneralChargeAtdPrintService
@@ -15,6 +16,17 @@ final class GeneralChargeAtdPrintService
     /** Build the canonical Retention ATD view payload with Account Charge values. */
     public function build(EmployeeChargeAuthorizationRequest $request): array
     {
+        return $this->buildWithSettings($request, $this->retentionPrintService->settings());
+    }
+
+    /** Build the same printable document without creating default settings rows. */
+    public function buildForPdfDownload(EmployeeChargeAuthorizationRequest $request): array
+    {
+        return $this->buildWithSettings($request, $this->retentionPrintService->settingsForPdfDownload());
+    }
+
+    private function buildWithSettings(EmployeeChargeAuthorizationRequest $request, RetentionPrintSetting $settings): array
+    {
         $request->loadMissing([
             'employee.department',
             'employee.position',
@@ -23,7 +35,6 @@ final class GeneralChargeAtdPrintService
             'accountCharge.schedules',
         ]);
 
-        $settings = $this->retentionPrintService->settings();
         $terms = is_array($request->frozen_terms) ? $request->frozen_terms : [];
         $schedule = $request->accountCharge?->schedules
             ?->sortBy('installment_sequence')
@@ -67,8 +78,8 @@ final class GeneralChargeAtdPrintService
         return [
             'request' => $request,
             'settings' => $settings,
-            'logo_path' => public_path('images/company-logo/dgi logo.png'),
-            'logo_exists' => file_exists(public_path('images/company-logo/dgi logo.png')),
+            'logo_path' => public_path('images/company-logo/sfclogo.png'),
+            'logo_exists' => file_exists(public_path('images/company-logo/sfclogo.png')),
             'reference_no' => $request->reference_no,
             'print_date' => now()->format('F d, Y'),
             'company' => [

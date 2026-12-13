@@ -8,4 +8,8 @@ use RuntimeException;
 
 final class MobileAttendanceValidationException extends RuntimeException
 {
+    public function __construct(string $message, public readonly string $errorCode = 'attendance_invalid')
+    {
+        parent::__construct($message);
+    }
 }

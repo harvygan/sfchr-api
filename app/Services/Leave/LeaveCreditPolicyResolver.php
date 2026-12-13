@@ -17,7 +17,8 @@ final class LeaveCreditPolicyResolver
     /** @return array{source: string, policy: ?LeaveCreditPolicy, assignment: ?EmployeeLeaveCreditPolicyAssignment} */
     public function resolve(EmployeeModel|int $employee, int $targetYear): array
     {
-        $employeeId = $employee instanceof EmployeeModel ? (int) $employee->getKey() : $employee;
+        $employeeModel = $employee instanceof EmployeeModel ? $employee : EmployeeModel::query()->findOrFail($employee);
+        $employeeId = (int) $employeeModel->getKey();
         $assignment = EmployeeLeaveCreditPolicyAssignment::query()
             ->with('policy')
             ->where('employee_id', $employeeId)
@@ -25,7 +26,7 @@ final class LeaveCreditPolicyResolver
 
         $setting = LeaveCreditPolicySetting::query()->with('defaultPolicy')->find(1);
 
-        return $this->resolveLoaded($assignment, $setting, $targetYear);
+        return $this->resolveLoaded($assignment, $setting, $targetYear, $employeeModel);
     }
 
     /**
@@ -37,7 +38,8 @@ final class LeaveCreditPolicyResolver
     public function resolveLoaded(
         ?EmployeeLeaveCreditPolicyAssignment $assignment,
         ?LeaveCreditPolicySetting $setting,
-        int $targetYear
+        int $targetYear,
+        ?EmployeeModel $employee = null
     ): array {
         if ($assignment !== null && $targetYear >= $assignment->effective_from_year) {
             $this->assertOperationalPolicy($assignment->policy, 'employee override');
@@ -45,13 +47,52 @@ final class LeaveCreditPolicyResolver
             return ['source' => 'employee_override', 'policy' => $this->policyForYear($assignment->policy, $targetYear), 'assignment' => $assignment];
         }
 
+        if ($employee !== null && $categoryPolicy = $this->categoryPolicy($employee)) {
+            $this->assertOperationalPolicy($categoryPolicy, 'department category');
+            return ['source' => 'department_category', 'policy' => $this->policyForYear($categoryPolicy, $targetYear), 'assignment' => $assignment];
+        }
+
         if ($setting?->default_policy_id !== null) {
             $this->assertOperationalPolicy($setting->defaultPolicy, 'company default');
+
+            if ($employee !== null && ! $this->appliesTo($setting->defaultPolicy, $employee)) {
+                return ['source' => 'none', 'policy' => null, 'assignment' => $assignment];
+            }
 
             return ['source' => 'company_default', 'policy' => $this->policyForYear($setting->defaultPolicy, $targetYear), 'assignment' => $assignment];
         }
 
         return ['source' => 'none', 'policy' => null, 'assignment' => $assignment];
+    }
+
+    public function categoryPolicyId(EmployeeModel $employee): ?int
+    {
+        return $this->categoryPolicy($employee)?->id;
+    }
+
+    public function appliesTo(LeaveCreditPolicy $policy, EmployeeModel $employee): bool
+    {
+        $category = (string) ($employee->department?->category ?? '');
+        $applicability = (string) ($policy->department_category ?: LeaveCreditPolicy::CATEGORY_BOTH);
+
+        return $applicability === LeaveCreditPolicy::CATEGORY_BOTH || $applicability === $category;
+    }
+
+    private function categoryPolicy(EmployeeModel $employee): ?LeaveCreditPolicy
+    {
+        $category = (string) ($employee->department?->category ?? '');
+        if (! in_array($category, [LeaveCreditPolicy::CATEGORY_ACADEMIC, LeaveCreditPolicy::CATEGORY_NON_ACADEMIC], true)
+            || ! Schema::hasColumn('leave_credit_policies', 'department_category')) {
+            return null;
+        }
+
+        $policies = LeaveCreditPolicy::query()->where('department_category', $category)
+            ->where('is_active', true)->orderBy('id')->limit(2)->get();
+        if ($policies->count() > 1) {
+            throw new InvalidLeaveCreditPolicyAssignment("More than one active {$category} leave-credit policy exists. Deactivate the extra policy before initialization.");
+        }
+
+        return $policies->first();
     }
 
     private function assertOperationalPolicy(?LeaveCreditPolicy $policy, string $source): void

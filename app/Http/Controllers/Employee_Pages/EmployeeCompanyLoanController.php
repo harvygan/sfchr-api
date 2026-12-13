@@ -19,6 +19,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -109,10 +110,12 @@ final class EmployeeCompanyLoanController extends Controller
         }
 
         $gateStatus = CompanyLoanRequest::FILING_GATE_ACTIONABLE;
+        $employee->loadMissing('branchDetail');
+        $branchIdAtFiling = $employee->branchDetail?->getKey();
         $storedPath = null;
 
         try {
-            $loan = DB::transaction(function () use ($employee, $validated, $reason, $resolution, $gateStatus, &$storedPath): CompanyLoanRequest {
+            $loan = DB::transaction(function () use ($employee, $branchIdAtFiling, $validated, $reason, $resolution, $gateStatus, &$storedPath): CompanyLoanRequest {
                 $loan = CompanyLoanRequest::query()->create([
                     'employee_id' => (int) $employee->id,
                     'requested_amount' => round((float) $validated['requested_amount'], 2),
@@ -134,13 +137,19 @@ final class EmployeeCompanyLoanController extends Controller
 
                 $file = $this->attachmentService->store($loan, $validated['company_loan_letter']);
                 $storedPath = $file['path'];
-                $loan->forceFill([
+                $loanAttributes = [
                     'company_loan_letter_path' => $file['path'],
                     'company_loan_letter_original_name' => $file['original_name'],
                     'company_loan_letter_mime_type' => $file['mime_type'],
                     'company_loan_letter_size_bytes' => $file['size_bytes'],
                     'company_loan_letter_checksum_sha256' => $file['checksum_sha256'],
-                ])->save();
+                ];
+                if (Schema::hasColumn('company_loan_requests', 'branch_id_at_filing')) {
+                    $loanAttributes['branch_id_at_filing'] = $branchIdAtFiling === null
+                        ? null
+                        : (int) $branchIdAtFiling;
+                }
+                $loan->forceFill($loanAttributes)->save();
 
                 $message = 'Submitted Company Loan request to the department approver.';
                 $this->historyService->write($loan, 'submitted', $message, null, $loan->toArray(), Auth::id());

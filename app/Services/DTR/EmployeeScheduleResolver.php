@@ -12,6 +12,16 @@ use Illuminate\Support\Facades\Schema;
 
 class EmployeeScheduleResolver
 {
+    private const DEFAULT_WEEKLY_TIMES = [
+        'am_in' => '08:00:00',
+        'am_out' => '12:00:00',
+        'pm_in' => '13:00:00',
+        'pm_out' => '17:00:00',
+    ];
+
+    /** @var array<int, bool> */
+    private array $weeklyScheduleHistory = [];
+
     public function resolve(EmployeeModel $employee, string $date): array
     {
         $day = CarbonImmutable::parse($date);
@@ -52,6 +62,15 @@ class EmployeeScheduleResolver
             ->first(fn (EmSched $schedule): bool => (int) $schedule->sday === $day->isoWeekday());
 
         if (! $row) {
+            if (! $this->hasWeeklyScheduleHistory($employee)) {
+                // Match SFCHR's DTR schedule editor defaults only for an
+                // employee who has never had weekly schedule rows saved.
+                return $this->normalize(array_merge([
+                    'source' => 'weekly',
+                    'day_type' => 'work',
+                ], self::DEFAULT_WEEKLY_TIMES));
+            }
+
             return $this->normalize(['source' => 'weekly', 'day_type' => 'rest']);
         }
 
@@ -74,6 +93,18 @@ class EmployeeScheduleResolver
         $day = CarbonImmutable::parse($date);
 
         return self::scheduleForDate($employee, $day) !== null;
+    }
+
+    private function hasWeeklyScheduleHistory(EmployeeModel $employee): bool
+    {
+        $employeeId = (int) $employee->id;
+        if (! array_key_exists($employeeId, $this->weeklyScheduleHistory)) {
+            $this->weeklyScheduleHistory[$employeeId] = EmSched::query()
+                ->where('emid', $employeeId)
+                ->exists();
+        }
+
+        return $this->weeklyScheduleHistory[$employeeId];
     }
 
     private static function scheduleForDate(EmployeeModel $employee, CarbonImmutable $date): ?EmSched

@@ -24,7 +24,11 @@ final class EmployeeLeaveStatusProjection
     /** @return array{id:int,availability:'known'|'unknown',status:?string} */
     public function mobileProjection(LeaveFile $leave): array
     {
-        $status = $this->knownLabel($leave);
+        $legacyStatus = $this->knownLabel($leave);
+        $effective = $legacyStatus === null
+            ? null
+            : app(LeaveEffectiveStatusResolver::class)->resolve($leave);
+        $status = $effective['status_label'] ?? null;
 
         return [
             'id' => (int) $leave->getKey(),

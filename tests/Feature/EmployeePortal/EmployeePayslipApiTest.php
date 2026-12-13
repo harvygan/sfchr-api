@@ -238,7 +238,7 @@ final class EmployeePayslipApiTest extends TestCase
             'run' => $runs[0]['key'],
         ]))->getData(true);
 
-        self::assertSame(['employee', 'period', 'summary', 'earnings', 'deductions'], array_keys($webDetail));
+        self::assertSame(['employee', 'period', 'summary', 'earnings', 'deductions', 'utility_breakdown'], array_keys($webDetail));
         self::assertSame('Synthetic  Employee', $webDetail['employee']['name']);
         self::assertSame('15th of the Month', $webDetail['period']['title']);
         self::assertSame($expectedPeriod, $webDetail['period']);
@@ -282,6 +282,13 @@ final class EmployeePayslipApiTest extends TestCase
         self::assertNumericJsonAmount(12.0, $webDetail['deductions'][0]['employer_amount']);
         self::assertSame(4, $webDetail['deductions'][0]['paytype']);
         self::assertSame(22, $webDetail['deductions'][0]['payid']);
+        self::assertSame(['Regular Days', 'Allowances'], array_column($webDetail['utility_breakdown']['earnings'], 'label'));
+        self::assertSame(['Gross Pay', 'Gross Pay'], array_column($webDetail['utility_breakdown']['earnings'], 'category'));
+        self::assertNumericJsonAmount(1200.0, $webDetail['utility_breakdown']['earnings'][0]['amount']);
+        self::assertNumericJsonAmount(100.0, $webDetail['utility_breakdown']['earnings'][1]['amount']);
+        self::assertSame(['Other Charges'], array_column($webDetail['utility_breakdown']['deductions'], 'label'));
+        self::assertNumericJsonAmount(50.0, $webDetail['utility_breakdown']['deductions'][0]['amount']);
+        self::assertNumericJsonAmount(12.0, $webDetail['utility_breakdown']['deductions'][0]['employer_amount']);
     }
 
     public function test_foreign_and_missing_detail_ids_return_identical_generic_404(): void
@@ -364,18 +371,6 @@ final class EmployeePayslipApiTest extends TestCase
         self::assertSame(['ok' => false, 'message' => 'Authentication required.'], $this->body($missingContext));
         self::assertSame(0, DB::table('payrelease')->count());
         self::assertPrivateHeaders($missingContext);
-    }
-
-    public function test_default_off_feature_gate_returns_generic_private_404(): void
-    {
-        config(['employee_payslip_api.enabled' => false]);
-        config(['employee_payslip_api.production_enabled' => false]);
-
-        $response = $this->getJson('/api/me/payslips');
-
-        self::assertSame(404, $response->getStatusCode());
-        self::assertSame(['ok' => false, 'message' => 'Resource not found.'], $this->body($response));
-        self::assertPrivateHeaders($response);
     }
 
     public function test_response_boundary_normalizes_auth_and_protocol_errors_and_merges_vary(): void

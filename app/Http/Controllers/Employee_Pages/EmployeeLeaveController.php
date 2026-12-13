@@ -20,8 +20,12 @@ use App\Services\Leave\LeaveWorkdayCalculator;
 use App\Services\Leave\LeaveScheduleReviewService;
 use App\Services\Leave\LeaveDtrEffectService;
 use App\Services\Leave\LeaveDurationService;
-use App\Services\Leave\EmployeeLeaveStatusProjection;
+use App\Services\Leave\LeaveEffectiveStatusResolver;
+use App\Services\Leave\LeavePaidPlacementService;
 use App\Services\LeavePrintService;
+use App\Services\PdfDownloadService;
+use App\Services\Leave\LeaveFilingLegacyGuard;
+use App\Support\PdfFilename;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
@@ -48,7 +52,9 @@ class EmployeeLeaveController extends Controller
         private readonly LeaveDtrEffectService $leaveDtrEffectService,
         private readonly LeaveScheduleReviewService $leaveScheduleReviewService,
         private readonly EmployeeScheduleResolver $scheduleResolver,
-        private readonly LeaveDurationService $leaveDurationService
+        private readonly LeaveDurationService $leaveDurationService,
+        private readonly LeaveEffectiveStatusResolver $leaveEffectiveStatusResolver,
+        private readonly LeavePaidPlacementService $leavePaidPlacementService
     )
     {
     }
@@ -108,10 +114,11 @@ class EmployeeLeaveController extends Controller
             $query->whereDate('filingdate', '<=', $validated['to']);
         }
 
-        $rows = $query->orderByDesc('id')
-            ->get()
-            ->map(function (LeaveFile $leave) {
-                $status = $this->resolveStatus($leave);
+        $leaves = $query->orderByDesc('id')->get();
+        $effectiveStatuses = $this->leaveEffectiveStatusResolver->resolveMany($leaves);
+        $rows = $leaves->map(function (LeaveFile $leave) use ($effectiveStatuses) {
+                $effectiveStatus = $effectiveStatuses[(int) $leave->id]
+                    ?? $this->leaveEffectiveStatusResolver->resolve($leave);
                 $dtrEffectStatus = $this->leaveScheduleReviewService->effectStatus($leave);
                 $fundingSummary = $this->leaveFundingProposalService->summary((int) $leave->id);
                 $fundingDisplay = $this->leaveFundingProposalService->displaySummary($leave, $fundingSummary);
@@ -124,7 +131,10 @@ class EmployeeLeaveController extends Controller
                     'nwd'            => (float) $leave->noworkday,
                     'leave_day'      => (float) $leave->leavenoday,
                     ...$this->durationPayload($leave),
-                    'status'         => $status,
+                    'status'         => $effectiveStatus['status_label'],
+                    'status_code'    => $effectiveStatus['status_code'],
+                    'approval_status' => $effectiveStatus['approval_label'],
+                    'effective_status' => $effectiveStatus,
                     'editable'       => (int) ($leave->apprec ?? 0) === 0,
                     'deletable'      => (int) ($leave->apprec ?? 0) === 0,
                     'can_set_dtr'    => auth()->user()?->can('set leave dtr')
@@ -265,6 +275,14 @@ class EmployeeLeaveController extends Controller
             ! empty($validated['leave_id']) ? (int) $validated['leave_id'] : null,
             $durationType,
         );
+        $paidPlacement = $this->leavePaidPlacementService->eligibility(
+            $employee,
+            $validated['inclusive_from'],
+            $validated['inclusive_to'],
+            $durationType,
+            $proposal['workdays'],
+            $proposal['funding'],
+        );
 
         return response()->json(['success' => true, 'data' => [
             'number_of_working_days' => $proposal['number_of_working_days'],
@@ -274,6 +292,7 @@ class EmployeeLeaveController extends Controller
             'balance' => $this->filingBalancePayload($proposal['balance'], $validated['filing_date']),
             'duration_type' => $durationType,
             'duration_label' => $this->leaveDurationService->label($durationType),
+            'paid_leave_placement' => $paidPlacement,
         ]]);
     }
 
@@ -320,6 +339,7 @@ class EmployeeLeaveController extends Controller
             ? ($fundingDisplay['final'] ?? $fundingDisplay['requested'])
             : ($currentProjection ?? $fundingDisplay['requested']);
         $primaryFundingLabel = $isApproved ? 'Final Approved Funding' : 'Current Projected Funding';
+        $effectiveStatus = $this->leaveEffectiveStatusResolver->resolve($leave);
 
         return response()->json([
             'success' => true,
@@ -337,12 +357,16 @@ class EmployeeLeaveController extends Controller
                 'requested_funding' => $fundingSummary['requested'],
                 'final_funding' => $fundingSummary['final'],
                 'funding_display' => $fundingDisplay,
+                'paid_leave_placement' => $this->leavePaidPlacementService->displayForLeave((int) $leave->id),
                 'primary_funding' => $primaryFunding,
                 'primary_funding_label' => $primaryFundingLabel,
                 'historical_filing_funding' => $fundingDisplay['requested'],
                 'schedule_review' => $scheduleReview,
                 'dtr_effect' => $scheduleReview['dtr_effect'],
-                'status' => $this->resolveStatus($leave),
+                'status' => $effectiveStatus['status_label'],
+                'status_code' => $effectiveStatus['status_code'],
+                'approval_status' => $effectiveStatus['approval_label'],
+                'effective_status' => $effectiveStatus,
                 'purpose' => $leave->purpose ?? '',
                 'spentname' => $leave->spentname ?? '',
                 'department_approver' => $leave->headApprover ? $this->employeePickerName($leave->headApprover) : '',
@@ -418,6 +442,7 @@ class EmployeeLeaveController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        abort(403, 'New leave applications use the configured Leave Type Setup filing flow.');
         abort_unless(auth()->user()?->can('create employee leave'), 403);
 
         $employee = $this->currentEmployee();
@@ -453,6 +478,15 @@ class EmployeeLeaveController extends Controller
             $this->assertValidDurationSchedule($validated['duration_type'], $workdays['number_of_working_days'], $workdays['days']);
             $this->assertAuthoritativeNwd($validated['nwd'] ?? null, $workdays['number_of_working_days']);
             $allocation = $this->validatedFunding($validated, $workdays['number_of_working_days'], $balance);
+            $placementContext = $this->leavePaidPlacementService->eligibility(
+                $employee,
+                $validated['inclusive_from'],
+                $validated['inclusive_to'],
+                $validated['duration_type'],
+                $workdays,
+                $allocation,
+            );
+            $this->validatePaidPlacementSelection($validated['paid_leave_placement'] ?? null, $placementContext);
 
             [$modleave, $modname] = $this->mapLeaveType(
                 $validated['leave_type'],
@@ -492,6 +526,10 @@ class EmployeeLeaveController extends Controller
                 'remvlnoday' => $balance['display_available_vl'],
                 'hrrev'      => 0,
             ];
+            if (Schema::hasColumn('leavefile', 'branch_id_at_filing')) {
+                $branchIdAtFiling = $employee->branchDetail?->getKey();
+                $leaveAttributes['branch_id_at_filing'] = $branchIdAtFiling === null ? null : (int) $branchIdAtFiling;
+            }
             if (Schema::hasColumn('leavefile', 'duration_type')) {
                 $leaveAttributes['duration_type'] = $validated['duration_type'];
             }
@@ -521,6 +559,17 @@ class EmployeeLeaveController extends Controller
                 auth()->id() ? (int) auth()->id() : null,
                 (int) $employee->id,
             );
+            if ($placementContext['eligible']) {
+                $fundingVersion = $this->leaveFundingProposalService->summary((int) $leave->id)['requested_version'];
+                $this->leavePaidPlacementService->storeRequested(
+                    $leave,
+                    (string) $validated['paid_leave_placement'],
+                    (int) $fundingVersion,
+                    $placementContext,
+                    auth()->id() ? (int) auth()->id() : null,
+                    (int) $employee->id,
+                );
+            }
 
             Leavesuperapp::updateOrCreate(
                 ['leavefile' => $leave->id],
@@ -609,6 +658,15 @@ class EmployeeLeaveController extends Controller
             $this->assertValidDurationSchedule($validated['duration_type'], $workdays['number_of_working_days'], $workdays['days']);
             $this->assertAuthoritativeNwd($validated['nwd'] ?? null, $workdays['number_of_working_days']);
             $allocation = $this->validatedFunding($validated, $workdays['number_of_working_days'], $balance);
+            $placementContext = $this->leavePaidPlacementService->eligibility(
+                $employee,
+                $validated['inclusive_from'],
+                $validated['inclusive_to'],
+                $validated['duration_type'],
+                $workdays,
+                $allocation,
+            );
+            $this->validatePaidPlacementSelection($validated['paid_leave_placement'] ?? null, $placementContext);
 
             [$modleave, $modname] = $this->mapLeaveType(
                 $validated['leave_type'],
@@ -664,6 +722,19 @@ class EmployeeLeaveController extends Controller
                 auth()->id() ? (int) auth()->id() : null,
                 (int) $employee->id,
             );
+            if ($placementContext['eligible']) {
+                $fundingVersion = $this->leaveFundingProposalService->summary((int) $lockedLeave->id)['requested_version'];
+                $this->leavePaidPlacementService->storeRequested(
+                    $lockedLeave,
+                    (string) $validated['paid_leave_placement'],
+                    (int) $fundingVersion,
+                    $placementContext,
+                    auth()->id() ? (int) auth()->id() : null,
+                    (int) $employee->id,
+                );
+            } else {
+                $this->leavePaidPlacementService->supersedePending($lockedLeave);
+            }
         });
 
         $leave->refresh()->loadMissing('headApprover');
@@ -771,6 +842,7 @@ class EmployeeLeaveController extends Controller
 
     public function print(LeaveFile $leave): View
     {
+        app(LeaveFilingLegacyGuard::class)->assertLegacy($leave);
         abort_unless(auth()->user()?->can('employee leave print'), 403);
 
         $employee = $this->currentEmployee();
@@ -786,6 +858,53 @@ class EmployeeLeaveController extends Controller
             'pages.employee_page.filling.leave.leave_request_print',
             $this->printService->buildPrintablePayload($leave)
         );
+    }
+
+    /** Generate the same private Leave application PDF used by the web download. */
+    public function download(LeaveFile $leave, PdfDownloadService $pdf)
+    {
+        app(LeaveFilingLegacyGuard::class)->assertLegacy($leave);
+        abort_unless(auth()->user()?->can('employee leave print'), 403);
+
+        $employee = $this->currentEmployee();
+        abort_if((int) $leave->emid !== (int) $employee->id, 403);
+
+        $this->writeActivityLog(
+            actionKey: 'download',
+            activity: 'Downloaded leave request PDF: id=' . $leave->id . ', ' . $this->leaveAuditSummary($leave, $employee) . '.',
+            employeeId: (int) $employee->id
+        );
+
+        $payload = $this->printService->buildPrintablePayload(
+            $leave,
+            $this->printService->settingsForPdfDownload()
+        );
+        $payload['pdf_stylesheet'] = $this->pdfStylesheet();
+
+        $filingDate = $leave->filingdate ?? $leave->dincfdate;
+        $filename = PdfFilename::make([
+            'Leave_Application',
+            'ID_' . $leave->getKey(),
+            $filingDate?->format('Y-m-d'),
+            $employee->full_name ?: 'Employee_' . $employee->id,
+        ]);
+
+        return $pdf->download(
+            'pages.employee_page.filling.leave.leave_request_print',
+            $payload,
+            $filename,
+            'A4 portrait'
+        );
+    }
+
+    private function pdfStylesheet(): string
+    {
+        $path = public_path('css/print/leave-request-form.css');
+        abort_unless(is_readable($path), 500, 'Leave PDF styles are unavailable.');
+        $stylesheet = file_get_contents($path);
+        abort_if($stylesheet === false, 500, 'Leave PDF styles are unavailable.');
+
+        return $stylesheet;
     }
 
     public function saveDtr(Request $request, LeaveFile $leave): JsonResponse
@@ -882,6 +1001,7 @@ class EmployeeLeaveController extends Controller
             'inclusive_from'             => ['required', 'date'],
             'inclusive_to'               => ['required', 'date', 'after_or_equal:inclusive_from'],
             'duration_type'              => ['nullable', 'string', 'in:whole_day,first_half,second_half,am,pm'],
+            'paid_leave_placement'       => ['nullable', 'string', 'in:first_half,second_half'],
             'purpose'                    => ['nullable', 'string'],
             'apply_sl'                   => ['nullable', 'numeric', 'min:0'],
             'apply_vl'                   => ['nullable', 'numeric', 'min:0'],
@@ -950,7 +1070,7 @@ class EmployeeLeaveController extends Controller
 
     private function resolveStatus(LeaveFile $leave): string
     {
-        return app(EmployeeLeaveStatusProjection::class)->websiteLabel($leave);
+        return $this->leaveEffectiveStatusResolver->resolve($leave)['status_label'];
     }
 
     private function isFinalApproved(LeaveFile $leave): bool
@@ -1145,6 +1265,26 @@ class EmployeeLeaveController extends Controller
     private function durationPayload(LeaveFile $leave): array
     {
         return $this->leaveDurationService->displayForLeave($leave);
+    }
+
+    /** @param array<string,mixed> $context */
+    private function validatePaidPlacementSelection(?string $selection, array $context): void
+    {
+        if ($context['eligible'] ?? false) {
+            if (! in_array($selection, [LeavePaidPlacementService::FIRST_HALF, LeavePaidPlacementService::SECOND_HALF], true)) {
+                throw ValidationException::withMessages([
+                    'paid_leave_placement' => 'Choose which half of the scheduled shift receives Paid Leave.',
+                ]);
+            }
+
+            return;
+        }
+
+        if ($selection !== null && trim($selection) !== '') {
+            throw ValidationException::withMessages([
+                'paid_leave_placement' => 'Paid Leave placement is only available for an eligible single-day 0.500 paid and 0.500 unpaid request.',
+            ]);
+        }
     }
 
     private function hasMoreThanThreeDecimals(mixed $value): bool

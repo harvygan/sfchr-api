@@ -178,6 +178,8 @@ class EmployeeLeaveApprovalController extends Controller
                 'funding_display'       => $fundingDisplay,
                 'current_projection'    => $currentProjection,
                 'final_funding'         => $finalFunding,
+                'paid_leave_placement'  => app(\App\Services\Leave\LeavePaidPlacementService::class)
+                    ->displayForLeave((int) $leave->id),
                 'workday_breakdown'     => $scheduleReview['rows'],
                 'schedule_review'       => $scheduleReview,
                 'dtr_effect'            => $scheduleReview['dtr_effect'],

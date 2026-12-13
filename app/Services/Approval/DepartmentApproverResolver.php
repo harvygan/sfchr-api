@@ -30,7 +30,7 @@ final class DepartmentApproverResolver
     {
         return EmployeeModel::query()->with(['position', 'userAccounts.roles.permissions', 'userAccounts.permissions'])->where('emrem', 1)
             ->orderBy('lname')->orderBy('fname')->get()
-            ->filter(fn (EmployeeModel $employee) => $this->hasApprovalMenuPermission($employee))->values();
+            ->filter(fn (EmployeeModel $employee) => $this->hasApprovalGroupPermission($employee))->values();
     }
 
     public function resolve(EmployeeModel $filingEmployee, string $filingType, CarbonInterface|string $from, CarbonInterface|string|null $to = null, array $excludedEmployeeIds = []): DepartmentApproverResolution
@@ -118,7 +118,7 @@ final class DepartmentApproverResolver
     {
         if (! $employee || (int) $employee->emrem !== 1 || $employee->inactive_date !== null) return false;
         foreach ($this->employeeAccounts($employee) as $account) {
-            if (! $this->hasUsableApplicationRole($account) || ! $this->accountHasPermission($account, self::MENU_PERMISSION)) {
+            if (! $this->accountHasApprovalGroupPermission($account)) {
                 continue;
             }
 
@@ -144,18 +144,41 @@ final class DepartmentApproverResolver
         $employee = $account->relationLoaded('employee') ? $account->employee : $account->employee()->first();
         if (! $employee || (int) $employee->emrem !== 1 || $employee->inactive_date !== null) return false;
 
-        return $this->accountHasCompleteWorkflowPermissions($account);
+        return $this->accountHasApprovalGroupPermission($account)
+            && $this->accountHasCompleteWorkflowPermissions($account);
     }
 
     public function hasAllWorkflowPermissions(EmployeeModel $employee): bool { return $this->missingWorkflowPermissions($employee) === []; }
 
     public function hasApprovalMenuPermission(EmployeeModel $employee): bool
     {
+        // Preserve the legacy menu check used by DTR classification. Setup eligibility uses the group rule below.
         if ((int) $employee->emrem !== 1 || $employee->inactive_date !== null) return false;
 
         return $this->employeeAccounts($employee)
             ->contains(fn (UserModel $account) => $this->hasUsableApplicationRole($account)
                 && $this->accountHasPermission($account, self::MENU_PERMISSION));
+    }
+
+    public function hasApprovalGroupPermission(EmployeeModel $employee): bool
+    {
+        if ((int) $employee->emrem !== 1 || $employee->inactive_date !== null) return false;
+
+        return $this->employeeAccounts($employee)
+            ->contains(fn (UserModel $account) => $this->accountHasApprovalGroupPermission($account));
+    }
+
+    public function accountHasApprovalGroupPermission(UserModel $account): bool
+    {
+        if (! $account->isEmployeeAccount() || ! $account->hasResolvedAccountContext()
+            || ! is_numeric($account->employee_id) || ! $this->hasUsableApplicationRole($account)) return false;
+
+        $account->loadMissing(['permissions', 'roles.permissions']);
+        return $account->permissions->concat($account->roles->flatMap(fn ($role) => $role->permissions))
+            ->contains(fn ($permission) => $permission instanceof Permission
+                && $permission->guard_name === 'web'
+                && $permission->group === 'approval'
+                && in_array($permission->permission_context, [Permission::CONTEXT_EMPLOYEE, Permission::CONTEXT_SHARED], true));
     }
 
     public function isApprover(EmployeeModel $employee): bool
@@ -251,10 +274,11 @@ final class DepartmentApproverResolver
     {
         if (! $this->hasUsableApplicationRole($account)) return false;
 
-        // Newly introduced workflows must not disable an existing approver's
-        // unrelated assignments until that workflow is explicitly granted.
+        // Newly introduced workflows must not disable existing approvers for
+        // older work they already handle. The resolver still checks each new
+        // workflow's permissions before routing a filing to that approver.
         $existingWorkflowPermissions = collect(DepartmentApproverPermissionBundle::WORKFLOWS)
-            ->except('general_charge');
+            ->except(['general_charge', 'benefit_advance']);
 
         return $existingWorkflowPermissions->flatten()->every(
             fn (string $permission) => $this->accountHasPermission($account, $permission)

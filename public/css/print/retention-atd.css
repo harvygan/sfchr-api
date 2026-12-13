@@ -46,7 +46,7 @@ body {
     width: 210mm;
     min-height: 297mm;
     margin: 12px auto;
-    padding: 12mm;
+    padding: 7mm 12mm 12mm;
     background: #fff;
     box-shadow: 0 10px 30px rgba(0, 0, 0, .12);
 }
@@ -262,7 +262,7 @@ body {
 
 .atd-signature-line {
     border-bottom: 1px solid var(--atd-border);
-    height: 8px;
+    height: 2px;
     margin: 2px 0 5px;
 }
 
@@ -291,7 +291,7 @@ body {
         width: 210mm;
         min-height: 297mm;
         margin: 0;
-        padding: 12mm;
+        padding: 7mm 12mm 12mm;
         box-shadow: none;
     }
 
@@ -332,5 +332,73 @@ body {
     .atd-signature-left {
         border-right: 0;
         border-bottom: 1px solid var(--atd-border);
+    }
+}
+
+/* Keep the Retention print/PDF layout on paper width when the headless
+   browser viewport also matches the mobile responsive query. */
+@media print {
+    body.retention-atd .atd-sheet {
+        width: 210mm;
+        min-height: 297mm;
+        margin: 0;
+        padding: 7mm 12mm 12mm;
+    }
+
+    body.retention-atd .atd-header,
+    body.retention-atd .atd-company {
+        flex-direction: row;
+    }
+
+    body.retention-atd .atd-reference {
+        flex: 0 0 168px;
+        width: auto;
+    }
+
+    body.retention-atd .atd-date-row .atd-line-field {
+        width: 160px;
+    }
+
+    body.retention-atd .atd-signature-box {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    body.retention-atd .atd-signature-left {
+        border-right: 1px solid var(--atd-border);
+        border-bottom: 0;
+    }
+}
+
+/* Keep the Account Charge print/PDF layout on paper width when the headless
+   browser's screen viewport also matches the mobile responsive query. */
+@media print {
+    body.account-charge-atd .atd-sheet {
+        width: 210mm;
+        min-height: 297mm;
+        margin: 0;
+        padding: 7mm 12mm 12mm;
+    }
+
+    body.account-charge-atd .atd-header,
+    body.account-charge-atd .atd-company {
+        flex-direction: row;
+    }
+
+    body.account-charge-atd .atd-reference {
+        flex: 0 0 168px;
+        width: auto;
+    }
+
+    body.account-charge-atd .atd-date-row .atd-line-field {
+        width: 160px;
+    }
+
+    body.account-charge-atd .atd-signature-box {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    body.account-charge-atd .atd-signature-left {
+        border-right: 1px solid var(--atd-border);
+        border-bottom: 0;
     }
 }

@@ -29,11 +29,6 @@ final class EmployeePayslipHttpPipelineTest extends TestCase
         self::assertSame('sqlite', DB::getDriverName(), 'The HTTP test must use SQLite.');
         self::assertSame(':memory:', DB::connection()->getDatabaseName(), 'The HTTP test must use an in-memory database.');
 
-        config([
-            'employee_payslip_api.enabled' => true,
-            'employee_payslip_api.production_enabled' => false,
-        ]);
-
         $this->createSyntheticSchema();
         $this->createEmployees();
         $this->createPayrollRows();
@@ -100,15 +95,8 @@ final class EmployeePayslipHttpPipelineTest extends TestCase
         self::assertSame('Access denied.', $mismatchedSelector->json('message'));
     }
 
-    public function test_default_off_gate_and_bearer_authentication_fail_safely(): void
+    public function test_bearer_authentication_fails_safely_without_a_feature_toggle(): void
     {
-        config(['employee_payslip_api.enabled' => false]);
-        $disabled = $this->get('/api/me/payslips');
-        self::assertSame(404, $disabled->getStatusCode());
-        self::assertSame('Resource not found.', $disabled->json('message'));
-        $this->assertPrivateHeaders($disabled);
-
-        config(['employee_payslip_api.enabled' => true]);
         $missing = $this->get('/api/me/payslips');
         self::assertSame(401, $missing->getStatusCode());
         self::assertSame('Authentication required.', $missing->json('message'));

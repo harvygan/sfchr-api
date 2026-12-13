@@ -53,10 +53,11 @@ class RetentionRequestService
         ?string $userAgent = null
     ): EmployeeRetentionRequest {
         $actorUserId ??= Auth::id();
-        $employee->loadMissing(['department', 'position']);
+        $employee->loadMissing(['department', 'position', 'branchDetail']);
+        $branchIdAtFiling = $employee->branchDetail?->getKey();
         $payload = $this->validatedRequestPayload($data, (int) $employee->id, $employee);
 
-        return DB::transaction(function () use ($employee, $payload, $actorUserId, $ipAddress, $userAgent) {
+        return DB::transaction(function () use ($employee, $branchIdAtFiling, $payload, $actorUserId, $ipAddress, $userAgent) {
             $hasPendingRequest = EmployeeRetentionRequest::query()
                 ->where('employee_id', (int) $employee->id)
                 ->where('status', EmployeeRetentionRequest::STATUS_PENDING)
@@ -78,6 +79,7 @@ class RetentionRequestService
             $requestAttributes = array_merge($payload, $snapshots, [
                 'reference_no' => $referenceNo,
                 'employee_id' => (int) $employee->id,
+                'branch_id_at_filing' => $branchIdAtFiling === null ? null : (int) $branchIdAtFiling,
                 'requested_by_user_id' => $actorUserId,
                 'status' => EmployeeRetentionRequest::STATUS_PENDING,
                 'operations_manager_status' => !empty($payload['operations_manager_employee_id']) ? 'pending' : null,

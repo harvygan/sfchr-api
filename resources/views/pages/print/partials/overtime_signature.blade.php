@@ -1,6 +1,7 @@
 <div class="ot-signature">
-    <b>APPROVED BY:</b>
-    <strong>{{ $name }}</strong>
+    <b>{{ $approval_heading ?? 'APPROVED BY:' }}</b>
+    @if(!empty($approval_status_label))<small>{{ $approval_status_label }}</small>@endif
+    <strong>{{ $display_name ?? $name }}</strong>
     <span></span>
     <p>{{ $position }}</p>
     <em>Signature Over Printed Name</em>

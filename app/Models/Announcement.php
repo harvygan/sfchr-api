@@ -109,8 +109,17 @@ class Announcement extends Model
 
                 if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://') || str_starts_with($path, '/')) {
                     $url = $path;
-                } elseif (Storage::disk('public')->exists($path)) {
-                    $url = '/storage/' . ltrim($path, '/');
+                } else {
+                    $relativePath = preg_replace('~\\A(?:storage/)+~i', '', $path) ?? $path;
+                    $segments = preg_split('~[\\\\/]~', $relativePath) ?: [];
+                    if ($relativePath === '' || in_array('..', $segments, true)) {
+                        return null;
+                    }
+
+                    // The file may be in SFCHR's shared storage rather than
+                    // this API project's local public disk. The authenticated
+                    // mobile adapter replaces this path with its private URL.
+                    $url = '/storage/' . ltrim($relativePath, '/');
                 }
 
                 if (! $url) {

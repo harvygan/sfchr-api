@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Pages\Transactions;
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\Ovtimereq;
+use App\Services\PdfDownloadService;
+use App\Support\PdfFilename;
 use App\Services\OvertimePrintService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -18,11 +20,7 @@ class OvertimePrintController extends Controller
     public function requestPrint(int $id)
     {
         $payload = $this->printService->requestPayload(Ovtimereq::findOrFail($id));
-        $view = $payload['settings']->request_template_type === 'template_b'
-            ? 'pages.print.overtime_request_template_b'
-            : 'pages.print.overtime_request_template_a';
-
-        return view($view, $payload);
+        return view($this->printService->requestView($payload['request'], $payload['settings']), $payload);
     }
 
     public function claimPrint(int $id)
@@ -33,6 +31,21 @@ class OvertimePrintController extends Controller
     public function ownRequestPrint(int $id)
     {
         return $this->requestPrint($this->ownRequest($id)->id);
+    }
+
+    public function ownRequestDownload(int $id, PdfDownloadService $pdf)
+    {
+        $request = $this->ownRequest($id);
+        $request->loadMissing(['employee', 'employeeByDtr']);
+        $employee = $request->employee ?: $request->employeeByDtr;
+        abort_if(! $employee, 404, 'Employee record not found.');
+
+        $payload = $this->printService->requestPayload($request);
+        return $pdf->download(
+            $this->printService->requestView($request, $payload['settings']),
+            $payload,
+            PdfFilename::make(['Overtime_Request', 'ID_' . $request->id, $request->dincfdate, $employee->full_name])
+        );
     }
 
     public function ownClaimPrint(int $id)
@@ -51,7 +64,7 @@ class OvertimePrintController extends Controller
     {
         $validated = $request->validate([
             'branch_id' => 'required|integer|exists:combranch,id',
-            'request_template_type' => 'required|in:template_a,template_b',
+            'request_template_type' => 'required|in:template_a,template_b,authority_to_work',
             'request_copy_count' => 'required|integer|min:1|max:6',
             'claim_copy_count' => 'required|integer|min:1|max:4',
             'company_name' => 'nullable|string|max:255',

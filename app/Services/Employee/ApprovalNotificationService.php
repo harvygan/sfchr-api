@@ -657,8 +657,34 @@ class ApprovalNotificationService
 
     private function pendingTravelPassApprovalItemKeys(EmployeeModel $employee): array
     {
-        $query = TravelPass::query()->where('status', 'pending');
-        DepartmentApproverVisibility::constrain($query, $employee, 'employee_id', 'id', 'COALESCE(travel_passes.travel_date, travel_passes.created_at)', ['department_approver_employee_id', 'operations_manager_employee_id']);
+        $employeeId = (int) $employee->id;
+        $query = TravelPass::query()->where('status', 'pending')
+            ->where(function ($visible) use ($employee, $employeeId): void {
+                $visible->where(function ($legacy) use ($employee): void {
+                    $legacy->where(function ($stage): void {
+                        $stage->where('two_stage_approval', false)->orWhereNull('two_stage_approval');
+                    });
+                    DepartmentApproverVisibility::constrain(
+                        $legacy,
+                        $employee,
+                        'employee_id',
+                        'id',
+                        'COALESCE(travel_passes.travel_date, travel_passes.created_at)',
+                        ['department_approver_employee_id', 'operations_manager_employee_id'],
+                    );
+                })->orWhere(function ($staged) use ($employeeId): void {
+                    $staged->where('two_stage_approval', true)
+                        ->where(function ($assigned) use ($employeeId): void {
+                            $assigned->where(function ($vicePresident) use ($employeeId): void {
+                                $vicePresident->whereNull('recommended_at')
+                                    ->where('department_approver_employee_id', $employeeId);
+                            })->orWhere(function ($president) use ($employeeId): void {
+                                $president->whereNotNull('recommended_at')
+                                    ->where('president_approver_employee_id', $employeeId);
+                            });
+                        });
+                });
+            });
         return $query->pluck('id')
             ->map(fn ($id): string => self::TRAVEL_PASS_APPROVAL_NOTIFICATION_KEY . ':' . (string) $id)
             ->values()

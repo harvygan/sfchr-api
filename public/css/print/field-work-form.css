@@ -46,7 +46,7 @@ body {
     width: 210mm;
     min-height: 297mm;
     margin: 12px auto;
-    padding: 13mm 10mm;
+    padding: 8mm 10mm 13mm;
     background: #fff;
     box-shadow: 0 10px 30px rgba(0, 0, 0, .12);
 }
@@ -194,7 +194,7 @@ body {
 
 .fwf-signature-line {
     border-bottom: 1px solid var(--fwf-border);
-    height: 11px;
+    height: 2px;
     margin-bottom: 3px;
 }
 
@@ -222,7 +222,7 @@ body {
         width: 210mm;
         min-height: 297mm;
         margin: 0;
-        padding: 13mm 10mm;
+        padding: 8mm 10mm 13mm;
         box-shadow: none;
     }
 
@@ -247,7 +247,7 @@ body {
     }
 }
 
-@media (max-width: 767.98px) {
+@media screen and (max-width: 767.98px) {
     .fwf-page {
         width: 100%;
         min-height: auto;

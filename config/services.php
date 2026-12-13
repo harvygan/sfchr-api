@@ -46,4 +46,9 @@ return [
         'access_token' => env('MAPBOX_ACCESS_TOKEN'),
     ],
 
+    'pdf_browser' => [
+        'binary' => env('PDF_BROWSER_BINARY'),
+        'temp_directory' => env('PDF_BROWSER_TEMP_DIRECTORY', storage_path('app/private/pdf-render')),
+    ],
+
 ];

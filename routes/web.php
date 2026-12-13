@@ -339,8 +339,8 @@ Route::prefix('employee_page')
                     ->group(function () {
                         Route::get('/', 'index')->name('index');
                         Route::get('/list', 'list')->name('list');
-                        Route::post('/store', 'store')->name('store');
                         Route::get('/{id}/print', 'print')->whereNumber('id')->middleware('permission:employee travel pass print')->name('print');
+                        Route::get('/{id}/download', 'download')->whereNumber('id')->middleware('permission:employee travel pass print')->name('download');
                     });
 
                 Route::prefix('travel_order')

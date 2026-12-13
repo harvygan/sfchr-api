@@ -4,21 +4,25 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Leave Request Form</title>
-    <link rel="stylesheet" href="{{ asset('css/print/leave-request-form.css') }}">
+    @if(!empty($pdf_mode))
+        <style>{!! $pdf_stylesheet !!}</style>
+    @else
+        <link rel="stylesheet" href="{{ asset('css/print/leave-request-form.css') }}">
+    @endif
 </head>
 <body>
-    @unless(request()->boolean('preview'))
+    @if(empty($pdf_mode) && !request()->boolean('preview'))
         <div class="lrf-toolbar">
             <button type="button" class="lrf-button secondary" onclick="window.close()">Close</button>
             <button type="button" class="lrf-button" onclick="window.print()">Print</button>
         </div>
-    @endunless
+    @endif
 
     <main class="lrf-page">
         <section class="lrf-form">
             <header class="lrf-header">
-                @if($settings->show_logo && $logo_exists)
-                    <img class="lrf-logo" src="{{ asset('images/company-logo/dgi logo.png') }}" alt="Company Logo">
+                @if($settings->show_logo && $logo_exists && !empty($logo_data_uri))
+                    <img class="lrf-logo" src="{{ $logo_data_uri }}" alt="Company Logo">
                 @endif
                 <div class="lrf-company">
                     <div class="lrf-company-name">{{ $company['name'] }}</div>
@@ -34,7 +38,7 @@
 
             <div class="lrf-details">
                 <div class="lrf-details-left">
-                    <div class="lrf-field lrf-field-employee-name"><span>EMPLOYEE NAME:</span><strong>{{ $employee['name'] }}</strong></div>
+                    <div class="lrf-field lrf-field-employee-name"><span>EMPLOYEE NAME:</span><strong>{{ $employee['display_name'] ?? $employee['name'] }}</strong></div>
                     <div class="lrf-field"><span>COMPANY NAME:</span><strong>{{ $employee['company'] }}</strong></div>
                     <div class="lrf-field"><span>POSITION:</span><strong>{{ $employee['position'] }}</strong></div>
                 </div>
@@ -68,7 +72,7 @@
             <div class="lrf-midline">
                 <div class="lrf-employee-signature">
                     <span>EMPLOYEE SIGNATURE:</span>
-                    <strong>{{ $signatories['employee'] }}</strong>
+                    <strong>{{ $signatories['employee_display_name'] ?? $signatories['employee'] }}</strong>
                 </div>
 
                 <div class="lrf-remaining-paid">
@@ -84,18 +88,23 @@
                 </div>
             </div>
 
-            <div class="lrf-approved-title">APPROVED BY:</div>
+            <div class="lrf-approved-title">{{ $signatories['operations_manager_approval_heading'] ?? 'APPROVED BY:' }}</div>
+            @if(!empty($signatories['operations_manager_approval_status']))
+                <div class="lrf-approval-status" style="font-size:8pt;font-weight:600;text-align:center;margin:0 0 3px;">
+                    {{ $signatories['operations_manager_approval_status'] }}
+                </div>
+            @endif
 
             <div class="lrf-signature-row">
                 <div class="lrf-signature-block">
-                    <strong>{{ $signatories['operations_manager'] }}</strong>
+                    <strong>{{ $signatories['operations_manager_display_name'] ?? $signatories['operations_manager'] }}</strong>
                     <div class="lrf-signature-line"></div>
                     <span>{{ $signatories['operations_manager_label'] }}</span>
                     <span>{{ $signatories['operations_manager_signature_label'] }}</span>
                 </div>
 
                 <div class="lrf-signature-block">
-                    <strong>{{ $signatories['president'] }}</strong>
+                    <strong>{{ $signatories['president_display_name'] ?? $signatories['president'] }}</strong>
                     <div class="lrf-signature-line"></div>
                     <span>{{ $signatories['president_label'] }}</span>
                     <span>{{ $signatories['president_signature_label'] }}</span>
@@ -108,7 +117,7 @@
         </section>
     </main>
 
-    @if($settings->auto_print && !request()->boolean('preview'))
+    @if(empty($pdf_mode) && $settings->auto_print && !request()->boolean('preview'))
         <script>
             window.addEventListener('load', function () {
                 window.print();

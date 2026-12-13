@@ -19,6 +19,10 @@ final class AuthenticateMobileToken
 
     public function handle(Request $request, Closure $next, string $scope = 'self'): Response
     {
+        if (app()->environment('production') && ! $request->isSecure()) {
+            return response()->json(['ok' => false, 'message' => 'Secure mobile transport is required.'], 403);
+        }
+
         if (! Schema::hasTable('mobile_api_tokens')) {
             return response()->json(['ok' => false, 'message' => 'Mobile authentication is not configured.'], 503);
         }
@@ -74,6 +78,7 @@ final class AuthenticateMobileToken
         $request->attributes->set('mobile_user', $user);
         $request->attributes->set('mobile_employee', $employee);
         $request->attributes->set('mobile_token_id', (int) $token->id);
+        $request->attributes->set('mobile_device_id', trim((string) ($token->device_id ?? '')));
 
         DB::table('mobile_api_tokens')->where('id', (int) $token->id)->update(['last_used_at' => now()]);
 

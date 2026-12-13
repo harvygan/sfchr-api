@@ -57,6 +57,12 @@ class DtrOtEvaluationService
         }
     }
 
+    /** Return the same HR-approved, schedule-adjusted windows used by DTR evaluation. */
+    public function approvedWindowsForMobile(EmployeeModel $employee, string $date): array
+    {
+        return $this->approvedOtWindowsForDate($employee, $date);
+    }
+
     private function buildDtrRowFromMachineLogs(string $employeeId, string $date): ?DtrRec
     {
         if (!Schema::hasTable('dtrmac')) {

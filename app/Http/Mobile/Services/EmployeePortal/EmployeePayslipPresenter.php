@@ -15,7 +15,7 @@ final class EmployeePayslipPresenter
     public function history(array $history): array
     {
         $items = array_map(static fn (array $item): array => [
-            'id' => (int) $item['id'],
+            'id' => (string) $item['id'],
             'month' => (int) $item['month'],
             'month_label' => (string) $item['month_label'],
             'year' => (int) $item['year'],
@@ -39,9 +39,9 @@ final class EmployeePayslipPresenter
     }
 
     /**
-     * Project the existing web detail response into a minimal mobile allowlist.
-     * In particular, omit employee identity, paytype/payid, employer amounts and
-     * employer contributions.
+     * Project the employee web detail response into a mobile allowlist. Employer
+     * contribution figures are included because the employee web payslip shows
+     * them; payroll identifiers and unrelated employee identity are omitted.
      *
      * @param array<string, mixed> $detail
      */
@@ -67,6 +67,7 @@ final class EmployeePayslipPresenter
                 'other_earnings' => $summary['other_earnings'],
                 'gross_pay' => $summary['gross_pay'],
                 'total_deductions' => $summary['total_deductions'],
+                'employer_contributions' => $summary['employer_contributions'],
                 'net_pay' => $summary['net_pay'],
             ],
             'earnings' => array_map(static fn (array $line): array => [
@@ -78,6 +79,7 @@ final class EmployeePayslipPresenter
                 'label' => (string) $line['label'],
                 'category' => (string) $line['category'],
                 'amount' => $line['amount'],
+                'employer_amount' => $line['employer_amount'] ?? null,
             ], $detail['deductions']),
         ];
     }

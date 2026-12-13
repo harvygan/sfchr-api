@@ -28,6 +28,7 @@ class EmployeeRetentionRequest extends Model
     protected $fillable = [
         'reference_no',
         'employee_id',
+        'branch_id_at_filing',
         'approved_setting_id',
         'requested_by_user_id',
         'request_origin',
@@ -99,6 +100,7 @@ class EmployeeRetentionRequest extends Model
     protected $casts = [
         'id' => 'integer',
         'employee_id' => 'integer',
+        'branch_id_at_filing' => 'integer',
         'approved_setting_id' => 'integer',
         'requested_by_user_id' => 'integer',
         'operations_manager_employee_id' => 'integer',
@@ -140,6 +142,11 @@ class EmployeeRetentionRequest extends Model
     public function employee()
     {
         return $this->belongsTo(EmployeeModel::class, 'employee_id', 'id');
+    }
+
+    public function branchAtFiling()
+    {
+        return $this->belongsTo(ComBranch::class, 'branch_id_at_filing', 'id');
     }
 
     public function approvedSetting()

@@ -27,6 +27,8 @@ final class LeaveFundingProposalService
         ?int $leaveId = null,
         string $durationType = LeaveDurationService::WHOLE_DAY,
     ): array {
+        app(LeaveCreditAdoptedCapabilityGuard::class)->assertLegacyWorkflowAvailable((int) $employee->id,
+            (int) date('Y', strtotime($filingDate)), 'Leave filing and funding');
         $workdays = $this->workdayCalculator->calculate($employee, $from, $to, $durationType);
         $balance = $this->balanceService->calculate(
             $employee,
@@ -133,6 +135,8 @@ final class LeaveFundingProposalService
     /** @param array<string, mixed> $funding */
     public function replaceRequested(LeaveFile $leave, array $funding, ?int $actorUserId = null, ?int $actorEmployeeId = null): void
     {
+        app(LeaveCreditAdoptedCapabilityGuard::class)->assertLegacyWorkflowAvailable((int) $leave->emid,
+            (int) date('Y', strtotime((string) $leave->filingdate)), 'Leave funding');
         if (! $this->hasSchema()) {
             return;
         }
@@ -155,9 +159,60 @@ final class LeaveFundingProposalService
         $this->insertLines($leave, 'requested', $version, $funding, $actorUserId, $actorEmployeeId, null);
     }
 
+    /** Persist a Package 3C requested allocation under an already verified adopted authority. */
+    public function recordAdoptedRequested(LeaveFile $leave, array $funding, int $actorUserId, int $actorEmployeeId): void
+    {
+        if (! $this->hasSchema() || ! app(LeaveCreditAdoptedCapabilityGuard::class)->isAdopted($actorEmployeeId,
+            (int) date('Y', strtotime((string) $leave->filingdate)))) {
+            throw new \DomainException('Approved leave-credit authority and funding storage are required.');
+        }
+        if ((int) $leave->emid !== $actorEmployeeId || DB::table('leave_request_funding_allocations')
+            ->where('leavefile_id', $leave->id)->exists()) {
+            throw new \DomainException('Requested funding already exists or belongs to another employee.');
+        }
+        $lines = [];
+        foreach (['vl', 'sl', 'sil', 'benefit', 'unpaid'] as $bucket) {
+            $days = (int) ($funding[$bucket] ?? 0);
+            if ($days <= 0) continue;
+            $lines[] = ['funding_kind' => $bucket === 'unpaid' ? 'unpaid' : ($bucket === 'benefit' ? 'other' : 'leave_credit'),
+                'bucket' => in_array($bucket, ['unpaid', 'benefit'], true) ? null : $bucket, 'bucket_key' => $bucket,
+                'days' => $days / 1000];
+        }
+        $this->insertLines($leave, 'requested', 1, ['lines' => $lines], $actorUserId, $actorEmployeeId, null);
+    }
+
+    /** Finalize the original Package 3C funding exactly as filed. Birthday uses its own reservation table. */
+    public function recordAdoptedFinal(LeaveFile $leave, array $funding, int $actorUserId): void
+    {
+        if (! $this->hasSchema() || ! DB::table('leave_filing_submissions')->where('leavefile_id', $leave->id)->exists())
+            throw new \DomainException('An approved new leave filing is required.');
+        if (DB::table('leave_request_funding_allocations')->where('leavefile_id', $leave->id)
+            ->where('stage', 'final')->exists()) throw new \DomainException('This leave funding was already finalized.');
+        $requested = DB::table('leave_request_funding_allocations')->where('leavefile_id', $leave->id)
+            ->where('stage', 'requested')->where('status', 'active')->lockForUpdate()->get();
+        foreach (['vl', 'sl', 'sil', 'benefit', 'unpaid'] as $bucket) {
+            $expected = $this->units($funding[$bucket] ?? 0);
+            $actual = $this->units($requested->where('bucket_key', $bucket)->sum('days'));
+            if ($expected !== $actual) throw new \DomainException('Requested funding changed. Review the application before final approval.');
+        }
+        $lines = [];
+        foreach (['vl', 'sl', 'sil', 'benefit', 'unpaid'] as $bucket) {
+            $units = $this->units($funding[$bucket] ?? 0);
+            if ($units <= 0) continue;
+            $lines[] = ['funding_kind' => $bucket === 'unpaid' ? 'unpaid' : ($bucket === 'benefit' ? 'other' : 'leave_credit'),
+                'bucket' => in_array($bucket, ['unpaid', 'benefit'], true) ? null : $bucket, 'bucket_key' => $bucket,
+                'days' => $units / 1000];
+        }
+        $this->insertLines($leave, 'final', 1, ['lines' => $lines], $actorUserId, null, null);
+        DB::table('leave_request_funding_allocations')->where('leavefile_id', $leave->id)
+            ->where('stage', 'requested')->where('status', 'active')->update(['status' => 'superseded', 'updated_at' => now()]);
+    }
+
     /** @param array<string, mixed> $funding */
     public function finalize(LeaveFile $leave, array $funding, ?int $actorUserId = null, ?int $actorEmployeeId = null, ?string $reason = null): void
     {
+        app(LeaveCreditAdoptedCapabilityGuard::class)->assertLegacyWorkflowAvailable((int) $leave->emid,
+            (int) date('Y', strtotime((string) $leave->filingdate)), 'Leave approval funding');
         if (! $this->hasSchema()) {
             return;
         }
@@ -289,11 +344,11 @@ final class LeaveFundingProposalService
     /** @return array<string,float> */
     private function totalsFromRows(iterable $rows): array
     {
-        $totals = ['vl' => 0.0, 'sl' => 0.0, 'sil' => 0.0, 'unpaid' => 0.0, 'other' => 0.0];
+        $totals = ['vl' => 0.0, 'sl' => 0.0, 'sil' => 0.0, 'benefit' => 0.0, 'unpaid' => 0.0, 'other' => 0.0];
         foreach ($rows as $row) {
-            $key = ($row->funding_kind ?? null) === 'leave_credit'
+            $key = ($row->bucket_key ?? null) === 'benefit' ? 'benefit' : (($row->funding_kind ?? null) === 'leave_credit'
                 ? strtolower((string) ($row->bucket ?? ''))
-                : (string) ($row->funding_kind ?? '');
+                : (string) ($row->funding_kind ?? ''));
             if (array_key_exists($key, $totals)) {
                 $totals[$key] += (float) ($row->days ?? 0);
             }
@@ -336,7 +391,7 @@ final class LeaveFundingProposalService
     /** @param array<string,float> $totals @return array<string,float> */
     private function withPaidTotal(array $totals, ?float $explicitPaid = null): array
     {
-        $totals['paid_total'] = $explicitPaid ?? ($totals['vl'] + $totals['sl'] + $totals['sil']);
+        $totals['paid_total'] = $explicitPaid ?? ($totals['vl'] + $totals['sl'] + $totals['sil'] + ($totals['benefit'] ?? 0));
         $totals['total'] = $totals['paid_total'] + $totals['unpaid'] + $totals['other'];
 
         return $totals;

@@ -123,6 +123,18 @@ class LeaveCreditBalanceService
         }
         extract($configuration, EXTR_OVERWRITE);
 
+        $enrollment = app(AcademicEnrollmentCreditService::class);
+        if ($enrollment->available()) {
+            foreach ($enrollment->replacedBuckets($employee, $creditYear) as $bucket) {
+                ${'accrued'.ucfirst($bucket)} = 0;
+                ${'projectedYear'.ucfirst($bucket)} = 0;
+                ${'monthly'.ucfirst($bucket)} = 0;
+            }
+            foreach ($enrollment->postedUnits((int) $employee->id, $creditYear, $asOf) as $bucket => $units) {
+                ${'accrued'.ucfirst($bucket)} += $units;
+            }
+        }
+
         if ($lock) {
             $this->lockBalanceInputs(
                 (int) $employee->id,
@@ -646,6 +658,33 @@ class LeaveCreditBalanceService
                 $monetizedValues,
                 round((float) ($salaryByEmployee->get((string) $employeeId)->dayamt ?? 0), 2),
             );
+        }
+
+        if (app(AcademicEnrollmentCreditService::class)->available()) {
+            $postedIds = DB::table('academic_enrollment_awards as a')
+                ->join('academic_enrollment_dates as d', 'd.id', '=', 'a.date_id')
+                ->whereYear('d.event_date', $creditYear)
+                ->whereIn('a.employee_id', $employeeIds)
+                ->pluck('a.employee_id')
+                ->all();
+            $affected = array_fill_keys(array_map('intval', $postedIds), true);
+            $ruleBranches = DB::table('academic_enrollment_credit_rules')
+                ->where('credit_year', $creditYear)
+                ->pluck('branch_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+            foreach ($employees as $employee) {
+                if (! in_array((int) $employee->branch, $ruleBranches, true)) continue;
+                $employee->loadMissing('department');
+                if ($employee->department?->category === 'academic') {
+                    $affected[(int) $employee->id] = true;
+                }
+            }
+            foreach ($employees as $employee) {
+                if (isset($affected[(int) $employee->id])) {
+                    $results[(int) $employee->id] = $this->calculate($employee, $creditYear, $asOf, null, $includeReservations);
+                }
+            }
         }
 
         return $results;
@@ -1609,6 +1648,17 @@ class LeaveCreditBalanceService
             }
         }
 
+        if (Schema::hasTable('leave_monetization_reservations')) {
+            $claims = DB::table('leave_monetization_reservations')->whereIn('employee_id', $employeeIds)
+                ->where('credit_year', $creditYear)->where('state', 'active')
+                ->get(['employee_id', 'bucket', 'days']);
+            foreach ($claims as $claim) {
+                $key = (string) $claim->employee_id;
+                if (isset($reserved[$key][$claim->bucket])) {
+                    $reserved[$key][$claim->bucket] += $this->toUnits($claim->days);
+                }
+            }
+        }
         foreach ($reserved as $employeeKey => $values) {
             $reservations->put($employeeKey, (object) [
                 'emid' => (int) $employeeKey,
@@ -1821,7 +1871,8 @@ class LeaveCreditBalanceService
         $remainingLeaveValue = round(
             ((($balance['remaining_value_eligible_vl'] ?? true) ? (float) ($balance['display_remaining_vl'] ?? 0) : 0)
                 + (($balance['remaining_value_eligible_sl'] ?? true) ? (float) ($balance['display_remaining_sl'] ?? 0) : 0)
-                + (($balance['remaining_value_eligible_sil'] ?? false) ? (float) ($balance['display_remaining_sil'] ?? 0) : 0))
+                + (($balance['remaining_value_eligible_sil'] ?? false) ? (float) ($balance['display_remaining_sil'] ?? 0) : 0)
+                + (($balance['remaining_value_eligible_birthday'] ?? false) ? max(0.0, (float) ($balance['remaining_birthday'] ?? 0)) : 0))
                 * $dailySalary,
             2,
         );

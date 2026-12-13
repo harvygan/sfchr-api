@@ -71,7 +71,7 @@ final class EmployeePayslipResponseBoundary
     private function isPayslipPath(Request $request): bool
     {
         return preg_match(
-            '/\Aapi\/me\/payslips(?:\/[^\/]+)?\z/D',
+            '/\Aapi\/me\/payslips(?:\/[a-f0-9]{64}(?:\/download)?)?\z/D',
             ltrim($request->path(), '/'),
         ) === 1;
     }

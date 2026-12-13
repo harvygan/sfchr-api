@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Models\EmployeeRetentionSetting;
 use App\Models\RetentionWithdrawalPrintSetting;
+use App\Support\DisplayHumanName;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
@@ -23,7 +24,13 @@ class RetentionWithdrawalPrintService
     public function settings(): RetentionWithdrawalPrintSetting
     {
         return RetentionWithdrawalPrintSetting::query()->orderBy('id')->first()
-            ?? RetentionWithdrawalPrintSetting::create($this->defaultSettings());
+            ?? (new RetentionWithdrawalPrintSetting())->forceFill($this->defaultSettings());
+    }
+
+    public function settingsForPdfDownload(): RetentionWithdrawalPrintSetting
+    {
+        return RetentionWithdrawalPrintSetting::query()->orderBy('id')->first()
+            ?? (new RetentionWithdrawalPrintSetting())->forceFill($this->defaultSettings());
     }
 
     public function saveSettings(array $data, ?int $actorUserId = null): RetentionWithdrawalPrintSetting
@@ -46,11 +53,11 @@ class RetentionWithdrawalPrintService
         return $settings->fresh();
     }
 
-    public function buildPrintablePayload(EmployeeRetentionWithdrawalRequest $withdrawal): array
+    public function buildPrintablePayload(EmployeeRetentionWithdrawalRequest $withdrawal, ?RetentionWithdrawalPrintSetting $settings = null): array
     {
         $relations = [
             'employee.position',
-            'employee.branchDetail',
+            'branchAtFiling.branding',
             'operationsManager.position',
             'departmentApprover.position',
             'operationsManagerActionUser.employee.position',
@@ -65,7 +72,13 @@ class RetentionWithdrawalPrintService
         }
         $withdrawal->loadMissing($relations);
 
-        $settings = $this->settings();
+        $settings ??= $this->settings();
+        $branchAtFiling = $withdrawal->branchAtFiling;
+        $brandingService = app(BranchBrandingService::class);
+        $branding = $branchAtFiling
+            ? $brandingService->resolveForBranch($branchAtFiling)
+            : $brandingService->resolveForBranchId(null);
+        $nameFormatter = app(DisplayHumanName::class);
         $retentionSetting = $hasSourceColumn ? $withdrawal->retentionSetting : null;
         $retentionRequest = $retentionSetting?->retentionRequest;
         $coverageType = (string) ($retentionRequest?->payroll_coverage_type
@@ -114,26 +127,56 @@ class RetentionWithdrawalPrintService
             ? number_format((float) $retentionSetting?->deduction_percentage, 2) . '% of Gross Income'
             : ($retentionSetting ? number_format((float) $retentionSetting->deduction_amount, 2) : '');
 
-        $actualDepartmentApprover = $withdrawal->operations_manager_status === EmployeeRetentionWithdrawalRequest::MANAGER_STATUS_APPROVED
-            ? app(FilingApproverAuditResolver::class)->employeeForUser($withdrawal->operationsManagerActionUser)
-            : null;
-        $signingApprover = $actualDepartmentApprover
-            ?: $withdrawal->departmentApprover
-            ?: $withdrawal->operationsManager;
+        $designatedApprover = $withdrawal->departmentApprover ?: $withdrawal->operationsManager;
+        $approvalHeading = 'APPROVED BY:';
+        $approvalStatusLabel = '';
+        $signingApprover = null;
+
+        if ($withdrawal->status === EmployeeRetentionWithdrawalRequest::STATUS_REJECTED
+            || $withdrawal->operations_manager_status === EmployeeRetentionWithdrawalRequest::MANAGER_STATUS_REJECTED) {
+            $approvalStatusLabel = 'RETENTION WITHDRAWAL REJECTED';
+        } elseif ($withdrawal->status === EmployeeRetentionWithdrawalRequest::STATUS_PENDING
+            && ($withdrawal->operations_manager_status === EmployeeRetentionWithdrawalRequest::MANAGER_STATUS_PENDING
+                || blank($withdrawal->operations_manager_status))) {
+            $signingApprover = $designatedApprover;
+            $approvalHeading = 'FOR APPROVAL BY:';
+        } elseif ($withdrawal->operations_manager_status === EmployeeRetentionWithdrawalRequest::MANAGER_STATUS_APPROVED) {
+            $signingApprover = app(FilingApproverAuditResolver::class)->employeeForUser($withdrawal->operationsManagerActionUser);
+            if ($withdrawal->status === EmployeeRetentionWithdrawalRequest::STATUS_APPROVED
+                || $withdrawal->status === EmployeeRetentionWithdrawalRequest::STATUS_RELEASED) {
+                if (! $signingApprover) {
+                    $approvalStatusLabel = 'APPROVER NOT RECORDED';
+                }
+            } elseif ($withdrawal->status === EmployeeRetentionWithdrawalRequest::STATUS_PENDING) {
+                $approvalStatusLabel = $signingApprover ? '' : 'APPROVER NOT RECORDED';
+            } else {
+                $approvalStatusLabel = 'APPROVAL STATUS UNAVAILABLE';
+            }
+        } elseif ($withdrawal->status === EmployeeRetentionWithdrawalRequest::STATUS_APPROVED
+            || $withdrawal->status === EmployeeRetentionWithdrawalRequest::STATUS_RELEASED) {
+            $approvalStatusLabel = 'APPROVER NOT RECORDED';
+        } else {
+            $approvalStatusLabel = 'APPROVAL STATUS UNAVAILABLE';
+        }
+
+        $company = [
+            'name' => $settings->company_name ?: 'St. Ferdinand College',
+            'address' => $settings->company_address ?: 'Sta. Ana St., City of Ilagan, Isabela',
+            'contact' => $settings->company_contact ?: '',
+            'email' => $settings->company_email ?: '',
+        ];
 
         return [
             'withdrawal' => $withdrawal,
             'settings' => $settings,
-            'logo_exists' => file_exists(public_path('images/company-logo/dgi logo.png')),
-            'company' => [
-                'name' => $settings->company_name ?: 'A&D GROUP INC.',
-                'address' => $settings->company_address ?: 'Office: No.11, Purok 1, Buenavista, Santiago City, Isabela 3311',
-                'contact' => $settings->company_contact ?: '0998-995-4423',
-                'email' => $settings->company_email ?: 'hrsupport@adgi.ph',
-            ],
+            'logo_exists' => $branding['logo_exists'],
+            'logo_data_uri' => $branding['logo_data_uri'],
+            'company' => $company,
             'employee' => [
-                'name' => $withdrawal->employee?->full_name ?? '',
-                'company' => $withdrawal->employee?->branchDetail?->name ?? '',
+                'name' => $nameFormatter->format($withdrawal->employee?->full_name),
+                'company' => filled($branchAtFiling?->name)
+                    ? (string) $branchAtFiling->name
+                    : (filled($company['name']) ? $company['name'] : ''),
                 'position' => $withdrawal->employee?->displayPositionTitle() ?? '—',
             ],
             'dates' => [
@@ -166,12 +209,14 @@ class RetentionWithdrawalPrintService
                 'balance' => (float) $withdrawal->current_balance_at_request,
                 'deduction' => $deductionLabel,
             ],
-            'verified_by' => $withdrawal->approver?->fullname ?? '',
-            'operations_manager' => $signingApprover?->full_name ?? '',
+            'verified_by' => $nameFormatter->format($withdrawal->approver?->fullname),
+            'operations_manager' => $nameFormatter->format($signingApprover?->full_name),
             'operations_manager_position' => PrintApproverPosition::label(
-                $signingApprover,
+                $approvalHeading === 'FOR APPROVAL BY:' ? $designatedApprover : $signingApprover,
                 'DEPARTMENT APPROVER'
             ),
+            'approval_heading' => $approvalHeading,
+            'approval_status_label' => $approvalStatusLabel,
             'noted_by' => 'AR. ARMANDO S. TAN / EDINA L. TAN',
         ];
     }
@@ -179,10 +224,10 @@ class RetentionWithdrawalPrintService
     private function defaultSettings(): array
     {
         return [
-            'company_name' => 'A&D GROUP INC.',
-            'company_address' => 'Office: No.11, Purok 1, Buenavista, Santiago City, Isabela 3311',
-            'company_contact' => '0998-995-4423',
-            'company_email' => 'hrsupport@adgi.ph',
+            'company_name' => 'St. Ferdinand College',
+            'company_address' => 'Sta. Ana St., City of Ilagan, Isabela',
+            'company_contact' => '',
+            'company_email' => '',
             'show_logo' => true,
             'auto_print' => false,
             'created_by' => Auth::id(),

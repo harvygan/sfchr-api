@@ -22,8 +22,10 @@ final class LeaveCreditPolicyManagementService
     public function create(array $input, int $actorUserId): LeaveCreditPolicy
     {
         $data = $this->withoutUnsupportedMonetizationFields($this->normalize($input));
+        if (! Schema::hasColumn('leave_credit_policies', 'department_category')) unset($data['department_category']);
 
         return DB::transaction(function () use ($data, $actorUserId): LeaveCreditPolicy {
+            if ($data['is_active']) LeaveCreditPolicyCategoryGuard::assertAvailable($data['department_category'] ?? LeaveCreditPolicy::CATEGORY_BOTH);
             return LeaveCreditPolicy::query()->create($data + [
                 'created_by' => $actorUserId,
                 'updated_by' => $actorUserId,
@@ -88,6 +90,7 @@ final class LeaveCreditPolicyManagementService
         $revisionYear = (int) ($input['credit_year'] ?? now()->year);
         $revisionReason = trim((string) ($input['revision_reason'] ?? ''));
         $data = $this->withoutUnsupportedMonetizationFields($this->normalize($input));
+        if (! Schema::hasColumn('leave_credit_policies', 'department_category')) unset($data['department_category']);
 
         return DB::transaction(function () use ($policy, $data, $actorUserId, $revisionScope, $revisionYear, $revisionReason): LeaveCreditPolicy {
             $locked = LeaveCreditPolicy::query()
@@ -122,6 +125,7 @@ final class LeaveCreditPolicyManagementService
 
             $isCurrentDefault = $setting !== null
                 && (int) $setting->default_policy_id === (int) $locked->getKey();
+            if ($data['is_active']) LeaveCreditPolicyCategoryGuard::assertAvailable($data['department_category'] ?? LeaveCreditPolicy::CATEGORY_BOTH, (int) $locked->getKey());
             $materialChange = $this->hasImmutableEntitlementChange($locked, $data);
             $revisionSchema = LeaveCreditReconciliationService::hasSchema();
             if ($materialChange && $revisionSchema) {
@@ -281,8 +285,12 @@ final class LeaveCreditPolicyManagementService
     {
         $errors = [];
         $name = trim((string) ($input['name'] ?? ''));
+        $category = (string) ($input['department_category'] ?? LeaveCreditPolicy::CATEGORY_BOTH);
         if ($name === '') {
             $errors['name'][] = 'The policy name is required.';
+        }
+        if (! in_array($category, [LeaveCreditPolicy::CATEGORY_BOTH, LeaveCreditPolicy::CATEGORY_ACADEMIC, LeaveCreditPolicy::CATEGORY_NON_ACADEMIC], true)) {
+            $errors['department_category'][] = 'Choose Academic, Non-Academic, or Both.';
         }
 
         $accrualMethod = (string) ($input['accrual_method'] ?? '');
@@ -414,6 +422,7 @@ final class LeaveCreditPolicyManagementService
         return [
             'name' => $name,
             'description' => trim((string) ($input['description'] ?? '')) ?: null,
+            'department_category' => $category,
             'accrual_method' => $accrualMethod,
             'vl_credit_amount' => $this->decimal($input['vl_credit_amount'] ?? null, 'vl_credit_amount'),
             'sl_credit_amount' => $this->decimal($input['sl_credit_amount'] ?? null, 'sl_credit_amount'),

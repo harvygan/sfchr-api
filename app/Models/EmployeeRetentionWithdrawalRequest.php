@@ -24,6 +24,7 @@ class EmployeeRetentionWithdrawalRequest extends Model
 
     protected $fillable = [
         'employee_id',
+        'branch_id_at_filing',
         'retention_setting_id',
         'requested_amount',
         'current_balance_at_request',
@@ -60,6 +61,7 @@ class EmployeeRetentionWithdrawalRequest extends Model
     protected $casts = [
         'id' => 'integer',
         'employee_id' => 'integer',
+        'branch_id_at_filing' => 'integer',
         'retention_setting_id' => 'integer',
         'requested_amount' => 'float',
         'current_balance_at_request' => 'float',
@@ -86,6 +88,11 @@ class EmployeeRetentionWithdrawalRequest extends Model
     public function employee()
     {
         return $this->belongsTo(EmployeeModel::class, 'employee_id', 'id');
+    }
+
+    public function branchAtFiling()
+    {
+        return $this->belongsTo(ComBranch::class, 'branch_id_at_filing', 'id');
     }
 
     public function retentionSetting()

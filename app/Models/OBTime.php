@@ -27,6 +27,7 @@ class OBTime extends Model
     protected $fillable = [
         'travel_pass_id',
         'dtremid',
+        'branch_id_at_filing',
         'filingdate',
         'dfdate',
         'dtdate',
@@ -77,6 +78,7 @@ class OBTime extends Model
     protected $casts = [
         'travel_pass_id' => 'integer',
         'dtremid' => 'integer',
+        'branch_id_at_filing' => 'integer',
         'typerec' => 'integer',
         'noday' => 'float',
         'slnoday' => 'float',
@@ -117,6 +119,11 @@ class OBTime extends Model
     public function employee()
     {
         return $this->belongsTo(EmployeeModel::class, 'dtremid', 'dtrid');
+    }
+
+    public function branchAtFiling()
+    {
+        return $this->belongsTo(ComBranch::class, 'branch_id_at_filing', 'id');
     }
 
     

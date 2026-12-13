@@ -20,7 +20,13 @@ class RetentionPrintService
             return $settings;
         }
 
-        return RetentionPrintSetting::create($this->onlyExistingColumns($this->defaultSettings()));
+        return (new RetentionPrintSetting())->forceFill($this->onlyExistingColumns($this->defaultSettings()));
+    }
+
+    public function settingsForPdfDownload(): RetentionPrintSetting
+    {
+        return RetentionPrintSetting::query()->orderBy('id')->first()
+            ?? (new RetentionPrintSetting())->forceFill($this->onlyExistingColumns($this->defaultSettings()));
     }
 
     public function saveSettings(array $data, ?int $actorUserId = null): RetentionPrintSetting
@@ -55,9 +61,9 @@ class RetentionPrintService
         ];
     }
 
-    public function buildPrintablePayload(EmployeeRetentionRequest $request): array
+    public function buildPrintablePayload(EmployeeRetentionRequest $request, ?RetentionPrintSetting $settings = null): array
     {
-        $settings = $this->settings();
+        $settings ??= $this->settings();
         $request->loadMissing(['employee.department', 'employee.position', 'departmentApprover.position', 'operationsManager.position', 'operationsManagerActionUser.employee.position', 'periodSelections', 'approvedSetting.periodSelections']);
         $coverageType = $request->payroll_coverage_type ?: ($request->deduction_frequency === PayrollDeductionScheduleService::FREQUENCY_WEEKLY ? 'weekly' : 'cutoff');
         $calculator = app(RetentionScheduleCalculator::class);
@@ -79,21 +85,37 @@ class RetentionPrintService
         $approverName = $actualDepartmentApprover?->full_name
             ?: $request->departmentApprover?->full_name
             ?: ($request->operations_manager_snapshot ?: ($request->operationsManager?->full_name ?: 'Department Approver'));
+        $companyName = trim((string) ($settings->company_name ?: $request->company_name_snapshot ?: (config('app.company_name') ?: 'St. Ferdinand College')));
+        if (preg_match('/A&D|ADGI|RAC LPG/i', $companyName)) {
+            $companyName = (string) (config('app.company_name') ?: 'St. Ferdinand College');
+        }
+        $companyAddress = trim((string) ($settings->company_address ?: $request->company_address_snapshot ?: (config('app.company_address') ?: 'Sta. Ana St., City of Ilagan, Isabela')));
+        if (preg_match('/Buenavista|Raniag Ramon|No\.11,\s*Purok 1/i', $companyAddress)) {
+            $companyAddress = (string) (config('app.company_address') ?: 'Sta. Ana St., City of Ilagan, Isabela');
+        }
+        $companyContact = trim((string) ($settings->company_contact ?: $request->company_contact_snapshot ?: config('app.company_contact', '')));
+        if ($companyContact === '0998-995-4423') {
+            $companyContact = '';
+        }
+        $companyEmail = trim((string) ($settings->company_email ?: $request->company_email_snapshot ?: config('app.company_email', '')));
+        if (str_ends_with(strtolower($companyEmail), '@adgi.ph')) {
+            $companyEmail = '';
+        }
 
         return [
             'request' => $request,
             'settings' => $settings,
-            'logo_path' => public_path('images/company-logo/dgi logo.png'),
-            'logo_exists' => file_exists(public_path('images/company-logo/dgi logo.png')),
+            'logo_path' => public_path('images/company-logo/sfclogo.png'),
+            'logo_exists' => file_exists(public_path('images/company-logo/sfclogo.png')),
             'reference_no' => $request->reference_no,
             'print_date' => now()->format('F d, Y'),
             'approval_statement' => $request->employee_approval_statement
                 ?: 'I confirm that I reviewed this Authorization to Deduct request and voluntarily authorize the company to deduct the specified retention amount from my salary according to the approved schedule.',
             'company' => [
-                'name' => $settings->company_name ?: $request->company_name_snapshot,
-                'address' => $settings->company_address ?: $request->company_address_snapshot,
-                'contact' => $settings->company_contact ?: $request->company_contact_snapshot,
-                'email' => $settings->company_email ?: $request->company_email_snapshot,
+                'name' => $companyName,
+                'address' => $companyAddress,
+                'contact' => $companyContact,
+                'email' => $companyEmail,
             ],
             'employee' => [
                 'name' => $request->employee_name_snapshot ?: $request->employee?->full_name,

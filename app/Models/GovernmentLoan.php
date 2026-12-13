@@ -20,7 +20,7 @@ final class GovernmentLoan extends Model
     public const AGENCY_DECLINED = 'declined';
 
     protected $fillable = [
-        'employee_id', 'government_loan_agency_id', 'government_loan_type_id', 'application_reference',
+        'employee_id', 'branch_id_at_filing', 'government_loan_agency_id', 'government_loan_type_id', 'application_reference',
         'application_date', 'requested_principal', 'employee_remarks', 'filed_at', 'status', 'agency_status',
         'department_approved_at', 'rejected_at', 'rejection_reason', 'cancelled_at', 'cancellation_reason',
         'department_approver_employee_id', 'department_approver_source', 'employee_name_snapshot', 'department_snapshot',
@@ -37,7 +37,7 @@ final class GovernmentLoan extends Model
         'application_date' => 'date', 'filed_at' => 'datetime', 'department_approved_at' => 'datetime',
         'rejected_at' => 'datetime', 'cancelled_at' => 'datetime', 'employer_certified_at' => 'datetime',
         'agency_approved_at' => 'datetime', 'activated_at' => 'datetime', 'completed_at' => 'datetime',
-        'employee_id' => 'integer', 'government_loan_agency_id' => 'integer', 'government_loan_type_id' => 'integer',
+        'employee_id' => 'integer', 'branch_id_at_filing' => 'integer', 'government_loan_agency_id' => 'integer', 'government_loan_type_id' => 'integer',
         'department_approver_employee_id' => 'integer', 'employer_certified_by_user_id' => 'integer', 'activated_by_user_id' => 'integer',
         'requested_principal' => 'decimal:2', 'approved_principal' => 'decimal:2', 'interest_rate_percent' => 'decimal:4',
         'interest_amount' => 'decimal:2', 'fees' => 'decimal:2', 'penalties' => 'decimal:2', 'prior_balance' => 'decimal:2',
@@ -47,6 +47,7 @@ final class GovernmentLoan extends Model
     ];
 
     public function employee() { return $this->belongsTo(EmployeeModel::class, 'employee_id'); }
+    public function branchAtFiling() { return $this->belongsTo(ComBranch::class, 'branch_id_at_filing', 'id'); }
     public function agency() { return $this->belongsTo(GovernmentLoanAgency::class, 'government_loan_agency_id'); }
     public function loanType() { return $this->belongsTo(GovernmentLoanType::class, 'government_loan_type_id'); }
     public function departmentApprover() { return $this->belongsTo(EmployeeModel::class, 'department_approver_employee_id'); }

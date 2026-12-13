@@ -184,11 +184,14 @@ class EmployeeCashAdvanceController extends Controller
             throw ValidationException::withMessages(['department_approver_employee_id' => 'No eligible configured Department Approver can approve this filing. Please contact an administrator.']);
         }
 
+        $employee->loadMissing('branchDetail');
+        $branchIdAtFiling = $employee->branchDetail?->getKey();
         $storedPath = null;
 
         try {
             $cashAdvance = DB::transaction(function () use (
                 $employee,
+                $branchIdAtFiling,
                 $purpose,
                 $purposeText,
                 $filingGateStatus,
@@ -228,13 +231,19 @@ class EmployeeCashAdvanceController extends Controller
 
                 $attachment = $this->attachmentService->store($cashAdvance, $validated['cash_advance_letter']);
                 $storedPath = $attachment['path'];
-                $cashAdvance->forceFill([
+                $cashAdvanceAttributes = [
                     'cash_advance_letter_path' => $attachment['path'],
                     'cash_advance_letter_original_name' => $attachment['original_name'],
                     'cash_advance_letter_mime_type' => $attachment['mime_type'],
                     'cash_advance_letter_size_bytes' => $attachment['size_bytes'],
                     'cash_advance_letter_checksum_sha256' => $attachment['checksum_sha256'],
-                ])->save();
+                ];
+                if (Schema::hasColumn('cash_advances', 'branch_id_at_filing')) {
+                    $cashAdvanceAttributes['branch_id_at_filing'] = $branchIdAtFiling === null
+                        ? null
+                        : (int) $branchIdAtFiling;
+                }
+                $cashAdvance->forceFill($cashAdvanceAttributes)->save();
 
                 $this->accountChargeService->writeHistory(
                     charge: null,

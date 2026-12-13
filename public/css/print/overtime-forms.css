@@ -117,6 +117,7 @@ body { margin: 0; color: #111; font-family: Arial, sans-serif; font-size: 11px; 
 }
 .ot-request-print .ot-signature strong {
     font-size: 9px;
+    text-transform: none;
 }
 .ot-request-print .ot-signature p,
 .ot-request-print .ot-signature em {

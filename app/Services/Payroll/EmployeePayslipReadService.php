@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Payroll;
 
+use App\Support\Payroll\ExcessLoadPayrollScope;
+use App\Support\Payroll\MonetizationPayrollDisplay;
 use Illuminate\Database\Query\Builder;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -28,6 +29,7 @@ final class EmployeePayslipReadService
             ->where('pr.payrel', 1)
             ->where('pr.lmnth', $month)
             ->where('pr.lyr', $year);
+        ExcessLoadPayrollScope::excludeFrom($query, 'pr');
 
         if (Schema::hasColumn('payrelease', 'payroll_coverage_type')) {
             $query->selectRaw("pr.payprd as id, COALESCE(NULLIF(pr.payroll_coverage_type, ''), 'cutoff') as coverage_type");
@@ -112,6 +114,7 @@ final class EmployeePayslipReadService
             ->where('pr.lyr', $year)
             ->where('pr.payprd', $period)
             ->where('pr.payrel', 1);
+        ExcessLoadPayrollScope::excludeFrom($releasedQuery, 'pr');
         $this->applyPayrollRunScope($releasedQuery, $selectedRun, 'pr');
 
         if (! $releasedQuery->exists()) {
@@ -126,11 +129,23 @@ final class EmployeePayslipReadService
             ->where('pr.lyr', $year)
             ->where('pr.payprd', $period)
             ->where('pr.payrel', 1);
-        $this->applyPayrollRunScope($rowsQuery, $selectedRun, 'pr');
+        ExcessLoadPayrollScope::excludeFrom($rowsQuery, 'pr');
+        $this->applyUtilitiesPayslipScope($rowsQuery, $selectedRun, 'pr');
 
         $governmentLoanSelect = Schema::hasColumn('payrelease', 'government_loan_id')
             ? 'MAX(pr.government_loan_id) as government_loan_id'
             : 'NULL as government_loan_id';
+        $hasMonetizationSource = Schema::hasColumn('payrelease', 'leave_credit_monetization_id')
+            && Schema::hasTable('leave_credit_monetizations');
+        $hasMonetizationAllocation = $hasMonetizationSource
+            && Schema::hasColumn('payrelease', 'monetization_allocation_id')
+            && Schema::hasTable('leave_monetization_payroll_allocations');
+        if ($hasMonetizationSource) {
+            $rowsQuery->leftJoin('leave_credit_monetizations as lcm', 'lcm.id', '=', 'pr.leave_credit_monetization_id');
+        }
+        if ($hasMonetizationAllocation) {
+            $rowsQuery->leftJoin('leave_monetization_payroll_allocations as lmpa', 'lmpa.id', '=', 'pr.monetization_allocation_id');
+        }
 
         $rows = $rowsQuery
             ->selectRaw("
@@ -140,9 +155,13 @@ final class EmployeePayslipReadService
                 SUM(pr.eramt) as employer_amount,
                 MAX(ben.name) as benefit_name,
                 MAX(ded.name) as deduction_name,
-                {$governmentLoanSelect}
+                {$governmentLoanSelect},
+                " . ($hasMonetizationSource ? 'MAX(lcm.bucket)' : 'NULL') . " as monetization_bucket,
+                " . ($hasMonetizationAllocation ? 'MAX(lmpa.component)' : 'NULL') . " as monetization_component
             ")
             ->groupBy('pr.paytype', 'pr.payid')
+            ->when($hasMonetizationSource, fn ($query) => $query->groupBy('lcm.bucket'))
+            ->when($hasMonetizationAllocation, fn ($query) => $query->groupBy('lmpa.component'))
             ->orderBy('pr.paytype')
             ->orderBy('pr.payid')
             ->get();
@@ -161,9 +180,19 @@ final class EmployeePayslipReadService
             }
 
             if (in_array((int) $row->paytype, [2, 3], true)) {
+                $isMonetization = ! empty($row->monetization_bucket);
+                $label = $isMonetization
+                    ? MonetizationPayrollDisplay::bucketLabel($row->monetization_bucket)
+                    : ($row->benefit_name ?: 'Benefit');
+                $allocationLabel = $isMonetization
+                    ? MonetizationPayrollDisplay::allocationLabel($row->monetization_component)
+                    : null;
+                if ($allocationLabel !== null) $label .= ' — ' . $allocationLabel;
                 $earnings[] = [
-                    'label' => $row->benefit_name ?: 'Benefit',
-                    'category' => (int) $row->paytype === 2 ? 'Overtime / additional pay' : 'Benefit',
+                    'label' => $label,
+                    'category' => $isMonetization
+                        ? 'Leave monetization'
+                        : ((int) $row->paytype === 2 ? 'Overtime / additional pay' : 'Benefit'),
                     'amount' => $amount,
                     'paytype' => (int) $row->paytype,
                     'payid' => (int) $row->payid,
@@ -182,7 +211,11 @@ final class EmployeePayslipReadService
                 };
 
                 $deductions[] = [
-                    'label' => $isGovernmentLoan ? 'Government Loan' : ($row->deduction_name ?: 'Deduction'),
+                    'label' => $isGovernmentLoan
+                        ? 'Government Loan'
+                        : ($payType === 7
+                            ? ($row->deduction_name ?: 'Withholding Tax')
+                            : ($row->deduction_name ?: 'Deduction')),
                     'category' => $category,
                     'amount' => $amount,
                     'employer_amount' => (float) $row->employer_amount,
@@ -204,6 +237,14 @@ final class EmployeePayslipReadService
             'paytype' => 1,
             'payid' => null,
         ]], $earnings);
+        $utilityBreakdown = $this->buildUtilitiesAlignedBreakdown($earningLines, $deductions);
+        [$coverageFrom, $coverageTo] = $this->resolvedPayslipCoverageDates(
+            $month,
+            $year,
+            $period,
+            $coverageType,
+            $selectedRun,
+        );
 
         $monthLabel = Carbon::createFromDate($year, $month, 1)->format('F');
 
@@ -225,8 +266,8 @@ final class EmployeePayslipReadService
                     'period' => $period,
                     'title' => $this->periodTitle($period, $coverageType),
                     'coverage_type' => $coverageType,
-                    'coverage_from' => $selectedRun['coverage_from'],
-                    'coverage_to' => $selectedRun['coverage_to'],
+                    'coverage_from' => $coverageFrom,
+                    'coverage_to' => $coverageTo,
                     'run_label' => $selectedRun['label'],
                 ],
                 'summary' => [
@@ -239,6 +280,7 @@ final class EmployeePayslipReadService
                 ],
                 'earnings' => $earningLines,
                 'deductions' => $deductions,
+                'utility_breakdown' => $utilityBreakdown,
             ],
         ];
     }
@@ -249,71 +291,75 @@ final class EmployeePayslipReadService
      *
      * @return array{found: bool, reason?: string, data?: array<string, mixed>}
      */
-    public function detailForId(int $employeeId, int $id): array
+    public function detailForId(int $employeeId, string $id): array
     {
         $this->assertReleaseSchema();
-        if (! Schema::hasColumn('payrelease', 'id')) {
-            throw new HttpException(503, 'Payslip storage is unavailable.');
+        if (preg_match('/\A[a-f0-9]{64}\z/D', $id) !== 1) {
+            return ['found' => false, 'reason' => 'not_found'];
         }
 
         $hasRunKey = Schema::hasColumn('payrelease', 'payroll_run_key');
         $hasCoverageType = Schema::hasColumn('payrelease', 'payroll_coverage_type');
         $hasCoverageFrom = Schema::hasColumn('payrelease', 'payroll_coverage_from');
         $hasCoverageTo = Schema::hasColumn('payrelease', 'payroll_coverage_to');
+        $hasOnHold = Schema::hasColumn('payrelease', 'onhold');
 
-        $selects = ['pr.lmnth', 'pr.lyr', 'pr.payprd'];
-        if ($hasRunKey) {
-            $selects[] = 'pr.payroll_run_key as run_key';
-        }
-        if ($hasCoverageType) {
-            $selects[] = 'pr.payroll_coverage_type as coverage_type';
-        }
-        if ($hasCoverageFrom) {
-            $selects[] = 'pr.payroll_coverage_from as coverage_from';
-        }
-        if ($hasCoverageTo) {
-            $selects[] = 'pr.payroll_coverage_to as coverage_to';
-        }
+        $selects = [
+            'pr.lmnth as month',
+            'pr.lyr as year',
+            'pr.payprd as period',
+            $hasRunKey ? 'pr.payroll_run_key as run_key' : DB::raw('NULL as run_key'),
+            $hasCoverageType
+                ? DB::raw("COALESCE(NULLIF(pr.payroll_coverage_type, ''), 'cutoff') as coverage_type")
+                : DB::raw("'cutoff' as coverage_type"),
+            $hasCoverageFrom ? 'pr.payroll_coverage_from as coverage_from' : DB::raw('NULL as coverage_from'),
+            $hasCoverageTo ? 'pr.payroll_coverage_to as coverage_to' : DB::raw('NULL as coverage_to'),
+            $hasOnHold ? 'pr.onhold as onhold' : DB::raw('0 as onhold'),
+        ];
 
-        $row = DB::table('payrelease as pr')
-            ->where('pr.id', $id)
+        $query = DB::table('payrelease as pr')
             ->where('pr.emid', $employeeId)
-            ->where('pr.payrel', 1)
-            ->select($selects)
-            ->first();
+            ->where('pr.payrel', 1);
+        ExcessLoadPayrollScope::excludeFrom($query, 'pr');
+        $rows = $query->select($selects)->distinct()->get();
 
-        if (! $row) {
-            return ['found' => false, 'reason' => 'not_found'];
-        }
+        foreach ($rows as $row) {
+            $month = (int) $row->month;
+            $year = (int) $row->year;
+            $period = (int) $row->period;
+            $coverageType = $this->normalizeCoverageType($row->coverage_type ?? null);
+            $runKey = $row->run_key !== null ? (string) $row->run_key : null;
+            $coverageFrom = $this->normalizeDate($row->coverage_from ?? null);
+            $coverageTo = $this->normalizeDate($row->coverage_to ?? null);
+            $onHold = (int) ($row->onhold ?? 0);
 
-        $month = (int) $row->lmnth;
-        $year = (int) $row->lyr;
-        $period = (int) $row->payprd;
-        $coverageType = $this->normalizeCoverageType($row->coverage_type ?? null);
-        $runKey = isset($row->run_key) && $row->run_key !== null ? (string) $row->run_key : null;
-        $coverageFrom = $this->normalizeDate($row->coverage_from ?? null);
-        $coverageTo = $this->normalizeDate($row->coverage_to ?? null);
-
-        $selectedRun = collect($this->releasedRuns($employeeId, $month, $year, $period, $coverageType))
-            ->first(static fn (array $run): bool =>
-                $run['run_key'] === $runKey
-                && $run['coverage_type'] === $coverageType
-                && $run['coverage_from'] === $coverageFrom
-                && $run['coverage_to'] === $coverageTo
+            $historyId = $this->historyIdentifier(
+                $employeeId,
+                $month,
+                $year,
+                $period,
+                $runKey,
+                $coverageType,
+                $coverageFrom,
+                $coverageTo,
+                $onHold,
             );
+            if (! hash_equals($historyId, $id)) {
+                continue;
+            }
 
-        if (! $selectedRun) {
-            return ['found' => false, 'reason' => 'not_found'];
+            $runHash = hash('sha256', json_encode([
+                $runKey,
+                $coverageType,
+                $coverageFrom,
+                $coverageTo,
+                $onHold,
+            ], JSON_THROW_ON_ERROR));
+
+            return $this->detailForRun($employeeId, $month, $year, $period, $coverageType, $runHash);
         }
 
-        return $this->detailForRun(
-            $employeeId,
-            $month,
-            $year,
-            $period,
-            $coverageType,
-            $selectedRun['key'],
-        );
+        return ['found' => false, 'reason' => 'not_found'];
     }
 
     /**
@@ -323,64 +369,61 @@ final class EmployeePayslipReadService
     {
         $this->assertReleaseSchema();
 
-        if (! Schema::hasColumn('payrelease', 'id')) {
-            throw new HttpException(503, 'Payslip storage is unavailable.');
-        }
-
         $selects = [
-            'MIN(pr.id) as id',
             'pr.lmnth as month',
             'pr.lyr as year',
             'pr.payprd as period',
+            Schema::hasColumn('payrelease', 'payroll_run_key')
+                ? 'pr.payroll_run_key as run_key'
+                : DB::raw('NULL as run_key'),
+            Schema::hasColumn('payrelease', 'payroll_coverage_type')
+                ? 'pr.payroll_coverage_type as coverage_type'
+                : DB::raw("'cutoff' as coverage_type"),
+            Schema::hasColumn('payrelease', 'payroll_coverage_from')
+                ? 'pr.payroll_coverage_from as coverage_from'
+                : DB::raw('NULL as coverage_from'),
+            Schema::hasColumn('payrelease', 'payroll_coverage_to')
+                ? 'pr.payroll_coverage_to as coverage_to'
+                : DB::raw('NULL as coverage_to'),
+            Schema::hasColumn('payrelease', 'onhold')
+                ? 'pr.onhold as onhold'
+                : DB::raw('0 as onhold'),
         ];
-        $groups = ['pr.lmnth', 'pr.lyr', 'pr.payprd'];
-
-        if (Schema::hasColumn('payrelease', 'payroll_run_key')) {
-            $selects[] = 'pr.payroll_run_key as run_key';
-            $groups[] = 'pr.payroll_run_key';
-        }
-
+        $hasCoverageFrom = Schema::hasColumn('payrelease', 'payroll_coverage_from');
+        $hasCoverageTo = Schema::hasColumn('payrelease', 'payroll_coverage_to');
+        $hasRunKey = Schema::hasColumn('payrelease', 'payroll_run_key');
         $hasCoverageType = Schema::hasColumn('payrelease', 'payroll_coverage_type');
-        if ($hasCoverageType) {
-            $selects[] = "COALESCE(NULLIF(pr.payroll_coverage_type, ''), 'cutoff') as coverage_type";
-        } else {
-            $selects[] = "'cutoff' as coverage_type";
-        }
-
-        if (Schema::hasColumn('payrelease', 'payroll_coverage_from')) {
-            $selects[] = 'pr.payroll_coverage_from as coverage_from';
-            $groups[] = 'pr.payroll_coverage_from';
-        } else {
-            $selects[] = 'NULL as coverage_from';
-        }
-
-        if (Schema::hasColumn('payrelease', 'payroll_coverage_to')) {
-            $selects[] = 'pr.payroll_coverage_to as coverage_to';
-            $groups[] = 'pr.payroll_coverage_to';
-        } else {
-            $selects[] = 'NULL as coverage_to';
-        }
 
         $query = DB::table('payrelease as pr')
             ->where('pr.emid', $employeeId)
             ->where('pr.payrel', 1)
-            ->selectRaw(implode(', ', $selects))
-            ->groupBy($groups);
+            ->select($selects)
+            ->distinct();
+        ExcessLoadPayrollScope::excludeFrom($query, 'pr');
 
-        if ($hasCoverageType) {
-            $query->groupByRaw("COALESCE(NULLIF(pr.payroll_coverage_type, ''), 'cutoff')");
-        }
-
-        /** @var LengthAwarePaginator $paginator */
-        $paginator = $query
+        $query
             ->orderByDesc('pr.lyr')
             ->orderByDesc('pr.lmnth')
-            ->orderByDesc('pr.payprd')
-            ->orderByRaw('MIN(pr.id) DESC')
-            ->paginate($perPage, ['*'], 'page', $page);
+            ->orderByDesc('pr.payprd');
 
-        $items = $paginator->getCollection()
-            ->map(function (object $row): array {
+        if ($hasCoverageFrom) {
+            $query->orderByDesc('pr.payroll_coverage_from');
+        }
+        if ($hasCoverageTo) {
+            $query->orderByDesc('pr.payroll_coverage_to');
+        }
+        if ($hasRunKey) {
+            $query->orderByDesc('pr.payroll_run_key');
+        }
+        if ($hasCoverageType) {
+            $query->orderByDesc('pr.payroll_coverage_type');
+        }
+
+        // Only metadata is read here. Deduplicate in PHP after normalizing
+        // legacy NULL/empty coverage types, which MariaDB cannot group by as
+        // the same COALESCE expression used in the projection.
+        $items = $query->get()
+            ->map(function (object $row) use ($employeeId): array {
                 $coverageType = $this->normalizeCoverageType($row->coverage_type ?? null);
                 $month = (int) $row->month;
                 $year = (int) $row->year;
@@ -388,6 +431,7 @@ final class EmployeePayslipReadService
                 $runKey = isset($row->run_key) && $row->run_key !== null ? (string) $row->run_key : null;
                 $coverageFrom = $this->normalizeDate($row->coverage_from ?? null);
                 $coverageTo = $this->normalizeDate($row->coverage_to ?? null);
+                $onHold = (int) ($row->onhold ?? 0);
 
                 $label = $this->coverageLabel($coverageType);
                 if ($coverageFrom !== null && $coverageTo !== null) {
@@ -397,9 +441,22 @@ final class EmployeePayslipReadService
                 $label .= $runKey !== null && $runKey !== ''
                     ? ' - Run ' . substr(hash('sha256', $runKey), 0, 6)
                     : ' - Legacy run';
+                if ($onHold === 1) {
+                    $label .= ' (On Hold)';
+                }
 
                 return [
-                    'id' => (int) $row->id,
+                    'id' => $this->historyIdentifier(
+                        $employeeId,
+                        $month,
+                        $year,
+                        $period,
+                        $runKey,
+                        $coverageType,
+                        $coverageFrom,
+                        $coverageTo,
+                        $onHold,
+                    ),
                     'month' => $month,
                     'month_label' => Carbon::createFromDate($year, $month, 1)->format('F'),
                     'year' => $year,
@@ -411,16 +468,20 @@ final class EmployeePayslipReadService
                     'run_label' => $label,
                 ];
             })
-            ->values()
-            ->all();
+            ->unique('id')
+            ->values();
+
+        $total = $items->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $items = $items->forPage($page, $perPage)->values()->all();
 
         return [
             'items' => $items,
             'pagination' => [
-                'page' => $paginator->currentPage(),
-                'per_page' => $paginator->perPage(),
-                'total' => $paginator->total(),
-                'last_page' => max(1, $paginator->lastPage()),
+                'page' => $page,
+                'per_page' => $perPage,
+                'total' => $total,
+                'last_page' => $lastPage,
             ],
         ];
     }
@@ -434,6 +495,7 @@ final class EmployeePayslipReadService
         $hasCoverageType = Schema::hasColumn('payrelease', 'payroll_coverage_type');
         $hasCoverageFrom = Schema::hasColumn('payrelease', 'payroll_coverage_from');
         $hasCoverageTo = Schema::hasColumn('payrelease', 'payroll_coverage_to');
+        $hasOnHold = Schema::hasColumn('payrelease', 'onhold');
 
         $query = DB::table('payrelease as pr')
             ->where('pr.emid', $employeeId)
@@ -441,6 +503,7 @@ final class EmployeePayslipReadService
             ->where('pr.lyr', $year)
             ->where('pr.payprd', $period)
             ->where('pr.payrel', 1);
+        ExcessLoadPayrollScope::excludeFrom($query, 'pr');
 
         if ($hasCoverageType) {
             if ($coverageType === 'cutoff') {
@@ -461,6 +524,7 @@ final class EmployeePayslipReadService
                 : DB::raw("'cutoff' as coverage_type"),
             $hasCoverageFrom ? 'pr.payroll_coverage_from as coverage_from' : DB::raw('NULL as coverage_from'),
             $hasCoverageTo ? 'pr.payroll_coverage_to as coverage_to' : DB::raw('NULL as coverage_to'),
+            $hasOnHold ? 'pr.onhold as onhold' : DB::raw('0 as onhold'),
         ];
 
         return $query
@@ -472,11 +536,13 @@ final class EmployeePayslipReadService
                 $actualCoverageType = $this->normalizeCoverageType($row->coverage_type ?? $coverageType);
                 $coverageFrom = $this->normalizeDate($row->coverage_from ?? null);
                 $coverageTo = $this->normalizeDate($row->coverage_to ?? null);
+                $onHold = (int) ($row->onhold ?? 0);
                 $key = hash('sha256', json_encode([
                     $runKey,
                     $actualCoverageType,
                     $coverageFrom,
                     $coverageTo,
+                    $onHold,
                 ], JSON_THROW_ON_ERROR));
 
                 $label = $this->coverageLabel($actualCoverageType);
@@ -487,6 +553,9 @@ final class EmployeePayslipReadService
                 $label .= $runKey !== null && $runKey !== ''
                     ? ' - Run ' . substr(hash('sha256', $runKey), 0, 6)
                     : ' - Legacy run';
+                if ($onHold === 1) {
+                    $label .= ' (On Hold)';
+                }
 
                 return [
                     'key' => $key,
@@ -495,6 +564,7 @@ final class EmployeePayslipReadService
                     'coverage_type' => $actualCoverageType,
                     'coverage_from' => $coverageFrom,
                     'coverage_to' => $coverageTo,
+                    'onhold' => $onHold,
                 ];
             })
             ->unique('key')
@@ -534,6 +604,44 @@ final class EmployeePayslipReadService
             $value === null
                 ? $query->whereNull("{$alias}.{$column}")
                 : $query->where("{$alias}.{$column}", $value);
+        }
+
+        if (Schema::hasColumn('payrelease', 'onhold')) {
+            $query->where("{$alias}.onhold", (int) ($run['onhold'] ?? 0));
+        }
+    }
+
+    /** Keep the aggregate scope identical to Utilities → Payslip on the web. */
+    private function applyUtilitiesPayslipScope(Builder $query, array $run, string $alias): void
+    {
+        if (Schema::hasColumn('payrelease', 'onhold')) {
+            $query->where("{$alias}.onhold", (int) ($run['onhold'] ?? 0));
+        }
+
+        if (Schema::hasColumn('payrelease', 'payroll_coverage_type')) {
+            if ($run['coverage_type'] === 'cutoff') {
+                $query->where(function (Builder $scope) use ($alias): void {
+                    $scope->whereNull("{$alias}.payroll_coverage_type")
+                        ->orWhere("{$alias}.payroll_coverage_type", 'cutoff');
+                });
+            } else {
+                $query->where("{$alias}.payroll_coverage_type", $run['coverage_type']);
+            }
+        }
+
+        if ($run['coverage_type'] !== 'cutoff') {
+            foreach ([
+                'payroll_coverage_from' => $run['coverage_from'],
+                'payroll_coverage_to' => $run['coverage_to'],
+            ] as $column => $value) {
+                if (! Schema::hasColumn('payrelease', $column)) {
+                    continue;
+                }
+
+                $value === null
+                    ? $query->whereNull("{$alias}.{$column}")
+                    : $query->where("{$alias}.{$column}", $value);
+            }
         }
     }
 
@@ -581,6 +689,27 @@ final class EmployeePayslipReadService
         };
     }
 
+    /** @param array<string, mixed> $run @return array{?string, ?string} */
+    private function resolvedPayslipCoverageDates(
+        int $month,
+        int $year,
+        int $period,
+        string $coverageType,
+        array $run,
+    ): array {
+        if ($coverageType !== 'cutoff') {
+            return [$run['coverage_from'], $run['coverage_to']];
+        }
+
+        $daysInMonth = cal_days_in_month(CAL_GREGORIAN, $month, $year);
+
+        return match ($period) {
+            1 => [sprintf('%04d-%02d-01', $year, $month), sprintf('%04d-%02d-15', $year, $month)],
+            2 => [sprintf('%04d-%02d-16', $year, $month), sprintf('%04d-%02d-%02d', $year, $month, $daysInMonth)],
+            default => [sprintf('%04d-%02d-01', $year, $month), sprintf('%04d-%02d-%02d', $year, $month, $daysInMonth)],
+        };
+    }
+
     private function normalizeDate(mixed $date): ?string
     {
         if ($date === null || trim((string) $date) === '') {
@@ -588,6 +717,99 @@ final class EmployeePayslipReadService
         }
 
         return Carbon::parse($date)->toDateString();
+    }
+
+    /**
+     * Match the employee web payslip's utility print categories. The mobile
+     * presenter has its own strict allowlist and does not expose this internal
+     * print projection.
+     *
+     * @param array<int, array<string, mixed>> $earnings
+     * @param array<int, array<string, mixed>> $deductions
+     * @return array{earnings: array<int, array<string, mixed>>, deductions: array<int, array<string, mixed>>}
+     */
+    private function buildUtilitiesAlignedBreakdown(array $earnings, array $deductions): array
+    {
+        $earningBuckets = [
+            'Regular Days' => 0.0,
+            'Overtime/Undertime' => 0.0,
+            'Night Shift Differential' => 0.0,
+            'Holidays' => 0.0,
+            'Allowances' => 0.0,
+            'Adjustments' => 0.0,
+            'Service Charge' => 0.0,
+        ];
+
+        foreach ($earnings as $earning) {
+            $label = strtolower((string) ($earning['label'] ?? ''));
+            $bucket = match (true) {
+                str_contains($label, 'basic salary') => 'Regular Days',
+                str_contains($label, 'service charge') => 'Service Charge',
+                str_contains($label, 'adjustment') => 'Adjustments',
+                str_contains($label, 'holiday') || str_contains($label, 'snw') => 'Holidays',
+                str_contains($label, 'night') => 'Night Shift Differential',
+                str_contains($label, 'overtime') || str_contains($label, ' ot') => 'Overtime/Undertime',
+                str_contains($label, 'meal') || str_contains($label, 'allowance') => 'Allowances',
+                default => 'Allowances',
+            };
+            $earningBuckets[$bucket] = round($earningBuckets[$bucket] + (float) ($earning['amount'] ?? 0), 2);
+        }
+
+        $deductionBuckets = [
+            'SSS, Philhealth, Pagibig Contributions' => ['amount' => 0.0, 'employer_amount' => 0.0],
+            'Government Loans' => ['amount' => 0.0, 'employer_amount' => 0.0],
+            'Cash Advance' => ['amount' => 0.0, 'employer_amount' => 0.0],
+            'Retention' => ['amount' => 0.0, 'employer_amount' => 0.0],
+            'Payables' => ['amount' => 0.0, 'employer_amount' => 0.0],
+            'Other Charges' => ['amount' => 0.0, 'employer_amount' => 0.0],
+        ];
+
+        foreach ($deductions as $deduction) {
+            $label = strtolower((string) ($deduction['label'] ?? ''));
+            $bucket = match (true) {
+                str_contains($label, 'loan') => 'Government Loans',
+                str_contains($label, 'cash advance') => 'Cash Advance',
+                str_contains($label, 'retention') => 'Retention',
+                str_contains($label, 'payable') || str_contains($label, 'vale')
+                    || str_contains($label, 'jewelry') || str_contains($label, 'charge') => 'Payables',
+                str_contains($label, 'sss') || str_contains($label, 'philhealth')
+                    || str_contains($label, 'pagibig') || str_contains($label, 'pag-ibig')
+                    || str_contains($label, 'withholding') || str_contains($label, 'tax')
+                    => 'SSS, Philhealth, Pagibig Contributions',
+                default => 'Other Charges',
+            };
+            $deductionBuckets[$bucket]['amount'] = round(
+                $deductionBuckets[$bucket]['amount'] + (float) ($deduction['amount'] ?? 0),
+                2,
+            );
+            $deductionBuckets[$bucket]['employer_amount'] = round(
+                $deductionBuckets[$bucket]['employer_amount'] + (float) ($deduction['employer_amount'] ?? 0),
+                2,
+            );
+        }
+
+        return [
+            'earnings' => collect($earningBuckets)
+                ->map(static fn (float $amount, string $label): array => [
+                    'label' => $label,
+                    'category' => 'Gross Pay',
+                    'amount' => $amount,
+                ])
+                ->filter(static fn (array $line): bool => abs($line['amount']) >= 0.00001)
+                ->values()
+                ->all(),
+            'deductions' => collect($deductionBuckets)
+                ->map(static fn (array $amounts, string $label): array => [
+                    'label' => $label,
+                    'category' => 'Deductions',
+                    'amount' => $amounts['amount'],
+                    'employer_amount' => $amounts['employer_amount'],
+                ])
+                ->filter(static fn (array $line): bool => abs($line['amount']) >= 0.00001
+                    || abs($line['employer_amount']) >= 0.00001)
+                ->values()
+                ->all(),
+        ];
     }
 
     private function assertReleaseSchema(): void
@@ -616,5 +838,29 @@ final class EmployeePayslipReadService
                 throw new HttpException(503, 'Payslip storage is unavailable.');
             }
         }
+    }
+
+    private function historyIdentifier(
+        int $employeeId,
+        int $month,
+        int $year,
+        int $period,
+        ?string $runKey,
+        string $coverageType,
+        ?string $coverageFrom,
+        ?string $coverageTo,
+        int $onHold,
+    ): string {
+        return hash('sha256', json_encode([
+            $employeeId,
+            $year,
+            $month,
+            $period,
+            $runKey,
+            $coverageType,
+            $coverageFrom,
+            $coverageTo,
+            $onHold,
+        ], JSON_THROW_ON_ERROR));
     }
 }

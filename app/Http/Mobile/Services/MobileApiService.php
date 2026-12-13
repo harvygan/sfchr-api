@@ -66,7 +66,8 @@ final class MobileApiService
         return DB::table('employee as e')
             ->leftJoin('combranch as b', 'b.id', '=', 'e.branch')
             ->where('e.id', $employeeId)
-            ->first(['b.id', 'b.code', 'b.name', 'b.address', 'b.headid', 'b.emplat', 'b.emplng']);
+              ->first(['b.id', 'b.code', 'b.name', 'b.address', 'b.headid', 'b.emplat', 'b.emplng',
+                  ...array_map(fn (string $field) => Schema::hasColumn('combranch', $field) ? "b.{$field}" : DB::raw("NULL as {$field}"), ['geofence_radius', 'geofence_unit', 'geofence_shape', 'geofence_polygon'])]);
     }
 
     public function distance(float $lat1, float $lng1, float $lat2, float $lng2): float

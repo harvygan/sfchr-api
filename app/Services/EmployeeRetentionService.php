@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionSetting;
 use App\Models\EmployeeRetentionRequestHistory;
 use App\Models\EmployeeRetentionSchedule;
@@ -408,7 +409,12 @@ class EmployeeRetentionService
                 ]);
             }
 
-            return EmployeeRetentionWithdrawalRequest::create([
+            $subjectEmployee = EmployeeModel::query()
+                ->whereKey($employeeId)
+                ->lockForUpdate()
+                ->first();
+            $subjectEmployee?->loadMissing('branchDetail');
+            $withdrawalAttributes = [
                 'employee_id' => $employeeId,
                 'retention_setting_id' => $retentionSettingId,
                 'requested_amount' => $amount,
@@ -429,7 +435,15 @@ class EmployeeRetentionService
                 'snapshot_end_pay_period' => $snapshotEndPayPeriod,
                 'status' => EmployeeRetentionWithdrawalRequest::STATUS_PENDING,
                 'request_reason' => filled($reason) ? trim((string) $reason) : null,
-            ]);
+            ];
+            if (Schema::hasColumn('employee_retention_withdrawal_requests', 'branch_id_at_filing')) {
+                $branchIdAtFiling = $subjectEmployee?->branchDetail?->getKey();
+                $withdrawalAttributes['branch_id_at_filing'] = $branchIdAtFiling === null
+                    ? null
+                    : (int) $branchIdAtFiling;
+            }
+
+            return EmployeeRetentionWithdrawalRequest::create($withdrawalAttributes);
         });
     }
 

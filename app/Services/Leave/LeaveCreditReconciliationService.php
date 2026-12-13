@@ -73,6 +73,20 @@ final class LeaveCreditReconciliationService
         return $rows->first();
     }
 
+    /** Match the currently adopted, frozen entitlement authority only. */
+    private function usesPostedEntitlement(object $candidate, object $authority): bool
+    {
+        if ((int) ($candidate->authority_revision_id ?? 0) !== (int) $authority->id) return false;
+        if (($candidate->state ?? null) === 'testing') return app()->environment('testing');
+        if (($candidate->state ?? null) !== 'operational' || empty($candidate->adoption_id)) return false;
+        $payload = is_string($authority->payload ?? null)
+            ? json_decode($authority->payload, true)
+            : ($authority->payload ?? null);
+        return is_array($payload) && ($payload['adopted_entitlement'] ?? false) === true
+            && (int) ($authority->policy_id ?? 0) === (int) DB::table('leave_credit_policy_adoptions')
+                ->where('id', $candidate->adoption_id)->value('policy_id');
+    }
+
     public function policyPayload(LeaveCreditPolicy $policy, EmployeeModel $employee, int $creditYear): array
     {
         $effectivityMonth = match ($policy->effectivity_basis) {
@@ -357,6 +371,7 @@ final class LeaveCreditReconciliationService
         $policyIds = collect([
             $assignment?->policy_id,
             $setting?->default_policy_id,
+            app(LeaveCreditPolicyResolver::class)->categoryPolicyId($employee),
         ])->filter()->map(fn ($id): int => (int) $id)->unique()->sort()->values();
         $policiesQuery = LeaveCreditPolicy::query()->whereIn('id', $policyIds->all())->orderBy('id');
         if ($lock) {
@@ -371,7 +386,7 @@ final class LeaveCreditReconciliationService
             $setting->setRelation('defaultPolicy', $policies->get((int) $setting->default_policy_id));
         }
 
-        $resolution = app(LeaveCreditPolicyResolver::class)->resolveLoaded($assignment, $setting, $creditYear);
+        $resolution = app(LeaveCreditPolicyResolver::class)->resolveLoaded($assignment, $setting, $creditYear, $employee);
         $policy = $resolution['policy'];
         $revision = $policy === null ? null : $this->yearPolicyRevision((int) $policy->id, $creditYear, $lock);
         $payload = $policy === null ? [] : $this->policyPayload($policy, $employee, $creditYear);
@@ -1021,6 +1036,14 @@ final class LeaveCreditReconciliationService
         }
         $payload = $this->payload($authority);
         $earned = $this->earned($payload, $creditYear, $asOf);
+        $newEntitlement = null;
+        if (Schema::hasTable('leave_credit_entitlement_authorities')) {
+            $candidate = DB::table('leave_credit_entitlement_authorities')
+                ->where('employee_id', $employee->id)->where('credit_year', $creditYear)->first();
+            if ($candidate && $this->usesPostedEntitlement($candidate, $authority)) {
+                $newEntitlement = $candidate;
+            }
+        }
         $effectivityMonth = (int) ($payload['resolved_effectivity_month'] ?? 1);
         $earnedMonths = $this->earnedMonths($creditYear, $asOf, $effectivityMonth);
         $opening = [
@@ -1028,6 +1051,40 @@ final class LeaveCreditReconciliationService
             'sl' => $this->units($payload['opening_sl'] ?? 0),
             'sil' => $this->units($payload['opening_sil'] ?? 0),
         ];
+        $postedCarryover = ['vl' => 0, 'sl' => 0, 'sil' => 0];
+        if ($newEntitlement !== null) {
+            $frozen = json_decode((string) $newEntitlement->frozen_rules, true, 512, JSON_THROW_ON_ERROR);
+            if (!is_array($frozen) || !hash_equals((string) $newEntitlement->rule_fingerprint,
+                hash('sha256', json_encode($frozen, JSON_THROW_ON_ERROR)))) {
+                throw new \DomainException('Frozen entitlement authority is invalid.');
+            }
+            $opening = array_replace($opening, array_map(fn ($value): int => $this->units($value),
+                array_intersect_key($frozen['opening'] ?? [], $opening)));
+            $earned = $opening;
+            $awardRows = DB::table('leave_credit_entitlement_events')->where('employee_id', $employee->id)
+                ->where('accounting_year', $creditYear)->whereDate('effective_date', '<=', $asOf->toDateString())
+                ->get(['bucket', 'amount', 'event_type']);
+            foreach ($awardRows as $award) {
+                if (array_key_exists((string) $award->bucket, $earned)
+                    && !in_array($award->event_type, ['manual_adjustment', 'manual_adj_reversal'], true)) {
+                    $earned[$award->bucket] += $this->units($award->amount);
+                    if ($award->event_type === 'carryover') $postedCarryover[$award->bucket] += $this->units($award->amount);
+                }
+            }
+        }
+        $enrollment = app(AcademicEnrollmentCreditService::class);
+        if ($enrollment->available()) {
+            foreach ($enrollment->replacedBuckets($employee, $creditYear) as $bucket) {
+                if ($newEntitlement === null) {
+                    $earned[$bucket] -= ($payload['accrual_method'] ?? 'monthly') === 'annual_upfront'
+                        ? ($earnedMonths > 0 ? $this->units($payload['calculated_annual_grant_'.$bucket] ?? 0) : 0)
+                        : $this->units($payload[$bucket.'_credit_amount'] ?? 0) * $earnedMonths;
+                }
+            }
+            foreach ($enrollment->postedUnits((int) $employee->id, $creditYear, $asOf) as $bucket => $units) {
+                $earned[$bucket] += $units;
+            }
+        }
         $monthly = ($payload['accrual_method'] ?? 'monthly') === 'monthly'
             ? [
                 'vl' => $this->units($payload['vl_credit_amount'] ?? 0),
@@ -1051,6 +1108,30 @@ final class LeaveCreditReconciliationService
                 'sl' => $monthly['sl'] * (13 - $effectivityMonth),
                 'sil' => $monthly['sil'] * (13 - $effectivityMonth),
             ];
+        if ($newEntitlement !== null) {
+            foreach (['vl', 'sl', 'sil'] as $bucket) {
+                $monthly[$bucket] = ($frozen['buckets'][$bucket]['earning_method'] ?? null) === 'monthly'
+                    ? $this->units($frozen['buckets'][$bucket]['credit_amount'] ?? 0) : 0;
+                $projected[$bucket] = 0;
+            }
+            $calculator = app(LeaveCreditEntitlementCalculator::class);
+            foreach (['vl', 'sl', 'sil'] as $bucket) {
+                $rule = $frozen['buckets'][$bucket] ?? null;
+                if (!is_array($rule)) continue;
+                if ($bucket === 'sil' && ($rule['amount_basis'] ?? '') === 'service_cumulative') continue;
+                $calculated = $calculator->fixed($bucket, $rule,
+                    ['hire_date' => $employee->entrydate ? substr((string) $employee->entrydate, 0, 10) : null,
+                        'eligible_from' => $frozen['facts']['eligible_from'] ?? null,
+                        'eligible_until' => $frozen['facts']['eligible_until'] ?? null,
+                        'eligible_intervals' => $frozen['facts']['eligible_intervals'] ?? null],
+                    $creditYear, CarbonImmutable::create($creditYear, 12, 31));
+                $projected[$bucket] = (int) ($calculated['projected_units'] ?? 0);
+            }
+        }
+        foreach ($enrollment->replacedBuckets($employee, $creditYear) as $bucket) {
+            $monthly[$bucket] = 0;
+            $projected[$bucket] = 0;
+        }
         if ($authority->state === self::STATE_RESET || ($payload['override_zero'] ?? false)) {
             $earned = ['vl' => 0, 'sl' => 0, 'sil' => 0];
             $projected = ['vl' => 0, 'sl' => 0, 'sil' => 0];
@@ -1059,7 +1140,13 @@ final class LeaveCreditReconciliationService
         foreach (['vl', 'sl', 'sil'] as $bucket) {
             $earned[$bucket] += $adjustment[$bucket];
         }
-        $events = $this->events($employee, $creditYear, $asOf, $includeCanonicalFutureFinalizations);
+        $events = $this->events(
+            $employee,
+            $creditYear,
+            $asOf,
+            $includeCanonicalFutureFinalizations,
+            $newEntitlement !== null,
+        );
         $actual = ['vl' => 0, 'sl' => 0, 'sil' => 0];
         $funded = ['vl' => 0, 'sl' => 0, 'sil' => 0];
         $actualTotal = 0;
@@ -1107,6 +1194,7 @@ final class LeaveCreditReconciliationService
             'stored_effectivity_month' => $effectivityMonth,
             'earned_months' => $earnedMonths,
             'opening_vl' => $this->fromUnits($opening['vl']), 'opening_sl' => $this->fromUnits($opening['sl']), 'opening_sil' => $this->fromUnits($opening['sil']),
+            'posted_carryover_vl' => $this->fromUnits($postedCarryover['vl']), 'posted_carryover_sl' => $this->fromUnits($postedCarryover['sl']), 'posted_carryover_sil' => $this->fromUnits($postedCarryover['sil']),
             'monthly_accrual_vl' => $this->fromUnits($monthly['vl']), 'monthly_accrual_sl' => $this->fromUnits($monthly['sl']), 'monthly_accrual_sil' => $this->fromUnits($monthly['sil']),
             'accrued_vl' => $this->fromUnits($earned['vl'] - $opening['vl'] - $adjustment['vl']), 'accrued_sl' => $this->fromUnits($earned['sl'] - $opening['sl'] - $adjustment['sl']), 'accrued_sil' => $this->fromUnits($earned['sil'] - $opening['sil'] - $adjustment['sil']),
             'adjustment_vl' => $this->fromUnits($adjustment['vl']), 'adjustment_sl' => $this->fromUnits($adjustment['sl']), 'adjustment_sil' => $this->fromUnits($adjustment['sil']),
@@ -1146,6 +1234,76 @@ final class LeaveCreditReconciliationService
             $result['unfunded_'.$bucket.'_units'] = max(0, $actual[$bucket] - $funded[$bucket]);
             $result['reserved_'.$bucket.'_units'] = $reserved[$bucket];
             $result['remaining_'.$bucket.'_units'] = $earned[$bucket] - $actual[$bucket];
+        }
+
+        if ($newEntitlement !== null) {
+            $birthdayAnchor = $creditYear;
+            if (($frozen['birthday']['enabled'] ?? false)
+                && ($frozen['birthday']['benefit_period'] ?? null) === 'birthday_year') {
+                $birthdayCycle = app(LeaveCreditEntitlementCalculator::class)->birthday(
+                    $frozen['birthday'],
+                    $frozen['facts']['birth_date_snapshot'] ?? null,
+                    $creditYear,
+                    $asOf,
+                    $frozen['birthday']['feb29_observance'] ?? null,
+                    $frozen['facts']['hire_date_snapshot'] ?? null,
+                    $frozen['facts']['effective_from'] ?? null,
+                );
+                if (isset($birthdayCycle['benefit_start']) && $asOf->toDateString() < $birthdayCycle['benefit_start']) {
+                    $birthdayAnchor--;
+                }
+            }
+            $birthdayKey = 'birthday:'.$birthdayAnchor;
+            $birthdayEvents = DB::table('leave_credit_entitlement_events')
+                ->where('employee_id', $employee->id)
+                ->where('bucket', 'birthday')
+                ->where('benefit_period', (string) $birthdayAnchor)
+                ->whereDate('effective_date', '<=', $asOf->toDateString())
+                ->get(['amount', 'event_type']);
+            $birthdayUnits = (int) $birthdayEvents->sum(fn ($event): int => $this->units($event->amount));
+            $birthdayReserved = Schema::hasTable('leave_credit_birthday_reservations')
+                ? (int) DB::table('leave_credit_birthday_reservations')
+                    ->where('employee_id', $employee->id)->where('grant_key', $birthdayKey)->where('state', 'pending')
+                    ->get(['amount'])->sum(fn ($row): int => $this->units($row->amount)) : 0;
+            $birthdayConsumed = Schema::hasTable('leave_credit_birthday_reservations')
+                ? (int) DB::table('leave_credit_birthday_reservations')
+                    ->where('employee_id', $employee->id)->where('grant_key', $birthdayKey)->where('state', 'approved')
+                    ->get(['amount'])->sum(fn ($row): int => $this->units($row->amount)) : 0;
+            $birthdayGross = (int) $birthdayEvents->where('event_type', 'birthday_grant')
+                ->sum(fn ($row): int => $this->units($row->amount));
+            $result['earned_birthday'] = $this->fromUnits($birthdayGross);
+            $result['opening_birthday'] = $this->fromUnits($this->units($frozen['opening']['birthday'] ?? 0));
+            $result['posted_carryover_birthday'] = $this->fromUnits((int) $birthdayEvents
+                ->where('event_type', 'carryover')->sum(fn ($row): int => $this->units($row->amount)));
+            $result['expired_birthday'] = $this->fromUnits(-(int) $birthdayEvents
+                ->where('event_type', 'expiry')->sum(fn ($row): int => $this->units($row->amount)));
+            $result['reserved_birthday'] = $this->fromUnits($birthdayReserved);
+            $result['consumed_birthday'] = $this->fromUnits($birthdayConsumed);
+            $result['remaining_birthday'] = $this->fromUnits($birthdayUnits - $birthdayConsumed);
+            $result['remaining_birthday_units'] = $birthdayUnits - $birthdayConsumed;
+            $result['available_birthday'] = $this->fromUnits($birthdayUnits - $birthdayConsumed - $birthdayReserved);
+            $result['available_birthday_units'] = $birthdayUnits - $birthdayConsumed - $birthdayReserved;
+            $result['remaining_value_eligible_birthday'] = (bool) ($frozen['remaining_value_eligible_birthday'] ?? false);
+            if (($frozen['birthday']['enabled'] ?? false)) {
+                $birthdayWindow = app(LeaveCreditEntitlementCalculator::class)->birthday(
+                    $frozen['birthday'],
+                    $frozen['facts']['birth_date_snapshot'] ?? null,
+                    $birthdayAnchor,
+                    $asOf,
+                    $frozen['birthday']['feb29_observance'] ?? null,
+                    $frozen['facts']['hire_date_snapshot'] ?? null,
+                    $frozen['facts']['effective_from'] ?? null,
+                );
+                $permitted = ($birthdayWindow['blocking_codes'] ?? []) === []
+                    && $asOf->toDateString() >= ($birthdayWindow['permitted_start'] ?? '9999-12-31')
+                    && $asOf->toDateString() <= ($birthdayWindow['permitted_end'] ?? '0000-01-01');
+                $result['birthday_permitted_from'] = $birthdayWindow['permitted_start'] ?? null;
+                $result['birthday_permitted_until'] = $birthdayWindow['permitted_end'] ?? null;
+                $result['birthday_filing_available'] = $this->fromUnits($permitted
+                    ? max(0, $birthdayUnits - $birthdayConsumed - $birthdayReserved) : 0);
+                $result['birthday_filing_available_units'] = $permitted
+                    ? max(0, $birthdayUnits - $birthdayConsumed - $birthdayReserved) : 0;
+            }
         }
 
         return $result;
@@ -1694,6 +1852,24 @@ final class LeaveCreditReconciliationService
         $query = DB::table('leave_credit_adjustments as a')->join('leave_credit_year_snapshots as s', 's.id', '=', 'a.snapshot_id')->where('s.employee_id', $employee->id)->where('s.credit_year', $year)->whereDate('a.effective_date', '<=', $asOf->toDateString());
         if (Schema::hasColumn('leave_credit_adjustments', 'authority_revision_id')) $query->where('a.authority_revision_id', $authority->id);
         foreach ($query->get(['a.vl_amount', 'a.sl_amount', 'a.sil_amount']) as $row) { $result['vl'] += $this->units($row->vl_amount); $result['sl'] += $this->units($row->sl_amount); $result['sil'] += $this->units($row->sil_amount); }
+        // The main SFCHR balance calculator also includes posted manual
+        // entitlement adjustments. They are intentionally separate from the
+        // legacy adjustment table, so omitting them makes adopted-policy
+        // balances appear as zero in the mobile API even when the web balance
+        // includes the posted credits.
+        if (Schema::hasTable('leave_credit_entitlement_events')) {
+            foreach (DB::table('leave_credit_entitlement_events')
+                ->where('employee_id', $employee->id)
+                ->where('accounting_year', $year)
+                ->where('authority_id', $authority->id)
+                ->whereIn('event_type', ['manual_adjustment', 'manual_adj_reversal'])
+                ->whereDate('effective_date', '<=', $asOf->toDateString())
+                ->get(['bucket', 'amount']) as $row) {
+                if (isset($result[$row->bucket])) {
+                    $result[$row->bucket] += $this->units($row->amount);
+                }
+            }
+        }
         return $result;
     }
 

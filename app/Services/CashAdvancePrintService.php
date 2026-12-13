@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\CashAdvance;
 use App\Models\CashAdvancePrintSetting;
+use App\Support\DisplayHumanName;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 
@@ -18,7 +19,13 @@ class CashAdvancePrintService
     public function settings(): CashAdvancePrintSetting
     {
         return CashAdvancePrintSetting::query()->orderBy('id')->first()
-            ?? CashAdvancePrintSetting::create($this->defaultSettings());
+            ?? (new CashAdvancePrintSetting())->forceFill($this->defaultSettings());
+    }
+
+    public function settingsForPdfDownload(): CashAdvancePrintSetting
+    {
+        return CashAdvancePrintSetting::query()->orderBy('id')->first()
+            ?? (new CashAdvancePrintSetting())->forceFill($this->defaultSettings());
     }
 
     public function saveSettings(array $data, ?int $actorUserId = null): CashAdvancePrintSetting
@@ -48,11 +55,11 @@ class CashAdvancePrintService
         return $settings->fresh();
     }
 
-    public function buildPrintablePayload(CashAdvance $cashAdvance): array
+    public function buildPrintablePayload(CashAdvance $cashAdvance, ?CashAdvancePrintSetting $settings = null): array
     {
         $cashAdvance->loadMissing([
             'employee.position',
-            'employee.branchDetail',
+            'branchAtFiling.branding',
             'operationsManager.position',
             'approvedByEmployee.position',
             'departmentApprover.position',
@@ -62,14 +69,54 @@ class CashAdvancePrintService
             'employeeAccountCharge.schedules',
         ]);
 
-        $settings = $this->settings();
+        $settings ??= $this->settings();
         $employee = $cashAdvance->employee;
-        $actualDepartmentApprover = $cashAdvance->operations_manager_status === CashAdvance::MANAGER_STATUS_APPROVED
-            ? app(FilingApproverAuditResolver::class)->employeeForUser($cashAdvance->operationsManagerActionUser)
-            : null;
-        $signingApprover = $actualDepartmentApprover
-            ?: $cashAdvance->departmentApprover
-            ?: ($cashAdvance->operationsManager ?: $cashAdvance->approvedByEmployee);
+        $branchAtFiling = $cashAdvance->branchAtFiling;
+        $brandingService = app(BranchBrandingService::class);
+        $branding = $branchAtFiling
+            ? $brandingService->resolveForBranch($branchAtFiling)
+            : $brandingService->resolveForBranchId(null);
+        $nameFormatter = app(DisplayHumanName::class);
+        $designatedApprover = $cashAdvance->departmentApprover ?: $cashAdvance->operationsManager;
+        $approvalHeading = 'APPROVED BY:';
+        $approvalStatusLabel = '';
+        $signingApprover = null;
+
+        if ($cashAdvance->status === CashAdvance::STATUS_REJECTED) {
+            $approvalStatusLabel = 'CASH ADVANCE REJECTED';
+        } elseif ($cashAdvance->status === CashAdvance::STATUS_CANCELLED) {
+            $approvalStatusLabel = 'CASH ADVANCE CANCELLED';
+        } elseif ($cashAdvance->status === CashAdvance::STATUS_PENDING
+            && ($cashAdvance->operations_manager_status === CashAdvance::MANAGER_STATUS_PENDING
+                || blank($cashAdvance->operations_manager_status))) {
+            $signingApprover = $designatedApprover;
+            $approvalHeading = 'FOR APPROVAL BY:';
+        } elseif ($cashAdvance->operations_manager_status === CashAdvance::MANAGER_STATUS_REJECTED) {
+            $approvalStatusLabel = 'CASH ADVANCE DISAPPROVED BY DEPARTMENT';
+        } elseif ($cashAdvance->operations_manager_status === CashAdvance::MANAGER_STATUS_APPROVED) {
+            // The action user is the authoritative actor for this stage. The
+            // persisted approved-by employee is retained for legacy records,
+            // but an assigned primary is never substituted after approval.
+            $signingApprover = app(FilingApproverAuditResolver::class)->employeeForUser($cashAdvance->operationsManagerActionUser)
+                ?: $cashAdvance->approvedByEmployee;
+            if (! $signingApprover) {
+                $approvalStatusLabel = 'APPROVER NOT RECORDED';
+            }
+        } elseif (in_array($cashAdvance->status, [
+            CashAdvance::STATUS_APPROVED,
+            CashAdvance::STATUS_ONGOING,
+            CashAdvance::STATUS_FULLY_PAID,
+        ], true)) {
+            // Legacy rows may have the actual manager employee persisted in
+            // approved_by_employee_id without the newer stage status fields.
+            $signingApprover = $cashAdvance->approvedByEmployee;
+            if (! $signingApprover) {
+                $approvalStatusLabel = 'APPROVER NOT RECORDED';
+            }
+        } else {
+            $approvalStatusLabel = 'APPROVAL STATUS UNAVAILABLE';
+        }
+
         $existingBalance = $cashAdvance->existing_balance_amount;
 
         if ($existingBalance === null) {
@@ -80,19 +127,25 @@ class CashAdvancePrintService
                 ->sum('remaining_balance');
         }
 
+        $company = [
+            'name' => $settings->company_name ?: 'St. Ferdinand College',
+            'address' => $settings->company_address ?: 'Sta. Ana St., City of Ilagan, Isabela',
+            'contact' => $settings->company_contact ?: '',
+            'email' => $settings->company_email ?: '',
+        ];
+
         return [
             'cashAdvance' => $cashAdvance,
             'settings' => $settings,
-            'logo_exists' => file_exists(public_path('images/company-logo/dgi logo.png')),
-            'company' => [
-                'name' => $settings->company_name ?: 'A&D GROUP INC.',
-                'address' => $settings->company_address ?: 'Office: No.11, Purok 1, Buenavista, Santiago City, Isabela 3311',
-                'contact' => $settings->company_contact ?: '0998-995-4423',
-                'email' => $settings->company_email ?: 'hrsupport@adgi.ph',
-            ],
+            'logo_exists' => $branding['logo_exists'],
+            'logo_data_uri' => $settings->show_logo ? $branding['logo_data_uri'] : '',
+            'logo_source' => $branding['source'],
+            'company' => $company,
             'employee' => [
-                'name' => $employee?->full_name ?? '',
-                'company' => $employee?->branchDetail?->name ?? '',
+                'name' => $nameFormatter->format($employee?->full_name),
+                'company' => filled($branchAtFiling?->name)
+                    ? (string) $branchAtFiling->name
+                    : (filled($company['name']) ? $company['name'] : ''),
                 'position' => $employee?->displayPositionTitle() ?? '—',
                 'hired_date' => $this->formatDate($employee?->entrydate),
             ],
@@ -101,15 +154,16 @@ class CashAdvancePrintService
             'additionalEffectiveCutoffLabel' => $this->additionalDeductions->displayForDate(
                 $cashAdvance->employeeAccountCharge?->additional_deduction_effective_date
             ),
-            'verified_by' => $cashAdvance->approvedBy?->fullname ?? '',
-            'operations_manager' => $cashAdvance->operationsManager?->full_name ?? '',
-            'checked_by' => $cashAdvance->operationsManager?->full_name ?? '',
-            'approved_by_manager_gm' => $cashAdvance->approvedByEmployee?->full_name ?? '',
-            'approved_by_department' => $signingApprover?->full_name ?? '',
-            'approved_by' => $signingApprover?->full_name
-                ?: ($cashAdvance->operationsManager?->full_name ?? $cashAdvance->approvedByEmployee?->full_name ?? ''),
+            'verified_by' => $nameFormatter->format($cashAdvance->approvedBy?->fullname),
+            'operations_manager' => $nameFormatter->format($cashAdvance->operationsManager?->full_name),
+            'checked_by' => $nameFormatter->format($cashAdvance->operationsManager?->full_name),
+            'approved_by_manager_gm' => $nameFormatter->format($cashAdvance->approvedByEmployee?->full_name),
+            'approved_by_department' => $nameFormatter->format($signingApprover?->full_name),
+            'approved_by' => $nameFormatter->format($signingApprover?->full_name),
+            'approval_heading' => $approvalHeading,
+            'approval_status_label' => $approvalStatusLabel,
             'approved_by_position' => PrintApproverPosition::label(
-                $signingApprover,
+                $approvalHeading === 'FOR APPROVAL BY:' ? $designatedApprover : $signingApprover,
                 $settings->approved_by_label ?: 'OPERATIONS MANAGER'
             ),
             'noted_by' => 'AR. ARMANDO S. TAN / EDINA L. TAN',
@@ -122,10 +176,10 @@ class CashAdvancePrintService
     private function defaultSettings(): array
     {
         return [
-            'company_name' => 'A&D GROUP INC.',
-            'company_address' => 'Office: No.11, Purok 1, Buenavista, Santiago City, Isabela 3311',
-            'company_contact' => '0998-995-4423',
-            'company_email' => 'hrsupport@adgi.ph',
+            'company_name' => 'St. Ferdinand College',
+            'company_address' => 'Sta. Ana St., City of Ilagan, Isabela',
+            'company_contact' => '',
+            'company_email' => '',
             'show_logo' => true,
             'auto_print' => false,
             'verified_by_label' => 'HR/PAYROLL-TEAM LEAD',

@@ -98,15 +98,14 @@ final class LeaveCreditPolicyAssignmentService
             $oldEffectiveYear = (int) $locked->effective_from_year;
             $locked->delete();
             if ($oldEffectiveYear <= (int) now()->year && LeaveCreditReconciliationService::hasSchema()) {
-                $defaultPolicyId = LeaveCreditPolicySetting::query()->whereKey(1)->value('default_policy_id');
-                $defaultPolicy = $defaultPolicyId === null ? null : LeaveCreditPolicy::query()->whereKey($defaultPolicyId)->first();
-                if ($defaultPolicy !== null) {
+                $resolved = app(LeaveCreditPolicyResolver::class)->resolve($employee, (int) now()->year);
+                if ($resolved['policy'] !== null) {
                     app(LeaveCreditReconciliationService::class)->applyAssignmentOverride(
                         $employee,
                         (int) now()->year,
-                        $defaultPolicy,
+                        $resolved['policy'],
                         0,
-                        'Current-year employee policy override cleared; company default restored.',
+                        'Current-year employee policy override cleared; applicable policy restored.',
                     );
                 }
             }

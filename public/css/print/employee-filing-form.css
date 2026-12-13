@@ -1,0 +1,204 @@
+@page {
+    size: A4 portrait;
+    margin: 12mm;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    color: #111;
+    font: 11px Arial, Helvetica, sans-serif;
+}
+
+body {
+    background: #fff;
+}
+
+.application-toolbar {
+    display: flex;
+    justify-content: flex-end;
+    padding: 10px 14px;
+    border-bottom: 1px solid #bbb;
+    background: #fff;
+}
+
+.application-toolbar button {
+    padding: 6px 12px;
+    border: 1px solid #333;
+    background: #fff;
+    color: #111;
+    font: inherit;
+    cursor: pointer;
+}
+
+.application-sheet {
+    width: 100%;
+    max-width: 186mm;
+    margin: 12px auto;
+}
+
+.application-form {
+    padding: 7mm;
+    border: 1px solid #222;
+    background: #fff;
+}
+
+.application-header {
+    display: table;
+    width: 100%;
+    padding-bottom: 3mm;
+    border-bottom: 1px solid #555;
+}
+
+.application-logo-cell,
+.application-company {
+    display: table-cell;
+    vertical-align: middle;
+}
+
+.application-logo-cell {
+    width: 30mm;
+    padding-right: 4mm;
+}
+
+.application-header img {
+    display: block;
+    width: 25mm;
+    max-height: 20mm;
+    object-fit: contain;
+}
+
+.application-company h1 {
+    margin: 0 0 1mm;
+    font-size: 15px;
+    line-height: 1.2;
+    text-transform: uppercase;
+}
+
+.application-company p {
+    margin: 1mm 0 0;
+    font-size: 10px;
+    line-height: 1.25;
+}
+
+.application-title {
+    margin: 5mm 0 4mm;
+    text-align: center;
+    font-size: 14px;
+    line-height: 1.25;
+    font-weight: 700;
+}
+
+.application-section {
+    margin-top: 4mm;
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+
+.application-section-title {
+    margin: 0 0 1mm;
+    padding-bottom: 1mm;
+    border-bottom: 1px solid #555;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.application-fields {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.application-fields .field-label {
+    width: 22%;
+}
+
+.application-fields .field-value {
+    width: 28%;
+}
+
+.application-fields th,
+.application-fields td {
+    padding: 1.6mm 1mm;
+    border-bottom: 1px solid #aaa;
+    text-align: left;
+    vertical-align: top;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.application-fields th {
+    font-size: 8px;
+    font-weight: 700;
+}
+
+.application-fields td {
+    font-size: 10px;
+}
+
+.application-notes {
+    margin-top: 3mm;
+}
+
+.application-notes h4 {
+    margin: 0;
+    padding-bottom: 1mm;
+    border-bottom: 1px solid #777;
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.application-notes p {
+    margin: 2mm 0 0;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+@media screen and (max-width: 767.98px) {
+    .application-sheet {
+        max-width: none;
+        margin: 0;
+    }
+
+    .application-form {
+        padding: 18px;
+    }
+
+    .application-logo-cell {
+        width: 72px;
+    }
+
+    .application-header img {
+        width: 64px;
+    }
+
+    .application-fields th {
+        font-size: 7px;
+    }
+
+    .application-fields td {
+        font-size: 9px;
+    }
+}
+
+@media print {
+    .application-toolbar {
+        display: none !important;
+    }
+
+    .application-sheet {
+        width: 100%;
+        max-width: none;
+        margin: 0;
+    }
+}

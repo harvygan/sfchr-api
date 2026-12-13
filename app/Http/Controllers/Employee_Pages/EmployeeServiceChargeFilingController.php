@@ -111,7 +111,11 @@ class EmployeeServiceChargeFilingController extends Controller
             ]));
             $this->logActivity('update', 'Updated employee service charge filing: id=' . (int) $filing->id . '.', (int) $employee->id);
 
-            return response()->json(['status' => true, 'message' => 'Service charge updated successfully.']);
+            return response()->json([
+                'status' => true,
+                'message' => 'Service charge updated successfully.',
+                'data' => ['id' => (int) $filing->id, 'status' => (string) $filing->status],
+            ]);
         }
 
         $filing = ServiceChargeFiling::query()->create(array_merge($filingPayload, [
@@ -129,7 +133,11 @@ class EmployeeServiceChargeFilingController extends Controller
 
         $this->logActivity('create', 'Filed employee service charge: id=' . (int) $filing->id . '.', (int) $employee->id);
 
-        return response()->json(['status' => true, 'message' => 'Service charge filed successfully.']);
+        return response()->json([
+            'status' => true,
+            'message' => 'Service charge filed successfully.',
+            'data' => ['id' => (int) $filing->id, 'status' => (string) $filing->status],
+        ]);
     }
 
     public function cancel(ServiceChargeFiling $serviceCharge): JsonResponse

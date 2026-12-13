@@ -6,6 +6,8 @@ namespace App\Services;
 
 use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
+use App\Models\RetentionPrintSetting;
+use App\Support\DisplayHumanName;
 use Carbon\Carbon;
 
 class EmployeeRetentionFilingPrintService
@@ -15,10 +17,12 @@ class EmployeeRetentionFilingPrintService
     ) {
     }
 
-    public function buildPayload(EmployeeRetentionRequest $request): array
+    public function buildPayload(EmployeeRetentionRequest $request, ?RetentionPrintSetting $settings = null): array
     {
-        $request->loadMissing(['employee.branchDetail', 'employee.position', 'operationsManager.position', 'departmentApprover.position', 'operationsManagerActionUser.employee.position', 'periodSelections', 'approvedSetting.periodSelections']);
-        $settings = $this->retentionPrintService->settings();
+        $request->loadMissing(['employee.position', 'branchAtFiling.branding', 'operationsManager.position', 'departmentApprover.position', 'operationsManagerActionUser.employee.position', 'periodSelections', 'approvedSetting.periodSelections']);
+        $settings ??= $this->retentionPrintService->settings();
+        $nameFormatter = app(DisplayHumanName::class);
+        $branchAtFiling = $request->branchAtFiling;
         $coverageType = $request->payroll_coverage_type ?: ($request->deduction_frequency === 'weekly' ? 'weekly' : 'cutoff');
         $calculator = app(RetentionScheduleCalculator::class);
         $selections = $request->approvedSetting?->periodSelections?->isNotEmpty()
@@ -30,29 +34,90 @@ class EmployeeRetentionFilingPrintService
             : ($coverageType === 'whole_month'
                 ? '15th & 30th of the Month'
                 : (count($selectedLabels) > 1 ? '15th & 30th of the Month' : ($selectedLabels[0] ?? '')));
-        $actualDepartmentApprover = $request->operations_manager_status === 'approved'
-            ? app(FilingApproverAuditResolver::class)->employeeForUser($request->operationsManagerActionUser)
-            : null;
-        $signingApprover = $actualDepartmentApprover
-            ?: $request->departmentApprover
-            ?: (blank($request->operations_manager_snapshot) ? $request->operationsManager : null);
-        $approverName = $actualDepartmentApprover?->full_name
-            ?: $request->departmentApprover?->full_name
-            ?: ($request->operations_manager_snapshot ?: ($request->operationsManager?->full_name ?: 'Department Approver'));
+        $designatedApprover = $request->departmentApprover
+            ?: (filled($request->operations_manager_snapshot) ? null : $request->operationsManager);
+        if (! $designatedApprover && filled($request->operations_manager_snapshot)) {
+            $designatedApproverName = $nameFormatter->format(trim((string) $request->operations_manager_snapshot));
+        } else {
+            $designatedApproverName = $nameFormatter->format($designatedApprover?->full_name);
+        }
+
+        $approvalHeading = 'APPROVED BY:';
+        $approvalStatusLabel = '';
+        $signingApprover = null;
+        $approverName = '';
+        $managerStatus = (string) ($request->operations_manager_status ?? '');
+
+        if ($request->status === EmployeeRetentionRequest::STATUS_CANCELLED) {
+            $approvalStatusLabel = 'RETENTION REQUEST CANCELLED';
+        } elseif ($managerStatus === 'rejected') {
+            $approvalStatusLabel = 'RETENTION REQUEST DISAPPROVED BY DEPARTMENT';
+        } elseif ($managerStatus === 'approved') {
+            $signingApprover = app(FilingApproverAuditResolver::class)->employeeForUser($request->operationsManagerActionUser);
+            $approverName = $nameFormatter->format($signingApprover?->full_name);
+            if (! $signingApprover) {
+                $approvalStatusLabel = 'APPROVER NOT RECORDED';
+            } elseif ($request->status === EmployeeRetentionRequest::STATUS_REJECTED) {
+                $approvalStatusLabel = $request->request_origin === EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED
+                    ? 'EMPLOYEE ACKNOWLEDGMENT REJECTED'
+                    : 'RETENTION REQUEST REJECTED';
+            } elseif ($request->employee_acknowledgment_status === 'pending') {
+                $approvalStatusLabel = 'AWAITING EMPLOYEE ACKNOWLEDGMENT';
+            } elseif ($request->employee_acknowledgment_status === 'rejected') {
+                $approvalStatusLabel = 'EMPLOYEE ACKNOWLEDGMENT REJECTED';
+            }
+        } elseif ($request->status === EmployeeRetentionRequest::STATUS_REJECTED) {
+            $approvalStatusLabel = 'RETENTION REQUEST REJECTED';
+        } elseif (in_array($request->status, [
+            EmployeeRetentionRequest::STATUS_APPROVED,
+            EmployeeRetentionRequest::STATUS_COMPLETED,
+        ], true)) {
+            $approvalStatusLabel = 'APPROVER NOT RECORDED';
+        } elseif ($request->status === EmployeeRetentionRequest::STATUS_PENDING
+            && ($managerStatus === 'pending' || $managerStatus === '')) {
+            $approverName = $designatedApproverName;
+            $signingApprover = $designatedApprover;
+            $approvalHeading = 'FOR APPROVAL BY:';
+        } else {
+            $approvalStatusLabel = 'APPROVAL STATUS UNAVAILABLE';
+        }
+
+        $brandingService = app(BranchBrandingService::class);
+        $branding = $branchAtFiling
+            ? $brandingService->resolveForBranch($branchAtFiling)
+            : $brandingService->resolveForBranchId(null);
+        $companyName = trim((string) ($request->company_name_snapshot ?: (config('app.company_name') ?: 'St. Ferdinand College')));
+        if (preg_match('/A&D|ADGI|RAC LPG/i', $companyName)) {
+            $companyName = (string) (config('app.company_name') ?: 'St. Ferdinand College');
+        }
+        $companyAddress = trim((string) ($request->company_address_snapshot ?: (config('app.company_address') ?: 'Sta. Ana St., City of Ilagan, Isabela')));
+        if (preg_match('/Buenavista|Raniag Ramon|No\.11,\s*Purok 1/i', $companyAddress)) {
+            $companyAddress = (string) (config('app.company_address') ?: 'Sta. Ana St., City of Ilagan, Isabela');
+        }
+        $companyContact = trim((string) ($request->company_contact_snapshot ?: config('app.company_contact', '')));
+        if ($companyContact === '0998-995-4423') {
+            $companyContact = '';
+        }
+        $companyEmail = trim((string) ($request->company_email_snapshot ?: config('app.company_email', '')));
+        if (str_ends_with(strtolower($companyEmail), '@adgi.ph')) {
+            $companyEmail = '';
+        }
+        $company = [
+            'name' => $companyName,
+            'address' => $companyAddress,
+            'contact' => $companyContact,
+            'email' => $companyEmail,
+        ];
 
         return [
             'request' => $request,
             'settings' => $settings,
-            'logo_exists' => file_exists(public_path('images/company-logo/dgi logo.png')),
-            'company' => [
-                'name' => $request->company_name_snapshot ?: (string) config('app.company_name', 'A&D GROUP INC.'),
-                'address' => $request->company_address_snapshot ?: (string) config('app.company_address', 'Office: No.11, Purok 1, Buenavista, Santiago City, Isabela 3311'),
-                'contact' => $request->company_contact_snapshot ?: (string) config('app.company_contact', '0998-995-4423'),
-                'email' => $request->company_email_snapshot ?: (string) config('app.company_email', 'hrsupport@adgi.ph'),
-            ],
+            'logo_exists' => $branding['logo_exists'],
+            'logo_data_uri' => $branding['logo_data_uri'],
+            'company' => $company,
             'employee' => [
-                'name' => $request->employee_name_snapshot ?: $request->employee?->full_name,
-                'company' => $request->employee?->branchDetail?->name ?: $request->company_name_snapshot,
+                'name' => $nameFormatter->format($request->employee_name_snapshot ?: $request->employee?->full_name),
+                'company' => filled($branchAtFiling?->name) ? (string) $branchAtFiling->name : (filled($company['name']) ? $company['name'] : ''),
                 'position' => EmployeeModel::displayPositionValue(
                     $request->position_snapshot,
                     $request->employee?->displayPositionTitle()
@@ -73,6 +138,8 @@ class EmployeeRetentionFilingPrintService
                 'manager_status' => $request->operations_manager_status,
                 'employee_acknowledgment_status' => $request->employee_acknowledgment_status,
                 'requested_at' => $this->dateText($request->created_at),
+                'approval_heading' => $approvalHeading,
+                'approval_status_label' => $approvalStatusLabel,
             ],
             'signatories' => [
                 'approved_by' => $approverName,
@@ -88,6 +155,11 @@ class EmployeeRetentionFilingPrintService
                 'noted_by_signature_label' => $settings->rrf_noted_by_signature_label ?: ($settings->noted_by_signature_label ?: 'Signature over Printed Name'),
             ],
         ];
+    }
+
+    public function buildPayloadForPdfDownload(EmployeeRetentionRequest $request): array
+    {
+        return $this->buildPayload($request, $this->retentionPrintService->settingsForPdfDownload());
     }
 
     private function dateText(mixed $value): string

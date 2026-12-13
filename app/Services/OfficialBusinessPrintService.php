@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\OBTime;
 use App\Models\OfficialBusinessPrintSetting;
+use App\Support\DisplayHumanName;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Support\Facades\Auth;
@@ -14,13 +15,14 @@ class OfficialBusinessPrintService
 {
     public function settings(): OfficialBusinessPrintSetting
     {
-        $settings = OfficialBusinessPrintSetting::query()->orderBy('id')->first();
+        return OfficialBusinessPrintSetting::query()->orderBy('id')->first()
+            ?? new OfficialBusinessPrintSetting($this->defaultSettings());
+    }
 
-        if ($settings) {
-            return $settings;
-        }
-
-        return OfficialBusinessPrintSetting::create($this->defaultSettings());
+    public function settingsForPdfDownload(): OfficialBusinessPrintSetting
+    {
+        return OfficialBusinessPrintSetting::query()->orderBy('id')->first()
+            ?? (new OfficialBusinessPrintSetting())->forceFill($this->defaultSettings());
     }
 
     public function saveSettings(array $data, ?int $actorUserId = null): OfficialBusinessPrintSetting
@@ -51,9 +53,9 @@ class OfficialBusinessPrintService
         return $settings->fresh();
     }
 
-    public function buildPrintablePayload(OBTime $officialBusiness): array
+    public function buildPrintablePayload(OBTime $officialBusiness, ?OfficialBusinessPrintSetting $settings = null): array
     {
-        $settings = $this->settings();
+        $settings ??= $this->settings();
         $officialBusiness->loadMissing([
             'employee.department',
             'employee.position',
@@ -65,40 +67,69 @@ class OfficialBusinessPrintService
         ]);
 
         $employee = $officialBusiness->employee;
-        $approver = $officialBusiness->isApprovedOfficialBusiness()
-            ? ($officialBusiness->departmentApprovedBy ?: app(FilingApproverAuditResolver::class)->latestActor(
+        $approver = null;
+        $approvalHeading = 'APPROVED BY:';
+        $approvalStatusLabel = '';
+
+        if ($officialBusiness->isApprovedOfficialBusiness()) {
+            // suppapp is written by the approval action. An audit actor is a
+            // safe legacy fallback only while the record is currently approved.
+            $approver = $officialBusiness->departmentApprovedBy ?: app(FilingApproverAuditResolver::class)->latestActor(
                 'official_business_approval',
                 'approve',
                 'Approved official business request: id=' . (int) $officialBusiness->id . ',%'
-            ))
-            : null;
-        $approver ??= $officialBusiness->notedEmployee;
+            );
+            if (! $approver) {
+                $approvalStatusLabel = 'APPROVER NOT RECORDED';
+            }
+        } elseif ($officialBusiness->isDisapprovedOfficialBusiness()) {
+            $approvalStatusLabel = 'OFFICIAL BUSINESS DISAPPROVED';
+        } elseif ($officialBusiness->isPendingOfficialBusinessApproval()) {
+            $approver = $officialBusiness->notedEmployee;
+            $approvalHeading = 'FOR APPROVAL BY:';
+        } else {
+            $approvalStatusLabel = 'APPROVAL STATUS UNAVAILABLE';
+        }
         $approvedByRoleLabel = PrintApproverPosition::label(
             $approver,
             filled($settings->operations_manager_name) ? $settings->operations_manager_name : 'OPERATIONS MANAGER'
         );
         $approvedBySignatureCaption = $settings->operations_manager_signature_label
             ?: 'Signature Over Printed Name';
+        $logo = app(BranchBrandingService::class)->resolveForBranchId(
+            $officialBusiness->branch_id_at_filing === null
+                ? null
+                : (int) $officialBusiness->branch_id_at_filing
+        );
+        $employeeName = $employee?->full_name ?? '';
+        $approverName = $approver?->full_name;
+        $nameFormatter = app(DisplayHumanName::class);
 
         return [
             'officialBusiness' => $officialBusiness,
             'settings' => $settings,
-            'logo_exists' => file_exists(public_path('images/company-logo/dgi logo.png')),
+            'logo_exists' => $logo['logo_exists'],
+            'logo_data_uri' => $settings->show_logo ? $logo['logo_data_uri'] : '',
+            'logo_source' => $logo['source'],
             'company' => [
-                'name' => $settings->company_name ?: (string) config('app.company_name', 'A&D GROUP INC.'),
-                'address' => $settings->company_address ?: (string) config('app.company_address', 'Office: No.11, Purok 1, Buenavista, Santiago City, Isabela 3311'),
+                'name' => $settings->company_name ?: (string) config('app.company_name', 'St. Ferdinand College'),
+                'address' => $settings->company_address ?: (string) config('app.company_address', 'Sta. Ana St., City of Ilagan, Isabela'),
                 'contact' => $settings->company_contact,
                 'email' => $settings->company_email,
             ],
             'employee' => [
-                'name' => $employee?->full_name ?? '',
+                'name' => $employeeName,
+                'display_name' => $nameFormatter->format($employeeName),
                 'department' => $employee?->department?->name ?? '',
                 'position' => $employee?->displayPositionTitle() ?? '—',
-                'company' => $employee?->branchDetail?->name ?? ($settings->company_name ?: config('app.company_name', 'A&D GROUP INC.')),
+                'company' => $employee?->branchDetail?->name ?? ($settings->company_name ?: config('app.company_name', 'St. Ferdinand College')),
             ],
             'rows' => $this->fieldWorkRows($officialBusiness),
-            'approved_by' => $approver?->full_name,
-            'operations_manager' => $approver?->full_name,
+            'approved_by' => $approverName,
+            'approved_by_display_name' => $nameFormatter->format($approverName),
+            'approval_heading' => $approvalHeading,
+            'approval_status_label' => $approvalStatusLabel,
+            'operations_manager' => $approverName,
             'approved_by_role_label' => $approvedByRoleLabel,
             'approved_by_signature_caption' => $approvedBySignatureCaption,
             'footer_notes' => $settings->footer_notes,
@@ -108,10 +139,10 @@ class OfficialBusinessPrintService
     public function defaultSettings(): array
     {
         return [
-            'company_name' => (string) config('app.company_name', 'A&D GROUP INC.'),
-            'company_address' => config('app.company_address', 'Office: No.11, Purok 1, Buenavista, Santiago City, Isabela 3311'),
-            'company_contact' => config('app.company_contact', '0998-995-4423'),
-            'company_email' => config('app.company_email', 'hrsupport@adgi.ph'),
+            'company_name' => (string) config('app.company_name', 'St. Ferdinand College'),
+            'company_address' => config('app.company_address', 'Sta. Ana St., City of Ilagan, Isabela'),
+            'company_contact' => config('app.company_contact', ''),
+            'company_email' => config('app.company_email', ''),
             'default_approved_by' => null,
             'operations_manager_name' => 'OPERATIONS MANAGER',
             'operations_manager_signature_label' => 'Signature Over Printed Name',

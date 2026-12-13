@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="{{ asset('css/print/field-work-form.css') }}">
 </head>
 <body>
-    @unless(request()->boolean('preview'))
+    @unless(($pdf_mode ?? false) || request()->boolean('preview'))
         <div class="fwf-toolbar">
             <button type="button" class="fwf-button secondary" onclick="window.close()">Close</button>
             <button type="button" class="fwf-button" onclick="window.print()">Print Official Business</button>
@@ -17,8 +17,8 @@
     <main class="fwf-page">
         <section class="fwf-form">
             <header class="fwf-header">
-                @if($settings->show_logo && $logo_exists)
-                    <img class="fwf-logo" src="{{ asset('images/company-logo/dgi logo.png') }}" alt="Company Logo">
+                @if($settings->show_logo && $logo_exists && !empty($logo_data_uri))
+                    <img class="fwf-logo" src="{{ $logo_data_uri }}" alt="Company Logo">
                 @endif
 
                 <div class="fwf-company">
@@ -42,7 +42,7 @@
             <section class="fwf-employee-grid">
                 <div class="fwf-field">
                     <span>EMPLOYEE NAME:</span>
-                    <strong>{{ $employee['name'] }}</strong>
+                    <strong>{{ $employee['display_name'] ?? $employee['name'] }}</strong>
                 </div>
                 <div class="fwf-field">
                     <span>COMPANY:</span>
@@ -103,9 +103,14 @@
             </table>
 
             <section class="fwf-approved">
-                <div class="fwf-approved-title">APPROVED BY:</div>
+                <div class="fwf-approved-title">{{ $approval_heading ?? 'APPROVED BY:' }}</div>
+                @if(!empty($approval_status_label))
+                    <div class="fwf-approval-status" style="font-size:8pt;font-weight:600;text-align:center;margin:0 0 3px;">
+                        {{ $approval_status_label }}
+                    </div>
+                @endif
                 <div class="fwf-signature">
-                    <strong>{{ $operations_manager ?: $approved_by }}</strong>
+                    <strong>{{ $approved_by_display_name ?? ($operations_manager ?: $approved_by) }}</strong>
                     <div class="fwf-signature-line"></div>
                     <div>{{ $approved_by_role_label }}</div>
                     <div>{{ $approved_by_signature_caption }}</div>

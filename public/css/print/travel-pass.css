@@ -1,300 +1,82 @@
-/* ============================
-   TRAVEL PASS PRINT STYLES
-   Fixed A4 portrait
-   ============================ */
+@page { size: A4 portrait; margin: 12mm 15mm; }
 
-@page {
-    size: A4 portrait;
-    margin: 8mm 10mm;
-}
+* { box-sizing: border-box; }
 
-* {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-}
+html, body { margin: 0; padding: 0; color: #111; }
 
 body {
-    font-family: Arial, Helvetica, sans-serif;
-    font-size: 10.5px;
-    color: #111;
-    line-height: 1.35;
+    font-family: "Times New Roman", Times, serif;
+    font-size: 10pt;
+    line-height: 1.25;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
 }
 
-/* ---- Sheet ---- */
-.sheet {
-    width: 190mm;
-    padding: 3mm;
-    margin: 0 auto;
-}
+.sheet { width: 180mm; margin: 0 auto; }
+.travel-ticket { width: 100%; padding: 0 3mm 2mm; }
 
-/* ---- FORM BOX ---- */
-.print-box {
-    border: 1px solid #222;
-    padding: 7mm 5mm 5mm;
-    overflow: hidden;
-}
-
-/* ---- HEADER ---- */
-header {
+.ticket-header {
+    min-height: 23mm;
     display: flex;
-    gap: 10px;
     align-items: center;
-    padding: 0 6mm;
+    gap: 3mm;
+    position: relative;
+    padding: 1mm 1mm 2mm;
+    border-bottom: 3px double #111;
 }
 
-.hd-left {
-    flex: 0 0 auto;
-    width: 65px;
-}
+.ticket-logo { width: 19mm; height: 19mm; object-fit: contain; }
+.ticket-brand { flex: 1; line-height: 1.1; }
+.ticket-brand h1 { font-family: "Old English Text MT", "Old English", "Times New Roman", serif; font-size: 22pt; font-weight: 400; line-height: 1; margin: 0 0 1mm; text-transform: none; }
+.ticket-brand div { font: 8pt/1.1 Arial, sans-serif; }
+.file-copy { position: absolute; top: 0; right: 0; font-size: 7pt; font-weight: 700; }
 
-.hd-left img {
-    width: 62px;
-    height: auto;
-    display: block;
-}
+h2 { margin: 5mm 0 1mm; text-align: center; font-size: 13pt; font-weight: 700; }
+.school-year { text-align: center; margin-bottom: 4mm; }
 
-.hd-body {
-    flex: 1;
-    text-align: left;
-}
+.vehicle-details { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 8mm; row-gap: .5mm; margin: 0 2mm 3mm; align-items: start; font-size: 9pt; }
+.vehicle-details > div { display: flex; align-items: baseline; gap: 1mm; min-width: 0; min-height: 4.5mm; }
+.vehicle-details > div > b { flex: none; white-space: nowrap; }
+.vehicle-details > div > span:nth-child(2) { flex: none; }
+.vehicle-details > div > span:last-child { min-width: 0; overflow-wrap: normal; }
+.vehicle-details > div:nth-child(1) { grid-column: 1; grid-row: 1; }
+.vehicle-details > div:nth-child(2) { grid-column: 2; grid-row: 1; }
+.vehicle-details > div:nth-child(3) { grid-column: 1 / -1; grid-row: 2; }
+.vehicle-details > div:nth-child(4) { grid-column: 2; grid-row: 3; }
+.vehicle-details > div:nth-child(5) { grid-column: 1; grid-row: 3; }
+.vehicle-details b { font-weight: 400; }
 
-.hd-body h1 {
-    font-size: 20px;
-    font-weight: 700;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-    margin-bottom: 1px;
-    line-height: 1.25;
-}
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.route-table th, .route-table td, .passenger-table th, .passenger-table td, .guard-log td, .guard-log th { border: .25mm solid #333; padding: 1.1mm 1.5mm; }
+.route-table th { font-weight: 400; text-align: center; }
+.route-table td { height: 7mm; vertical-align: middle; }
 
-.hd-body p {
-    font-size: 10px;
-    color: #222;
-    line-height: 1.35;
-    margin: 0;
-}
+.purpose { margin: 3mm 0 2mm; min-height: 6mm; }
+.passenger-table { margin-bottom: 3mm; }
+.passenger-table th { font-weight: 400; text-align: center; }
+.passenger-table td { height: 6mm; }
 
-header u {
-    text-decoration: underline;
-}
+.signatories { display: grid; grid-template-columns: 1fr 1fr; gap: 12mm; margin: 3mm 1mm 3mm; page-break-inside: avoid; }
+.signatory { min-height: 17mm; }
+.signatory-heading { min-height: 7mm; font-size: 9pt; }
+.signatory-name { min-height: 5mm; font-weight: 700; text-transform: uppercase; }
+.signatory-position { font-size: 9pt; }
+.signatory-date { font-size: 8pt; margin-top: 1mm; }
 
-/* ---- Title ---- */
-h2 {
-    text-align: center;
-    font-size: 13px;
-    font-weight: 700;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-    text-decoration-thickness: 1px;
-    margin: 18px 0 12px;
-    letter-spacing: 1.5px;
-}
+.guard-log { margin-top: 2mm; }
+.guard-log-note { font-size: 8pt; margin-bottom: 1mm; }
+.guard-log th { width: 22%; text-align: left; font-weight: 400; }
+.guard-log td { width: 28%; height: 6mm; }
+.remarks { margin-top: 4mm; min-height: 18mm; }
+.remarks > div { min-height: 5mm; }
+.remarks i { display: block; height: 5mm; border-bottom: .25mm solid #222; }
 
-.meta-row {
-    display: flex;
-    justify-content: space-between;
-    gap: 20px;
-    margin-bottom: 8px;
-}
-
-.meta-row div {
-    display: flex;
-    align-items: baseline;
-    gap: 4px;
-    min-width: 42%;
-}
-
-.meta-row strong {
-    flex: 1;
-    min-height: 14px;
-    border-bottom: 1px solid #222;
-    font-weight: 400;
-}
-
-/* ---- Passenger Table ---- */
-.pax-tbl {
-    width: 100%;
-    border-collapse: collapse;
-    margin-bottom: 8px;
-}
-
-.pax-tbl thead th {
-    border: 1px solid #000;
-    padding: 3px 5px;
-    font-size: 9.5px;
-    font-weight: 600;
-    text-transform: uppercase;
-    text-align: center;
-    vertical-align: middle;
-    background: #e8e8e8;
-}
-
-.pax-tbl tbody td {
-    border: 1px solid #000;
-    padding: 3px 5px;
-    font-size: 10px;
-    height: 24px;
-    vertical-align: middle;
-}
-
-.pax-tbl .c-num {
-    width: 28px;
-    text-align: center;
-}
-
-.pax-tbl .c-name {
-    width: 34%;
-}
-
-.pax-tbl .c-pos {
-    width: 30%;
-}
-
-.pax-tbl .c-sig {
-    width: 30%;
-}
-
-/* ---- Fields (Driver, Vehicle, Time, Purpose) ---- */
-.fields {
-    font-size: 10px;
-}
-
-.flx {
-    display: flex;
-    align-items: baseline;
-    gap: 4px;
-    margin-bottom: 3px;
-    line-height: 1.7;
-}
-
-.lbl {
-    font-weight: 600;
-    white-space: nowrap;
-}
-
-.lbl.sp {
-    margin-left: 8px;
-}
-
-.val {
-    display: inline-block;
-    min-width: 100px;
-    border-bottom: 1px solid #222;
-    font-size: 10px;
-    text-transform: uppercase;
-}
-
-/* Purpose line: indent text from label */
-.flx.purpose-line {
-    align-items: flex-start;
-    margin-top: 2px;
-}
-
-.flx.purpose-line .lbl {
-    min-width: 58px;
-    flex-shrink: 0;
-}
-
-.purpose-value {
-    flex: 1;
-    min-height: 54px;
-    padding: 0 2px 2px;
-    margin: 0;
-    font-size: 10px;
-    line-height: 18px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    background: repeating-linear-gradient(to bottom, transparent 0, transparent 17px, #222 17px, #222 18px);
-}
-
-/* ---- Signatures ---- */
-.sigs {
-    display: grid;
-    gap: 16px;
-    margin-top: 26px;
-    page-break-inside: avoid;
-}
-
-.sigs.template_a {
-    grid-template-columns: 1fr 1fr;
-}
-
-.sigs.template_b {
-    grid-template-columns: 1fr 1fr 1fr;
-}
-
-.sig {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    min-height: 88px;
-}
-
-.sig b {
-    width: 100%;
-    margin-bottom: 30px;
-    text-align: left;
-    font-size: 10px;
-}
-
-/* Name ABOVE the line */
-.sig-name {
-    font-size: 10px;
-    font-weight: 700;
-    text-transform: uppercase;
-    min-height: 14px;
-    margin-bottom: 1px;
-}
-
-/* Standalone signature line (equal width across blocks) */
-.sig-line {
-    width: 85%;
-    border-top: 1.5px solid #000;
-    margin-bottom: 2px;
-}
-
-/* Role BELOW the line */
-.sig-role {
-    font-size: 9px;
-    font-weight: 600;
-    text-transform: uppercase;
-    color: #333;
-    margin-bottom: 1px;
-}
-
-.sig-note {
-    font-size: 8px;
-    font-style: italic;
-    color: #555;
-}
-
-/* ---- Print-specific ---- */
-@media print {
-    body {
-        margin: 0;
-        padding: 0;
-    }
-    .sheet {
-        padding: 0;
-        width: auto;
-    }
-    .print-box {
-        border-color: #000;
-    }
-    .sig-line {
-        border-top-color: #000;
-    }
-}
-
-/* ---- Screen preview ---- */
 @media screen {
-    .sheet {
-        border: 1px solid #ccc;
-        box-shadow: 0 2px 10px rgba(0,0,0,0.08);
-        margin: 16px auto;
-    }
+    body { background: #eee; }
+    .sheet { min-height: 267mm; padding: 8mm; background: #fff; box-shadow: 0 1mm 5mm #999; margin: 8mm auto; }
+}
+
+@media print {
+    .sheet { width: auto; margin: 0; }
+    .travel-ticket { padding: 0; }
 }

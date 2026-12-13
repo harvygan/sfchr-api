@@ -129,9 +129,17 @@ class EmployeeAnnouncementController extends Controller
         }
 
         abort_if(str_starts_with($path, '/'), 404);
-        abort_unless(Storage::disk('public')->exists($path), 404);
+        $segments = preg_split('~[\\\\/]~', $path) ?: [];
+        abort_if($path === '' || in_array('..', $segments, true), 404);
 
-        return Storage::disk('public')->response($path, $item['name'] ?? basename($path));
+        foreach (['public', 'sfchr_source_public'] as $disk) {
+            $storage = Storage::disk($disk);
+            if ($storage->exists($path)) {
+                return $storage->response($path, $item['name'] ?? basename($path));
+            }
+        }
+
+        abort(404);
     }
 
     private function resolveEmployee(): ?EmployeeModel

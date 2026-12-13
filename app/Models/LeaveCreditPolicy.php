@@ -10,6 +10,9 @@ use Illuminate\Database\Eloquent\Model;
 
 class LeaveCreditPolicy extends Model
 {
+    public const CATEGORY_BOTH = 'both';
+    public const CATEGORY_ACADEMIC = 'academic';
+    public const CATEGORY_NON_ACADEMIC = 'non_academic';
     public const ACCRUAL_MONTHLY = 'monthly';
     public const ACCRUAL_ANNUAL_UPFRONT = 'annual_upfront';
 
@@ -25,6 +28,7 @@ class LeaveCreditPolicy extends Model
     protected $fillable = [
         'name',
         'description',
+        'department_category',
         'accrual_method',
         'vl_credit_amount',
         'sl_credit_amount',

@@ -12,9 +12,11 @@ return [
     | other UI elements where an application name needs to be displayed.
     |
     */
-    'company_name' => env('APP_COMPANY_NAME'),
+    'company_name' => env('APP_COMPANY_NAME', 'St. Ferdinand College'),
     'company_campus' => env('APP_COMPANY_CAMPUS'),
-    'company_address' => env('APP_COMPANY_ADDRESS'),
+    'company_address' => env('APP_COMPANY_ADDRESS', 'Sta. Ana St., City of Ilagan, Isabela'),
+    'company_contact' => env('APP_COMPANY_CONTACT', ''),
+    'company_email' => env('APP_COMPANY_EMAIL', ''),
 
     'name' => env('APP_NAME', 'HR Management'),
 
