@@ -1,0 +1,38 @@
+{
+  "SchemaVersion": 1,
+  "TaskName": "SFCHR-MainToMobileApi-Sync",
+  "MainRelativePath": "..\\SFCHR",
+  "AutomaticMapRules": [
+    "^app/Models/(Dtr(Rec|RecPrint|LeaveCreditConversion)\\.php|EmSched\\.php|Emleaverec\\.php|Evaluatorleave\\.php|Holiday[^/]*|LateRecord\\.php|Leave[^/]*|OvertimeRequest\\.php|Ovtime[^/]*|Ovtimereq[^/]*|Obtim[^/]*|OBTime\\.php|Empayroll\\.php|Pay[^/]*\\.php|Payroll[^/]*\\.php|EmployeeSalaryModel\\.php|EmployeeDeductionModel\\.php|Deduction[^/]*\\.php|Tax[^/]*\\.php|SalaryGrade[^/]*\\.php|Benefit[^/]*\\.php|GovernmentLoan[^/]*\\.php|TravelPassPassenger\\.php|OfficialBusinessItinerary\\.php|Event(\\.php|Assignment\\.php)|SchedSpecial(\\.php|DetModel\\.php))$",
+    "^app/Services/Approval/(ApprovalFlowResolver|LeaveApprovalWorkflowService)\\.php$",
+    "^app/Services/DTR/(OvertimeBenefitSuggestionService|OvertimeRegularScheduleService)\\.php$",
+    "^app/Services/Leave/(AcademicEnrollmentCreditService|AdoptedLeaveApprovalService|AdoptedLeaveFilingService|AdoptedLeaveFormService|IndependentLeaveBenefitService|LeaveCreditAnnualGrantCalculator|LeaveCreditEntitlementCalculator|LeaveDurationService|LeaveEffectiveStatusResolver|LeaveFundingProposalService|LeaveFundingSegmentService|LeavePaidPlacementService|LeavePrintOptionService|LeaveScheduleReviewService|LeaveTypeFundingRules|LeaveTypeRules|LeaveWorkdayCalculator|MonetizationFormService)\\.php$",
+    "^app/Services/Payroll/(CashAdvanceDeductionPolicy|ContributionScheduleShareCalculator|OvertimeComputationService|PayrollAttendanceCalculator|PayrollBasicSalaryCalculator|PayrollDeductionArrearsService|PayrollDeductionCapacityService|PayrollDeductionPolicyService|WithholdingTaxCalculator)\\.php$",
+    "^app/Support/(MoneyCents)\\.php$",
+    "^app/Support/Leave/[^/]+\\.php$",
+    "^app/Support/Payroll/(ExcessLoadPayrollScope|MonetizationPayrollDisplay)\\.php$",
+    "^resources/views/pages/employee_page/employee_pay_slip/print\\.blade\\.php$",
+    "^resources/views/pages/employee_page/filling/(government_loan/print|leave/(leave_request_print|official_birthday_form|official_sick_form|official_vacation_form)|leave/partials/official_form_(header|hr|signatures|styles)|locator_slip/print|official_business/field_work_print|retention/retention_request_employee_print|travel_pass/print)\\.blade\\.php$",
+    "^public/css/print/[^/]+\\.css$"
+  ],
+  "ProtectedPathRules": [
+    "(^|/)\\.env($|\\.)",
+    "(^|/)(storage|vendor|node_modules|database)(/|$)",
+    "(^|/)(biometric|face|liveness|employee_records|employee_data|uploads)(/|$)",
+    "(^|/)(routes|config|bootstrap|public/js|resources/js|app/Http|app/Providers|app/Console|app/Jobs|app/Exceptions|app/Support/Authorization)(/|$)",
+    "(^|/)(composer\\.(json|lock)|package(-lock)?\\.json|pnpm-lock\\.yaml|yarn\\.lock|artisan)$",
+    "(^|/)(migrations?)(/|$)"
+  ],
+  "IntegrationBoundaryRules": [
+    "(^|/)(routes|config|database/migrations|app/Http|app/Providers|app/Console|app/Jobs|composer\\.(json|lock)|package(-lock)?\\.json)(/|$)",
+    "(^|/)(Permission|Role|User|MUser|HrUser|Ulevel|UlevPriv|Upriv)(\\.php)?$",
+    "(^|/)(biometric|face|liveness|geofence|authentication|authorization)(/|$)"
+  ],
+  "ScopeNotes": [
+    "The first enable operation freezes an explicit file list from these narrowly scoped rules; later files are never auto-added.",
+    "Only source/API files that are already tracked, present, stable, and byte-identical at initialization become automatic mappings.",
+    "Existing API-specific differences, missing counterparts, new files, renames, deletions, routes, controllers, permissions, dependencies, migrations, configuration, and security paths require manual review.",
+    "Print templates and print CSS are mapped only when they are currently identical in both projects; public JS and application-wide assets are excluded.",
+    "No migration, database query, Flutter change, deployment, or deletion is performed by this service."
+  ]
+}
