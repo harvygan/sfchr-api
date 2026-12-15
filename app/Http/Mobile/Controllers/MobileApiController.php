@@ -350,6 +350,9 @@ final class MobileApiController
         if (! $employee instanceof \App\Models\EmployeeModel) {
             return $this->fail('Mobile employee context is unavailable.', 401);
         }
+        if (! Schema::hasTable('mobile_device_biometrics') || ! Schema::hasTable('mobile_device_biometric_challenges')) {
+            return $this->fail('Phone biometric attendance is not available yet. Please contact HR.', 503, ['error_code' => 'biometric_storage_unavailable']);
+        }
         $validated['action'] ??= in_array($validated['field'] ?? null, ['amin', 'pmin'], true)
             ? 'in'
             : 'out';
@@ -551,10 +554,54 @@ final class MobileApiController
                 $join->on('a.event_id', '=', 'e.id')->where('a.employee_id', (int) $employee->id);
             })
             ->where('e.id', (int) $validated['event_id'])
-            ->first(['e.event_date']);
+            ->first([
+                'a.time_in', 'a.time_out', 'e.event_date', 'e.event_time',
+                'e.latitude', 'e.longitude', ...$this->mobileEventGeofenceColumns(),
+            ]);
         if (! $event) return $this->fail('Event not found.', 404);
-        [$today] = $this->mobile->now();
+        [$today, $serverTime] = $this->mobile->now();
         if ((string) $event->event_date !== $today) return $this->fail('This event is not available today.', 403);
+
+        // Reject an event punch before showing the native biometric prompt if
+        // the event's own time, punch order, or geofence already makes it
+        // ineligible. eventRecord repeats these checks when saving the punch.
+        if ($validated['field'] === 'time_in' && $event->time_in) {
+            return $this->fail('Time in already recorded.', 409, ['error_code' => 'event_time_in_recorded']);
+        }
+        if ($validated['field'] === 'time_out' && ! $event->time_in) {
+            return $this->fail('Record time in first.', 409, ['error_code' => 'event_time_in_required']);
+        }
+        if ($validated['field'] === 'time_out' && $event->time_out) {
+            return $this->fail('Time out already recorded.', 409, ['error_code' => 'event_time_out_recorded']);
+        }
+
+        try {
+            ['start' => $start, 'limit' => $limit] = $this->eventPunchWindow($event, $validated['field']);
+        } catch (MobileAttendanceValidationException $exception) {
+            return $this->fail($exception->getMessage(), 422, ['error_code' => $exception->errorCode]);
+        }
+        if ($serverTime < $start || $serverTime > $limit) {
+            return $this->fail(
+                $validated['field'] === 'time_in' ? 'Time in is not available yet.' : 'Time out is not available yet.',
+                403,
+                ['error_code' => 'event_punch_outside_time_window', 'allowed_start' => $start, 'allowed_until' => $limit, 'server_time' => $serverTime],
+            );
+        }
+
+        $lat = (float) $validated['lat'];
+        $lng = (float) $validated['lng'];
+        try {
+            $geofence = $this->eventGeofence($event, $lat, $lng, isset($validated['accuracy']) ? (float) $validated['accuracy'] : null);
+        } catch (MobileAttendanceValidationException $exception) {
+            return $this->fail($exception->getMessage(), 422, ['error_code' => $exception->errorCode]);
+        }
+        if (! $geofence['inside']) {
+            return $this->fail(
+                'You are outside the event location.',
+                403,
+                ['error_code' => 'outside_event_geofence', 'distance_meters' => (int) round($geofence['distance_meters']), 'allowed_radius_meters' => $geofence['radius_meters'], 'geofence_shape' => $geofence['shape']],
+            );
+        }
 
         try {
             return $this->ok($this->deviceBiometrics->createChallenge(
@@ -579,9 +626,17 @@ final class MobileApiController
 
     public function eventRecord(Request $request): JsonResponse
     {
+        if (! Schema::hasTable('mobile_device_biometrics') || ! Schema::hasTable('mobile_device_biometric_challenges')) {
+            return $this->fail('Phone biometric attendance is not available yet. Please contact HR.', 503, ['error_code' => 'biometric_storage_unavailable']);
+        }
         if ($error = $this->input($request, ['event_id', 'device_id', 'field'])) return $error;
         if (!in_array((string) $request->field, ['time_in', 'time_out'], true)) return $this->fail('field must be time_in or time_out');
-        $r = $this->mobile->resolve($request->all()); if (!$r['emid']) return $this->fail('emid or ecode is required');
+        $r = $this->mobile->resolve($request->all());
+        if (!$r['emid']) return $this->fail('emid or ecode is required');
+        $authenticatedEmployee = $request->attributes->get('mobile_employee');
+        if (! $authenticatedEmployee instanceof EmployeeModel || (int) $authenticatedEmployee->id !== (int) $r['emid']) {
+            return $this->fail('Mobile employee context is unavailable.', 401, ['error_code' => 'mobile_employee_context_invalid']);
+        }
 
         // An existing assignment is required; mobile cannot self-assign.
         $event = DB::table('events as e')
@@ -604,20 +659,15 @@ final class MobileApiController
         $lat = is_numeric($request->lat) ? (float) $request->lat : null; $lng = is_numeric($request->lng) ? (float) $request->lng : null;
         if ($lat === null || $lng === null) return $this->fail('Latitude and longitude are required');
         if ($lat < -90 || $lat > 90 || $lng < -180 || $lng > 180) return $this->fail('Latitude or longitude is outside the valid range.', 422);
-        if ($event->latitude === null || $event->longitude === null) return $this->fail('This event has no location configured.', 422);
-        $distance = $this->mobile->distance($lat, $lng, (float) $event->latitude, (float) $event->longitude);
-        $configuredRadius = is_numeric($event->geofence_radius) ? (float) $event->geofence_radius : (float) env('EVENT_LOCATION_RADIUS_METERS', 100);
-        $radiusMeters = ($event->geofence_unit ?? 'meters') === 'kilometers' ? $configuredRadius * 1000 : $configuredRadius;
-        $shape = $event->geofence_shape ?: 'circle';
-        $polygon = is_array($event->geofence_polygon)
-            ? $event->geofence_polygon
-            : json_decode((string) $event->geofence_polygon, true);
-        $insideGeofence = $shape !== 'circle' && is_array($polygon) && count($polygon) >= 3
-            ? $this->pointInPolygon($lat, $lng, $polygon)
-            : $distance <= $radiusMeters;
-        if (! $insideGeofence) return $this->fail('You are outside the event location.', 403, ['distance_meters' => (int) round($distance), 'allowed_radius_meters' => $radiusMeters, 'geofence_shape' => $shape]);
-        $start = (string) $event->event_time;
-        $limit = $request->field === 'time_in' ? date('H:i:s', strtotime($start) + 600) : '23:59:59';
+        $accuracy = is_numeric($request->accuracy) ? (float) $request->accuracy : null;
+        if ($accuracy !== null && ($accuracy < 0 || $accuracy > 10000)) return $this->fail('Location accuracy is invalid.', 422, ['error_code' => 'location_accuracy_invalid']);
+        try {
+            $geofence = $this->eventGeofence($event, $lat, $lng, $accuracy);
+            ['start' => $start, 'limit' => $limit] = $this->eventPunchWindow($event, (string) $request->field);
+        } catch (MobileAttendanceValidationException $exception) {
+            return $this->fail($exception->getMessage(), 422, ['error_code' => $exception->errorCode]);
+        }
+        if (! $geofence['inside']) return $this->fail('You are outside the event location.', 403, ['error_code' => 'outside_event_geofence', 'distance_meters' => (int) round($geofence['distance_meters']), 'allowed_radius_meters' => $geofence['radius_meters'], 'geofence_shape' => $geofence['shape']]);
         if ($serverTime < $start || $serverTime > $limit) return $this->fail($request->field === 'time_in' ? 'Time in is not available yet.' : 'Time out is not available yet.', 403, ['allowed_start' => $start, 'allowed_until' => $limit, 'server_time' => $serverTime]);
         if ($request->field === 'time_in' && $event->time_in) return $this->fail('Time in already recorded.');
         if ($request->field === 'time_out' && !$event->time_in) return $this->fail('Record time in first.');
@@ -625,7 +675,7 @@ final class MobileApiController
         $prefix = $request->field === 'time_in' ? 'time_in' : 'time_out';
 
         try {
-            DB::transaction(function () use ($event, $request, $serverTime, $lat, $lng, $distance, $prefix, $r): void {
+            DB::transaction(function () use ($event, $request, $serverTime, $lat, $lng, $geofence, $prefix, $r): void {
                 $employee = $request->attributes->get('mobile_employee');
                 if (! $employee instanceof EmployeeModel || (int) $employee->id !== (int) $r['emid']) {
                     throw new MobileAttendanceValidationException('Mobile employee context is unavailable.', 'mobile_employee_context_invalid');
@@ -651,7 +701,7 @@ final class MobileApiController
                     $request->field => $serverTime,
                     "{$prefix}_latitude" => $lat,
                     "{$prefix}_longitude" => $lng,
-                    "distance_at_{$prefix}" => (int) round($distance),
+                    "distance_at_{$prefix}" => (int) round($geofence['distance_meters']),
                     'updated_at' => now(),
                 ]);
             });
@@ -707,6 +757,118 @@ final class MobileApiController
             ['geofence_radius', 'geofence_unit', 'geofence_shape', 'geofence_polygon'],
         );
     }
+
+    /**
+     * Return the event's server-authoritative punch window. Event time must be
+     * well formed before it is used to build the ten-minute check-in window.
+     *
+     * @return array{start: string, limit: string}
+     */
+    private function eventPunchWindow(object $event, string $field): array
+    {
+        $start = trim((string) ($event->event_time ?? ''));
+        if (! preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/', $start)) {
+            throw new MobileAttendanceValidationException('This event does not have a valid attendance time configured.', 'event_schedule_unavailable');
+        }
+        if (strlen($start) === 5) $start .= ':00';
+
+        return [
+            'start' => $start,
+            'limit' => $field === 'time_in' ? date('H:i:s', strtotime($start) + 600) : '23:59:59',
+        ];
+    }
+
+    /**
+     * Validate the configured event boundary and the reported GPS accuracy,
+     * then evaluate the same circle/polygon shapes supported by web setup.
+     * Old event schemas without any boundary fields retain the legacy circle
+     * radius fallback; partially configured or malformed boundaries fail shut.
+     *
+     * @return array{inside: bool, distance_meters: float, radius_meters: float, shape: string}
+     */
+    private function eventGeofence(object $event, float $latitude, float $longitude, ?float $accuracy): array
+    {
+        if (! is_numeric($event->latitude ?? null) || ! is_numeric($event->longitude ?? null)
+            || (float) $event->latitude < -90 || (float) $event->latitude > 90
+            || (float) $event->longitude < -180 || (float) $event->longitude > 180) {
+            throw new MobileAttendanceValidationException('This event has no valid location configured.', 'event_location_unavailable');
+        }
+
+        $hasAnyBoundarySetting = $event->geofence_radius !== null
+            || $event->geofence_unit !== null
+            || $event->geofence_shape !== null
+            || $event->geofence_polygon !== null;
+        if ($hasAnyBoundarySetting) {
+            if (! is_numeric($event->geofence_radius)) {
+                throw new MobileAttendanceValidationException('This event geofence is not fully configured.', 'event_geofence_unavailable');
+            }
+            $configuredRadius = (float) $event->geofence_radius;
+            $unit = strtolower(trim((string) $event->geofence_unit));
+            $shape = strtolower(trim((string) $event->geofence_shape));
+        } else {
+            // Compatibility for events created before geofence columns existed.
+            $configuredRadius = (float) env('EVENT_LOCATION_RADIUS_METERS', 100);
+            $unit = 'meters';
+            $shape = 'circle';
+        }
+
+        if (! is_finite($configuredRadius) || $configuredRadius <= 0 || $configuredRadius > 200000
+            || ! in_array($unit, ['meters', 'kilometers'], true)
+            || ! in_array($shape, ['circle', 'polygon', 'square', 'rectangle'], true)) {
+            throw new MobileAttendanceValidationException('This event geofence is not fully configured.', 'event_geofence_unavailable');
+        }
+        $radiusMeters = $configuredRadius * ($unit === 'kilometers' ? 1000 : 1);
+        if ($accuracy !== null && (! is_finite($accuracy) || $accuracy < 0 || $accuracy > 10000)) {
+            throw new MobileAttendanceValidationException('Location accuracy is invalid.', 'location_accuracy_invalid');
+        }
+        if ($accuracy !== null && $accuracy > $radiusMeters) {
+            throw new MobileAttendanceValidationException('GPS accuracy is too low for the event attendance range. Wait for a more accurate location and retry.', 'location_accuracy_insufficient');
+        }
+
+        $distance = $this->mobile->distance($latitude, $longitude, (float) $event->latitude, (float) $event->longitude);
+        if ($shape === 'circle') {
+            $inside = $distance <= $radiusMeters;
+        } else {
+            $polygon = is_array($event->geofence_polygon)
+                ? $event->geofence_polygon
+                : json_decode((string) $event->geofence_polygon, true);
+            if (! is_array($polygon) || count($polygon) < 3
+                || (in_array($shape, ['square', 'rectangle'], true) && count($polygon) !== 4)
+                || ! $this->isValidEventPolygon($polygon)) {
+                throw new MobileAttendanceValidationException('This event boundary is not configured correctly.', 'event_geofence_unavailable');
+            }
+            $inside = $this->pointInPolygon($latitude, $longitude, $polygon);
+        }
+
+        return ['inside' => $inside, 'distance_meters' => $distance, 'radius_meters' => $radiusMeters, 'shape' => $shape];
+    }
+
+    private function isValidEventPolygon(array $polygon): bool
+    {
+        $points = [];
+        foreach ($polygon as $point) {
+            if (! is_array($point) || count($point) !== 2 || ! is_numeric($point[0]) || ! is_numeric($point[1])) return false;
+            $latitude = (float) $point[0];
+            $longitude = (float) $point[1];
+            if (! is_finite($latitude) || ! is_finite($longitude) || $latitude < -90 || $latitude > 90 || $longitude < -180 || $longitude > 180) return false;
+            $points[] = [$latitude, $longitude];
+        }
+
+        $uniquePoints = [];
+        foreach ($points as [$latitude, $longitude]) {
+            $uniquePoints[sprintf('%.7F:%.7F', $latitude, $longitude)] = true;
+        }
+        if (count($uniquePoints) < 3) return false;
+
+        $area = 0.0;
+        $count = count($points);
+        for ($i = 0, $j = $count - 1; $i < $count; $j = $i++) {
+            $area += ($points[$j][1] * $points[$i][0]) - ($points[$i][1] * $points[$j][0]);
+        }
+
+        return abs($area) > 1e-12;
+    }
+
     /**
      * Test a latitude/longitude point against a saved polygon using the
      * standard ray-casting algorithm. Polygon points are stored as [lat, lng].
@@ -717,14 +879,18 @@ final class MobileApiController
         $pointCount = count($polygon);
 
         for ($i = 0, $j = $pointCount - 1; $i < $pointCount; $j = $i++) {
-            if (! isset($polygon[$i][0], $polygon[$i][1], $polygon[$j][0], $polygon[$j][1])) {
-                continue;
-            }
+            if (! is_array($polygon[$i] ?? null) || ! is_array($polygon[$j] ?? null)
+                || count($polygon[$i]) !== 2 || count($polygon[$j]) !== 2
+                || ! is_numeric($polygon[$i][0] ?? null) || ! is_numeric($polygon[$i][1] ?? null)
+                || ! is_numeric($polygon[$j][0] ?? null) || ! is_numeric($polygon[$j][1] ?? null)) return false;
 
             $yi = (float) $polygon[$i][0];
             $xi = (float) $polygon[$i][1];
             $yj = (float) $polygon[$j][0];
             $xj = (float) $polygon[$j][1];
+            if (! is_finite($yi) || ! is_finite($xi) || ! is_finite($yj) || ! is_finite($xj)
+                || $yi < -90 || $yi > 90 || $yj < -90 || $yj > 90
+                || $xi < -180 || $xi > 180 || $xj < -180 || $xj > 180) return false;
             $intersects = (($yi > $latitude) !== ($yj > $latitude))
                 && ($longitude < (($xj - $xi) * ($latitude - $yi) / (($yj - $yi) ?: PHP_FLOAT_EPSILON)) + $xi);
 

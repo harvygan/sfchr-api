@@ -6,6 +6,8 @@ namespace App\Http\Mobile\Controllers;
 
 use App\Models\EmployeeModel;
 use App\Services\DeviceBiometrics\DeviceBiometricService;
+use App\Services\MobileAttendanceEligibilityService;
+use App\Services\MobileAttendanceIngestionService;
 use App\Services\MobileAttendanceValidationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -15,13 +17,17 @@ use Throwable;
 
 final class MobileDeviceBiometricController
 {
-    public function __construct(private readonly DeviceBiometricService $biometrics) {}
+    public function __construct(
+        private readonly DeviceBiometricService $biometrics,
+        private readonly MobileAttendanceEligibilityService $attendanceEligibility,
+        private readonly MobileAttendanceIngestionService $attendance,
+    ) {}
 
     public function status(Request $request): JsonResponse
     {
         $employee = $this->employee($request);
         if ($employee instanceof JsonResponse) return $employee;
-        if (! Schema::hasTable('mobile_device_biometrics')) {
+        if (! Schema::hasTable('mobile_device_biometrics') || ! Schema::hasTable('mobile_device_biometric_challenges')) {
             return $this->fail('Phone biometric setup is not available yet. Please contact HR.', 503, ['error_code' => 'biometric_storage_unavailable']);
         }
 
@@ -39,7 +45,6 @@ final class MobileDeviceBiometricController
         if (! Schema::hasTable('mobile_device_biometrics') || ! Schema::hasTable('mobile_device_biometric_challenges')) {
             return $this->fail('Phone biometric setup is not available yet. Please contact HR.', 503, ['error_code' => 'biometric_storage_unavailable']);
         }
-
         try {
             return $this->ok($this->biometrics->createChallenge(
                 $employee,
@@ -110,8 +115,29 @@ final class MobileDeviceBiometricController
         if (! Schema::hasTable('mobile_device_biometrics') || ! Schema::hasTable('mobile_device_biometric_challenges')) {
             return $this->fail('Phone biometric setup is not available yet. Please contact HR.', 503, ['error_code' => 'biometric_storage_unavailable']);
         }
-
         try {
+            if (($this->biometrics->status($employee, $this->tokenId($request), $this->deviceId($request))['registered'] ?? false) !== true) {
+                return $this->fail('Activate biometrics on this phone before recording attendance.', 403, ['error_code' => 'device_biometric_enrollment_required']);
+            }
+
+            // Avoid prompting for a biometric when the current server-side
+            // schedule or branch geofence would reject the punch anyway.
+            $eligibility = $this->attendanceEligibility->snapshot($employee);
+            if (($eligibility['next_action'] ?? null) !== $validated['action']) {
+                return $this->fail(
+                    'This punch is not available for your schedule right now. Refresh and try again.',
+                    422,
+                    ['error_code' => 'scheduled_action_unavailable'],
+                );
+            }
+
+            $this->attendance->validateLocation(
+                $employee,
+                (float) $validated['lat'],
+                (float) $validated['lng'],
+                isset($validated['accuracy']) ? (float) $validated['accuracy'] : null,
+            );
+
             return $this->ok($this->biometrics->createChallenge(
                 $employee,
                 $this->tokenId($request),
