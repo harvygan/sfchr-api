@@ -30,6 +30,91 @@ final class FirebaseNotificationService
         return $this->sendEventNotification($event, 'event_updated', 'Event Updated');
     }
 
+    /** Send a typed employee or approver update to every registered device. */
+    public function sendToEmployee(
+        int $employeeId,
+        int $notificationId,
+        string $type,
+        string $title,
+        string $body,
+        array $target,
+    ): array {
+        if ($employeeId < 1 || ! Schema::hasTable('empdev')) {
+            return ['sent_count' => 0, 'device_count' => 0];
+        }
+
+        $tokens = DB::table('empdev')
+            ->where('emid', $employeeId)
+            ->whereNotNull('fcm_token')
+            ->where('fcm_token', '<>', '')
+            ->pluck('fcm_token')
+            ->map(static fn ($token): string => trim((string) $token))
+            ->filter()
+            ->unique()
+            ->values();
+        if ($tokens->isEmpty()) return ['sent_count' => 0, 'device_count' => 0];
+
+        $data = [
+            'type' => substr($type, 0, 40),
+            'screen' => (string) ($target['screen'] ?? 'notifications'),
+            'notification_id' => (string) $notificationId,
+        ];
+        foreach (['module', 'service', 'source_type', 'entity_id', 'request_id', 'event_id', 'section', 'release_id'] as $key) {
+            if (isset($target[$key]) && is_scalar($target[$key])) {
+                $data[$key] = (string) $target[$key];
+            }
+        }
+
+        $accessToken = $this->accessToken();
+        $sent = 0;
+        foreach ($tokens as $token) {
+            $message = [
+                'token' => $token,
+                'notification' => ['title' => $title, 'body' => $body],
+                'data' => $data,
+                'android' => [
+                    'priority' => 'HIGH',
+                    'notification' => [
+                        'channel_id' => 'sfchr_updates',
+                        'click_action' => 'FLUTTER_NOTIFICATION_CLICK',
+                        'sound' => 'default',
+                    ],
+                ],
+                'apns' => ['payload' => ['aps' => ['sound' => 'default']]],
+            ];
+
+            $response = $this->sendFcmMessage($accessToken, $token, $message);
+            if ($response->status() === 401) {
+                Cache::forget(self::ACCESS_TOKEN_CACHE_KEY);
+                $accessToken = $this->accessToken();
+                $response = $this->sendFcmMessage($accessToken, $token, $message);
+            }
+
+            if ($response->successful()) {
+                $sent++;
+                continue;
+            }
+
+            if ($this->isPermanentTokenFailure($response->status(), $response->json())) {
+                DB::table('empdev')->where('fcm_token', $token)->update([
+                    'fcm_token' => null,
+                    'fcm_token_updated_at' => now(),
+                    'fcm_updated_at' => now(),
+                ]);
+                continue;
+            }
+
+            Log::warning('FCM notification delivery failed.', [
+                'employee_id' => $employeeId,
+                'notification_id' => $notificationId,
+                'http_status' => $response->status(),
+                'error' => $this->safeError($response->json()),
+            ]);
+        }
+
+        return ['sent_count' => $sent, 'device_count' => $tokens->count()];
+    }
+
     private function sendEventNotification(Event $event, string $type, string $notificationTitle): array
     {
         if (! Schema::hasTable('empdev')) {
@@ -173,12 +258,13 @@ final class FirebaseNotificationService
         $when = $day . ' at ' . $time->format('g:i A');
         $address = trim((string) ($event->address ?? ''));
         $eventName = trim((string) $event->title);
-        $body = $eventName . ' • ' . $when;
+        $title = $eventName !== '' ? $notificationTitle . ': ' . $eventName : $notificationTitle;
+        $body = $when;
         if ($address !== '') {
             $body .= ' • ' . $address;
         }
 
-        return [$notificationTitle, $body];
+        return [$title, $body];
     }
 
     private function ensureInAppNotification(Event $event, int $employeeId, string $title, string $body): int

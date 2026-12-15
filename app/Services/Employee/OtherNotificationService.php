@@ -28,7 +28,7 @@ final class OtherNotificationService
      * existing notification-read table so this feature does not add another
      * column to the memos table.
      */
-    public function state(?UserModel $user): array
+    public function state(?UserModel $user, bool $includeItemKeys = false): array
     {
         $employee = $this->resolveEmployee($user);
 
@@ -36,30 +36,38 @@ final class OtherNotificationService
             return $this->emptyState();
         }
 
-        $announcementItemCount = $user->can('view employee announcements')
-            ? $this->unseenAnnouncementCount($employee)
-            : 0;
+        $announcementIds = $user->can('view employee announcements')
+            ? $this->unseenAnnouncementIds($employee)
+            : [];
+        $announcementItemCount = count($announcementIds);
         $memoItemKeys = $user->can('view employee memos')
             ? $this->unacknowledgedMemoItemKeys($employee)
             : [];
-        $memoUnreadCount = count(array_diff($memoItemKeys, $this->readMemoKeys($user)));
+        $memoUnreadKeys = array_values(array_diff($memoItemKeys, $this->readMemoKeys($user)));
+        $memoUnreadCount = count($memoUnreadKeys);
         $atdUnreadCount = $this->approvalNotificationService->pendingAtdAuthorizationCount($user);
+        $atdUnreadKeys = $includeItemKeys
+            ? $this->approvalNotificationService->pendingNotificationItemKeys($user, 'atd_authorization')
+            : [];
 
         $categories = [
             'announcements' => [
                 'label' => 'Announcements',
                 'unread_count' => $announcementItemCount,
                 'has_unread' => $announcementItemCount > 0,
+                ...($includeItemKeys ? ['unread_item_keys' => $announcementIds] : []),
             ],
             'memos' => [
                 'label' => 'Memos',
                 'unread_count' => $memoUnreadCount,
                 'has_unread' => $memoUnreadCount > 0,
+                ...($includeItemKeys ? ['unread_item_keys' => $memoUnreadKeys] : []),
             ],
             'atd_authorization' => [
                 'label' => 'Authorization to Deduct',
                 'unread_count' => $atdUnreadCount,
                 'has_unread' => $atdUnreadCount > 0,
+                ...($includeItemKeys ? ['unread_item_keys' => $atdUnreadKeys] : []),
             ],
         ];
 
@@ -140,7 +148,7 @@ final class OtherNotificationService
         }
     }
 
-    private function unseenAnnouncementCount(EmployeeModel $employee): int
+    private function unseenAnnouncementIds(EmployeeModel $employee): array
     {
         return Announcement::query()
             ->where('is_active', true)
@@ -153,7 +161,9 @@ final class OtherNotificationService
                         ->whereColumn('seen_at', '<', 'announcements.updated_at');
                 });
             })
-            ->count();
+            ->pluck('id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
     }
 
     private function unacknowledgedMemoItemKeys(EmployeeModel $employee): array

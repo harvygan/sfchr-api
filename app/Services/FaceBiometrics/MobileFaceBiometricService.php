@@ -17,11 +17,11 @@ final class MobileFaceBiometricService
     public function __construct(private readonly FaceInferenceClient $inference) {}
 
     /** No biometric material is returned by this status endpoint. */
-    public function status(EmployeeModel $employee): array
+    public function status(EmployeeModel $employee, string $installationId): array
     {
-        $enabled = $this->isEnabled() && Schema::hasTable('employee_face_enrollments');
-        $row = Schema::hasTable('employee_face_enrollments')
-            ? DB::table('employee_face_enrollments')->where('employee_id', (int) $employee->id)->first(['status', 'submitted_at', 'reviewed_at'])
+        $enabled = $this->isEnabled() && $this->hasInstallationSchema();
+        $row = $this->hasInstallationSchema()
+            ? $this->enrollmentForInstallation($employee, $installationId)
             : null;
         $state = (string) ($row->status ?? 'not_enrolled');
         if (! in_array($state, ['not_enrolled', 'pending_verification', 'verified', 'rejected'], true)) {
@@ -41,6 +41,7 @@ final class MobileFaceBiometricService
     public function createChallenge(
         EmployeeModel $employee,
         int $tokenId,
+        string $installationId,
         string $purpose,
         ?string $action = null,
         ?string $transactionId = null,
@@ -56,11 +57,9 @@ final class MobileFaceBiometricService
             if ($transactionId === null || trim($transactionId) === '' || strlen($transactionId) > 128) {
                 throw new FaceBiometricException('The attendance transaction is invalid. Start again.', 'face_transaction_invalid');
             }
-            $this->requireVerifiedEnrollment($employee);
+            $this->requireVerifiedEnrollment($employee, $installationId);
         } else {
-            $status = (string) DB::table('employee_face_enrollments')
-                ->where('employee_id', (int) $employee->id)
-                ->value('status');
+            $status = (string) ($this->enrollmentForInstallation($employee, $installationId)?->status ?? '');
             if ($status !== '' && $status !== 'not_enrolled') {
                 $message = match ($status) {
                     'pending_verification' => 'Your face enrollment is awaiting HR verification.',
@@ -79,6 +78,7 @@ final class MobileFaceBiometricService
             'id' => $challengeId,
             'employee_id' => (int) $employee->id,
             'mobile_token_id' => $tokenId,
+            'installation_id' => $installationId,
             'purpose' => $purpose,
             'attendance_action' => $action,
             'attendance_request_id' => $purpose === 'attendance' ? $transactionId : null,
@@ -99,6 +99,7 @@ final class MobileFaceBiometricService
     public function submitEnrollment(
         EmployeeModel $employee,
         int $tokenId,
+        string $installationId,
         string $challengeId,
         string $noticeVersion,
         array $frames,
@@ -108,13 +109,14 @@ final class MobileFaceBiometricService
             throw new FaceBiometricException('Review the current biometric privacy notice before enrolling.', 'privacy_notice_outdated', 409);
         }
 
-        $challenge = $this->consumeChallenge($employee, $tokenId, $challengeId, 'enrollment', null);
+        $challenge = $this->consumeChallenge($employee, $tokenId, $installationId, $challengeId, 'enrollment', null);
         $result = $this->inference->createTemplate($frames, (string) $challenge->direction);
         $encryptedTemplate = Crypt::encryptString(json_encode($result['template'], JSON_THROW_ON_ERROR));
 
-        return DB::transaction(function () use ($employee, $encryptedTemplate, $result, $noticeVersion): array {
+        return DB::transaction(function () use ($employee, $installationId, $encryptedTemplate, $result, $noticeVersion): array {
             $enrollment = DB::table('employee_face_enrollments')
                 ->where('employee_id', (int) $employee->id)
+                ->where('installation_id', $installationId)
                 ->lockForUpdate()
                 ->first();
             if ($enrollment && (string) $enrollment->status !== 'not_enrolled') {
@@ -122,7 +124,11 @@ final class MobileFaceBiometricService
             }
             $now = now();
             $values = [
-                'status' => 'pending_verification',
+                // The authenticated employee has completed the live-face and
+                // presentation-attack checks before this template is saved.
+                // There is no separate HR review workflow in either system.
+                'status' => 'verified',
+                'installation_id' => $installationId,
                 'encrypted_template' => $encryptedTemplate,
                 'model_version' => $result['model_version'],
                 'privacy_notice_version' => $noticeVersion,
@@ -142,12 +148,13 @@ final class MobileFaceBiometricService
                     'created_at' => $now,
                 ]);
             }
-            $this->audit((int) $employee->id, $enrollmentId, null, 'enrollment_submitted', null, [
+            $this->audit((int) $employee->id, $enrollmentId, null, 'enrollment_verified', null, [
                 'model_version' => $result['model_version'],
                 'privacy_notice_version' => $noticeVersion,
+                'verification' => 'authenticated_live_self_enrollment',
             ]);
 
-            return ['status' => 'pending_verification'];
+            return ['status' => 'verified'];
         });
     }
 
@@ -155,12 +162,13 @@ final class MobileFaceBiometricService
     public function verifyAttendance(
         EmployeeModel $employee,
         int $tokenId,
+        string $installationId,
         string $challengeId,
         array $frames,
     ): array {
         $this->assertFeatureAvailable();
-        $challenge = $this->consumeChallenge($employee, $tokenId, $challengeId, 'attendance', null, true);
-        $enrollment = $this->requireVerifiedEnrollment($employee);
+        $challenge = $this->consumeChallenge($employee, $tokenId, $installationId, $challengeId, 'attendance', null, true);
+        $enrollment = $this->requireVerifiedEnrollment($employee, $installationId);
         try {
             $template = json_decode(Crypt::decryptString((string) $enrollment->encrypted_template), true, 512, JSON_THROW_ON_ERROR);
         } catch (Throwable) {
@@ -170,7 +178,12 @@ final class MobileFaceBiometricService
             throw new FaceBiometricException('The enrolled face reference is unavailable. Contact HR.', 'face_reference_unavailable', 503);
         }
 
-        $matched = $this->inference->matches($frames, (string) $challenge->direction, $template);
+        $matched = $this->inference->matches(
+            $frames,
+            (string) $challenge->direction,
+            $template,
+            (string) $enrollment->model_version,
+        );
         if (! $matched) {
             throw new FaceBiometricException('Face verification failed. Check the camera view and retry.', 'face_mismatch', 422);
         }
@@ -180,6 +193,7 @@ final class MobileFaceBiometricService
             'challenge_id' => (string) $challenge->id,
             'employee_id' => (int) $employee->id,
             'mobile_token_id' => $tokenId,
+            'installation_id' => $installationId,
             'attendance_action' => (string) $challenge->attendance_action,
             'attendance_request_id' => (string) $challenge->attendance_request_id,
             'proof_hash' => hash('sha256', $proof),
@@ -196,8 +210,9 @@ final class MobileFaceBiometricService
         $this->assertFeatureAvailable();
         $proof = trim((string) $request->input('verification_id', ''));
         $tokenId = (int) $request->attributes->get('mobile_token_id', 0);
+        $installationId = strtolower(trim((string) $request->header('X-SFCHR-Installation-Id', '')));
         $transactionId = trim((string) $request->input('idempotency_key', ''));
-        if ($proof === '' || $tokenId <= 0 || $transactionId === '') {
+        if ($proof === '' || $tokenId <= 0 || ! Str::isUuid($installationId) || $transactionId === '') {
             throw new FaceBiometricException('Complete face verification before recording attendance.', 'face_verification_required', 403);
         }
         $row = DB::table('mobile_face_verifications')
@@ -207,29 +222,32 @@ final class MobileFaceBiometricService
         if (! $row
             || (int) $row->employee_id !== (int) $employee->id
             || (int) $row->mobile_token_id !== $tokenId
+            || ! hash_equals((string) $row->installation_id, $installationId)
             || (string) $row->attendance_action !== $action
             || ! hash_equals((string) $row->attendance_request_id, $transactionId)
             || $row->consumed_at !== null
             || now()->greaterThanOrEqualTo($row->expires_at)) {
             throw new FaceBiometricException('Face verification expired or was already used. Scan again to record attendance.', 'face_verification_expired', 403);
         }
-        $this->requireVerifiedEnrollment($employee);
+        $this->requireVerifiedEnrollment($employee, $installationId);
         DB::table('mobile_face_verifications')->where('id', (int) $row->id)->update(['consumed_at' => now()]);
     }
 
     private function consumeChallenge(
         EmployeeModel $employee,
         int $tokenId,
+        string $installationId,
         string $challengeId,
         string $purpose,
         ?string $action,
         bool $keepAction = false,
     ): object {
-        return DB::transaction(function () use ($employee, $tokenId, $challengeId, $purpose, $action, $keepAction): object {
+        return DB::transaction(function () use ($employee, $tokenId, $installationId, $challengeId, $purpose, $action, $keepAction): object {
             $challenge = DB::table('mobile_face_challenges')->where('id', $challengeId)->lockForUpdate()->first();
             if (! $challenge
                 || (int) $challenge->employee_id !== (int) $employee->id
                 || (int) $challenge->mobile_token_id !== $tokenId
+                || ! hash_equals((string) $challenge->installation_id, $installationId)
                 || (string) $challenge->purpose !== $purpose
                 || (! $keepAction && (string) ($challenge->attendance_action ?? '') !== (string) ($action ?? ''))
                 || $challenge->used_at !== null
@@ -242,11 +260,9 @@ final class MobileFaceBiometricService
         });
     }
 
-    private function requireVerifiedEnrollment(EmployeeModel $employee): object
+    private function requireVerifiedEnrollment(EmployeeModel $employee, string $installationId): object
     {
-        $enrollment = DB::table('employee_face_enrollments')
-            ->where('employee_id', (int) $employee->id)
-            ->first();
+        $enrollment = $this->enrollmentForInstallation($employee, $installationId);
         if (! $enrollment || (string) $enrollment->status !== 'verified' || trim((string) $enrollment->encrypted_template) === '') {
             $message = match ((string) ($enrollment->status ?? 'not_enrolled')) {
                 'pending_verification' => 'Face enrollment is awaiting HR verification. Contact HR for attendance assistance.',
@@ -259,12 +275,63 @@ final class MobileFaceBiometricService
         return $enrollment;
     }
 
+    /**
+     * Resolve this app installation's enrollment. The legacy row is claimed
+     * once by the first authenticated installation after rollout so existing
+     * verified employees keep working through an app update.
+     */
+    private function enrollmentForInstallation(EmployeeModel $employee, string $installationId): ?object
+    {
+        if (! $this->hasInstallationSchema()) {
+            return null;
+        }
+
+        $table = DB::table('employee_face_enrollments');
+        $row = (clone $table)
+            ->where('employee_id', (int) $employee->id)
+            ->where('installation_id', $installationId)
+            ->first();
+        if ($row) {
+            return $row;
+        }
+
+        return DB::transaction(function () use ($employee, $installationId): ?object {
+            $legacy = DB::table('employee_face_enrollments')
+                ->where('employee_id', (int) $employee->id)
+                ->where('installation_id', '__legacy__')
+                ->lockForUpdate()
+                ->first();
+            if (! $legacy) {
+                return DB::table('employee_face_enrollments')
+                    ->where('employee_id', (int) $employee->id)
+                    ->where('installation_id', $installationId)
+                    ->first();
+            }
+
+            DB::table('employee_face_enrollments')
+                ->where('id', (int) $legacy->id)
+                ->update(['installation_id' => $installationId, 'updated_at' => now()]);
+
+            return DB::table('employee_face_enrollments')->where('id', (int) $legacy->id)->first();
+        });
+    }
+
+    private function hasInstallationSchema(): bool
+    {
+        return Schema::hasTable('employee_face_enrollments')
+            && Schema::hasColumn('employee_face_enrollments', 'installation_id')
+            && Schema::hasTable('mobile_face_challenges')
+            && Schema::hasColumn('mobile_face_challenges', 'installation_id')
+            && Schema::hasTable('mobile_face_verifications')
+            && Schema::hasColumn('mobile_face_verifications', 'installation_id');
+    }
+
     private function assertFeatureAvailable(): void
     {
         if (! $this->isEnabled()) {
             throw new FaceBiometricException('Mobile face attendance is not enabled. Contact HR for attendance assistance.', 'face_attendance_disabled', 503);
         }
-        if (! Schema::hasTable('employee_face_enrollments')
+        if (! $this->hasInstallationSchema()
             || ! Schema::hasTable('mobile_face_challenges')
             || ! Schema::hasTable('mobile_face_verifications')) {
             throw new FaceBiometricException('Face attendance is not configured. Contact HR for attendance assistance.', 'face_attendance_unavailable', 503);

@@ -7,6 +7,7 @@ namespace App\Services\Employee;
 use App\Models\BackOfficeNotificationRead;
 use App\Models\CashAdvance;
 use App\Models\CompanyLoanRequest;
+use App\Models\EmployeeLocatorSlip;
 use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionWithdrawalRequest;
@@ -25,6 +26,7 @@ final class FilingNotificationService
     public const CATEGORY_TRAVEL_PASS = 'filing_travel_pass';
     public const CATEGORY_TRAVEL_ORDER = 'filing_travel_order';
     public const CATEGORY_OFFICIAL_BUSINESS = 'filing_official_business';
+    public const CATEGORY_LOCATOR_SLIP = 'filing_locator_slip';
     public const CATEGORY_OVERTIME_REQUEST = 'filing_overtime_request';
     public const CATEGORY_OVERTIME_CLAIM = 'filing_overtime_claim';
     public const CATEGORY_CASH_ADVANCE = 'filing_cash_advance';
@@ -41,7 +43,7 @@ final class FilingNotificationService
      * The item key contains the record ID and workflow fields, so a changed
      * approval state becomes a new unread key without adding a table column.
      */
-    public function state(?UserModel $user): array
+    public function state(?UserModel $user, bool $includeItemKeys = false): array
     {
         $employee = $this->resolveEmployee($user);
 
@@ -63,6 +65,7 @@ final class FilingNotificationService
                 'label' => $definition['label'],
                 'unread_count' => $unreadCount,
                 'has_unread' => $unreadCount > 0,
+                ...($includeItemKeys ? ['unread_item_keys' => $this->unreadItemKeys($user, $category, $itemKeys)] : []),
             ];
         }
 
@@ -147,12 +150,32 @@ final class FilingNotificationService
         return count(array_diff($itemKeys, $readKeys));
     }
 
+    private function unreadItemKeys(UserModel $user, string $category, array $itemKeys): array
+    {
+        if (! Schema::hasTable('backoffice_notification_reads')) {
+            return array_values($itemKeys);
+        }
+
+        $read = BackOfficeNotificationRead::query()
+            ->where('user_id', (int) $user->id)
+            ->where('notification_key', self::READ_KEY_PREFIX . $category)
+            ->first();
+        $readKeys = array_values(array_filter(
+            $read?->read_item_keys ?? [],
+            static fn ($key): bool => is_string($key) && $key !== '',
+        ));
+
+        return array_values(array_diff($itemKeys, $readKeys));
+    }
+
     private function categoryDefinitions(): array
     {
         return [
             self::CATEGORY_LEAVE => ['label' => 'Leave'],
             self::CATEGORY_TRAVEL_PASS => ['label' => 'Travel Pass'],
+            self::CATEGORY_TRAVEL_ORDER => ['label' => 'Travel Order'],
             self::CATEGORY_OFFICIAL_BUSINESS => ['label' => 'Official Business'],
+            self::CATEGORY_LOCATOR_SLIP => ['label' => 'Locator Slip'],
             self::CATEGORY_OVERTIME_REQUEST => ['label' => 'Overtime Request'],
             self::CATEGORY_OVERTIME_CLAIM => ['label' => 'Overtime Claim'],
             self::CATEGORY_CASH_ADVANCE => ['label' => 'Cash Advance'],
@@ -171,6 +194,7 @@ final class FilingNotificationService
             self::CATEGORY_TRAVEL_PASS => $user->can('employee travel pass filing'),
             self::CATEGORY_TRAVEL_ORDER => $user->can('employee filling travel order'),
             self::CATEGORY_OFFICIAL_BUSINESS => $user->can('view employee official business'),
+            self::CATEGORY_LOCATOR_SLIP => $user->can('view employee locator slip'),
             self::CATEGORY_OVERTIME_REQUEST => $user->can('view employee overtime request'),
             self::CATEGORY_OVERTIME_CLAIM => $user->can('view employee overtime claim'),
             self::CATEGORY_CASH_ADVANCE => $user->can('view employee cash advance'),
@@ -214,6 +238,12 @@ final class FilingNotificationService
                 ->where('dtremid', $employee->dtrid)
                 ->get(['id', 'emreq', 'noteapp', 'suppapp', 'approapp'])
                 ->map(fn (OBTime $row): string => $this->key($category, $row->id, $row->emreq, $row->noteapp, $row->suppapp, $row->approapp))
+                ->all(),
+
+            self::CATEGORY_LOCATOR_SLIP => EmployeeLocatorSlip::query()
+                ->where('employee_id', $employee->id)
+                ->get(['id', 'status', 'department_decided_at'])
+                ->map(fn (EmployeeLocatorSlip $row): string => $this->key($category, $row->id, $row->status, $row->department_decided_at?->toIso8601String()))
                 ->all(),
 
             self::CATEGORY_OVERTIME_REQUEST => Ovtimereq::query()

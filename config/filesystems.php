@@ -61,6 +61,18 @@ return [
             'report' => false,
         ],
 
+        // Release APKs are written by the SFCHR web application and read by
+        // this API. Configure both sites with the same private filesystem path.
+        'mobile_updates' => [
+            'driver' => 'local',
+            'root' => env(
+                'SFCHR_MOBILE_UPDATE_STORAGE_PATH',
+                dirname(base_path()).DIRECTORY_SEPARATOR.'SFCHR'.DIRECTORY_SEPARATOR.'storage'.DIRECTORY_SEPARATOR.'app'.DIRECTORY_SEPARATOR.'private'.DIRECTORY_SEPARATOR.'mobile-updates',
+            ),
+            'throw' => false,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

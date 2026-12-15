@@ -3,7 +3,9 @@
 namespace App\Services\Employee;
 
 use App\Models\BackOfficeNotificationRead;
+use App\Models\BenefitAdvanceRequest;
 use App\Models\EmployeeModel;
+use App\Models\EmployeeLocatorSlip;
 use App\Models\LeaveFile;
 use App\Models\OBTime;
 use App\Models\Ovtimereq;
@@ -26,6 +28,8 @@ class ApprovalNotificationService
     private const LEAVE_APPROVAL_NOTIFICATION_KEY = 'employee_approval_leave';
     private const TRAVEL_PASS_APPROVAL_NOTIFICATION_KEY = 'employee_approval_travel_pass';
     private const OFFICIAL_BUSINESS_APPROVAL_NOTIFICATION_KEY = 'employee_approval_official_business';
+    private const LOCATOR_SLIP_APPROVAL_NOTIFICATION_KEY = 'employee_approval_locator_slip';
+    private const BENEFIT_ADVANCE_APPROVAL_NOTIFICATION_KEY = 'employee_approval_benefit_advance';
     private const TRAVEL_ORDER_APPROVAL_NOTIFICATION_KEY = 'employee_approval_travel_order';
     private const OVERTIME_REQUEST_NOTIFICATION_KEY = 'employee_approval_overtime_request';
     private const OVERTIME_CLAIM_APPROVAL_NOTIFICATION_KEY = 'employee_approval_overtime_claim';
@@ -59,6 +63,8 @@ class ApprovalNotificationService
             'leave' => $this->pendingLeaveApprovalsCount($user, $employee),
             'travel_pass' => $this->pendingTravelPassApprovalsCount($user, $employee),
             'official_business' => $this->pendingOfficialBusinessApprovalsCount($user, $employee),
+            'locator_slip' => $this->pendingLocatorSlipApprovalsCount($user, $employee),
+            'benefit_advance' => $this->pendingBenefitAdvanceApprovalsCount($user, $employee),
             'travel_order' => $this->pendingTravelOrderApprovalsCount($user, $employee),
             'overtime_request' => $this->pendingOvertimeRequestApprovalsCount($user, $employee),
             'overtime_claim' => $this->pendingOvertimeClaimApprovalsCount($user, $employee),
@@ -77,6 +83,31 @@ class ApprovalNotificationService
             ->sum();
 
         return $counts;
+    }
+
+    /** Return the unread item keys for mobile notification deep links. */
+    public function pendingNotificationItemKeys(?UserModel $user, string $category): array
+    {
+        if (! $user || ! $this->accountContext->isEmployee($user)) {
+            return [];
+        }
+
+        $employee = $this->resolveEmployee($user);
+        $definition = $this->approvalCategoryDefinition($category);
+        if (! $employee || ! $definition) {
+            return [];
+        }
+
+        $permission = $definition['permission'] ?? null;
+        if ($permission !== null && ! $user->can($permission)) {
+            return [];
+        }
+
+        $itemKeys = ($definition['item_keys'])($employee);
+        return array_values(array_diff(
+            $itemKeys,
+            $this->readKeys($user, $definition['notification_key']),
+        ));
     }
 
     public function employeeHasPendingApprovals(?UserModel $user): bool
@@ -142,6 +173,16 @@ class ApprovalNotificationService
                 'permission' => 'employee approval official business',
                 'notification_key' => self::OFFICIAL_BUSINESS_APPROVAL_NOTIFICATION_KEY,
                 'item_keys' => fn (EmployeeModel $employee): array => $this->pendingOfficialBusinessApprovalItemKeys($employee),
+            ],
+            'locator_slip' => [
+                'permission' => 'employee approval locator slip',
+                'notification_key' => self::LOCATOR_SLIP_APPROVAL_NOTIFICATION_KEY,
+                'item_keys' => fn (EmployeeModel $employee): array => $this->pendingLocatorSlipApprovalItemKeys($employee),
+            ],
+            'benefit_advance' => [
+                'permission' => 'employee benefit advance approvals view',
+                'notification_key' => self::BENEFIT_ADVANCE_APPROVAL_NOTIFICATION_KEY,
+                'item_keys' => fn (EmployeeModel $employee): array => $this->pendingBenefitAdvanceApprovalItemKeys($employee),
             ],
             'travel_order' => [
                 'permission' => 'employee approval travel order',
@@ -289,6 +330,74 @@ class ApprovalNotificationService
             ->get(['id', 'noteapp'])
             ->filter(fn ($row) => in_array((int) ($row->noteapp ?? 0), [1, 2], true))
             ->map(fn ($row): string => self::OFFICIAL_BUSINESS_APPROVAL_NOTIFICATION_KEY . ':' . (string) $row->id)
+            ->values()
+            ->all();
+    }
+
+    private function pendingLocatorSlipApprovalsCount(UserModel $user, EmployeeModel $employee): int
+    {
+        if (! $user->can('employee approval locator slip')) {
+            return 0;
+        }
+
+        return $this->unreadApprovalItemCount(
+            $user,
+            self::LOCATOR_SLIP_APPROVAL_NOTIFICATION_KEY,
+            $this->pendingLocatorSlipApprovalItemKeys($employee)
+        );
+    }
+
+    private function pendingLocatorSlipApprovalItemKeys(EmployeeModel $employee): array
+    {
+        if (! Schema::hasTable('employee_locator_slips')) {
+            return [];
+        }
+
+        return EmployeeLocatorSlip::query()
+            ->where('department_approver_employee_id', $employee->id)
+            ->where('status', EmployeeLocatorSlip::STATUS_PENDING)
+            ->pluck('id')
+            ->map(fn ($id): string => self::LOCATOR_SLIP_APPROVAL_NOTIFICATION_KEY . ':' . (string) $id)
+            ->values()
+            ->all();
+    }
+
+    private function pendingBenefitAdvanceApprovalsCount(UserModel $user, EmployeeModel $employee): int
+    {
+        if (! $user->can('employee benefit advance approvals view')) {
+            return 0;
+        }
+
+        return $this->unreadApprovalItemCount(
+            $user,
+            self::BENEFIT_ADVANCE_APPROVAL_NOTIFICATION_KEY,
+            $this->pendingBenefitAdvanceApprovalItemKeys($employee)
+        );
+    }
+
+    private function pendingBenefitAdvanceApprovalItemKeys(EmployeeModel $employee): array
+    {
+        if (! Schema::hasTable('benefit_advance_requests')) {
+            return [];
+        }
+
+        $query = BenefitAdvanceRequest::query()
+            ->where('status', BenefitAdvanceRequest::STATUS_PENDING)
+            ->where('department_approval_status', BenefitAdvanceRequest::DEPARTMENT_PENDING);
+        DepartmentApproverVisibility::constrain(
+            $query,
+            $employee,
+            'employee_id',
+            'id',
+            'benefit_advance_requests.created_at',
+            ['department_approver_employee_id'],
+        );
+
+        return $query->get(['id', 'department_approver_employee_id', 'department_approval_status'])
+            ->map(fn (BenefitAdvanceRequest $request): string => self::BENEFIT_ADVANCE_APPROVAL_NOTIFICATION_KEY
+                . ':' . (string) $request->id
+                . ':' . (string) $request->department_approver_employee_id
+                . ':' . (string) $request->department_approval_status)
             ->values()
             ->all();
     }
@@ -543,6 +652,8 @@ class ApprovalNotificationService
             'leave' => 0,
             'travel_pass' => 0,
             'official_business' => 0,
+            'locator_slip' => 0,
+            'benefit_advance' => 0,
             'travel_order' => 0,
             'overtime_request' => 0,
             'overtime_claim' => 0,

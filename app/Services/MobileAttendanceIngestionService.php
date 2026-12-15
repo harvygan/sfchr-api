@@ -7,7 +7,7 @@ namespace App\Services;
 use App\Models\DtrRec;
 use App\Models\DtrRecPrint;
 use App\Models\EmployeeModel;
-use App\Services\FaceBiometrics\MobileFaceBiometricService;
+use App\Services\DeviceBiometrics\DeviceBiometricService;
 use App\Services\DTR\DtrEvaluationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +18,7 @@ final class MobileAttendanceIngestionService
     public function __construct(
         private readonly DtrEvaluationService $evaluation,
         private readonly MobileAttendanceEligibilityService $eligibility,
-        private readonly MobileFaceBiometricService $faces,
+        private readonly DeviceBiometricService $deviceBiometrics,
     ) {}
 
     /**
@@ -146,7 +146,7 @@ final class MobileAttendanceIngestionService
                 );
             }
 
-            $this->faces->consumeAttendanceProof($employee, $request, $action);
+            $this->deviceBiometrics->consumeAttendanceProof($employee, $request, $action);
 
             if ($row && MobileAttendancePunchRules::hasRecordedPunch($row->{$field} ?? null)) {
                 throw new MobileAttendanceValidationException(
@@ -182,8 +182,8 @@ final class MobileAttendanceIngestionService
             $values = [$field => $serverTime, 'location' => (string) $branch->code, 'onsite' => 1];
             foreach ([
                 'device_id' => $deviceId,
-                'auth_method' => strtolower((string) ($request->input('auth_method') ?: 'mobile_token')),
-                'biometric_type' => strtolower((string) ($request->input('biometric_type') ?: 'unknown')),
+                'auth_method' => 'native_biometric',
+                'biometric_type' => 'android_keystore',
             ] as $column => $value) {
                 if (Schema::hasColumn('dtrrec', $column)) {
                     $values[$column] = $value;
@@ -273,7 +273,7 @@ final class MobileAttendanceIngestionService
 
     /**
      * Apply the same branch boundary and accuracy rules used by attendance
-     * recording before the mobile app opens its face camera.
+     * recording before the mobile app requests native biometric verification.
      *
      * @return array{branch: object, distance: float, radius: float}
      */

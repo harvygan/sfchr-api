@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Pages\Setup\BranchController;
 use App\Http\Mobile\Controllers\MobileApiController;
 use App\Http\Mobile\Controllers\MobileFaceBiometricController;
+use App\Http\Mobile\Controllers\MobileDeviceBiometricController;
 use App\Http\Mobile\Controllers\EmployeePortal\EmployeePayslipApiController;
 use App\Http\Mobile\Middleware\EmployeePayslipResponseBoundary;
 use App\Http\Mobile\Middleware\EmployeeFilingApiResponseBoundary;
@@ -13,6 +14,10 @@ use App\Http\Mobile\Controllers\EmployeePortal\EmployeeLeaveApiController;
 use App\Http\Mobile\Controllers\EmployeePortal\EmployeeFilingApiController;
 use App\Http\Mobile\Controllers\EmployeePortal\EmployeeServicesApiController;
 use App\Http\Mobile\Controllers\EmployeePortal\EmployeeApprovalsApiController;
+use App\Http\Mobile\Controllers\EmployeePortal\EmployeeNotificationsApiController;
+use App\Http\Mobile\Controllers\EmployeePortal\MobileAppUpdateApiController;
+use App\Http\Middleware\AuthenticateMobileUpdatePublisher;
+use App\Http\Middleware\ValidateMobileAppDownloadSignature;
 
 
 Route::get('/branches', [BranchController::class, 'getBranches'])
@@ -84,6 +89,14 @@ Route::prefix('me')
         Route::post('/authorization-to-deduct/{id}/authorize', 'authorizeCharge')->whereNumber('id')->name('api.me.charge_authorizations.authorize');
         Route::post('/authorization-to-deduct/{id}/decline', 'declineCharge')->whereNumber('id')->name('api.me.charge_authorizations.decline');
         Route::get('/authorization-to-deduct/{id}', 'chargeAuthorization')->whereNumber('id')->name('api.me.charge_authorizations.show');
+    });
+
+Route::prefix('me/notifications')
+    ->middleware([EnsureMobileJson::class, 'mobile.auth:self'])
+    ->controller(EmployeeNotificationsApiController::class)
+    ->group(function (): void {
+        Route::get('/', 'index')->name('api.me.notifications.index');
+        Route::post('/read', 'read')->name('api.me.notifications.read');
     });
 
 /* Approval queues and decisions are filtered by the authenticated approver's
@@ -170,6 +183,20 @@ Route::prefix('')->middleware(EnsureMobileJson::class)->controller(MobileApiCont
     Route::post('login', 'login');
 });
 
+/* Public, pre-login app update metadata; APK links are short-lived signed URLs. */
+Route::prefix('mobile-app-updates')->middleware(EnsureMobileJson::class)
+    ->controller(MobileAppUpdateApiController::class)->group(function (): void {
+        Route::get('/latest', 'latest')->middleware('throttle:120,1')->name('api.mobile-app-updates.latest');
+        Route::get('/{release}/download', 'download')->whereNumber('release')
+            ->middleware([ValidateMobileAppDownloadSignature::class, 'throttle:60,1'])->name('api.mobile-app-updates.download');
+    });
+
+/* Private callback used only by the main web app after an administrator action. */
+Route::post('/internal/mobile-app-updates/{release}/notify', [MobileAppUpdateApiController::class, 'notifyPublished'])
+    ->whereNumber('release')
+    ->middleware([EnsureMobileJson::class, AuthenticateMobileUpdatePublisher::class, 'throttle:10,1'])
+    ->name('api.internal.mobile-app-updates.notify');
+
 /* Every private endpoint requires a persisted bearer token. */
 Route::prefix('')->middleware([EnsureMobileJson::class, 'mobile.auth'])->controller(MobileApiController::class)->group(function () {
     Route::post('logout', 'logout')->middleware('activity.page.view');
@@ -185,16 +212,23 @@ Route::prefix('')->middleware([EnsureMobileJson::class, 'mobile.auth'])->control
     Route::post('attendance/today', 'attendanceToday');
     Route::post('attendance/latest', 'attendanceLatest');
     Route::post('attendance/eligibility', 'attendanceEligibility');
-    Route::post('attendance/face/status', [MobileFaceBiometricController::class, 'status']);
-    Route::post('attendance/face/enrollment/challenge', [MobileFaceBiometricController::class, 'enrollmentChallenge']);
-    Route::post('attendance/face/enrollment', [MobileFaceBiometricController::class, 'enroll']);
-    Route::post('attendance/face/verification/challenge', [MobileFaceBiometricController::class, 'attendanceChallenge']);
-    Route::post('attendance/face/verification', [MobileFaceBiometricController::class, 'verifyAttendance']);
+    if (config('face_biometrics.enabled')) {
+        Route::post('attendance/face/status', [MobileFaceBiometricController::class, 'status']);
+        Route::post('attendance/face/enrollment/challenge', [MobileFaceBiometricController::class, 'enrollmentChallenge']);
+        Route::post('attendance/face/enrollment', [MobileFaceBiometricController::class, 'enroll']);
+        Route::post('attendance/face/verification/challenge', [MobileFaceBiometricController::class, 'attendanceChallenge']);
+        Route::post('attendance/face/verification', [MobileFaceBiometricController::class, 'verifyAttendance']);
+    }
+    Route::post('attendance/device-biometrics/status', [MobileDeviceBiometricController::class, 'status']);
+    Route::post('attendance/device-biometrics/registration/challenge', [MobileDeviceBiometricController::class, 'registrationChallenge']);
+    Route::post('attendance/device-biometrics/registration', [MobileDeviceBiometricController::class, 'register']);
+    Route::post('attendance/device-biometrics/challenge', [MobileDeviceBiometricController::class, 'attendanceChallenge']);
     Route::post('attendance/record', 'attendanceRecord')->middleware('activity.page.view');
     Route::post('attendance/history-my', fn (\Illuminate\Http\Request $r, MobileApiController $c) => $c->history($r, true));
     Route::post('attendance/month-status', 'monthStatus');
     Route::post('events/my', 'events');
     Route::post('events/details', 'eventDetails');
+    Route::post('events/device-biometrics/challenge', 'eventBiometricChallenge');
     Route::post('events/record', 'eventRecord')->middleware('activity.page.view');
     Route::get('notifications/my', 'notifications');
     Route::post('notifications/read', 'notificationRead')->middleware('activity.page.view');

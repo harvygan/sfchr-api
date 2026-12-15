@@ -8,7 +8,7 @@ use App\Http\Mobile\Services\MobileApiService;
 use App\Models\EmployeeModel;
 use App\Models\UserManagement\UserModel;
 use App\Services\Authorization\AccountContextService;
-use App\Services\FaceBiometrics\FaceBiometricException;
+use App\Services\DeviceBiometrics\DeviceBiometricService;
 use App\Services\MobileAttendanceIngestionService;
 use App\Services\MobileAttendanceEligibilityService;
 use App\Services\MobileAttendanceValidationException;
@@ -30,6 +30,7 @@ final class MobileApiController
         private readonly MobileAttendanceEligibilityService $attendanceEligibility,
         private readonly AccountContextService $accountContext,
         private readonly ActivityLogger $activityLogger,
+        private readonly DeviceBiometricService $deviceBiometrics,
     ) {}
 
     private function ok(array $data = [], int $status = 200): JsonResponse { return response()->json(['ok' => true, ...$data], $status); }
@@ -227,7 +228,14 @@ final class MobileApiController
             ->first();
         if ($row) DB::table('empdev')->where('id', $row->id)->update(['last_seen_at' => now()]);
 
-        $type = strtolower((string) ($row->biometric_type ?? 'unknown'));
+        // The legacy empdev biometric flags are client supplied metadata and
+        // must never be treated as proof of the native biometric setup.
+        $nativeBiometricRegistered = $deviceId !== ''
+            && Schema::hasTable('mobile_device_biometrics')
+            && DB::table('mobile_device_biometrics')
+                ->where('employee_id', (int) $employee->getKey())
+                ->where('device_id', $deviceId)
+                ->exists();
         return $this->ok([
             'registered' => true,
             'emid' => (int) $employee->getKey(),
@@ -236,20 +244,33 @@ final class MobileApiController
             'fname' => $employee->fname,
             'mname' => $employee->mname,
             'lname' => $employee->lname,
-            'biometric_enabled' => (int) ($row->biometric_enabled ?? 0),
-            'biometric_type' => $type,
-            'security_registered' => (int) ($row->biometric_enabled ?? 0) === 1 || $type === 'lockscreen',
+            'biometric_enabled' => $nativeBiometricRegistered ? 1 : 0,
+            'biometric_type' => $nativeBiometricRegistered ? 'android_keystore' : 'unknown',
+            'security_registered' => $nativeBiometricRegistered,
             'location_registered' => true,
         ]);
     }
 
     public function deviceBiometrics(Request $request): JsonResponse
     {
-        if ($error = $this->input($request, ['emid', 'device_id'])) return $error;
-        $device = DB::table('empdev')->where('emid', (int) $request->emid)->where('device_id', trim((string) $request->device_id));
-        if (!$device->exists()) return $this->fail('Device not registered for this employee', 404);
-        $device->update(['biometric_enabled' => (int) ($request->biometric_enabled ?? 1), 'biometric_type' => strtolower((string) ($request->biometric_type ?? 'unknown')), 'last_seen_at' => now()]);
-        return $this->ok();
+        // Keep the legacy route for compatibility, but never accept a client
+        // boolean as evidence of biometric activation. Native activation is
+        // proven through a signed registration challenge instead.
+        $employee = $request->attributes->get('mobile_employee');
+        if (!$employee instanceof EmployeeModel) return $this->fail('An employee-linked mobile account is required.', 403);
+        $deviceId = trim((string) $request->input('device_id', ''));
+        $authenticatedDeviceId = trim((string) $request->attributes->get('mobile_device_id', ''));
+        if ($deviceId === '' || $authenticatedDeviceId === '' || !hash_equals($authenticatedDeviceId, $deviceId)) {
+            return $this->fail('This device does not match the signed-in session.', 403);
+        }
+        if (!Schema::hasTable('mobile_device_biometrics')) {
+            return $this->fail('Phone biometric setup is not available yet.', 503, ['error_code' => 'biometric_storage_unavailable']);
+        }
+        $registered = DB::table('mobile_device_biometrics')
+            ->where('employee_id', (int) $employee->getKey())
+            ->where('device_id', $deviceId)
+            ->exists();
+        return $this->ok(['registered' => $registered]);
     }
 
     public function fcm(Request $request): JsonResponse
@@ -320,8 +341,9 @@ final class MobileApiController
             'lat' => ['required', 'numeric', 'between:-90,90'],
             'lng' => ['required', 'numeric', 'between:-180,180'],
             'accuracy' => ['nullable', 'numeric', 'between:0,10000'],
-            'verification_id' => ['required', 'string', 'max:128'],
-            'idempotency_key' => ['nullable', 'string', 'max:128'],
+            'biometric_challenge_id' => ['required', 'uuid'],
+            'biometric_signature' => ['required', 'string', 'max:1024'],
+            'idempotency_key' => ['required', 'string', 'max:128'],
             'request_id' => ['nullable', 'string', 'max:128'],
         ]);
         $employee = $request->attributes->get('mobile_employee');
@@ -335,10 +357,6 @@ final class MobileApiController
 
         try {
             $result = $this->attendance->record($employee, $request);
-        } catch (FaceBiometricException $exception) {
-            return $this->fail($exception->getMessage(), $exception->httpStatus, [
-                'error_code' => $exception->errorCode,
-            ]);
         } catch (MobileAttendanceValidationException $exception) {
             return $this->fail($exception->getMessage(), 422, [
                 'error_code' => $exception->errorCode,
@@ -504,6 +522,61 @@ final class MobileApiController
         return $row ? $this->ok(['row' => $row]) : $this->fail('Event not found', 404);
     }
 
+    public function eventBiometricChallenge(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'event_id' => ['required', 'integer', 'min:1'],
+            'device_id' => ['required', 'string', 'max:191'],
+            'field' => ['required', 'string', 'in:time_in,time_out'],
+            'idempotency_key' => ['required', 'string', 'max:128'],
+            'lat' => ['required', 'numeric', 'between:-90,90'],
+            'lng' => ['required', 'numeric', 'between:-180,180'],
+            'accuracy' => ['nullable', 'numeric', 'between:0,10000'],
+        ]);
+        $employee = $request->attributes->get('mobile_employee');
+        if (! $employee instanceof EmployeeModel) return $this->fail('Mobile employee context is unavailable.', 401);
+        $authenticatedDeviceId = trim((string) $request->attributes->get('mobile_device_id', ''));
+        if ($authenticatedDeviceId === '' || ! hash_equals($authenticatedDeviceId, trim($validated['device_id']))) {
+            return $this->fail('This device does not match the signed-in session. Sign in again.', 403, ['error_code' => 'biometric_device_mismatch']);
+        }
+        if (! Schema::hasTable('mobile_device_biometrics') || ! Schema::hasTable('mobile_device_biometric_challenges')) {
+            return $this->fail('Phone biometric setup is not available yet. Please contact HR.', 503, ['error_code' => 'biometric_storage_unavailable']);
+        }
+        if (($this->deviceBiometrics->status($employee, (int) $request->attributes->get('mobile_token_id', 0), $authenticatedDeviceId)['registered'] ?? false) !== true) {
+            return $this->fail('Activate biometrics on this phone before recording event attendance.', 403, ['error_code' => 'device_biometric_enrollment_required']);
+        }
+
+        $event = DB::table('events as e')
+            ->join('event_assignments as a', function ($join) use ($employee): void {
+                $join->on('a.event_id', '=', 'e.id')->where('a.employee_id', (int) $employee->id);
+            })
+            ->where('e.id', (int) $validated['event_id'])
+            ->first(['e.event_date']);
+        if (! $event) return $this->fail('Event not found.', 404);
+        [$today] = $this->mobile->now();
+        if ((string) $event->event_date !== $today) return $this->fail('This event is not available today.', 403);
+
+        try {
+            return $this->ok($this->deviceBiometrics->createChallenge(
+                $employee,
+                (int) $request->attributes->get('mobile_token_id', 0),
+                $authenticatedDeviceId,
+                'event_attendance',
+                $validated['field'],
+                $validated['idempotency_key'],
+                (float) $validated['lat'],
+                (float) $validated['lng'],
+                isset($validated['accuracy']) ? (float) $validated['accuracy'] : null,
+                (string) $validated['event_id'],
+            ));
+        } catch (MobileAttendanceValidationException $exception) {
+            return $this->fail($exception->getMessage(), 422, ['error_code' => $exception->errorCode]);
+        } catch (Throwable $exception) {
+            report($exception);
+            return $this->fail('Unable to start event attendance verification.', 500);
+        }
+    }
+
     public function eventRecord(Request $request): JsonResponse
     {
         if ($error = $this->input($request, ['event_id', 'device_id', 'field'])) return $error;
@@ -552,7 +625,18 @@ final class MobileApiController
         $prefix = $request->field === 'time_in' ? 'time_in' : 'time_out';
 
         try {
-            DB::transaction(function () use ($event, $request, $serverTime, $lat, $lng, $distance, $prefix): void {
+            DB::transaction(function () use ($event, $request, $serverTime, $lat, $lng, $distance, $prefix, $r): void {
+                $employee = $request->attributes->get('mobile_employee');
+                if (! $employee instanceof EmployeeModel || (int) $employee->id !== (int) $r['emid']) {
+                    throw new MobileAttendanceValidationException('Mobile employee context is unavailable.', 'mobile_employee_context_invalid');
+                }
+                $this->deviceBiometrics->consumeAttendanceProof(
+                    $employee,
+                    $request,
+                    (string) $request->field,
+                    'event_attendance',
+                    (string) $request->event_id,
+                );
                 $assignment = DB::table('event_assignments')->where('id', (int) $event->assignment_id)->lockForUpdate()->first(['time_in', 'time_out']);
                 if (! $assignment) {
                     throw new \RuntimeException('Event assignment no longer exists.');
@@ -571,6 +655,8 @@ final class MobileApiController
                     'updated_at' => now(),
                 ]);
             });
+        } catch (MobileAttendanceValidationException $exception) {
+            return $this->fail($exception->getMessage(), 422, ['error_code' => $exception->errorCode]);
         } catch (\RuntimeException $exception) {
             return $this->fail($exception->getMessage(), 409);
         }

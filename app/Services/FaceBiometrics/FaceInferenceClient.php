@@ -24,21 +24,29 @@ final class FaceInferenceClient
                 throw new FaceBiometricException('Face enrollment could not be verified. Try again.', 'face_engine_invalid_response', 503);
             }
         }
+        $modelVersion = substr((string) ($response['model_version'] ?? ''), 0, 160);
+        if ($modelVersion === '' || ! hash_equals((string) config('mobile_face_biometrics.model_version'), $modelVersion)) {
+            throw new FaceBiometricException('Face verification service is using an unsupported model. Contact HR.', 'face_engine_model_mismatch', 503);
+        }
 
         return [
             'template' => array_map(static fn ($value): float => (float) $value, $template),
-            'model_version' => substr((string) ($response['model_version'] ?? config('mobile_face_biometrics.model_version')), 0, 160),
+            'model_version' => $modelVersion,
         ];
     }
 
     /** @param list<string> $frames Raw JPEG bytes kept in memory only. */
-    public function matches(array $frames, string $direction, array $template): bool
+    public function matches(array $frames, string $direction, array $template, string $expectedModelVersion): bool
     {
         $encodedTemplate = implode(',', array_map(static fn ($value): string => sprintf('%.9F', (float) $value), $template));
         $response = $this->post('/v1/verify', $frames, [
             'direction' => $direction,
             'reference_template' => $encodedTemplate,
         ]);
+        $modelVersion = (string) ($response['model_version'] ?? '');
+        if ($modelVersion === '' || ! hash_equals($expectedModelVersion, $modelVersion)) {
+            throw new FaceBiometricException('Face verification service is using a different model than your enrollment. Contact HR.', 'face_engine_model_mismatch', 503);
+        }
 
         return ($response['matched'] ?? false) === true;
     }

@@ -12,6 +12,7 @@ use App\Services\MobileAttendanceIngestionService;
 use App\Services\MobileAttendanceValidationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -27,8 +28,11 @@ final class MobileFaceBiometricController
     {
         $employee = $this->employee($request);
         if (! $employee) return $this->failure('An employee-linked mobile account is required.', 403, 'employee_account_required');
-
-        return response()->json(['ok' => true] + $this->faces->status($employee));
+        try {
+            return response()->json(['ok' => true] + $this->faces->status($employee, $this->installationId($request)));
+        } catch (FaceBiometricException $exception) {
+            return $this->failure($exception->getMessage(), $exception->httpStatus, $exception->errorCode);
+        }
     }
 
     public function enrollmentChallenge(Request $request): JsonResponse
@@ -39,6 +43,7 @@ final class MobileFaceBiometricController
         return $this->execute(fn () => $this->faces->createChallenge(
             $employee,
             (int) $request->attributes->get('mobile_token_id', 0),
+            $this->installationId($request),
             'enrollment',
         ));
     }
@@ -59,6 +64,7 @@ final class MobileFaceBiometricController
             $result = $this->faces->submitEnrollment(
                 $employee,
                 (int) $request->attributes->get('mobile_token_id', 0),
+                $this->installationId($request),
                 (string) $validated['challenge_id'],
                 (string) $validated['privacy_notice_version'],
                 $frames,
@@ -81,6 +87,7 @@ final class MobileFaceBiometricController
         try {
             $validated = $request->validate([
                 'action' => ['required', 'string', 'in:in,out'],
+                'idempotency_key' => ['required', 'string', 'max:128'],
                 'lat' => ['required', 'numeric', 'between:-90,90'],
                 'lng' => ['required', 'numeric', 'between:-180,180'],
                 'accuracy' => ['nullable', 'numeric', 'between:0,10000'],
@@ -103,8 +110,10 @@ final class MobileFaceBiometricController
             $challenge = $this->faces->createChallenge(
                 $employee,
                 (int) $request->attributes->get('mobile_token_id', 0),
+                $this->installationId($request),
                 'attendance',
                 $action,
+                (string) $validated['idempotency_key'],
             );
 
             return response()->json(['ok' => true] + $challenge);
@@ -132,6 +141,7 @@ final class MobileFaceBiometricController
             $result = $this->faces->verifyAttendance(
                 $employee,
                 (int) $request->attributes->get('mobile_token_id', 0),
+                $this->installationId($request),
                 (string) $validated['challenge_id'],
                 $this->decodeFrames($validated['frames']),
             );
@@ -178,6 +188,16 @@ final class MobileFaceBiometricController
         $employee = $request->attributes->get('mobile_employee');
 
         return $employee instanceof EmployeeModel ? $employee : null;
+    }
+
+    private function installationId(Request $request): string
+    {
+        $installationId = strtolower(trim((string) $request->header('X-SFCHR-Installation-Id', '')));
+        if (! Str::isUuid($installationId)) {
+            throw new FaceBiometricException('This app installation could not be identified. Restart the app and try again.', 'face_installation_invalid', 422);
+        }
+
+        return $installationId;
     }
 
     private function failure(string $message, int $status, string $code): JsonResponse

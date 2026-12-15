@@ -62,19 +62,22 @@ final class MobileAttendanceEligibilityService
             [$period, $nextAction, $targetField] = ['pm', 'out', 'pmout'];
         } else {
             $amCutoff = $schedule['am_out'];
+            $amStart = $schedule['am_in'];
             $pmStart = $schedule['pm_in'];
             $pmEnd = $schedule['pm_out'];
             $pastAmCutoff = $hasAmSchedule
                 && $amCutoff !== null
                 && strcmp($time, $amCutoff) > 0;
-            $pmWindowStarted = $pmStart !== null && strcmp($time, $pmStart) >= 0;
 
-            // Missing the AM window does not create a fabricated AM punch.
-            // Once its scheduled end passes, the generic In action maps to PM.
+            // A generic Time In is only available inside the assigned session.
+            // Do not open PM at the AM cutoff when the employee has a later
+            // configured PM start time.
             $canStartPm = $hasPmSchedule
                 && ! $pmIn
                 && ! $pmOut
-                && (! $hasAmSchedule || $pastAmCutoff || $pmWindowStarted)
+                && ($pmStart !== null
+                    ? strcmp($time, $pmStart) >= 0
+                    : (! $hasAmSchedule || $pastAmCutoff))
                 && ($pmEnd === null || strcmp($time, $pmEnd) <= 0);
 
             if ($canStartPm) {
@@ -84,6 +87,7 @@ final class MobileAttendanceEligibilityService
                 && ! $amOut
                 && ! $pmIn
                 && ! $pmOut
+                && ($amStart === null || strcmp($time, $amStart) >= 0)
                 && ($amCutoff === null || strcmp($time, $amCutoff) <= 0)) {
                 [$period, $nextAction, $targetField] = ['am', 'in', 'amin'];
             }
@@ -118,6 +122,22 @@ final class MobileAttendanceEligibilityService
             default => 'waiting',
         };
 
+        $scheduleWindowStatus = match (true) {
+            ! $hasAmSchedule && ! $hasPmSchedule => 'rest_day',
+            $nextAction === 'out' => 'in_progress',
+            $nextAction === 'in' => 'open',
+            $schedule['is_overnight'] => 'overnight',
+            $schedule['am_out'] !== null
+                && $schedule['pm_in'] !== null
+                && strcmp($time, $schedule['am_out']) > 0
+                && strcmp($time, $schedule['pm_in']) < 0 => 'between_sessions',
+            ($schedule['am_in'] ?? $schedule['pm_in']) !== null
+                && strcmp($time, $schedule['am_in'] ?? $schedule['pm_in']) < 0 => 'before_shift',
+            ($schedule['pm_out'] ?? $schedule['am_out']) !== null
+                && strcmp($time, $schedule['pm_out'] ?? $schedule['am_out']) > 0 => 'after_hours',
+            default => 'closed',
+        };
+
         $pmEnd = $schedule['pm_out'];
         $lateCurrentWork = $pmIn
             && ! $pmOut
@@ -137,6 +157,17 @@ final class MobileAttendanceEligibilityService
             'next_action' => $nextAction,
             'target_field' => $targetField,
             'attendance_status' => $attendanceStatus,
+            'schedule_window_status' => $scheduleWindowStatus,
+            'regular_schedule' => [
+                'source' => $schedule['source'],
+                'day_type' => $schedule['day_type'],
+                'is_rest_day' => $schedule['is_rest_day'],
+                'is_overnight' => $schedule['is_overnight'],
+                'am_in' => $schedule['am_in'],
+                'am_out' => $schedule['am_out'],
+                'pm_in' => $schedule['pm_in'],
+                'pm_out' => $schedule['pm_out'],
+            ],
             'overtime_authorized' => $overtimeAuthorized,
             'overtime_visible' => false,
             'overtime_request_required' => $lateCurrentWork || $lateRecordedPmOut,

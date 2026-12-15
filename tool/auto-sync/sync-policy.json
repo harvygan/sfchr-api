@@ -1,6 +1,7 @@
-{
+﻿{
   "SchemaVersion": 1,
   "TaskName": "SFCHR-MainToMobileApi-Sync",
+  "MinimumQuietPeriodSeconds": 60,
   "MainRelativePath": "..\\SFCHR",
   "AutomaticMapRules": [
     "^app/Models/(Dtr(Rec|RecPrint|LeaveCreditConversion)\\.php|EmSched\\.php|Emleaverec\\.php|Evaluatorleave\\.php|Holiday[^/]*|LateRecord\\.php|Leave[^/]*|OvertimeRequest\\.php|Ovtime[^/]*|Ovtimereq[^/]*|Obtim[^/]*|OBTime\\.php|Empayroll\\.php|Pay[^/]*\\.php|Payroll[^/]*\\.php|EmployeeSalaryModel\\.php|EmployeeDeductionModel\\.php|Deduction[^/]*\\.php|Tax[^/]*\\.php|SalaryGrade[^/]*\\.php|Benefit[^/]*\\.php|GovernmentLoan[^/]*\\.php|TravelPassPassenger\\.php|OfficialBusinessItinerary\\.php|Event(\\.php|Assignment\\.php)|SchedSpecial(\\.php|DetModel\\.php))$",
@@ -13,20 +14,22 @@
     "^app/Support/Payroll/(ExcessLoadPayrollScope|MonetizationPayrollDisplay)\\.php$",
     "^resources/views/pages/employee_page/employee_pay_slip/print\\.blade\\.php$",
     "^resources/views/pages/employee_page/filling/(government_loan/print|leave/(leave_request_print|official_birthday_form|official_sick_form|official_vacation_form)|leave/partials/official_form_(header|hr|signatures|styles)|locator_slip/print|official_business/field_work_print|retention/retention_request_employee_print|travel_pass/print)\\.blade\\.php$",
-    "^public/css/print/[^/]+\\.css$"
+    "^public/css/print/(?!.*(biometric|face|auth|credential|secret)).+\\.css$"
   ],
   "ProtectedPathRules": [
     "(^|/)\\.env($|\\.)",
     "(^|/)(storage|vendor|node_modules|database)(/|$)",
-    "(^|/)(biometric|face|liveness|employee_records|employee_data|uploads)(/|$)",
+    "(^|/)(biometric|face|liveness|employee_records|employee_data|uploads|credentials?|secrets?)(/|$)",
+    "(^|/)[^/]*(credential|secret|token|private[-_]?key|biometric|liveness|geofence)[^/]*$",
     "(^|/)(routes|config|bootstrap|public/js|resources/js|app/Http|app/Providers|app/Console|app/Jobs|app/Exceptions|app/Support/Authorization)(/|$)",
     "(^|/)(composer\\.(json|lock)|package(-lock)?\\.json|pnpm-lock\\.yaml|yarn\\.lock|artisan)$",
     "(^|/)(migrations?)(/|$)"
   ],
   "IntegrationBoundaryRules": [
-    "(^|/)(routes|config|database/migrations|app/Http|app/Providers|app/Console|app/Jobs|composer\\.(json|lock)|package(-lock)?\\.json)(/|$)",
+    "(^|/)(routes|config|database|app/Http|app/Providers|app/Console|app/Jobs|composer\\.(json|lock)|package(-lock)?\\.json)(/|$)",
     "(^|/)(Permission|Role|User|MUser|HrUser|Ulevel|UlevPriv|Upriv)(\\.php)?$",
-    "(^|/)(biometric|face|liveness|geofence|authentication|authorization)(/|$)"
+    "(^|/)(EmployeeAccountLifecycleService|EmployeeAccountResolution|DepartmentApprover[^/]*|DepartmentTimekeeper[^/]*)\\.php$",
+    "(^|/)(biometric|face|liveness|geofence|authentication|authorization)(/|$)|(^|/)[^/]*(credential|secret|token|private[-_]?key|biometric|liveness|geofence)[^/]*$"
   ],
   "ScopeNotes": [
     "The first enable operation freezes an explicit file list from these narrowly scoped rules; later files are never auto-added.",
