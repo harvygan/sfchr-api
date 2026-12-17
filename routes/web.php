@@ -7,6 +7,7 @@ use App\Http\Controllers\Pages\Setup\PositionController;
 use App\Http\Controllers\Pages\DashboardController;
 use App\Http\Controllers\Auth\LoginController;
 use Illuminate\Support\Facades\Auth;
+use App\Http\Controllers\PublicMobileAppDownloadController;
 
 use App\Http\Controllers\Auth\ChangePasswordController;
 use App\Http\Controllers\BackOfficeNotificationStatusController;
@@ -167,6 +168,13 @@ use App\Http\Controllers\Employee_Pages\OperationsManagerCashAdvanceApprovalCont
 // test model
 use App\Http\Controllers\TestModelController;
 Route::get('model', [TestModelController::class, 'index']);
+
+Route::get('/app-download', [PublicMobileAppDownloadController::class, 'show'])
+    ->middleware('throttle:120,1')
+    ->name('public.mobile-app-download.show');
+Route::get('/app-download/download', [PublicMobileAppDownloadController::class, 'start'])
+    ->middleware('throttle:10,1')
+    ->name('public.mobile-app-download.start');
 
 Route::middleware('guest')->group(function () {
     Route::get('login', [LoginController::class, 'viewLogin'])->name('login');

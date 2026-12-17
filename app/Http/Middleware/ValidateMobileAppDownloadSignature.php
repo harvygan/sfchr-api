@@ -12,7 +12,7 @@ final class ValidateMobileAppDownloadSignature extends ValidateSignature
 {
     public function handle($request, Closure $next, ...$args)
     {
-        if (app()->environment('local')) {
+        if (app()->environment('local', 'development')) {
             return parent::handle($request, $next, 'relative', ...$args);
         }
 

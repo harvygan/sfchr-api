@@ -16,6 +16,8 @@ Homestead.yaml
 /storage/logs
 /storage/app/private/firebase/*.json
 /storage/app/private/firebase/*.pem
+/secure/sfchr-firebase-adminsdk-fbsvc-6fe597226e.json
+/secure/gwise-firebase-service-account.json
 /storage/framework/cache
 /storage/framework/sessions
 /storage/framework/views

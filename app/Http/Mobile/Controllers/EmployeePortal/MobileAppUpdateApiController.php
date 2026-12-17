@@ -47,7 +47,7 @@ final class MobileAppUpdateApiController extends Controller
         $downloadMinutes = max(1, min(30, (int) config('mobile_updates.download_link_minutes', 10)));
         $expiresAt = now()->addMinutes($downloadMinutes);
         $routeParameters = ['release' => (int) $release->id];
-        if (app()->environment('local')) {
+        if (app()->environment('local', 'development')) {
             if ($request->getScheme() !== 'http' || $request->getPort() !== 8001 || ! $this->isDevelopmentLanHost($request->getHost())) {
                 return $this->uncachedJson(['message' => 'Open the SFCHR API through its local network address.'], 400);
             }
